@@ -1,0 +1,62 @@
+# LeakTrace + ECDAT — references, base papers and research gap
+
+## How these references were checked
+Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or arXiv, and its title, first author and year matched; DOIs were corrected where the lookup showed a different one. Standards and web pages are listed separately and were not checked that way. This list comes from targeted searches, **not a systematic literature review**: the gap statement is a working position to be confirmed, not a novelty claim. Never cite a paper in the manuscript without reading it.
+
+## Base paper(s)
+- **[crosby2009]** Scott A. Crosby and Dan S. Wallach. "Efficient Data Structures for Tamper-Evident Logging". *USENIX Security Symposium*, 2009.
+  - *Why it is the base:* Tamper-evident logging with efficient proofs; LeakTrace's append-only log of release receipts builds on this line, with inclusion and consistency proofs.
+- **[tardos2008]** Gabor Tardos. "Optimal probabilistic fingerprint codes". *Journal of the ACM*, 2008. https://doi.org/10.1145/1346330.1346335
+  - *Why it is the base:* Optimal probabilistic fingerprinting codes; basis of LeakTrace's receipt-bound watermark, including a decoder that may answer "inconclusive".
+- **[hess2026cbom]** Basil Hess. "The Anatomy of Cryptography Bills of Materials: Standardization and Practice in CycloneDX". *Communications in Computer and Information Science*, 2026. https://doi.org/10.1007/978-3-032-28946-9_1
+  - *Why it is the base:* Cryptography bills of materials in CycloneDX; ECDAT emits a signed CBOM and evaluates discovery against seeded ground truth.
+
+## The gap we are trying to fill
+**LeakTrace.** Transparency logs (Certificate Transparency, CONIKS, witness cosigning) make *issuance* publicly auditable, and fingerprinting codes (Boneh–Shaw, Tardos) identify *who leaked* a copy. In the literature checked for this file we did not find a design that **binds each released document copy to a signed, logged receipt**, makes **key release conditional on verified inclusion/consistency proofs with k-of-n witnesses**, and ties the **watermark to that receipt**, all on **NIST post-quantum primitives** so the evidence stays valid after classical signatures weaken ("evidence that outlives its cryptography").
+
+**ECDAT.** Crypto-misuse detectors (CryptoGuard, CogniCrypt, Egele et al.) find bugs in how APIs are used; CBOM work standardises the inventory format. The gap ECDAT targets is **measured discovery quality**: scanning source, binaries *and* containers against **seeded ground truth**, reporting **precision/recall**, and emitting a **signed CycloneDX CBOM** — then running it on LeakTrace itself.
+
+## Related work by theme
+
+### Merkle trees, transparency logs and witnessing
+- **[merkle1987]** Ralph C. Merkle. "A Digital Signature Based on a Conventional Encryption Function". *Advances in Cryptology -- CRYPTO '87*, 1987. https://doi.org/10.1007/3-540-48184-2_32
+- **[crosby2009]** Scott A. Crosby and Dan S. Wallach. "Efficient Data Structures for Tamper-Evident Logging". *USENIX Security Symposium*, 2009.
+- **[melara2015coniks]** Marcela S. Melara et al. "CONIKS: Bringing Key Transparency to End Users". *USENIX Security Symposium*, 2015.
+- **[syta2016]** Ewa Syta et al. "Keeping Authorities "Honest or Bust" with Decentralized Witness Cosigning". *IEEE Symposium on Security and Privacy*, 2016. https://doi.org/10.1109/SP.2016.38
+
+### Fingerprinting and traitor tracing (watermarking)
+- **[chor1994]** Benny Chor et al. "Tracing Traitors". *Advances in Cryptology -- CRYPTO '94*, 1994. https://doi.org/10.1007/3-540-48658-5_25
+- **[boneh1998]** Dan Boneh and James Shaw. "Collusion-secure fingerprinting for digital data". *IEEE Transactions on Information Theory*, 1998. https://doi.org/10.1109/18.705568
+- **[tardos2008]** Gabor Tardos. "Optimal probabilistic fingerprint codes". *Journal of the ACM*, 2008. https://doi.org/10.1145/1346330.1346335
+
+### Post-quantum primitives (pqcore)
+- **[bos2018kyber]** Joppe Bos et al. "CRYSTALS -- Kyber: A CCA-Secure Module-Lattice-Based KEM". *IEEE European Symposium on Security and Privacy*, 2018. https://doi.org/10.1109/EuroSP.2018.00032
+- **[ducas2018dilithium]** Leo Ducas et al. "CRYSTALS-Dilithium: A Lattice-Based Digital Signature Scheme". *IACR Transactions on Cryptographic Hardware and Embedded Systems*, 2018. https://doi.org/10.46586/tches.v2018.i1.238-268
+- **[bernstein2019sphincs]** Daniel J. Bernstein et al. "The SPHINCS+ Signature Framework". *ACM CCS*, 2019. https://doi.org/10.1145/3319535.3363229
+- **[krawczyk2010hkdf]** Hugo Krawczyk. "Cryptographic Extraction and Key Derivation: The HKDF Scheme". *Advances in Cryptology -- CRYPTO 2010*, 2010. https://doi.org/10.1007/978-3-642-14623-7_34
+
+### Post-quantum migration and crypto-agility
+- **[mosca2018]** Michele Mosca. "Cybersecurity in an Era with Quantum Computers: Will We Be Ready?". *IEEE Security & Privacy*, 2018. https://doi.org/10.1109/MSP.2018.3761723
+- **[ott2019]** David Ott and Christopher Peikert. "Identifying Research Challenges in Post Quantum Cryptography Migration and Cryptographic Agility". *arXiv*, 2019. https://arxiv.org/abs/1909.07353
+- **[zhang2026pqcse]** Lei Zhang. "Toward Quantum-Safe Software Engineering: A Vision for Post-Quantum Cryptography Migration". *ICSE Companion*, 2026. https://doi.org/10.1145/3774748.3795653
+
+### Cryptographic discovery, misuse detection and CBOM (ECDAT)
+- **[egele2013]** Manuel Egele et al. "An empirical study of cryptographic misuse in Android applications". *ACM CCS*, 2013. https://doi.org/10.1145/2508859.2516693
+- **[kruger2017cognicrypt]** Stefan Kruger et al. "CogniCrypt: Supporting developers in using cryptography". *IEEE/ACM ASE*, 2017. https://doi.org/10.1109/ASE.2017.8115707
+- **[rahaman2019cryptoguard]** Sazzadur Rahaman et al. "CryptoGuard: High Precision Detection of Cryptographic Vulnerabilities in Massive-sized Java Projects". *ACM CCS*, 2019. https://doi.org/10.1145/3319535.3345659
+- **[hess2026cbom]** Basil Hess. "The Anatomy of Cryptography Bills of Materials: Standardization and Practice in CycloneDX". *Communications in Computer and Information Science*, 2026. https://doi.org/10.1007/978-3-032-28946-9_1
+
+## Standards, datasets and web sources (not checked against OpenAlex)
+- NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (ML-KEM), Aug 2024 — standard
+- NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard* (ML-DSA), Aug 2024 — standard
+- NIST FIPS 205, *Stateless Hash-Based Digital Signature Standard* (SLH-DSA), Aug 2024 — standard
+- IETF RFC 6962, *Certificate Transparency* (Laurie, Langley, Kasper), 2013; RFC 9162, *Certificate Transparency Version 2.0*, 2021 — standards
+- IETF RFC 5869, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)* (Krawczyk, Eronen), 2010 — standard
+- NIST SP 800-38D, *Galois/Counter Mode (GCM) and GMAC*, 2007 — standard
+- CycloneDX specification, Cryptography Bill of Materials (CBOM) — https://cyclonedx.org (specification)
+
+## Still to do before submission
+- [ ] Search specifically for *document leak attribution with transparency logs*, *accountable decryption* and *key release gated on log inclusion* before claiming novelty for LeakTrace.
+- [ ] Read Hess (2026) and other 2024–2026 CBOM/crypto-discovery tools (several recent ones are preprints only) and compare ECDAT's evaluation against them.
+
+BibTeX for every paper above: `docs/references.bib`.

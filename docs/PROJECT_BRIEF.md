@@ -38,3 +38,6 @@ Written to the standard of a Q1/Q2 venue reviewer. Acceptance can never be guara
 
 ## Source of this brief
 Compiled on 2 Dec 2026 (IST) from the project briefs Keshav gave the nightly build agents and from the repository state checked that night. Update this file when the plan changes.
+
+## References, base paper and gap
+See [REFERENCES.md](REFERENCES.md): checked references, the base paper(s), and the research gap this work targets.
