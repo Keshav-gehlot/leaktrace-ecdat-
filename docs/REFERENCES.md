@@ -12,7 +12,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
   - *Why it is the base:* Cryptography bills of materials in CycloneDX; ECDAT emits a signed CBOM and evaluates discovery against seeded ground truth.
 
 ## The gap we are trying to fill
-**LeakTrace.** Transparency logs (Certificate Transparency, CONIKS, witness cosigning) make *issuance* publicly auditable, and fingerprinting codes (Boneh–Shaw, Tardos) identify *who leaked* a copy. In the literature checked for this file we did not find a design that **binds each released document copy to a signed, logged receipt**, makes **key release conditional on verified inclusion/consistency proofs with k-of-n witnesses**, and ties the **watermark to that receipt**, all on **NIST post-quantum primitives** so the evidence stays valid after classical signatures weaken ("evidence that outlives its cryptography").
+**LeakTrace.** Transparency logs (Certificate Transparency, CONIKS, witness cosigning) make *issuance* publicly auditable, and fingerprinting codes (Boneh–Shaw, Tardos) identify *who leaked* a copy. In the literature checked for this file we did not find a design that **binds each released document copy to a signed, logged receipt**, makes **key release conditional on verified inclusion/consistency proofs with k-of-n witnesses**, and ties the **watermark to that receipt**, all on **NIST post-quantum primitives** so the evidence stays valid after classical signatures weaken ("evidence that outlives its cryptography"). Post-quantum signed receipts in a transparency log already appear in ArchivioMD (2026 preprint) and post-quantum tamper-evident logging in Fugkeaw et al. (2026, IEEE TCC); LeakTrace's distinct part is the watermark-to-receipt binding and the proof-gated key release.
 
 **ECDAT.** Crypto-misuse detectors (CryptoGuard, CogniCrypt, Egele et al.) find bugs in how APIs are used; CBOM work standardises the inventory format. The gap ECDAT targets is **measured discovery quality**: scanning source, binaries *and* containers against **seeded ground truth**, reporting **precision/recall**, and emitting a **signed CycloneDX CBOM** — then running it on LeakTrace itself.
 
@@ -50,6 +50,11 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[hasan2024pqcmig]** Khondokar Fida Hasan et al. "A Framework for Migrating to Post-Quantum Cryptography: Security Dependency Analysis and Case Studies". *IEEE Access*, 2024. https://doi.org/10.1109/ACCESS.2024.3360412
 - **[nather2024]** Christian Nather et al. "Migrating Software Systems Toward Post-Quantum Cryptography -- A Systematic Literature Review". *IEEE Access*, 2024. https://doi.org/10.1109/ACCESS.2024.3450306
 
+### Found on Google Scholar and ACM DL (2 Dec 2026)
+- **[fugkeaw2026]** Somchart Fugkeaw et al. "Optimized Post-Quantum Attribute-Based Logging for Real-Time and Tamper-Evident Cloud Forensics". *IEEE Transactions on Cloud Computing*, 2026. https://doi.org/10.1109/TCC.2026.3681599
+- **[bailey2026]** Sean Robert Bailey. "ArchivioMD: Tamper-Evident Publishing with Post-Quantum Signatures on Commodity Hosting Infrastructure". *Preprints.org (not peer reviewed)*, 2026. https://doi.org/10.20944/preprints202604.1015.v1
+- **[garciacid2024]** Marta Irene Garcia Cid and others. "PQ-REACT: Post Quantum Cryptography Framework for Energy Aware Contexts". *ARES (ACM)*, 2024. https://doi.org/10.1145/3664476.3670868
+
 ## Standards, datasets and web sources (not checked against OpenAlex)
 - NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (ML-KEM), Aug 2024 — standard
 - NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard* (ML-DSA), Aug 2024 — standard
@@ -63,6 +68,12 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 IEEE Xplore was searched through a web search restricted to ieeexplore.ieee.org (the site and its API are not reachable directly from the build environment); every hit kept above was then confirmed in OpenAlex by its DOI.
 - Query: "post-quantum cryptography migration cryptographic inventory discovery agility"
 - Finding: Both IEEE Access papers treat a cryptographic inventory as the first migration step but do not evaluate how accurately an inventory tool finds cryptography; that measured-discovery question is ECDAT's.
+
+## Google Scholar and ACM Digital Library search (2 Dec 2026)
+Google Scholar result pages were read through a web scraper; ACM DL was searched with a web search restricted to dl.acm.org. Every paper kept was confirmed in OpenAlex (title, first author, year) and its DOI recorded.
+- Query: [Google Scholar, since 2018] transparency log watermarking document leak tracing post-quantum receipts
+- Query: [ACM DL] cryptographic API detection binaries post-quantum migration inventory crypto-agility
+- Finding: Closest found: ArchivioMD (2026 preprint) publishes documents with post-quantum signatures and receipts anchored in a public transparency log, and Fugkeaw et al. (2026, IEEE TCC) build post-quantum tamper-evident logging that correlates logs with access receipts. Neither binds a per-recipient leak-tracing watermark to the receipt or gates key release on verified inclusion/consistency proofs with witnesses; that narrower combination is LeakTrace's gap. Read both in full.
 
 ## Still to do before submission
 - [ ] Search specifically for *document leak attribution with transparency logs*, *accountable decryption* and *key release gated on log inclusion* before claiming novelty for LeakTrace.
