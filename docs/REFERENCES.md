@@ -46,6 +46,10 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[rahaman2019cryptoguard]** Sazzadur Rahaman et al. "CryptoGuard: High Precision Detection of Cryptographic Vulnerabilities in Massive-sized Java Projects". *ACM CCS*, 2019. https://doi.org/10.1145/3319535.3345659
 - **[hess2026cbom]** Basil Hess. "The Anatomy of Cryptography Bills of Materials: Standardization and Practice in CycloneDX". *Communications in Computer and Information Science*, 2026. https://doi.org/10.1007/978-3-032-28946-9_1
 
+### Found on IEEE Xplore (2 Dec 2026)
+- **[hasan2024pqcmig]** Khondokar Fida Hasan et al. "A Framework for Migrating to Post-Quantum Cryptography: Security Dependency Analysis and Case Studies". *IEEE Access*, 2024. https://doi.org/10.1109/ACCESS.2024.3360412
+- **[nather2024]** Christian Nather et al. "Migrating Software Systems Toward Post-Quantum Cryptography -- A Systematic Literature Review". *IEEE Access*, 2024. https://doi.org/10.1109/ACCESS.2024.3450306
+
 ## Standards, datasets and web sources (not checked against OpenAlex)
 - NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (ML-KEM), Aug 2024 — standard
 - NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard* (ML-DSA), Aug 2024 — standard
@@ -54,6 +58,11 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - IETF RFC 5869, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)* (Krawczyk, Eronen), 2010 — standard
 - NIST SP 800-38D, *Galois/Counter Mode (GCM) and GMAC*, 2007 — standard
 - CycloneDX specification, Cryptography Bill of Materials (CBOM) — https://cyclonedx.org (specification)
+
+## IEEE Xplore search (2 Dec 2026)
+IEEE Xplore was searched through a web search restricted to ieeexplore.ieee.org (the site and its API are not reachable directly from the build environment); every hit kept above was then confirmed in OpenAlex by its DOI.
+- Query: "post-quantum cryptography migration cryptographic inventory discovery agility"
+- Finding: Both IEEE Access papers treat a cryptographic inventory as the first migration step but do not evaluate how accurately an inventory tool finds cryptography; that measured-discovery question is ECDAT's.
 
 ## Still to do before submission
 - [ ] Search specifically for *document leak attribution with transparency logs*, *accountable decryption* and *key release gated on log inclusion* before claiming novelty for LeakTrace.
