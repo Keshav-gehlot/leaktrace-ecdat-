@@ -12,7 +12,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
   - *Why it is the base:* Cryptography bills of materials in CycloneDX; ECDAT emits a signed CBOM and evaluates discovery against seeded ground truth.
 
 ## The gap we are trying to fill
-**LeakTrace.** Transparency logs (Certificate Transparency, CONIKS, witness cosigning) make *issuance* publicly auditable, and fingerprinting codes (Boneh–Shaw, Tardos) identify *who leaked* a copy. In the literature checked for this file we did not find a design that **binds each released document copy to a signed, logged receipt**, makes **key release conditional on verified inclusion/consistency proofs with k-of-n witnesses**, and ties the **watermark to that receipt**, all on **NIST post-quantum primitives** so the evidence stays valid after classical signatures weaken ("evidence that outlives its cryptography"). Post-quantum signed receipts in a transparency log already appear in ArchivioMD (2026 preprint) and post-quantum tamper-evident logging in Fugkeaw et al. (2026, IEEE TCC); LeakTrace's distinct part is the watermark-to-receipt binding and the proof-gated key release.
+**LeakTrace.** *Updated 3 Dec 2026 after a prior-art check – see [NOVELTY.md](NOVELTY.md).* Proof-gated key release (accountable decryption: Ryan 2017; Li et al., TIFS 2024), watermark commitments on a ledger (Frattolillo 2020–2025; Chen et al. 2026), non-frameable Tardos fingerprinting (Charpentier et al. 2011; Kiayias et al. 2015) and post-quantum signed logs (Bailey 2026; Fugkeaw et al. 2026) all already exist, so combining them is not a novelty. The candidate gap is **forward non-frameability**: in the work found, the soundness of a traitor accusation rests on public-key assumptions (homomorphic encryption, oblivious transfer, ZK, ECDSA), and no scheme defines or keeps accusation soundness after those primitives are broken. LeakTrace aims to do that with hash-only codeword binding in a witnessed Merkle log, a Tardos bias vector and threshold committed before release (a verifiable, non-tunable accusation), and SLH-DSA evidence renewal. Working position until a systematic review confirms it.
 
 **ECDAT.** Crypto-misuse detectors (CryptoGuard, CogniCrypt, Egele et al.) find bugs in how APIs are used; CBOM work standardises the inventory format. The gap ECDAT targets is **measured discovery quality**: scanning source, binaries *and* containers against **seeded ground truth**, reporting **precision/recall**, and emitting a **signed CycloneDX CBOM** — then running it on LeakTrace itself.
 
@@ -54,6 +54,20 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[fugkeaw2026]** Somchart Fugkeaw et al. "Optimized Post-Quantum Attribute-Based Logging for Real-Time and Tamper-Evident Cloud Forensics". *IEEE Transactions on Cloud Computing*, 2026. https://doi.org/10.1109/TCC.2026.3681599
 - **[bailey2026]** Sean Robert Bailey. "ArchivioMD: Tamper-Evident Publishing with Post-Quantum Signatures on Commodity Hosting Infrastructure". *Preprints.org (not peer reviewed)*, 2026. https://doi.org/10.20944/preprints202604.1015.v1
 - **[garciacid2024]** Marta Irene Garcia Cid and others. "PQ-REACT: Post Quantum Cryptography Framework for Energy Aware Contexts". *ARES (ACM)*, 2024. https://doi.org/10.1145/3664476.3670868
+
+### Accountable decryption, watermarking protocols, asymmetric fingerprinting, long-term evidence (added 3 Dec 2026; title/author/year from OpenAlex)
+- **[ryan2017accdec]** Mark D. Ryan. "Making Decryption Accountable". *Security Protocols XXV (SPW)*, 2017. https://doi.org/10.1007/978-3-319-71075-4_11
+- **[li2024accdec]** Rujia Li et al. "Accountable Decryption Made Formal and Practical". *IEEE Transactions on Information Forensics and Security*, 2024. https://doi.org/10.1109/TIFS.2024.3515808
+- **[pfitzmann1996asym]** Birgit Pfitzmann and Matthias Schunter. "Asymmetric Fingerprinting". *EUROCRYPT '96*, 1996. https://doi.org/10.1007/3-540-68339-9_8
+- **[pfitzmann1997asym]** Birgit Pfitzmann and Michael Waidner. "Asymmetric fingerprinting for larger collusions". *ACM CCS*, 1997. https://doi.org/10.1145/266420.266453
+- **[charpentier2011]** Ana Charpentier et al. "An Asymmetric Fingerprinting Scheme Based on Tardos Codes". *Information Hiding*, 2011. https://doi.org/10.1007/978-3-642-24178-9_4
+- **[kiayias2015]** Aggelos Kiayias et al. "Communication Optimal Tardos-Based Asymmetric Fingerprinting". *CT-RSA*, 2015. https://doi.org/10.1007/978-3-319-16715-2_25
+- **[bianchi2014]** Tiziano Bianchi and Alessandro Piva. "TTP-Free Asymmetric Fingerprinting Based on Client Side Embedding". *IEEE Transactions on Information Forensics and Security*, 2014. https://doi.org/10.1109/TIFS.2014.2340581
+- **[frattolillo2020]** Franco Frattolillo. "A Watermarking Protocol Based on Blockchain". *Applied Sciences*, 2020. https://doi.org/10.3390/app10217746
+- **[chen2026wmcommit]** Zhanzhuo Chen et al. "Blockchain-Based Copyright Accountability with Encrypted Watermark Commitments". *MLMC*, 2026. https://doi.org/10.1109/MLMC69743.2026.11686827
+- **[meng2021lts]** Long Meng and Liqun Chen. "Analysis of Client-Side Security for Long-Term Time-Stamping Services". *ACNS*, 2021. https://doi.org/10.1007/978-3-030-78372-3_2
+- **[meng2022lts]** Long Meng and Liqun Chen. "A Blockchain-Based Long-Term Time-Stamping Scheme". *ESORICS*, 2022. https://doi.org/10.1007/978-3-031-17140-6_1
+- **[backes2015lineage]** Michael Backes, Niklas Grimm and Aniket Kate. "Data Lineage in Malicious Environments". *IEEE TDSC*, 2015. https://doi.org/10.1109/TDSC.2015.2399296
 
 ## Standards, datasets and web sources (not checked against OpenAlex)
 - NIST FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (ML-KEM), Aug 2024 — standard
