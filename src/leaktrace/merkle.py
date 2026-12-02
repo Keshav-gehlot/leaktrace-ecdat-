@@ -1,0 +1,160 @@
+"""Append-only Merkle log with inclusion and consistency proofs.
+
+Hashing and proof algorithms follow RFC 9162 (Certificate Transparency v2), section 2.1:
+leaf hash = H(0x00 || data), interior node = H(0x01 || left || right), H = SHA-256.
+Proof *generation* follows the recursive definitions (MTH, PATH, PROOF/SUBPROOF);
+proof *verification* follows the iterative algorithms in 2.1.3.2 and 2.1.4.2, so the
+two sides are implemented independently and tests check that they agree.
+
+The hash function is a parameter so a post-quantum-era migration (e.g. SHA3-256) only
+changes the hasher, not the log logic.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Callable, Sequence
+
+Hasher = Callable[[bytes], bytes]
+
+
+def sha256(data: bytes) -> bytes:
+    return hashlib.sha256(data).digest()
+
+
+class ProofError(ValueError):
+    """Raised when a proof is requested for impossible parameters."""
+
+
+def _largest_pow2_below(n: int) -> int:
+    """Largest power of two strictly less than n (n >= 2)."""
+    k = 1
+    while k << 1 < n:
+        k <<= 1
+    return k
+
+
+class MerkleLog:
+    """In-memory append-only log. Entries are opaque bytes; only their leaf hashes are kept."""
+
+    def __init__(self, hasher: Hasher = sha256) -> None:
+        self._h = hasher
+        self._leaves: list[bytes] = []
+
+    # --- hashing -------------------------------------------------------------
+    def leaf_hash(self, entry: bytes) -> bytes:
+        return self._h(b"\x00" + entry)
+
+    def _node(self, left: bytes, right: bytes) -> bytes:
+        return self._h(b"\x01" + left + right)
+
+    def _mth(self, leaves: Sequence[bytes]) -> bytes:
+        n = len(leaves)
+        if n == 0:
+            return self._h(b"")
+        if n == 1:
+            return leaves[0]
+        k = _largest_pow2_below(n)
+        return self._node(self._mth(leaves[:k]), self._mth(leaves[k:]))
+
+    # --- log operations ------------------------------------------------------
+    def append(self, entry: bytes) -> int:
+        """Append an entry; returns its index. Entries can never be changed or removed."""
+        self._leaves.append(self.leaf_hash(entry))
+        return len(self._leaves) - 1
+
+    @property
+    def size(self) -> int:
+        return len(self._leaves)
+
+    def root(self, tree_size: int | None = None) -> bytes:
+        n = self.size if tree_size is None else tree_size
+        if not 0 <= n <= self.size:
+            raise ProofError(f"tree_size {n} outside 0..{self.size}")
+        return self._mth(self._leaves[:n])
+
+    def inclusion_proof(self, index: int, tree_size: int | None = None) -> list[bytes]:
+        n = self.size if tree_size is None else tree_size
+        if not 0 < n <= self.size or not 0 <= index < n:
+            raise ProofError(f"no inclusion proof for index {index} in tree of size {n}")
+        return self._path(index, self._leaves[:n])
+
+    def _path(self, m: int, leaves: Sequence[bytes]) -> list[bytes]:
+        n = len(leaves)
+        if n == 1:
+            return []
+        k = _largest_pow2_below(n)
+        if m < k:
+            return self._path(m, leaves[:k]) + [self._mth(leaves[k:])]
+        return self._path(m - k, leaves[k:]) + [self._mth(leaves[:k])]
+
+    def consistency_proof(self, first: int, second: int | None = None) -> list[bytes]:
+        n = self.size if second is None else second
+        if not 0 < first <= n <= self.size:
+            raise ProofError(f"no consistency proof from size {first} to {n}")
+        return self._subproof(first, self._leaves[:n], True)
+
+    def _subproof(self, m: int, leaves: Sequence[bytes], complete: bool) -> list[bytes]:
+        n = len(leaves)
+        if m == n:
+            return [] if complete else [self._mth(leaves)]
+        k = _largest_pow2_below(n)
+        if m <= k:
+            return self._subproof(m, leaves[:k], complete) + [self._mth(leaves[k:])]
+        return self._subproof(m - k, leaves[k:], False) + [self._mth(leaves[:k])]
+
+
+# --- verification (RFC 9162 2.1.3.2 and 2.1.4.2), independent of MerkleLog ---------
+
+def verify_inclusion(leaf_hash: bytes, index: int, tree_size: int, proof: Sequence[bytes],
+                     root: bytes, hasher: Hasher = sha256) -> bool:
+    if not 0 <= index < tree_size:
+        return False
+    fn, sn, r = index, tree_size - 1, leaf_hash
+    for p in proof:
+        if sn == 0:
+            return False
+        if fn & 1 or fn == sn:
+            r = hasher(b"\x01" + p + r)
+            if not fn & 1:
+                while not fn & 1 and fn != 0:
+                    fn >>= 1
+                    sn >>= 1
+        else:
+            r = hasher(b"\x01" + r + p)
+        fn >>= 1
+        sn >>= 1
+    return sn == 0 and r == root
+
+
+def verify_consistency(first: int, second: int, first_root: bytes, second_root: bytes,
+                       proof: Sequence[bytes], hasher: Hasher = sha256) -> bool:
+    if not 0 < first <= second:
+        return False
+    if first == second:
+        return len(proof) == 0 and first_root == second_root
+    path = list(proof)
+    if not path:
+        return False
+    if first & (first - 1) == 0:  # first is an exact power of two
+        path = [first_root] + path
+    fn, sn = first - 1, second - 1
+    while fn & 1:
+        fn >>= 1
+        sn >>= 1
+    fr = sr = path[0]
+    for c in path[1:]:
+        if sn == 0:
+            return False
+        if fn & 1 or fn == sn:
+            fr = hasher(b"\x01" + c + fr)
+            sr = hasher(b"\x01" + c + sr)
+            if not fn & 1:
+                while not fn & 1 and fn != 0:
+                    fn >>= 1
+                    sn >>= 1
+        else:
+            sr = hasher(b"\x01" + sr + c)
+        fn >>= 1
+        sn >>= 1
+    return fr == first_root and sr == second_root and sn == 0
