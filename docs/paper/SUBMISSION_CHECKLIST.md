@@ -3,7 +3,8 @@
 Acceptance can't be guaranteed; this list covers what reviewers reject papers for.
 
 - [x] Target venue: IEEE TIFS (Keshav: all papers to IEEE, 4 Dec 2026); single-anonymized review, so no anonymisation
-- [ ] IEEEtran journal template, 10-pt; ≤13 pages at first submission (≤16 revised), references included; supplementary ≤6 pages
+- [ ] IEEEtran journal template, 10-pt; **full version ≤11 pages** (TIFS allows 13 at first submission, 16 revised), references included; supplementary ≤6 pages
+- [ ] Condensed 7–8-page version builds from the same source (`\longonly`/`\shortonly`); page counts of both builds recorded – docs/paper/PAPER_LENGTH_PLAN.md
 - [ ] Abstract 150–250 words, no abbreviations, equations or references; EDICS chosen
 - [ ] AI-generated content disclosed in Acknowledgments (system, sections, how used)
 - [ ] Novelty stated against closest work (TIFS rejects "straightforward combinations" without review) – docs/NOVELTY.md
