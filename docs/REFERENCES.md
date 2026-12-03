@@ -63,6 +63,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[charpentier2011]** Ana Charpentier et al. "An Asymmetric Fingerprinting Scheme Based on Tardos Codes". *Information Hiding*, 2011. https://doi.org/10.1007/978-3-642-24178-9_4
 - **[kiayias2015]** Aggelos Kiayias et al. "Communication Optimal Tardos-Based Asymmetric Fingerprinting". *CT-RSA*, 2015. https://doi.org/10.1007/978-3-319-16715-2_25
 - **[bianchi2014]** Tiziano Bianchi and Alessandro Piva. "TTP-Free Asymmetric Fingerprinting Based on Client Side Embedding". *IEEE Transactions on Information Forensics and Security*, 2014. https://doi.org/10.1109/TIFS.2014.2340581
+- **[bianchi2015]** Tiziano Bianchi, Alessandro Piva and Dasara Shullani. "Anticollusion solutions for asymmetric fingerprinting protocols based on client side embedding". *EURASIP Journal on Information Security*, 2015, art. 6. https://doi.org/10.1186/s13635-015-0023-y (publisher record checked by Keshav, 3 Dec 2026; OpenAlex match)
 - **[frattolillo2020]** Franco Frattolillo. "A Watermarking Protocol Based on Blockchain". *Applied Sciences*, 2020. https://doi.org/10.3390/app10217746
 - **[chen2026wmcommit]** Zhanzhuo Chen et al. "Blockchain-Based Copyright Accountability with Encrypted Watermark Commitments". *MLMC*, 2026. https://doi.org/10.1109/MLMC69743.2026.11686827
 - **[meng2021lts]** Long Meng and Liqun Chen. "Analysis of Client-Side Security for Long-Term Time-Stamping Services". *ACNS*, 2021. https://doi.org/10.1007/978-3-030-78372-3_2

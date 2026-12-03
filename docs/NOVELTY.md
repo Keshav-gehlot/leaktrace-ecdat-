@@ -35,7 +35,7 @@ The old gap statement claimed a combination of features. Two of them are already
 - **The distributor leaks a copy itself.** If the organisation embeds every watermark, it knows every copy and can leak recipient R's copy itself. The log stops the organisation from *changing* who got which codeword; it does not stop this attack.
   - Full protection needs client-side embedding (Bianchi–Piva 2014) built from post-quantum or hash-only primitives.
   - Decide one of two options: (i) scope v1 to a distributor that is trusted at release but malicious later, or (ii) make post-quantum client-side embedding the second contribution.
-  - BLOCKED: needs Keshav – choose (i) or (ii).
+  - DECIDED (Keshav, 4 Dec 2026): option (ii), client-side embedding; option (i) rejected; escrow at most a later optional layer for accusation-time opening.
 - **Watermark robustness** (whether the mark survives copying, editing or re-formatting) is a separate signal-processing question and is not the novelty. The decoder answers "inconclusive" when the evidence is weak.
 - Long-term timestamping and renewal is known prior art. What is new is applying it to *accusation* evidence and stating the security definition around it.
 
@@ -109,3 +109,22 @@ Working title: *Evidence That Outlives Its Cryptography: Forward-Non-Frameable L
 - Plus one combined integration experiment.
 
 Still true from v1: this is a candidate claim. The kill criterion in §4 also applies to Wathīqa and to anything found in the full-text reading.
+
+## 6. Client-side embedding prior art (3 Dec 2026)
+**Bianchi, Piva, Shullani, "Anticollusion solutions for asymmetric fingerprinting protocols based on client side embedding", EURASIP J. on Information Security 2015, art. 6, doi 10.1186/s13635-015-0023-y.** Publisher record checked by Keshav (Springer, 3 Dec 2026); DOI, title, authors and year also match OpenAlex W2166483402 (checked 3 Dec 2026). Content not yet read in full in this project.
+- Consequence: client-side embedding + asymmetric fingerprinting + collusion resistance is **already published (2015)**. LeakTrace claims none of these elements. Its candidate claim stays the post-break attribution properties of §5 (assignment, receipt, attribution soundness after the legacy public-key break; witnessed hash commitments; evidence renewal).
+- Age does not weaken it as prior art. What matters is the newer work that builds on it.
+
+**Forward citations of Bianchi 2015 (OpenAlex, 19 citing works, 3 Dec 2026; titles and venues only, none read).** Closest works to read in full, most threatening first:
+| Work | Why it may threaten the claim |
+|---|---|
+| Xiao, Zhang, Zhu, Hu, Cao, "FingerChain: … Introducing Asymmetric Fingerprinting Into Blockchain", IEEE TNSM 2023, doi 10.1109/tnsm.2023.3237685 | asymmetric fingerprinting with a public ledger: overlaps the witnessed-commitment part |
+| Li, Du, Li, Yang, "Verifiable client-side watermarking … resisting malicious forgery and redistribution", JKSU-CIS 2026, doi 10.1007/s44443-026-00759-7 | verifiable client-side embedding against malicious parties |
+| Xiao et al., "Client-Side Embedding of Screen-Shooting Resilient Image Watermarking", IEEE TIFS 2024, doi 10.1109/tifs.2024.3397043 | current client-side embedding in the target journal |
+| Xiao et al., "Preview Helps Selection: Previewable Image Watermarking With Client-Side Embedding", IEEE TDSC 2025, doi 10.1109/tdsc.2025.3543416 | current client-side embedding in the alternate journal |
+| Xiao et al., "FairCMS: Cloud Media Sharing With Fair Copyright Protection", IEEE TCSS 2024, doi 10.1109/tcss.2024.3374452 | fairness against a malicious cloud/distributor |
+| Wang, Xie, Gupta, "A Study on the Collusion Security of LUT-Based Client-Side Watermark Embedding", IEEE Access 2018, doi 10.1109/access.2018.2802928 | collusion security of the embedding LeakTrace would use |
+| Frattolillo 2017/2019/2021/2023/2024; Megías, Kuribayashi, Qureshi survey (Computers 2020, doi 10.3390/computers9020026) | protocol surveys; check for any post-break or long-term-evidence notion |
+
+- The §2 observation ("every protocol rests on public-key assumptions that fail later") has **not** been checked against these 2018–2026 papers. Kill criterion (§4) applies to each.
+- These titles are search results, not readings. The independent audit must read them in full; this file does not validate the claim.
