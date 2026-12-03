@@ -2,7 +2,7 @@
 
 "Evidence That Outlives Its Cryptography". LeakTrace and ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) stay separable modules.
 
-**Target venue:** proposed IEEE Transactions on Information Forensics and Security (Q1) or Computers & Security (Q1) – BLOCKED: needs Keshav – confirm target venue (topic still needs faculty acceptance)
+**Target venue:** IEEE Transactions on Information Forensics and Security (TIFS, Q1, rolling); alternative IEEE Transactions on Dependable and Secure Computing (TDSC). IEEE double-column template (IEEEtran journal mode); page limit and blind/single-anonymous rule to confirm from the official author guidelines. Keshav decided 4 Dec 2026: all papers go to IEEE venues.
 **Readiness:** draft – Merkle log foundation only; no experiments, no paper text yet
 **Novelty (candidate):** forward non-frameability – leak accusations stay sound after release-time public-key crypto is broken. See docs/NOVELTY.md (v2, includes external assessment)
 **Working title:** Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak Attribution and Inventory-Driven Evidence Renewal
@@ -32,7 +32,6 @@
 ## Blockers
 - BLOCKED: needs Keshav – threat-model choice in docs/NOVELTY.md §3: (i) distributor trusted at release, or (ii) add post-quantum client-side embedding
 - BLOCKED: needs Keshav – faculty acceptance of the topic — whole paper track
-- BLOCKED: needs Keshav – confirm target venue — Target venue line above
 
 ## Run log
 - 2026-12-03 (on request): Folded in Keshav's external novelty assessment. NOVELTY.md v2 adds Wathīqa as the closest competitor, narrows the claim to the recipient-specific attribution chain, splits the property into three, and fixes W1–W5 (hash margin, bounded compromise, temporal anchoring, witness quorum, probabilistic attribution). PROJECT_BRIEF.md state corrected. 6 references added (checked). Next: full-text reading of the closest papers.
