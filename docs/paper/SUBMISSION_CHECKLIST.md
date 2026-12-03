@@ -30,3 +30,4 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 ## Recorded 3 Dec 2026
 - Page counts: full 5, condensed 5 (IEEEtran journal).
 - Abstract 215 words (TIFS 150–250); symbols and the ECDAT abbreviation removed from the abstract on 3 Dec 2026.
+- Pre-registration: EXPERIMENT_PLAN.md drafted 3 Dec 2026; not frozen (Keshav fills the [Keshav: …] fields, then records date + commit).
