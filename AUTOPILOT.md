@@ -9,6 +9,10 @@
 **Next milestone:** SRM Review I, 23–30 Jan 2027: working receipt → log → proof → key-release demo + one CBOM scan
 
 ## Queue
+- [ ] DECIDED by Keshav (4 Dec 2026): option (ii), client-side embedding, is the primary architecture; distributor may be malicious at release. Option (i) rejected. Shamir escrow is NOT the fix (only possible optional layer for accusation-time opening, with verifiable shares, distributed generation, MPC accusation, limited disclosure)
+- [ ] Choose the client-side embedding protocol (read Bianchi–Piva 2014, Bianchi–Piva–Shullani 2015, Charpentier 2011 in full) and show its release transcript keeps the fingerprint hidden after the legacy public-key break (lattice-based HE or information-theoretic hiding)
+- [ ] Design the accusation-time opening protocol: commitments in the witnessed log, opening only after the leaked artefact is logged, only the needed codewords, and what happens if a guilty recipient refuses to open
+- [ ] Rewrite the security games and proof plan for a distributor corrupted from the start (paper Section III draft done 4 Dec 2026; proof pending, needs adversarial review by an applied cryptographer)
 - [x] Append-only Merkle log with RFC 9162 inclusion + consistency proofs, exhaustive tests, CI
 - [ ] Novelty check: read in full Wathīqa (-02), Li et al. TIFS 2024, Bianchi–Piva 2014, Charpentier 2011, Kiayias 2015, Chen 2026; IACR ePrint/DBLP/IEEE Xplore citation chase; keep or drop the claim in docs/NOVELTY.md
 - [ ] Write the bounded-compromise threat model (NOVELTY.md §5 W2) and witness quorum (n, k, f; 2k − n > f)
@@ -22,7 +26,7 @@
 - [ ] End-to-end demo script for SRM Review I (receipt → log → proof → key release)
 - [ ] ECDAT scanner v0: source-tree scan with seeded ground truth, precision/recall
 - [ ] ECDAT signed CycloneDX CBOM output; first scan against LeakTrace itself
-- [ ] Receipt-bound watermarking (Tardos + ECC; decoder can answer "inconclusive")
+- [ ] Receipt-bound watermarking with client-side embedding (Tardos + ECC; decoder can answer "inconclusive")
 - [ ] SLH-DSA renewal records for long-lived evidence
 - [ ] Temporal anchoring before renewal (W3): hash-chain anchoring of tree heads; tests that a post-break re-signed record without an earlier anchor is rejected
 - [ ] ECDAT baseline: run IBM CBOMkit on the same seeded ground truth; asset-level precision/recall/F1
