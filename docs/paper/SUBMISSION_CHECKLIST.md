@@ -7,6 +7,13 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - [ ] Condensed 7–8-page version builds from the same source (`\longonly`/`\shortonly`); page counts of both builds recorded – docs/paper/PAPER_LENGTH_PLAN.md
 - [ ] Abstract 150–250 words, no abbreviations, equations or references; EDICS chosen
 - [ ] AI-generated content disclosed in Acknowledgments (system, sections, how used)
+- [ ] Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk)
+- [ ] Author list and order agreed in writing (ICMJE); COI statement; AI-use statement naming every tool
+- [ ] Coordinated disclosure done for any vulnerability or blind spot found (dates recorded), or N/A stated
+- [ ] Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes
+- [ ] Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF
+- [ ] Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission
+- [ ] Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked
 - [ ] Novelty stated against closest work (TIFS rejects "straightforward combinations" without review) – docs/NOVELTY.md
 - [ ] Problem and threat model stated precisely (adversary powers, trust in log operator, witnesses, key holder)
 - [ ] Gap stated against the closest prior work in docs/REFERENCES.md, with citations verified
