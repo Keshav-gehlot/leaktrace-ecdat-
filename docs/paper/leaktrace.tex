@@ -1,0 +1,145 @@
+% LeakTrace + ECDAT -- first base draft (3 Dec 2026). IEEEtran journal (IEEE TIFS).
+% Condensed: pdflatex -jobname=leaktrace-short "\def\SHORT{}\input{leaktrace}"
+\documentclass[journal]{IEEEtran}
+\usepackage[nocompress]{cite}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,xcolor,url}
+\usepackage[hidelinks]{hyperref}
+\newif\ifshortversion
+\ifdefined\SHORT\shortversiontrue\fi
+\newcommand{\longonly}[1]{\ifshortversion\else #1\fi}
+\newcommand{\shortonly}[1]{\ifshortversion #1\fi}
+\newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
+\newcommand{\CN}{\textcolor{red}{\textbf{[CITATION NEEDED]}}}
+\newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
+\newcommand{\PENDING}[1]{\textcolor{red}{\textbf{[PROOF PENDING: #1]}}}
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+
+\begin{document}
+\title{Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak Attribution and Inventory-Driven Evidence Renewal}
+\author{Keshav~Gehlot%
+\thanks{K. Gehlot is with the SRM Institute of Science and Technology, Kattankulathur, Chennai, India. \KG{department, e-mail; co-authors and order are your decision}.}}
+\markboth{IEEE Transactions on Information Forensics and Security -- first base draft, not for submission}{Gehlot: Evidence That Outlives Its Cryptography}
+\maketitle
+
+\begin{abstract}
+Leak cases reach court years after a document was released, while the public-key cryptography that protected the release may be broken in the meantime. Existing asymmetric and buyer--seller fingerprinting schemes base non-frameability on public-key assumptions. Once those assumptions fail, an accuser can forge the old protocol transcript, and the accusation stops proving anything. We ask whether recipient-specific leak-attribution evidence can stay sound and non-frameable after the public-key primitives used at release are compromised. We define three properties: assignment integrity (codeword $c$ was committed to recipient $R$ before release), receipt integrity ($R$ received that copy) and attribution soundness (the leaked artefact supports a statistically bounded accusation). We state them in a bounded-compromise model, in which legacy signatures may be broken after a known epoch while hash functions and a witness quorum hold. Our construction binds codewords by hash inside a witnessed append-only log. It commits the secret Tardos bias vector and the accusation threshold before release, so any third party can recompute scores, and it renews evidence through hash-anchored chains. A companion tool, ECDAT, finds the legacy cryptographic dependencies that trigger renewal. This draft states the model, the definitions and the construction. Proofs and experiments are pending.
+\end{abstract}
+\begin{IEEEkeywords}
+Traitor tracing, fingerprinting codes, non-frameability, transparency logs, post-quantum cryptography, long-term evidence, cryptographic inventory.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{W}{hen} a confidential document leaks, the organisation that released it wants to know who leaked it, and the accused person wants protection from being framed. Fingerprinting and traitor tracing give each recipient a distinct codeword~\cite{chor1994,chor2000,boneh1998,tardos2008}. Asymmetric and buyer--seller protocols prevent the distributor from framing an innocent recipient~\cite{pfitzmann1996asym,pfitzmann1997asym,charpentier2011,kiayias2015,bianchi2014,frattolillo2020,chen2026wmcommit}. Accountable decryption makes access itself logged and verifiable~\cite{ryan2017accdec,li2024accdec}.
+
+All the non-frameability arguments we checked rely on public-key assumptions: homomorphic encryption, oblivious transfer, zero-knowledge proofs or signatures. Evidence in leak cases has a long life, and the migration to post-quantum cryptography shows that today's assumptions have a horizon~\cite{mosca2018,ott2019,nather2024}. If a later break lets anyone forge the release-time transcript, a valid-looking accusation proves nothing. Long-term evidence records preserve the authenticity of \emph{data} across algorithm changes~\cite{meng2021lts,meng2022lts,wathiqa}. They do not preserve an \emph{accusation}, which also needs who was assigned which codeword, who received the copy, and a bounded statistical link to the leaked artefact.
+
+\textbf{Research question.} Can recipient-specific leak-attribution evidence stay sound and non-frameable after the legacy public-key primitives used at release are compromised, while keeping independently verifiable evidence that links recipient assignment, actual receipt and the leaked artefact?
+
+\textbf{Contributions} (candidate claims; see Section~\ref{sec:related}):
+\begin{enumerate}
+\item A bounded-compromise model and three game-based properties: assignment integrity, receipt integrity and attribution soundness. Together they define \emph{forward non-frameability} (Section~\ref{sec:defs}).
+\item A construction in which every component is needed for the property: hash-only binding in a witnessed log, a pre-committed accusation, and hash-anchored evidence renewal (Section~\ref{sec:construction}).
+\item A security argument that reduces forward non-frameability to hash collision resistance, the witness quorum and Tardos's false-accusation bound (Section~\ref{sec:security}; \PENDING{full proof}).
+\item Inventory-driven renewal: ECDAT's signed cryptographic bill of materials (CBOM) identifies legacy dependencies, and the evidence objects that depend on them are renewed (Section~\ref{sec:ecdat}).
+\end{enumerate}
+
+\section{Model}\label{sec:model}
+\textbf{Parties.} The parties are a distributor $D$, recipients $R_1,\dots,R_N$, a log operator, $n$ witnesses and a verifier (a judge).
+\textbf{Bounded compromise.} At release time, all primitives are secure. After a known epoch $\tau$, the adversary may forge signatures of the legacy schemes (classical, and optionally lattice-based). Hash functions, and the SLH-DSA instance used for renewal~\cite{bernstein2019sphincs}, are assumed to remain secure. This is \emph{not} a claim of security against arbitrary compromise.
+\textbf{Quantum margin.} Generic quantum collision search costs roughly $2^{n/3}$ queries~\CN. The binding commitments therefore use a 384-bit hash (SHA-384 or SHA3-384), and we state the margin explicitly.
+\textbf{Witnesses.} Each checkpoint needs $k$ of $n$ witness signatures, at most $f$ witnesses are Byzantine, and $2k-n>f$, so any two accepted checkpoints share an honest witness~\cite{syta2016}. Equivocation is detected through gossip of signed tree heads~\cite{melara2015coniks}.
+\textbf{Distributor.} \KG{choose (i) or (ii).} Option~(i): $D$ is trusted at release and may be malicious later. Option~(ii): client-side embedding~\cite{bianchi2014}, so that $D$ never learns the full marked copy. This draft is written for option~(i). Under option~(i), $D$ can leak a recipient's copy itself, and the paper must state this limit.
+
+\section{Definitions}\label{sec:defs}
+\begin{definition}[Assignment integrity]
+No probabilistic polynomial-time adversary, even after epoch $\tau$, can make the verifier accept that codeword $c'\neq c$ was assigned to $R$, when the log committed $(R,c)$ before release, except with negligible probability.
+\end{definition}
+\begin{definition}[Receipt integrity]
+The verifier accepts ``$R$ received copy $i$'' only if a receipt for copy $i$ was acknowledged by $R$ and was anchored in the log before $\tau$.
+\end{definition}
+\begin{definition}[Attribution soundness]
+For a leaked artefact $y$, the probability that an accusation of an innocent recipient verifies is at most $\varepsilon$. This holds against coalitions of up to $c_0$ recipients \emph{and} against a malicious accuser who chooses $y$ after seeing all copies.
+\end{definition}
+\emph{Forward non-frameability} is the conjunction of the three properties, holding at any verification time $T>\tau$. \TBM{formal security games (experiment definitions with oracles).}
+
+\section{Construction}\label{sec:construction}
+\textbf{Hash-only binding.} At release, the commitment $H(\mathit{dom}\,\|\,R\,\|\,c\,\|\,r)$ is appended to an append-only Merkle log with inclusion and consistency proofs (RFC~9162~\CN; Merkle~\cite{merkle1987}, Crosby--Wallach~\cite{crosby2009}). Signatures timestamp tree heads but never bind codewords.
+\textbf{Pre-committed accusation.} Before the first copy is released, the Tardos bias vector $p$ and the threshold $Z$ are committed in the log~\cite{tardos2008}. At accusation, $(p,Z)$ is opened, and anyone can recompute every recipient's score. The distributor cannot tune $p$ or $Z$ after seeing $y$. A fresh $p$ is used for each epoch, because opening $p$ exposes it.
+\textbf{Receipts.} Each session yields a signed receipt (document, session, time, log index) appended to the log. The receipt signature uses ML-DSA-65~\cite{ducas2018dilithium}. Key release for the document can be gated on verified proofs, a building block from accountable decryption~\cite{ryan2017accdec,li2024accdec}. Keys are encapsulated with ML-KEM-768~\cite{bos2018kyber} and derived with HKDF~\cite{krawczyk2010hkdf}.
+\textbf{Renewal.} Before epoch $\tau$, tree heads are anchored by hash into independent temporal evidence (witnessed heads and a hash-chained beacon), and renewed with SLH-DSA in the style of RFC~4998 hash-tree renewal~\CN~\cite{meng2021lts,meng2022lts}. A new signature alone does not prove historical time, so the anchor must exist before the old primitive weakens.
+\textbf{Decoder.} The decoder outputs ``inconclusive'' whenever the score evidence is below the committed threshold.
+
+\section{Security Argument}\label{sec:security}
+\begin{theorem}[informal]
+Under the bounded-compromise model, if $H$ is collision-resistant, the witness quorum satisfies $2k-n>f$, and the Tardos code achieves false-accusation probability $\varepsilon$ for coalitions of size up to $c_0$, then the construction achieves forward non-frameability with frameability probability at most $\varepsilon+\mathrm{negl}$.
+\end{theorem}
+\PENDING{reduction for each property; in particular, that the pre-committed $(p,Z)$ preserves Tardos's bound against a malicious accuser, not only against colluders.}
+
+\section{ECDAT and Inventory-Driven Renewal}\label{sec:ecdat}
+ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) scans source code, binaries and containers for cryptographic usage and emits a signed CycloneDX CBOM~\cite{hess2026cbom}. The contribution is its evaluation, not CBOM generation itself: asset-level precision, recall and F1 against seeded ground truth, with IBM CBOMkit~\cite{cbomkit} as the baseline and with reference to related CBOM and static-analysis work~\cite{grover2026pqcbom,kruger2017cognicrypt,rahaman2019cryptoguard,egele2013,zhang2026pqcse}. Renewal is joined to the inventory as follows:
+\begin{enumerate}
+\item the CBOM flags a legacy dependency;
+\item a policy selects the evidence objects that depend on it;
+\item LeakTrace renews them;
+\item an independent verifier checks both the original release and the renewal chain.
+\end{enumerate}
+
+\section{Implementation Status}\label{sec:impl}
+Implemented and tested: an append-only Merkle log with RFC~9162 inclusion and consistency proofs and exhaustive tests. In progress: receipts, the PQ core (with test vectors traceable to FIPS~203/204), witness cosigning, the key-release gate, the pre-committed accusation, the watermark decoder, and the ECDAT scanner.
+
+\section{Evaluation Plan}\label{sec:eval}
+\textbf{LeakTrace experiments:}
+\begin{itemize}
+\item E1 log integrity;
+\item E2 witness equivocation;
+\item E3 a \emph{simulated} compromise of the legacy signature scheme (a real quantum break is never claimed);
+\item E4 false accusation versus coalition size;
+\item E5 collusion and document transformations;
+\item E6 renewal across an algorithm migration;
+\item E7 latency;
+\item E8 scale, at $10^3$ to $10^6$ records.
+\end{itemize}
+\textbf{ECDAT experiments:} source, binary, container, runtime and obfuscated targets, independent ground truth, CBOM schema validity, and performance.
+All rates are reported with 95\% confidence intervals over at least three runs. \TBM{all results.}
+
+\begin{table}[t]
+\caption{Planned headline results (placeholders, no data yet).}\label{tab:res}
+\centering\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Measure & LeakTrace & Baseline\\
+\midrule
+False accusation (coalition $c_0$) & \TBM{} & \TBM{}\\
+Inconclusive rate & \TBM{} & --\\
+Renewal cost per $10^6$ records & \TBM{} & --\\
+ECDAT F1 (source / binary / container) & \TBM{} & \TBM{} (CBOMkit)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations and Threats to Validity}
+\begin{itemize}
+\item Under option~(i), a distributor that leaks a copy itself is not prevented.
+\item Watermark robustness to editing and reformatting is a signal-processing question, outside the novelty claim.
+\item Attribution is statistical. A match is evidence that supports an investigation, not proof that a specific person acted.
+\item Simulated compromise (E3) cannot capture every real cryptanalytic break.
+\end{itemize}
+
+\section{Related Work}\label{sec:related}
+\textbf{Traitor tracing and fingerprinting.} \cite{chor1994,chor2000,boneh1998,tardos2008}. \textbf{Asymmetric and buyer--seller schemes.} \cite{pfitzmann1996asym,pfitzmann1997asym,charpentier2011,kiayias2015,bianchi2014,frattolillo2020,chen2026wmcommit}. \textbf{Accountable decryption.} \cite{ryan2017accdec,li2024accdec}. \textbf{Transparency logs and witnesses.} \cite{merkle1987,crosby2009,melara2015coniks,syta2016}. \textbf{Long-term evidence.} \cite{meng2021lts,meng2022lts,wathiqa}. \textbf{Post-quantum signed logs, receipts and migration.} \cite{fugkeaw2026,bailey2026,mosca2018,ott2019,nather2024,hasan2024pqcmig,garciacid2024}. \textbf{Data lineage.} \cite{backes2015lineage}.
+\textbf{Novelty boundary.} Title and abstract searches (OpenAlex, web; 3 Dec 2026) and an external assessment did not find a definition of accusation soundness after a later break of the public-key primitives. The closest works have not yet been read in full, and IACR ePrint and DBLP chases are outstanding. The claim stays a candidate.
+
+\section{Ethical Considerations}
+Evaluation uses synthetic documents and synthetic recipients only. The main ethical risk is deployment: a false match could implicate an innocent person. The design answers this with an inconclusive decoder, measured false-accusation rates and explicit wording that a match is not proof. A real deployment that identifies people needs its own lawful basis and notice to recipients, and is outside this study. \KG{cite the ethics committee's written confirmation (docs/ethics/).}
+
+\section{Conclusion}
+Leak-attribution evidence must outlive the cryptography under which it was created. This draft defines what that means, and builds evidence that depends only on hashes and a witness quorum. Proofs and experiments follow.
+
+\section*{Acknowledgment}
+\textbf{Use of AI-generated content.} Claude (Anthropic) was used to draft the text of all sections of this manuscript from the author's project notes, and to write parts of the LeakTrace code and tests. An external AI-assisted novelty assessment supplied by the author informed the positioning in Sections~\ref{sec:model}--\ref{sec:construction}. The author reviewed, edited and takes responsibility for all content. \KG{confirm; funding; conflicts of interest: none [confirm].}
+
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+\end{document}
