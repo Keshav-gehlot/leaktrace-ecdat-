@@ -23,7 +23,7 @@ Sources:
 5. **Conflict of interest.** A COI statement is always included, even "The authors declare no conflict of interest". List funding sources.
 6. **Prior and parallel work.** No simultaneous submission. Disclose and cite our own related preprints or conference versions and say what is new. Preprints carry the IEEE notice.
 7. **Human subjects.** If any person other than the authors takes part, or their data is used, get approval from SRMIST's Institutional Ethics Committee first, plus informed consent, and name the committee in the paper (IEEE policy).
-8. **Privacy and law.** Comply with India's IT Act 2000 and the Digital Personal Data Protection Act 2023 (*legal reading not done; confirm with the institution*). No personal data in the repo. Use synthetic or consented data only.
+8. **Privacy and law.** Comply with India's IT Act 2000 and the Digital Personal Data Protection Act 2023 (read 3 Dec 2026 – see LEGAL_NOTES.md; *not legal advice, confirm with the institution*). No personal data in the repo. Use synthetic or consented data only.
 9. **Dual-use security research.** Follow the Menlo Report principles:
    - respect for persons;
    - beneficence;

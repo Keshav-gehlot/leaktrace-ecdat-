@@ -13,6 +13,8 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - [ ] Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes
 - [ ] Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF
 - [ ] Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission
+- [ ] Legal points in LEGAL_NOTES.md confirmed in writing by SRMIST legal cell or guide (Keshav)
+- [ ] Supervisor review reply recorded in SUPERVISOR_REVIEW.md (decision + must-fix list) (Keshav)
 - [ ] Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked
 - [ ] Novelty stated against closest work (TIFS rejects "straightforward combinations" without review) – docs/NOVELTY.md
 - [ ] Problem and threat model stated precisely (adversary powers, trust in log operator, witnesses, key holder)

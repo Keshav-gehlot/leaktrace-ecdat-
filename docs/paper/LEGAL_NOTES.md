@@ -1,0 +1,57 @@
+# Legal notes for the paper
+
+**Not legal advice.** These are research notes made by an AI assistant (Claude, Anthropic) on 3 Dec 2026 from the sources listed in §4. They tell Keshav what the rules say and what to ask. A person qualified to advise (SRMIST's legal cell, the guide, or counsel) must confirm them before any experiment that depends on them. Until then every conclusion below is labelled `reasoning`, meaning nobody qualified has checked it.
+
+## 1. Rules that apply to every project
+
+### 1.1 Information Technology Act, 2000: sections 43, 66 and 72A (read directly)
+- **Section 43** makes a person liable to pay compensation if, **"without permission of the owner or any other person who is in charge of"** a computer, system or network, they (a) access it, (b) download, copy or extract data from it, (c) introduce a contaminant or virus, (d) damage it, (e) disrupt it, or (f) deny access to it, among other acts.
+- **Section 66:** doing any section 43 act **"dishonestly or fraudulently"** is an offence, punishable by up to three years' imprisonment, a fine of up to ₹5 lakh, or both.
+- **Section 72A:** a person who, **while providing services under a lawful contract**, obtains personal information and discloses it without consent, intending or knowing it is likely to cause wrongful loss or gain, is liable to a penalty of up to ₹25 lakh. The current text says "penalty", not imprisonment.
+- **What this means here (`reasoning`):** every test must run on systems we own, or for which the owner gave written permission. Keep that permission with the experiment log. The permission is what keeps an experiment outside section 43.
+
+### 1.2 Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025
+- **Commencement:** the obligations that matter for research (sections 3–17, including the section 17 exemptions, and Rules 3 and 5–16) start **18 months after the Rules were published on 13 Nov 2025**. The Government's own press release PIB 2336151 (14 Nov 2026) gives **13 May 2027**. One secondary summary (DSCI) says 13 March 2027; it disagrees with the 18-month wording and the PIB date, so it is not used. Until that date those sections are not yet in force (source: dpdprules.org, which quotes the Gazette).
+- **Section 44(2)** omits IT Act section 43A on the same date. Until then, section 43A and the SPDI Rules 2011 still apply to a body corporate handling sensitive personal data. **The SPDI Rules were not read.**
+- **Research exemption, section 17(2)(b) (read directly, verbatim quote):** the Act does not apply to processing "necessary for research, archiving or statistical purposes if the personal data is not to be used to take any decision specific to a Data Principal and such processing is carried on in accordance with such standards as may be prescribed".
+- **Rule 16 + Second Schedule:** the prescribed standards are:
+  - lawful processing;
+  - only for the research purpose;
+  - limited to the personal data necessary;
+  - reasonable efforts at accuracy;
+  - kept only as long as needed;
+  - reasonable security safeguards against breach;
+  - accountability of whoever decides the purpose and means.
+  The Second Schedule was read on a secondary site (dpdpa.com); the official Gazette PDF was not opened.
+- **What this means here (`reasoning`):** design every study to meet those seven standards now, before 13 May 2027, so nothing has to change on that date. The exemption covers research only. **It does not cover any use that takes a decision about a specific person.**
+- **Ethics approval comes in addition to the law, not instead of it.** IEEE policy and SRMIST both require ethics committee approval and consent for studies with people, whatever DPDP says.
+
+### 1.3 SRMIST ethics committee (read directly from srmist.edu.in)
+- B.Tech projects go to the **SRM MCH&RC Institute Ethics Sub-Committee (Human Studies)** using **Form A**.
+- **Submission:** 10 copies of the proforma and consent forms, each in 2 parts, in **English and Tamil**, sent to the **Member Secretary, Ethics (Human) Committee, Dept of Pharmacology, SRM MCH&RC**.
+- **Prerequisite:** Form A asks for the **date of approval by the SRM Scientific Committee**, which has to come first.
+- **Search limit:** the search found no separate ethics committee for the College of Engineering and Technology. Ask your guide whether one exists.
+
+## 2. LeakTrace
+- **DPDP (`reasoning`):** tracing a leak to a recipient **is** "a decision specific to a Data Principal". The section 17(2)(b) research exemption therefore covers the research evaluation, on synthetic recipients and documents, but **not** a deployment that names real leakers.
+- **Deployment:** that would need another lawful basis under the Act (consent, or a section 7 "legitimate use" such as employment). **Section 7 was not read for these notes.** Say this in the paper's Ethics section.
+- **Embedding marks:** only in documents the organisation owns, after telling recipients that documents are fingerprinted.
+- **Evaluation data:** synthetic recipients and documents only. No real staff data.
+
+## 3. What Keshav must still confirm (only a person can)
+1. Ask SRMIST's legal cell or your guide to confirm §1–§2. Get the answer in writing and keep it with the paper's ethics records.
+2. Ask your guide whether studies by CET students use the SRM MCH&RC ethics sub-committee or a separate committee.
+3. Before 13 May 2027, re-check that the DPDP commencement date has not changed.
+
+## 4. Sources (3 Dec 2026)
+| Source | Access | Notes |
+|---|---|---|
+| AWS Penetration Testing policy, aws.amazon.com/security/penetration-testing/ | read-directly | page updated 17 Nov 2026 |
+| Microsoft Security Testing Rules of Engagement, microsoft.com/en-us/msrc/pentest-rules-of-engagement | read-directly | |
+| IT Act 2000 ss. 43, 66, 72A: indiacode.ecourtsindia.com (republishes India Code; text as on 2 Dec 2026) | read-directly (secondary) | official indiacode.nic.in PDF blocked from this container |
+| DPDP Act 2023 s. 17: verbatim on dpdprules.org; MeitY Gazette PDF excerpt via search summary | read-directly (secondary) + search-summary | official PDF not opened |
+| DPDP Rules 2025 r. 16 and commencement: dpdprules.org (quotes Gazette G.S.R. 846(E) and PIB 2336151) | read-directly (secondary) | |
+| DPDP Rules 2025 Second Schedule: dpdpa.com/schedule/schedule2.html | read-directly (secondary) | official Gazette not opened |
+| DSCI summary of DPDP Rules 2025 (dsci.in) | read-directly | gives 13 Mar 2027 for commencement; conflicts with Gazette and PIB, not used |
+| SRMIST IEC page, Form A, consent template (srmist.edu.in, webstor.srmist.edu.in) | read-directly | |
+| **Not read:** SPDI Rules 2011, DPDP s. 7, Spotify Developer Terms, WhatsApp Terms of Service, the dataset licence (NTP) | — | |
