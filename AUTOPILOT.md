@@ -2,7 +2,7 @@
 
 "Evidence That Outlives Its Cryptography". LeakTrace and ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) stay separable modules.
 
-**Target venue:** IEEE Transactions on Information Forensics and Security (TIFS, Q1, rolling); alternative IEEE Transactions on Dependable and Secure Computing (TDSC). IEEE double-column template (IEEEtran journal mode); page limit and blind/single-anonymous rule to confirm from the official author guidelines. Keshav decided 4 Dec 2026: all papers go to IEEE venues.
+**Target venue:** IEEE Transactions on Information Forensics and Security (TIFS, Q1, rolling; IEEEtran journal, 10-pt double column; ≤13 pages first submission / ≤16 revised, all references included; abstract 150–250 words; single-anonymized review, no anonymisation; EDICS required) – rules in docs/paper/IEEE_AUTHOR_GUIDELINES.md (read 4 Dec 2026); alternative IEEE TDSC.
 **Readiness:** draft – Merkle log foundation only; no experiments, no paper text yet
 **Novelty (candidate):** forward non-frameability – leak accusations stay sound after release-time public-key crypto is broken. See docs/NOVELTY.md (v2, includes external assessment)
 **Working title:** Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak Attribution and Inventory-Driven Evidence Renewal

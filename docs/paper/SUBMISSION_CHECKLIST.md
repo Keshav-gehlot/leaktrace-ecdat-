@@ -1,8 +1,12 @@
-# Submission checklist (Q1/Q2 security venues)
+# Submission checklist — IEEE TIFS (rules: docs/paper/IEEE_AUTHOR_GUIDELINES.md)
 
 Acceptance can't be guaranteed; this list covers what reviewers reject papers for.
 
-- [ ] Target venue confirmed; template, page limit and anonymity rules applied
+- [x] Target venue: IEEE TIFS (Keshav: all papers to IEEE, 4 Dec 2026); single-anonymized review, so no anonymisation
+- [ ] IEEEtran journal template, 10-pt; ≤13 pages at first submission (≤16 revised), references included; supplementary ≤6 pages
+- [ ] Abstract 150–250 words, no abbreviations, equations or references; EDICS chosen
+- [ ] AI-generated content disclosed in Acknowledgments (system, sections, how used)
+- [ ] Novelty stated against closest work (TIFS rejects "straightforward combinations" without review) – docs/NOVELTY.md
 - [ ] Problem and threat model stated precisely (adversary powers, trust in log operator, witnesses, key holder)
 - [ ] Gap stated against the closest prior work in docs/REFERENCES.md, with citations verified
 - [ ] Every security claim either proved, argued under a named assumption, or tested; nothing claimed beyond evidence
