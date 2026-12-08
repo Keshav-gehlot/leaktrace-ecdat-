@@ -28,6 +28,7 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - [ ] Internal adversarial review done before submission
 
 ## Recorded 3 Dec 2026
-- Page counts: full 5, condensed 5 (IEEEtran journal).
+- Page counts: full 5, condensed 5 (IEEEtran journal; rebuilt 9 Dec 2026 after the reference update).
+- 2021+ reference rule (Keshav, 9 Dec 2026): applied 9 Dec 2026 – 22 of 38 printed references from 2021+, 15 pre-2021 kept as original sources, 1 undated software entry; see docs/REFERENCES.md. New references are metadata-checked only, not yet read in full.
 - Abstract 215 words (TIFS 150–250); symbols and the ECDAT abbreviation removed from the abstract on 3 Dec 2026.
 - Pre-registration: EXPERIMENT_PLAN.md drafted 3 Dec 2026; not frozen (Keshav fills the [Keshav: …] fields, then records date + commit).

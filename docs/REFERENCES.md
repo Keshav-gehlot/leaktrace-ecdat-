@@ -14,7 +14,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 ## The gap we are trying to fill
 **LeakTrace.** *Updated 3 Dec 2026 after a prior-art check – see [NOVELTY.md](NOVELTY.md).* Proof-gated key release (accountable decryption: Ryan 2017; Li et al., TIFS 2024), watermark commitments on a ledger (Frattolillo 2020–2025; Chen et al. 2026), non-frameable Tardos fingerprinting (Charpentier et al. 2011; Kiayias et al. 2015) and post-quantum signed logs (Bailey 2026; Fugkeaw et al. 2026) all already exist, so combining them is not a novelty. The candidate gap is **forward non-frameability**: in the work found, the soundness of a traitor accusation rests on public-key assumptions (homomorphic encryption, oblivious transfer, ZK, ECDSA), and no scheme defines or keeps accusation soundness after those primitives are broken. Note: the Wathīqa IETF draft already preserves *data* evidence across algorithm breaks, so the claim is limited to the recipient-specific attribution chain (assignment, receipt, accusation). LeakTrace aims to do that with hash-only codeword binding in a witnessed Merkle log, a Tardos bias vector and threshold committed before release (a verifiable, non-tunable accusation), and SLH-DSA evidence renewal. Working position until a systematic review confirms it.
 
-**ECDAT.** Crypto-misuse detectors (CryptoGuard, CogniCrypt, Egele et al.) find bugs in how APIs are used; CBOM work standardises the inventory format. The gap ECDAT targets is **measured discovery quality**: scanning source, binaries *and* containers against **seeded ground truth**, reporting **precision/recall**, and emitting a **signed CycloneDX CBOM** — then running it on LeakTrace itself.
+**ECDAT.** Crypto-misuse detectors (Zhang et al. 2022; CamBench 2022; Xia et al. 2025) find bugs in how APIs are used; CBOM work standardises the inventory format. The gap ECDAT targets is **measured discovery quality**: scanning source, binaries *and* containers against **seeded ground truth**, reporting **precision/recall**, and emitting a **signed CycloneDX CBOM** — then running it on LeakTrace itself.
 
 ## Related work by theme
 
@@ -103,3 +103,11 @@ Google Scholar result pages were read through a web scraper; ACM DL was searched
 - [ ] Read Hess (2026) and other 2024–2026 CBOM/crypto-discovery tools (several recent ones are preprints only) and compare ECDAT's evaluation against them.
 
 BibTeX for every paper above: `docs/references.bib`.
+
+## 2021+ reference rule (9 Dec 2026)
+Keshav's rule: cite papers from 2021 or later; keep a pre-2021 reference only when it is the original source of an algorithm, technology or standard the paper uses. Applied to the paper on 9 Dec 2026 (every new entry checked against OpenAlex/arXiv by DOI or arXiv id; title, authors and year matched).
+- **Replaced:** Kyber 2018 → FIPS 203 (2024); Dilithium 2018 → FIPS 204 (2024); SPHINCS+ 2019 → FIPS 205 (2024); Frattolillo 2020 → Frattolillo 2021 and Li et al. 2023; Egele 2013, CogniCrypt 2017, CryptoGuard 2019 → Zhang et al. 2022 (TSE), CamBench 2022, Xia et al. 2025.
+- **Dropped (covered by 2021+ refs already cited):** Mosca 2018, Ott 2019; Chor et al. 2000 (journal version of the 1994 original); Pfitzmann–Waidner 1997 (follow-up of the 1996 original).
+- **Added where the paper had [CITATION NEEDED]:** RFC 9162 (2021); FIPS 205 for the SLH-DSA-SHA2-256s security category.
+- **Kept as original sources:** Merkle 1987; Chor et al. 1994; Boneh–Shaw 1998; Tardos 2008; Pfitzmann–Schunter 1996; Crosby–Wallach 2009; Krawczyk 2010 (HKDF); Charpentier 2011, Bianchi–Piva 2014, Bianchi et al. 2015, Kiayias et al. 2015 (closest prior art named in NOVELTY.md); Melara 2015 (CONIKS); Syta 2016 (witness cosigning); Ryan 2017 (accountable decryption); Backes 2015 (LIME data lineage).
+- Printed reference list after the change: 38 entries, 22 from 2021+, 15 pre-2021 originals, 1 undated software entry (CBOMkit). This is a metadata check, not a reading: each new reference still has to be read before submission, and the independent audit's publisher-level verification is still open.
