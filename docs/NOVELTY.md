@@ -52,6 +52,7 @@ The old gap statement claimed a combination of features. Two of them are already
   - Tardos code accusation verifiable judge commitment
   - lattice-based traitor tracing quantum
 - **Web (Firecrawl), 3 Dec 2026:** Tardos + transparency/Merkle + non-frameability + post-quantum (0 results); quantum risk to leak-attribution evidence (only industry blogs, no papers).
+- **OpenAlex (title search), 9 Dec 2026 (nightly refresh):** "post-quantum traitor tracing fingerprinting non-frameability"; "forward security leak attribution watermark accountability quantum". 20 results; titles only were read, and none meets the kill criterion on its title. One lead to read before any further claim: "Public Sealed Vault: Publicly Committed, Quorum-Unsealable Evidence from Inverted MultiPad" (Zenodo, 2026, doi:10.5281/zenodo.20791420, not peer-reviewed; quorum-opened committed evidence is close to the accusation-time opening design). Zenodo is not reachable from the build environment. This refresh does not show the claim is new: candidate claim unchanged.
 - **Not done yet:**
   - full-text reading of Charpentier 2011, Kiayias 2015, Bianchi–Piva 2014 and Chen 2026, to confirm which assumptions each relies on (the observation in §2 is from titles and abstracts);
   - IACR ePrint, DBLP and a backward/forward citation chase from Pfitzmann–Schunter 1996 and Tardos 2008.
