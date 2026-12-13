@@ -1,0 +1,138 @@
+"""Signed tree heads (STHs) and k-of-n witness cosigning.
+
+The log operator signs (tree size, root, time). A witness cosigns an STH only after it
+has checked the operator's signature and, against the last head it cosigned, either a
+consistency proof (the log only grew) or equality (same size, same root). So a witness
+never cosigns a rollback or a fork, and a second root for a size it has already seen is
+kept as equivocation evidence: two operator-signed heads that cannot both be honest.
+
+A verifier accepts an STH when the operator signature holds and at least k distinct
+known witnesses cosigned it. W4 in docs/NOVELTY.md needs n witnesses, k per head and at
+most f Byzantine with 2k - n > f; ``quorum_ok`` checks that rule, nothing here proves it
+sufficient. Gossip between witnesses, availability and recovery are not built yet.
+
+Encoding and signatures reuse receipts.py (length-prefixed fields, ``Signer``,
+``VERIFIERS``), so the Ed25519 placeholder is swapped for ML-DSA-65 in one place.
+"""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, replace
+from typing import Mapping, Sequence
+
+from .merkle import sha256, verify_consistency
+from .receipts import VERIFIERS, Signer, _field, key_id
+
+STH_TAG = b"leaktrace/sth/v1"
+COSIG_TAG = b"leaktrace/cosig/v1"
+
+
+class WitnessError(ValueError):
+    pass
+
+
+class EquivocationError(WitnessError):
+    """The operator signed two different roots for one tree size."""
+
+    def __init__(self, seen: "SignedTreeHead", conflicting: "SignedTreeHead") -> None:
+        super().__init__(f"two roots signed for tree size {seen.tree_size}")
+        self.seen, self.conflicting = seen, conflicting
+
+
+def _verify(alg: str, public_key: bytes, kid: bytes, message: bytes, signature: bytes) -> bool:
+    verifier = VERIFIERS.get(alg)
+    return verifier is not None and key_id(alg, public_key) == kid and verifier(public_key, message, signature)
+
+
+@dataclass(frozen=True)
+class SignedTreeHead:
+    tree_size: int
+    root: bytes
+    timestamp: int   # Unix seconds, UTC
+    alg: str
+    key_id: bytes
+    signature: bytes
+
+    def body(self) -> bytes:
+        if not (0 <= self.tree_size < 2**63 and 0 <= self.timestamp < 2**63):
+            raise WitnessError("tree_size and timestamp must be non-negative 64-bit integers")
+        return (STH_TAG + _field(self.alg.encode()) + _field(self.key_id) + _field(self.root)
+                + struct.pack(">QQ", self.tree_size, self.timestamp))
+
+
+@dataclass(frozen=True)
+class Cosignature:
+    alg: str
+    key_id: bytes
+    signature: bytes
+
+
+def sign_tree_head(log, signer: Signer, timestamp: int) -> SignedTreeHead:
+    unsigned = SignedTreeHead(log.size, log.root(), timestamp, signer.alg,
+                              key_id(signer.alg, signer.public_key()), b"")
+    return replace(unsigned, signature=signer.sign(unsigned.body()))
+
+
+def verify_tree_head(sth: SignedTreeHead, log_public_key: bytes) -> bool:
+    try:
+        body = sth.body()
+    except WitnessError:
+        return False
+    return _verify(sth.alg, log_public_key, sth.key_id, body, sth.signature)
+
+
+def _cosig_message(sth: SignedTreeHead) -> bytes:
+    return COSIG_TAG + _field(sth.body()) + _field(sth.signature)
+
+
+class Witness:
+    """Cosigns heads of one log. ponytail: state is in memory; a real witness persists
+    ``latest`` and ``evidence`` before returning a cosignature."""
+
+    def __init__(self, signer: Signer, log_public_key: bytes, hasher=sha256) -> None:
+        self.signer, self.log_public_key, self.hasher = signer, log_public_key, hasher
+        self.latest: SignedTreeHead | None = None
+        self.evidence: list[tuple[SignedTreeHead, SignedTreeHead]] = []
+
+    def cosign(self, sth: SignedTreeHead, consistency_proof: Sequence[bytes] = ()) -> Cosignature:
+        if not verify_tree_head(sth, self.log_public_key):
+            raise WitnessError("operator signature does not verify")
+        last = self.latest
+        if last is not None:
+            if sth.tree_size < last.tree_size:
+                raise WitnessError("rollback: tree is smaller than the last cosigned head")
+            if sth.tree_size == last.tree_size:
+                if sth.root != last.root:
+                    self.evidence.append((last, sth))
+                    raise EquivocationError(last, sth)
+            elif last.tree_size == 0:
+                pass   # every tree extends the empty tree
+            elif not verify_consistency(last.tree_size, sth.tree_size, last.root, sth.root,
+                                        consistency_proof, self.hasher):
+                raise WitnessError("consistency proof from the last cosigned head fails")
+        self.latest = sth
+        return Cosignature(self.signer.alg, key_id(self.signer.alg, self.signer.public_key()),
+                           self.signer.sign(_cosig_message(sth)))
+
+
+def quorum_ok(n: int, k: int, f: int) -> bool:
+    """Parameter rule from NOVELTY.md W4: 1 <= k <= n, 0 <= f, and 2k - n > f."""
+    return 1 <= k <= n and f >= 0 and 2 * k - n > f
+
+
+def verify_witnessed(sth: SignedTreeHead, log_public_key: bytes, cosignatures: Sequence[Cosignature],
+                     witness_keys: Mapping[bytes, tuple[str, bytes]], k: int) -> bool:
+    """Operator signature valid and >= k distinct known witnesses cosigned this head.
+
+    ``witness_keys`` maps key ID -> (alg, public key). Unknown keys, bad signatures and
+    repeats from one witness do not count.
+    """
+    if k < 1 or k > len(witness_keys) or not verify_tree_head(sth, log_public_key):
+        return False
+    message, good = _cosig_message(sth), set()
+    for c in cosignatures:
+        known = witness_keys.get(c.key_id)
+        if known and known[0] == c.alg and _verify(c.alg, known[1], c.key_id, message, c.signature):
+            good.add(c.key_id)
+    return len(good) >= k
