@@ -173,3 +173,53 @@ def scan(index: Index, urls: Iterable[str], fetch: Fetch, log: MerkleLog,
         for m in index.match(text):
             found.append((url, m, record_finding(log, m.doc_id, text.encode(), url, seen_at)))
     return found
+
+
+def http_fetch(url: str, timeout: float = 20, max_bytes: int = 2 * 1024 * 1024) -> tuple[int, str]:
+    """Real fetcher for crawl(): GET with our user agent, size-capped; (0, "") on network errors."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (https only, checked by crawl)
+            return r.status, r.read(max_bytes).decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except (urllib.error.URLError, OSError, ValueError):
+        return 0, ""
+
+
+def scan_to_server(urls: Iterable[str], fetch: Fetch, http, now: int) -> list[dict]:
+    """Public scan against the central server: fingerprints from GET /prints,
+    each copy found sent to POST /findings/public. `http(method, path, body)` -> JSON."""
+    index = Index.load(http("GET", "/prints", None))
+    sent = []
+    for url, text in crawl(urls, fetch):
+        for m in index.match(text):
+            f = {"doc_id": m.doc_id, "source": url, "sha384": DEFAULT_HASHER(text.encode()).hex(),
+                 "containment": round(m.containment, 3), "seen_at": now}
+            http("POST", "/findings/public", f)
+            sent.append(f)
+    return sent
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+    import json
+    import os
+    import time
+
+    from .agent import _http
+    ap = argparse.ArgumentParser(description="LeakWatch public scan: crawl public pages, report copies to the central server")
+    ap.add_argument("command", choices=["scan"])
+    ap.add_argument("--urls", required=True, help="file with one https URL per line")
+    ap.add_argument("--server", required=True, help="central server URL; admin token from env LEAKTRACE_ADMIN_TOKEN")
+    a = ap.parse_args(argv)
+    token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
+    urls = [u.strip() for u in open(a.urls) if u.strip() and not u.startswith("#")]
+    sent = scan_to_server(urls, http_fetch, lambda m, p, b: _http(a.server, token, m, p, b), int(time.time()))
+    print(json.dumps({"urls": len(urls), "findings": len(sent)}))
+
+
+if __name__ == "__main__":
+    main()

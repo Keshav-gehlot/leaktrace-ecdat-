@@ -1,23 +1,52 @@
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
+import uuid
 
 import pytest
 
+from leaktrace import testmark
 from leaktrace.agent import Agent, _http
-from leaktrace.central import Central, CentralError, make_server
-from leaktrace.leakwatch import Index
+from leaktrace.central import Central, CentralError, cosign_remote, make_server
+from leaktrace.gate import KeyReleaseGate
+from leaktrace.leakwatch import Index, scan_to_server
+from leaktrace.pqcore import MLDSASigner
+from leaktrace.receipts import key_id
+from leaktrace.witness import Witness
 
-from test_leakwatch import synthetic_doc
+from test_leakwatch import FakeWeb, synthetic_doc
 
 ADMIN = "admin-token-for-tests-only"
 SHA = "ab" * 48
+DIST, LOGK = MLDSASigner(seed=b"d" * 32), MLDSASigner(seed=b"l" * 32)
+W1, W2 = MLDSASigner(seed=b"1" * 32), MLDSASigner(seed=b"2" * 32)
+MARK = b"test-only-mark-key"
+PG = os.environ.get("LEAKTRACE_TEST_PG")  # e.g. postgresql://postgres@localhost/postgres
+
+
+def _pg_db():
+    """A fresh schema per test, so tests never see each other's rows."""
+    import psycopg
+    schema = "t" + uuid.uuid4().hex[:12]
+    with psycopg.connect(PG, autocommit=True) as c:
+        c.execute(f"CREATE SCHEMA {schema}")
+    return f"{PG}{'&' if '?' in PG else '?'}options=-csearch_path%3D{schema}"
+
+
+@pytest.fixture(params=["sqlite"] + (["postgres"] if PG else []))
+def dbpath(request, tmp_path):
+    return str(tmp_path / "lt.db") if request.param == "sqlite" else _pg_db()
+
+
+def open_central(path):
+    return Central(path, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, testmark_key=MARK)
 
 
 @pytest.fixture
-def central(tmp_path):
-    return Central(tmp_path / "lt.db", clock=lambda: 1766300000)
+def central(dbpath):
+    return open_central(dbpath)
 
 
 def test_everything_about_a_person_is_on_their_timeline(central):
@@ -34,30 +63,30 @@ def test_everything_about_a_person_is_on_their_timeline(central):
     assert [e["kind"] for e in central.timeline(bob)] == ["account.created", "document.released"]
 
 
-def test_every_event_is_in_the_log_and_survives_restart(tmp_path):
-    c = Central(tmp_path / "lt.db")
+def test_every_event_is_in_the_log_and_survives_restart(dbpath):
+    c = open_central(dbpath)
     a = c.create_account("Alice")
     c.register_document("DOC-A", "t", synthetic_doc(1))
     c.record_release("DOC-A", a, "s")
     size, root = c.log.size, c.log.root()
     assert size == 3
-    again = Central(tmp_path / "lt.db")
+    again = open_central(dbpath)
     assert (again.log.size, again.log.root()) == (size, root)
 
 
-def test_edited_or_deleted_rows_break_the_log(tmp_path):
-    c = Central(tmp_path / "lt.db")
-    a = c.create_account("Alice")
-    c.create_account("Bob")
-    assert c.verify_log()
-    c.db.execute("UPDATE events SET entry = ? WHERE idx = 0", (b"forged",))
-    assert not c.verify_log()
-    c2 = Central(tmp_path / "lt2.db")
-    c2.create_account("A")
-    c2.create_account("B")
-    c2.db.execute("DELETE FROM events WHERE idx = 0")
-    assert not c2.verify_log()
-    assert a == 1
+def test_edited_row_breaks_the_log(central):
+    central.create_account("Alice")
+    central.create_account("Bob")
+    assert central.verify_log()
+    central.db.q("UPDATE events SET entry = ? WHERE idx = 0", (b"forged",))
+    assert not central.verify_log()
+
+
+def test_deleted_row_breaks_the_log(central):
+    central.create_account("Alice")
+    central.create_account("Bob")
+    central.db.q("DELETE FROM events WHERE idx = 0")
+    assert not central.verify_log()
 
 
 def test_failed_operation_leaves_no_trace(central):
@@ -84,7 +113,7 @@ def test_device_tokens_are_stored_hashed_and_can_be_revoked(central):
     a = central.create_account("Alice")
     dev, token = central.enrol_device(a, "laptop")
     assert central.device_for_token(token) == (dev, a)
-    stored = central.db.execute("SELECT token_hash FROM devices").fetchone()[0]
+    stored = central.db.q("SELECT token_hash FROM devices")[0][0]
     assert token not in stored
     central.revoke_device(dev)
     assert central.device_for_token(token) is None
@@ -92,7 +121,7 @@ def test_device_tokens_are_stored_hashed_and_can_be_revoked(central):
 
 @pytest.fixture
 def server(central):
-    srv = make_server(central, ADMIN)
+    srv = make_server(central, ADMIN, k=2)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
@@ -163,3 +192,94 @@ def test_agent_queues_findings_while_offline_and_sends_later(tmp_path):
 def test_short_admin_token_is_refused(central):
     with pytest.raises(CentralError):
         make_server(central, "short")
+
+
+def test_release_is_a_signed_receipt_in_the_central_log(central):
+    a = central.create_account("Alice")
+    central.register_document("DOC-A", "t", synthetic_doc(1))
+    r = central.record_release("DOC-A", a, "s-1")
+    assert central.log.leaf_hash(r.entry()) == central.log.leaf_hash(
+        bytes(central.db.q("SELECT entry FROM events WHERE idx=?", (r.log_index,))[0][0]))
+    assert central.timeline(a)[-1]["detail"]["receipt"]["log_index"] == r.log_index
+    assert central.verify_log()
+
+
+def test_cosignature_from_unregistered_witness_is_refused(central):
+    central.create_account("Alice")
+    sth = central.head()
+    with pytest.raises(CentralError):
+        central.add_cosignature(sth.tree_size, Witness(W1, LOGK.public_key()).cosign(sth))
+
+
+def test_full_flow_receipt_witnesses_gate_over_http(server, central):
+    def http(m, p, b):
+        return _http(server, ADMIN, m, p, b)
+    for w, label in [(W1, "w1"), (W2, "w2")]:
+        http("POST", "/witnesses", {"alg": w.alg, "public_key": w.public_key().hex(), "label": label})
+    a = http("POST", "/accounts", {"name": "Alice"})["account_id"]
+    http("POST", "/documents", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1)})
+    rel = http("POST", "/releases", {"doc_id": "DOC-A", "account_id": a, "session_id": "s-1"})
+    w1, w2 = Witness(W1, LOGK.public_key()), Witness(W2, LOGK.public_key())
+    cosign_remote(server, w1, http)
+    assert call(server, f"/releases/{rel['log_index']}/request", ADMIN)[0] == 400  # only 1 of k=2 so far
+    cosign_remote(server, w2, http)
+    req = central.release_request(rel["log_index"], 2)
+    gate = KeyReleaseGate(DIST.public_key(), LOGK.public_key(),
+                          {key_id(w.alg, w.public_key()): (w.alg, w.public_key()) for w in (W1, W2)}, 2,
+                          {b"DOC-A": b"k" * 32})
+    assert gate.release(req) == b"k" * 32
+    # the log grows; witnesses cosign the new head only with a consistency proof from their last one
+    http("POST", "/accounts", {"name": "Bob"})
+    assert cosign_remote(server, w1, http) == {"accepted": True}
+
+
+def test_witness_refuses_a_rewritten_log(server, central):
+    def http(m, p, b):
+        return _http(server, ADMIN, m, p, b)
+    http("POST", "/witnesses", {"alg": W1.alg, "public_key": W1.public_key().hex(), "label": "w1"})
+    http("POST", "/accounts", {"name": "Alice"})
+    w1 = Witness(W1, LOGK.public_key())
+    cosign_remote(server, w1, http)
+    central.db.q("UPDATE events SET entry = ? WHERE idx = 0", (b"rewritten",))
+    central.log = central._load_log()
+    http("POST", "/accounts", {"name": "Bob"})
+    with pytest.raises(Exception):
+        cosign_remote(server, w1, http)
+
+
+def test_public_scan_posts_findings_to_the_server(server):
+    def http(m, p, b):
+        return _http(server, ADMIN, m, p, b)
+    http("POST", "/documents", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1)})
+    web = FakeWeb({"https://paste.example/1": (200, synthetic_doc(1)), "https://paste.example/2": (200, synthetic_doc(9))})
+    sent = scan_to_server(["https://paste.example/1", "https://paste.example/2"], web, http, 1766300000)
+    assert [f["source"] for f in sent] == ["https://paste.example/1"]
+    assert call(server, "/log")[1]["size"] == 2  # document registered + one public finding
+
+
+def test_testmark_names_the_recipient_of_a_leaked_copy(central):
+    a, b = central.create_account("Alice"), central.create_account("Bob")
+    central.register_document("DOC-A", "t", synthetic_doc(1))
+    _, ca = central.release_copy("DOC-A", a, "s-a", synthetic_doc(1))
+    _, cb = central.release_copy("DOC-A", b, "s-b", synthetic_doc(1))
+    assert ca != cb and testmark.ZERO in ca
+    leaked = " ".join(cb.split(" ")[100:160])          # an excerpt of Bob's copy
+    assert central.identify("DOC-A", leaked) == [b]
+    assert central.timeline(b)[-1]["kind"] == "finding.identified"
+    assert "test-only" in central.timeline(b)[-1]["detail"]["method"]
+    assert central.identify("DOC-A", synthetic_doc(1)) == []   # unmarked text names nobody
+
+
+def test_testmark_is_lost_when_invisible_characters_are_stripped(central):
+    a = central.create_account("Alice")
+    central.register_document("DOC-A", "t", synthetic_doc(1))
+    _, copy = central.release_copy("DOC-A", a, "s", synthetic_doc(1))
+    stripped = "".join(c for c in copy if c not in (testmark.ZERO, testmark.ONE, testmark.START, testmark.END))
+    assert central.identify("DOC-A", stripped) == []
+
+
+def test_testmark_does_not_affect_matching(central):
+    ix = Index()
+    ix.register("DOC-A", synthetic_doc(1))
+    marked = testmark.embed(synthetic_doc(1), MARK, "DOC-A", 1)
+    assert ix.match(marked)[0].containment == 1.0

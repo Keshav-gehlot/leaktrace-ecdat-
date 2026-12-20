@@ -2,7 +2,7 @@
 
 Source files for MS Planner import: `product_backlog.csv` (one card per story; put acceptance criteria in the card's checklist) and `sprint1_backlog.csv` (one task per row; set the assignee in Planner). Priority uses MoSCoW; estimates are story points (Fibonacci). The Product Owner orders the backlog.
 
-## Product backlog (24 stories)
+## Product backlog (26 stories)
 
 | ID | Epic | User story | Acceptance criteria | Priority | Story points | Sprint | Status |
 |---|---|---|---|---|---|---|---|
@@ -30,6 +30,8 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-22 | E9 Leak monitoring | As an investigator, I want a found copy decoded to its recipient, so that a leak is attributed with a guilty / inconclusive answer. | AC1 runs only on a logged copy<br>AC2 uses the pre-committed Tardos parameters<br>AC3 OCR'd screenshots tested for robustness. | Could | 8 | 3 | Blocked (needs US-16) |
 | US-23 | E9 Leak monitoring | As a security officer, I want a background agent on organisation devices that spots protected documents landing in cloud-sync, Downloads or Desktop folders, so that leaks through sync uploads are caught without slowing the device or draining its battery. | AC1 device holds fingerprints only<br>AC2 reads only changed files, skips on battery, lowest priority, capped CPU duty<br>AC3 writes only on a finding, hash not content<br>AC4 runs only on organisation-managed devices after employee notice. | Should | 5 | 2 | In progress |
 | US-24 | E9 Leak monitoring | As an investigator, I want every release, device and finding stored centrally under the person's account, so that I can see everything about one person in one timeline when a leak is found. | AC1 one central database with person accounts, enrolled devices, documents, releases and findings<br>AC2 every change is also a log entry, so an edited or deleted row is detected<br>AC3 admin and device tokens separated, device tokens stored hashed and revocable<br>AC4 agents sync findings to the server and queue them while offline. | Must | 8 | 2 | In progress |
+| US-25 | E9 Leak monitoring | As an investigator, I want releases to be signed receipts in the central log and that log cosigned by k-of-n witnesses, so that even the server operator cannot rewrite who received what. | AC1 each release is a signed receipt under the person's account<br>AC2 heads cosigned only with a consistency proof from the witness's last head<br>AC3 the gate releases the key from the central log's witnessed head. | Must | 5 | 2 | In progress |
+| US-26 | E9 Leak monitoring | As a tester, I want a TEST-ONLY per-person mark in each released copy, so that the whole release → leak → identify flow can be tried before the client-side watermark exists. | AC1 an excerpt of a marked copy names its recipient and nobody else<br>AC2 labelled test-only, not evidence, on every result and timeline entry<br>AC3 not used in the paper. | Could | 3 | 2 | In progress |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 

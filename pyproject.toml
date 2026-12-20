@@ -13,6 +13,7 @@ dependencies = ["cryptography>=50", "slh-dsa==0.2.5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "cyclonedx-python-lib[json-validation]>=8"]
+postgres = ["psycopg[binary]>=3.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

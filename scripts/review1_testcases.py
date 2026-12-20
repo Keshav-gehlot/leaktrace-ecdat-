@@ -131,7 +131,6 @@ CASES = {
     "test_cli_once": ('US-23', 'AC1', 'Command line, one cycle', 'Prints stats with one finding'),
     "test_everything_about_a_person_is_on_their_timeline": ('US-24', 'AC1', "Two people; one document released to both; a copy found on Alice's laptop", "Alice's timeline shows account, release, device, finding; Bob's shows only his own"),
     "test_every_event_is_in_the_log_and_survives_restart": ('US-24', 'AC2', 'Server restarted', 'Same log size and root'),
-    "test_edited_or_deleted_rows_break_the_log": ('US-24', 'AC2', 'A stored event edited, or deleted', 'Log check fails'),
     "test_failed_operation_leaves_no_trace": ('US-24', 'AC2', 'Release of an unknown document; duplicate account', 'Refused, nothing logged'),
     "test_bad_findings_are_refused": ('US-24', 'AC1', 'Finding with bad hash, containment, document or missing fields', 'Refused'),
     "test_device_tokens_are_stored_hashed_and_can_be_revoked": ('US-24', 'AC3', 'Device enrolled, then revoked', 'Token stored only as a hash; revoked token no longer works'),
@@ -140,6 +139,16 @@ CASES = {
     "test_agent_syncs_findings_to_the_person_account": ('US-24', 'AC4', 'Agent gets fingerprints from the server and finds a copy in OneDrive', "Finding on the device owner's timeline"),
     "test_agent_queues_findings_while_offline_and_sends_later": ('US-24', 'AC4', 'Server unreachable, then back', 'Finding queued, then sent and the queue removed'),
     "test_short_admin_token_is_refused": ('US-24', 'AC3', 'Admin token under 16 characters', 'Server refuses to start'),
+    "test_edited_row_breaks_the_log": ('US-24', 'AC2', 'A stored event edited', 'Log check fails'),
+    "test_deleted_row_breaks_the_log": ('US-24', 'AC2', 'A stored event deleted', 'Log check fails'),
+    "test_release_is_a_signed_receipt_in_the_central_log": ('US-25', 'AC1', 'Document released to Alice', "Signed receipt stored in the log under Alice's account"),
+    "test_cosignature_from_unregistered_witness_is_refused": ('US-25', 'AC2', 'Cosignature from a witness the server does not know', 'Refused'),
+    "test_full_flow_receipt_witnesses_gate_over_http": ('US-25', 'AC3', 'Release, two witnesses cosign over HTTP, gate check', 'Refused with 1 of 2 cosignatures; key released with 2; later head cosigned with a consistency proof'),
+    "test_witness_refuses_a_rewritten_log": ('US-25', 'AC2', 'Server rewrites an old event, then asks for a new cosignature', 'Witness refuses'),
+    "test_public_scan_posts_findings_to_the_server": ('US-19', 'AC3', 'Public scan of two pages, one a copy', 'Only the copy is posted to the server'),
+    "test_testmark_names_the_recipient_of_a_leaked_copy": ('US-26', 'AC1', "Excerpt of Bob's marked copy", 'Names Bob only; logged as test-only on his timeline; unmarked text names nobody'),
+    "test_testmark_is_lost_when_invisible_characters_are_stripped": ('US-26', 'AC2', 'Marked copy with invisible characters removed', 'Nobody named'),
+    "test_testmark_does_not_affect_matching": ('US-26', 'AC1', 'Marked copy checked by LeakWatch', 'Still matches fully'),
 }
 
 
