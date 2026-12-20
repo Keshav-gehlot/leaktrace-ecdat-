@@ -7,7 +7,9 @@ name = "leaktrace"
 version = "0.0.1"
 description = "LeakTrace + ECDAT research prototype: verifiable document-release evidence"
 requires-python = ">=3.10"
-dependencies = ["cryptography>=50"]  # ML-DSA and ML-KEM (FIPS 203/204); checked on 50.0.1 and 51.0.1
+# ML-DSA and ML-KEM (FIPS 203/204) from cryptography, checked on 50.0.1 and 51.0.1;
+# SLH-DSA (FIPS 205) from slh-dsa, pinned: one maintainer, LGPL-3.0, checked against NIST ACVP vectors
+dependencies = ["cryptography>=50", "slh-dsa==0.2.5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "cyclonedx-python-lib[json-validation]>=8"]

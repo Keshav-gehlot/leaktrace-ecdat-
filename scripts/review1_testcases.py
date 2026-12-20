@@ -92,6 +92,12 @@ CASES = {
     "test_deps_include_the_original_evidence_algorithms": ("US-17", "AC1", "Origin link of a signed receipt", "Dependencies list its hash and signature algorithms"),
     "test_wrong_content_against_an_unrenewed_record_is_refused": ("US-17", "AC2", "Unrenewed record checked against other content", "Refused"),
     "test_rehash_that_bound_other_content_is_refused": ("US-17", "AC2", "Rehash renewal made over other content", "Refused"),
+    "test_slhdsa_keygen_matches_nist": ("US-17", "AC1", "NIST ACVP SLH-DSA-SHA2-128s/192s keyGen vectors (10 each)", "Public keys match NIST byte for byte"),
+    "test_slhdsa_sigver_matches_nist": ("US-17", "AC1", "NIST ACVP SLH-DSA sigVer vectors (14 each, valid and modified)", "Every verdict matches NIST's expected result"),
+    "test_slhdsa_deterministic_signing_matches_nist": ("US-17", "AC1", "NIST ACVP SLH-DSA deterministic sigGen vectors (3 each)", "Signatures match NIST byte for byte"),
+    "test_slhdsa_signer_round_trip_and_rejections": ("US-17", "AC1", "Sign and verify; changed message, short signature or key; unknown set; short seeds", "Valid accepted, every change refused"),
+    "test_slhdsa_signing_is_hedged_unless_asked_to_be_deterministic": ("US-17", "AC1", "Same message signed twice", "Hedged signatures differ; deterministic ones match"),
+    "test_slhdsa_renewal_keeps_evidence_sound_and_refuses_a_forged_batch": ("US-17", "AC1-AC2", "SLH-DSA renewal of SHA-1 evidence; then a zeroed signature", "Sound to the horizon; forged batch refused"),
     "test_no_classical_signature_left_in_leaktrace": ("US-10", "AC2", "ECDAT self-scan of LeakTrace", "No quantum-vulnerable algorithm found"),
 }
 

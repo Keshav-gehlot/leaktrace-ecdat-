@@ -170,3 +170,68 @@ def test_no_classical_signature_left_in_leaktrace():
     found = {f.algorithm: f.rule.quantum for f in scan(Path(pqcore.__file__).parent)}
     assert "vulnerable" not in found.values(), found
     assert {"ML-DSA-65", "ML-KEM-768"} <= found.keys()
+
+
+# --- SLH-DSA (FIPS 205) against NIST ACVP vectors: tests/fixtures/acvp/slh_vectors.json ---
+SLHV = json.loads((Path(__file__).parent / "fixtures" / "acvp" / "slh_vectors.json").read_text())["cases"]
+SLH_ALGS = ["slh-dsa-sha2-128s", "slh-dsa-sha2-192s"]
+
+
+@pytest.mark.parametrize("alg", SLH_ALGS)
+def test_slhdsa_keygen_matches_nist(alg):
+    for t in SLHV[f"{alg}_keygen"]:
+        assert pqcore.slh_public_from_seeds(alg, H(t["skSeed"]), H(t["pkSeed"])) == H(t["pk"]), t["tcId"]
+        s = pqcore.SLHDSASigner(alg, seeds=(H(t["skSeed"]), H(t["skPrf"]), H(t["pkSeed"])))
+        assert s.public_key() == H(t["pk"]), t["tcId"]
+
+
+@pytest.mark.parametrize("alg", SLH_ALGS)
+def test_slhdsa_sigver_matches_nist(alg):
+    """External/pure interface with a context string: valid ones verify, modified ones don't."""
+    import slhdsa
+    par, _, pk_len, sig_len = pqcore.SLH[alg]
+    cases = SLHV[f"{alg}_sigver"]
+    assert {t["testPassed"] for t in cases} == {True, False}
+    for t in cases:
+        pk, sig = H(t["pk"]), H(t["signature"])
+        try:
+            ok = len(sig) == sig_len and slhdsa.PublicKey.from_digest(pk, par).verify_pure(H(t["message"]), sig, H(t["context"]))
+        except Exception:  # noqa: BLE001 - malformed input may raise inside the library
+            ok = False
+        assert bool(ok) == t["testPassed"], (t["tcId"], t["reason"])
+        if not t["context"]:   # our verifier (empty context) must agree too
+            assert DSA_VERIFIERS[alg](pk, H(t["message"]), sig) == t["testPassed"], t["tcId"]
+
+
+@pytest.mark.parametrize("alg", SLH_ALGS)
+def test_slhdsa_deterministic_signing_matches_nist(alg):
+    import slhdsa
+    par, n, _, _ = pqcore.SLH[alg]
+    for t in SLHV[f"{alg}_siggen"]:
+        sk = H(t["sk"])
+        key = slhdsa.SecretKey((sk[:n], sk[n:2 * n], sk[2 * n:3 * n], sk[3 * n:]), par)
+        assert key.sign_pure(H(t["message"]), randomize=False, ctx=H(t["context"])) == H(t["signature"]), t["tcId"]
+        if not t["context"]:
+            s = pqcore.SLHDSASigner(alg, seeds=(sk[:n], sk[n:2 * n], sk[2 * n:3 * n]), deterministic=True)
+            assert s.sign(H(t["message"])) == H(t["signature"]), t["tcId"]
+
+
+def test_slhdsa_signer_round_trip_and_rejections():
+    s = pqcore.SLHDSASigner(seeds=(b"a" * 16, b"b" * 16, b"c" * 16))
+    sig = s.sign(b"m")
+    v = DSA_VERIFIERS["slh-dsa-sha2-128s"]
+    assert len(sig) == 7856 and v(s.public_key(), b"m", sig)
+    assert not v(s.public_key(), b"m2", sig)
+    assert not v(s.public_key(), b"m", sig[:-1])
+    assert not v(s.public_key()[:-1], b"m", sig)
+    with pytest.raises(PQError):
+        pqcore.SLHDSASigner("slh-dsa-sha2-256f")
+    with pytest.raises(PQError):
+        pqcore.SLHDSASigner(seeds=(b"a" * 15, b"b" * 16, b"c" * 16))
+
+
+def test_slhdsa_signing_is_hedged_unless_asked_to_be_deterministic():
+    seeds = (b"a" * 16, b"b" * 16, b"c" * 16)
+    hedged, det = pqcore.SLHDSASigner(seeds=seeds), pqcore.SLHDSASigner(seeds=seeds, deterministic=True)
+    assert hedged.sign(b"m") != hedged.sign(b"m")
+    assert det.sign(b"m") == det.sign(b"m")

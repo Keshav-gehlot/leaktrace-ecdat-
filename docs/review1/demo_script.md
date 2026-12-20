@@ -1,13 +1,14 @@
 # Live demo script (about 4 minutes)
 
-Before the review: `pip install -e ".[dev]"` on the demo laptop, run `pytest -q` once (114 passed), and keep a recording of the demo as a backup in case the projector laptop fails.
+Before the review: `pip install -e ".[dev]"` on the demo laptop, run `pytest -q` once (123 passed), and keep a recording of the demo as a backup in case the projector laptop fails.
 
-1. `pytest -q` → "114 passed". *Every acceptance criterion has a test; we planted 43 bugs and the tests caught all 43. The post-quantum code is also checked against NIST's official ML-KEM and ML-DSA test vectors.*
+1. `pytest -q` → "123 passed". *Every acceptance criterion has a test; we planted 47 bugs and the tests caught all 47. The post-quantum code is also checked against NIST's official ML-KEM, ML-DSA and SLH-DSA test vectors.*
 2. `python -m leaktrace.demo --out out/`, then walk through the seven steps:
    - [3] receipt at a log index. *The release is now public evidence.*
    - [4] tree head cosigned by 2 of 3 witnesses. *One witness is offline and it still works; the quorum is 2.*
    - [5] key released **wrapped to Alice** with ML-KEM-768; she unwraps it and the document decrypts. Someone else holding the wrapped key cannot open it (refusal 1).
    - [6] six more refusals, each with its reason. *Forged receipt, edited receipt, too few witnesses, a validly signed receipt that was never logged, a rolled-back log, a forked log.*
    - [7] ECDAT scans our own code and finds no quantum-vulnerable algorithm. *Every signature is ML-DSA-65 and every released key is wrapped with ML-KEM-768. Before 20 Dec it flagged our Ed25519 placeholder; that is how we knew what to replace.*
+     *The scan also lists SHA-1 as broken in `renewal.py`: that entry exists so the renewal planner can recognise and re-hash old evidence that used SHA-1. LeakTrace never creates new evidence with it.*
 3. `python -m ecdat tests/fixtures/ecdat_seeded -o cbom.json --sign` → 17 findings, 10 algorithms, 3 quantum-vulnerable. Open `cbom.json` to show one component with its occurrences.
 4. Likely panel questions: *Why not a blockchain?* (architecture §3: logarithmic proofs, no consensus cost, witnesses stop forks). *Is it post-quantum now?* (No: placeholder, flagged by our own scanner, Sprint 2.) *How accurate is ECDAT?* (Seeded set only so far; fair comparison with IBM CBOMkit in Sprint 2.)

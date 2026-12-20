@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from leaktrace.pqcore import DSA_VERIFIERS, MLDSASigner
+from leaktrace.pqcore import DSA_VERIFIERS, MLDSASigner, SLHDSASigner
 from leaktrace.renewal import (
     HASH,
     SIGN,
@@ -18,7 +18,7 @@ from leaktrace.renewal import (
 )
 
 DEADLINES = {"Ed25519": 2030, "SHA-1": 2028, "SHA-256": 2045, "SHA3-384": 2070,
-             "ml-dsa-65": 2060, "ml-dsa-87": 2040}
+             "ml-dsa-65": 2060, "ml-dsa-87": 2040, "slh-dsa-sha2-128s": 2080}
 SIGNER = MLDSASigner("ml-dsa-87", seed=bytes(32))
 SIGNER2 = MLDSASigner("ml-dsa-65", seed=bytes([1]) * 32)
 KEYS = [SIGNER.public_key(), SIGNER2.public_key()]
@@ -148,3 +148,15 @@ def test_rehash_that_bound_other_content_is_refused():
     plan_and_renew(arc, {"r1": b"something else"}, DEADLINES, now=2027, margin=1, signer=SIGNER, hash_alg="SHA-256")
     ok, why = check(arc, contents, 2035)
     assert not ok and "rehash digest" in why
+
+
+def test_slhdsa_renewal_keeps_evidence_sound_and_refuses_a_forged_batch():
+    slh = SLHDSASigner(seeds=(b"a" * 16, b"b" * 16, b"c" * 16))
+    keys = KEYS + [slh.public_key()]
+    arc, contents = archive_with(hash_alg="SHA-1")
+    res = plan_and_renew(arc, contents, DEADLINES, now=2027, margin=1, signer=slh, hash_alg="SHA3-384")
+    assert res.renewed == {"r1": "rehash"} and arc["r1"][-1].sign_alg == "slh-dsa-sha2-128s"
+    assert uncovered(arc, contents, range(2026, 2070), DEADLINES, DSA_VERIFIERS, keys) == []
+    arc["r1"][-1] = dataclasses.replace(arc["r1"][-1], signature=bytes(7856))
+    ok, why = verify_chain(contents["r1"], arc["r1"], 2035, DEADLINES, DSA_VERIFIERS, keys)
+    assert not ok and "signature" in why

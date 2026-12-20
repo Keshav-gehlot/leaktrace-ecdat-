@@ -6,6 +6,10 @@ algorithms it depends on reach their deadline. A link records its dependencies a
 (algorithm, role) pairs, the same algorithm names ECDAT writes into the CBOM, so the
 inventory, not a calendar, decides which records need renewal and which kind:
 
+The renewal signer is meant to be SLH-DSA (FIPS 205, hash-based; ``pqcore.SLHDSASigner``), so
+renewed evidence rests on hash functions only; any signer with ``alg``, ``sign`` and
+``public_key`` works.
+
 * ``timestamp``: only a signature algorithm is expiring. The new link signs the hash of the
   previous link (RFC 4998 "timestamp renewal").
 * ``rehash``: a hash algorithm is expiring. The new link also re-hashes the record content
@@ -231,6 +235,16 @@ def uncovered(archive: Mapping, contents: Mapping, times: Iterable[int], deadlin
               trusted_keys) -> list[tuple]:
     """Deadline soundness check: every (record, t, reason) where the evidence is not sound."""
     keys = list(trusted_keys)
+    memo: dict = {}   # one batch signature is shared by many links: verify it once per call
+
+    def cached(alg, fn):
+        def verify(pk, msg, sig):
+            k = (alg, pk, msg, sig)
+            if k not in memo:
+                memo[k] = fn(pk, msg, sig)
+            return memo[k]
+        return verify
+    verifiers = {alg: cached(alg, fn) for alg, fn in verifiers.items()}
     out = []
     for t in times:
         for rid, chain in archive.items():

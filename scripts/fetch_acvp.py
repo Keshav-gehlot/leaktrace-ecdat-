@@ -64,5 +64,48 @@ def main() -> None:
     print({k: len(v) for k, v in cases.items()})
 
 
+SLH_SETS = ["SLH-DSA-keyGen-FIPS205", "SLH-DSA-sigVer-FIPS205", "SLH-DSA-sigGen-FIPS205"]
+SLH_PARAMS = ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-192s")
+SIGGEN_PER_SET = 3  # signing 128s/192s takes seconds; three deterministic vectors per set
+
+
+def main_slh() -> None:
+    """SLH-DSA (FIPS 205) vectors for the two parameter sets LeakTrace uses -> slh_vectors.json."""
+    local = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    sources, cases = [], {}
+    for name in SLH_SETS:
+        data, url, digest = load(name, local)
+        sources.append({"set": name, "url": url, "sha256": digest, "vsId": data.get("vsId"), "revision": data.get("revision")})
+        for g in data["testGroups"]:
+            ps = g["parameterSet"]
+            if ps not in SLH_PARAMS:
+                continue
+            tag = ps.lower()
+            if name == "SLH-DSA-keyGen-FIPS205":
+                cases[f"{tag}_keygen"] = [{"tcId": t["tcId"], "skSeed": t["skSeed"], "skPrf": t["skPrf"],
+                                           "pkSeed": t["pkSeed"], "pk": t["pk"]} for t in g["tests"]]
+            elif g.get("signatureInterface") != "external" or g.get("preHash") != "pure":
+                continue
+            elif name == "SLH-DSA-sigVer-FIPS205":
+                cases[f"{tag}_sigver"] = [{"tcId": t["tcId"], "pk": t["pk"], "message": t["message"],
+                                           "context": t.get("context", ""), "signature": t["signature"],
+                                           "testPassed": t["testPassed"], "reason": t.get("reason")} for t in g["tests"]]
+            elif name == "SLH-DSA-sigGen-FIPS205" and g.get("deterministic"):
+                cases[f"{tag}_siggen"] = [{"tcId": t["tcId"], "sk": t["sk"], "message": t["message"],
+                                           "context": t.get("context", ""), "signature": t["signature"]}
+                                          for t in g["tests"]][:SIGGEN_PER_SET]
+    want = {f"{p.lower()}_{k}" for p in SLH_PARAMS for k in ("keygen", "sigver", "siggen")}
+    if want - cases.keys() or any(not v for v in cases.values()):
+        sys.exit(f"SLH-DSA groups missing or empty: {sorted(want - cases.keys())}")
+    doc = {"note": "NIST ACVP vectors (FIPS 205: SHA2-128s, SHA2-192s; external interface, pure), extracted by scripts/fetch_acvp.py --slh",
+           "extracted": datetime.datetime.now(datetime.timezone.utc).date().isoformat(), "sources": sources, "cases": cases}
+    (OUT / "slh_vectors.json").write_text(json.dumps(doc, indent=1) + "\n")
+    print({k: len(v) for k, v in cases.items()})
+
+
 if __name__ == "__main__":
-    main()
+    if "--slh" in sys.argv:
+        sys.argv.remove("--slh")
+        main_slh()
+    else:
+        main()

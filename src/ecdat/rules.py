@@ -88,4 +88,8 @@ RULES: tuple[Rule, ...] = (
     _r("ML-KEM-1024", "kem", "ok", 5, r'["\']ML-KEM-1024["\']', r"\bOQS_KEM_alg_ml_kem_1024\b", r"\bMLKEM1024P(rivate|ublic)Key\b"),
     _r("ML-DSA-65", "signature", "ok", 3, r'["\']ML-DSA-65["\']', r"\bOQS_SIG_alg_ml_dsa_65\b", r"\bMLDSA65P(rivate|ublic)Key\b"),
     _r("ML-DSA-87", "signature", "ok", 5, r'["\']ML-DSA-87["\']', r"\bOQS_SIG_alg_ml_dsa_87\b", r"\bMLDSA87P(rivate|ublic)Key\b"),
+    _r("SLH-DSA-SHA2-128s", "signature", "ok", 1, r'["\']SLH-DSA-SHA2-128s["\']', r'["\']slh-dsa-sha2-128s["\']',
+       r"\bslhdsa\.sha2_128s\b", r"\bOQS_SIG_alg_slh_dsa_pure_sha2_128s\b"),
+    _r("SLH-DSA-SHA2-192s", "signature", "ok", 3, r'["\']SLH-DSA-SHA2-192s["\']', r'["\']slh-dsa-sha2-192s["\']',
+       r"\bslhdsa\.sha2_192s\b", r"\bOQS_SIG_alg_slh_dsa_pure_sha2_192s\b"),
 )

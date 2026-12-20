@@ -135,7 +135,7 @@ def run(out: Path | None = None) -> dict:
     for c in cbom["components"]:
         q = c["properties"][0]["value"]
         where = ", ".join(f'{o["location"]}:{o["line"]}' for o in c["evidence"]["occurrences"])
-        print(f"    {c['name']:<10} {q:<11} {where}")
+        print(f"    {c['name']:<18} {q:<8} {where}")
         result["cbom_components"].append((c["name"], q))
     if out:
         out.mkdir(parents=True, exist_ok=True)
