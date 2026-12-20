@@ -28,6 +28,7 @@ Readiness: draft – code: Merkle log + signed receipts + witnessed tree heads +
 - [x] ECDAT scanner v0: source-tree scan with seeded ground truth, precision/recall
 - [x] ECDAT signed CycloneDX CBOM output; first scan against LeakTrace itself
 - [ ] LeakWatch (E9, US-19–US-22; part of LeakTrace): done 21 Dec 2026 — text fingerprint matcher, public-only crawler with robots.txt, found copies logged before accusation (src/leaktrace/leakwatch.py, 21 tests). Next: CLI `leaktrace leakwatch scan` with a URL list file; upload intake for reported copies (US-21); measure match rate on OCR'd screenshots; wire found copy → Tardos decode once US-16 exists (US-22)
+- [ ] LeakWatch device agent (US-23): laptop/desktop agent done 21 Dec 2026 (src/leaktrace/agent.py, 9 tests). Next: Windows/macOS power check (Linux sysfs only now), install as a low-priority service (systemd user unit with Nice=19, IOSchedulingClass=idle; launchd LowPriorityIO; Windows Task Scheduler 'only on AC'), PDF/DOCX text extraction, outbox → log upload. BLOCKED: needs Keshav – Android work-profile app (WorkManager, charging + idle constraints) needs an Android build and a test phone; iOS allows no background file scanning outside MDM-managed apps
 - [ ] Receipt-bound watermarking with client-side embedding (Tardos + ECC; decoder can answer "inconclusive")
 - [ ] SLH-DSA renewal records for long-lived evidence
 - [ ] Temporal anchoring before renewal (W3): hash-chain anchoring of tree heads; tests that a post-break re-signed record without an earlier anchor is rejected

@@ -2,7 +2,7 @@
 
 Source files for MS Planner import: `product_backlog.csv` (one card per story; put acceptance criteria in the card's checklist) and `sprint1_backlog.csv` (one task per row; set the assignee in Planner). Priority uses MoSCoW; estimates are story points (Fibonacci). The Product Owner orders the backlog.
 
-## Product backlog (22 stories)
+## Product backlog (23 stories)
 
 | ID | Epic | User story | Acceptance criteria | Priority | Story points | Sprint | Status |
 |---|---|---|---|---|---|---|---|
@@ -28,6 +28,7 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-20 | E9 Leak monitoring | As an investigator, I want every found copy written to the witnessed log before any accusation, so that the organisation cannot swap in a different copy later. | AC1 log entry holds the copy's hash, the matched document, the source and the time<br>AC2 a changed copy, source or time fails the inclusion check. | Must | 3 | 2 | In progress |
 | US-21 | E9 Leak monitoring | As a security officer, I want reported copies and org-channel DLP alerts fed into the same check, so that leaks by mail or upload inside our own systems are caught too. | AC1 upload intake for a reported copy<br>AC2 adapter for org mail / Drive DLP exports<br>AC3 employee notice and DPDP basis recorded before it runs. | Should | 5 | 3 | To do |
 | US-22 | E9 Leak monitoring | As an investigator, I want a found copy decoded to its recipient, so that a leak is attributed with a guilty / inconclusive answer. | AC1 runs only on a logged copy<br>AC2 uses the pre-committed Tardos parameters<br>AC3 OCR'd screenshots tested for robustness. | Could | 8 | 3 | Blocked (needs US-16) |
+| US-23 | E9 Leak monitoring | As a security officer, I want a background agent on organisation devices that spots protected documents landing in cloud-sync, Downloads or Desktop folders, so that leaks through sync uploads are caught without slowing the device or draining its battery. | AC1 device holds fingerprints only<br>AC2 reads only changed files, skips on battery, lowest priority, capped CPU duty<br>AC3 writes only on a finding, hash not content<br>AC4 runs only on organisation-managed devices after employee notice. | Should | 5 | 2 | In progress |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 

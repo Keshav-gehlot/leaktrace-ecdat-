@@ -88,6 +88,14 @@ class Index:
             raise LeakWatchError("document too short to fingerprint")
         self.docs[doc_id] = prints
 
+    def export(self) -> dict[str, list[int]]:
+        """Fingerprints only: devices get these, never the documents' text."""
+        return {d: sorted(p) for d, p in self.docs.items()}
+
+    @classmethod
+    def load(cls, prints: dict[str, list[int]], threshold: float = THRESHOLD) -> Index:
+        return cls(threshold, {d: set(p) for d, p in prints.items()})
+
     def match(self, suspect: str) -> list[Match]:
         """Registered documents that contain at least `threshold` of the
         suspect's fingerprints, best first. Empty if the suspect is too short."""

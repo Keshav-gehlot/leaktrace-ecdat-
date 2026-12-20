@@ -120,6 +120,15 @@ CASES = {
     "test_crawl_stays_out_when_robots_is_access_controlled": ('US-19', 'AC3', 'robots.txt answers 403', 'Site not crawled'),
     "test_crawl_skips_failed_pages": ('US-19', 'AC3', 'Page answers 500', 'Skipped'),
     "test_scan_logs_only_matching_pages": ('US-20', 'AC1', 'Two public pages, one a leak', 'Only the leak is matched and logged'),
+    "test_copy_in_sync_folder_is_reported_without_content": ('US-23', 'AC3', 'Protected text saved in a Dropbox folder next to an unrelated file', "One finding with the file's SHA-384, no document text"),
+    "test_unchanged_files_are_not_read_again": ('US-23', 'AC2', 'Second cycle with no file changes', 'No file read again, no duplicate finding'),
+    "test_changed_file_is_read_again": ('US-23', 'AC2', 'File edited between cycles', 'Read again'),
+    "test_skips_cycle_on_battery": ('US-23', 'AC2', 'Device on battery', 'Cycle skipped, nothing written'),
+    "test_skips_large_hidden_and_non_text_files": ('US-23', 'AC2', 'Oversized, hidden-folder and .jpg files', 'Not read'),
+    "test_cpu_duty_cycle_is_respected": ('US-23', 'AC2', 'File takes 0.2 s to check at 5% duty', 'Agent sleeps 3.8 s after it'),
+    "test_nothing_written_without_a_finding": ('US-23', 'AC3', 'Only unrelated files', 'Outbox not created'),
+    "test_export_holds_fingerprints_not_text": ('US-23', 'AC1', 'Exported fingerprint file', 'No document text in it; still matches'),
+    "test_cli_once": ('US-23', 'AC1', 'Command line, one cycle', 'Prints stats with one finding'),
 }
 
 
