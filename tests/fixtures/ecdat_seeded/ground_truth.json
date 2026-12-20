@@ -1,0 +1,19 @@
+[
+  ["py/app.py", 9, "RSA"],
+  ["py/app.py", 10, "ECDSA"],
+  ["py/app.py", 15, "AES-GCM"],
+  ["py/app.py", 20, "SHA-1"],
+  ["py/app.py", 24, "SHA-256"],
+  ["py/app.py", 25, "SHA-256"],
+  ["py/app.py", 29, "PBKDF2"],
+  ["c/tls.c", 4, "AES-GCM"],
+  ["c/tls.c", 5, "SHA-384"],
+  ["c/tls.c", 6, "RSA"],
+  ["c/tls.c", 7, "RC4"],
+  ["java/Crypto.java", 6, "AES-GCM"],
+  ["java/Crypto.java", 7, "ECDSA"],
+  ["java/Crypto.java", 8, "SHA-1"],
+  ["java/Crypto.java", 9, "3DES"],
+  ["go/sign.go", 11, "Ed25519"],
+  ["go/sign.go", 14, "SHA-256"]
+]

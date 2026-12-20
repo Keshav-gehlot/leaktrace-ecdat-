@@ -20,7 +20,7 @@ Keep LeakTrace and ECDAT as **separable modules**.
 
 ## Dates
 - Topic needs faculty acceptance.
-- **SRM Review I: 23–30 Jan 2027.** Needs a working receipt → log → proof → key-release demo plus one CBOM scan.
+- **SRM Review 1: 9 Jan 2027** (moved from 23–30 Jan), product-oriented, TRL 2–3. Needs the Sprint 1 MVP demo (receipt → log → proof → key release, plus one CBOM scan) and the documents in docs/review1/.
 
 ## Status (2 Dec 2026)
 - As of 3 Dec 2026: Python package `leaktrace` with an RFC 9162 Merkle log (inclusion and consistency proofs, 27 tests), CI workflow, AUTOPILOT.md queue, docs/NOVELTY.md (v2) and docs/paper/SUBMISSION_CHECKLIST.md. Not built yet: receipts, witnesses, pqcore, key-release gate, watermarking, ECDAT.
