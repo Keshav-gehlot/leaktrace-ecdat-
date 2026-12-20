@@ -16,7 +16,11 @@ Light on the device by design:
 - writes to disk only when it has a finding (no state file churn, so no
   extra SSD wear); findings hold the file's hash, not its content.
 
-Usage: python -m leaktrace.agent --prints prints.json --outbox findings.jsonl [--once]
+Usage (standalone): python -m leaktrace.agent --prints prints.json --outbox findings.jsonl [--once]
+Usage (central):    LEAKTRACE_DEVICE_TOKEN=<token> python -m leaktrace.agent --server https://lt.example.org --outbox queue.jsonl
+With a server, fingerprints come from GET /prints and each finding is sent to
+POST /findings under the device's account; if the server cannot be reached the
+finding waits in the outbox and is sent on the next cycle.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import argparse
 import json
 import os
 import time
+import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +65,7 @@ class Agent:
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     seen: dict[str, tuple[int, int]] = field(default_factory=dict)
+    upload: Callable[[dict], bool] | None = None   # True when the server accepted it
 
     def _candidates(self) -> Iterable[Path]:
         for root in self.roots:
@@ -76,6 +82,7 @@ class Agent:
         if self.power() and not self.run_on_battery:
             stats["skipped_battery"] = 1
             return stats
+        self._flush()
         for path in self._candidates():
             try:
                 st = path.stat()
@@ -104,8 +111,27 @@ class Agent:
     def _report(self, path: Path, data: bytes, doc_id: str, containment: float) -> None:
         rec = {"doc_id": doc_id, "sha384": DEFAULT_HASHER(data).hex(), "path": str(path),
                "seen_at": int(time.time()), "containment": round(containment, 3)}
+        if self.upload and self._try(rec):
+            return
         with self.outbox.open("a") as f:
             f.write(json.dumps(rec) + "\n")
+
+    def _try(self, rec: dict) -> bool:
+        try:
+            return bool(self.upload(rec))
+        except OSError:
+            return False
+
+    def _flush(self) -> None:
+        """Send findings that waited in the outbox while the server was unreachable."""
+        if not self.upload or not self.outbox.exists():
+            return
+        pending = [json.loads(x) for x in self.outbox.read_text().splitlines() if x.strip()]
+        left = [r for r in pending if not self._try(r)]
+        if left:
+            self.outbox.write_text("".join(json.dumps(r) + "\n" for r in left))
+        else:
+            self.outbox.unlink()
 
     def run(self, interval: float = 1800) -> None:
         while True:
@@ -113,9 +139,20 @@ class Agent:
             self.sleep(interval)
 
 
+def _http(server: str, token: str, method: str, path: str, body: dict | None = None):
+    if not server.startswith("https://") and not server.startswith("http://127.0.0.1"):
+        raise SystemExit("server must be https (http only for 127.0.0.1 testing)")
+    req = urllib.request.Request(server.rstrip("/") + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read())
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--prints", required=True, help="fingerprint file exported by the organisation")
+    ap.add_argument("--prints", help="fingerprint file exported by the organisation (standalone mode)")
+    ap.add_argument("--server", help="central server URL; token from env LEAKTRACE_DEVICE_TOKEN")
     ap.add_argument("--outbox", required=True, help="where findings are appended (JSON lines)")
     ap.add_argument("--root", action="append", help="folder to watch (repeatable)")
     ap.add_argument("--interval", type=float, default=1800, help="seconds between cycles")
@@ -126,8 +163,16 @@ def main(argv: list[str] | None = None) -> None:
         os.nice(19)
     home = Path.home()
     roots = [Path(r) for r in a.root] if a.root else [home / d for d in DEFAULT_DIRS]
-    agent = Agent(Index.load(json.loads(Path(a.prints).read_text())), Path(a.outbox), roots,
-                  run_on_battery=a.run_on_battery)
+    upload = None
+    if a.server:
+        token = os.environ.get("LEAKTRACE_DEVICE_TOKEN", "")
+        prints = _http(a.server, token, "GET", "/prints")
+        upload = lambda rec: "log_index" in _http(a.server, token, "POST", "/findings", rec)  # noqa: E731
+    elif a.prints:
+        prints = json.loads(Path(a.prints).read_text())
+    else:
+        raise SystemExit("give --prints or --server")
+    agent = Agent(Index.load(prints), Path(a.outbox), roots, run_on_battery=a.run_on_battery, upload=upload)
     if a.once:
         print(json.dumps(agent.scan_once()))
     else:

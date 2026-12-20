@@ -129,6 +129,17 @@ CASES = {
     "test_nothing_written_without_a_finding": ('US-23', 'AC3', 'Only unrelated files', 'Outbox not created'),
     "test_export_holds_fingerprints_not_text": ('US-23', 'AC1', 'Exported fingerprint file', 'No document text in it; still matches'),
     "test_cli_once": ('US-23', 'AC1', 'Command line, one cycle', 'Prints stats with one finding'),
+    "test_everything_about_a_person_is_on_their_timeline": ('US-24', 'AC1', "Two people; one document released to both; a copy found on Alice's laptop", "Alice's timeline shows account, release, device, finding; Bob's shows only his own"),
+    "test_every_event_is_in_the_log_and_survives_restart": ('US-24', 'AC2', 'Server restarted', 'Same log size and root'),
+    "test_edited_or_deleted_rows_break_the_log": ('US-24', 'AC2', 'A stored event edited, or deleted', 'Log check fails'),
+    "test_failed_operation_leaves_no_trace": ('US-24', 'AC2', 'Release of an unknown document; duplicate account', 'Refused, nothing logged'),
+    "test_bad_findings_are_refused": ('US-24', 'AC1', 'Finding with bad hash, containment, document or missing fields', 'Refused'),
+    "test_device_tokens_are_stored_hashed_and_can_be_revoked": ('US-24', 'AC3', 'Device enrolled, then revoked', 'Token stored only as a hash; revoked token no longer works'),
+    "test_admin_routes_need_the_admin_token": ('US-24', 'AC3', 'Admin calls with a wrong or missing token', '401'),
+    "test_device_token_cannot_use_admin_routes": ('US-24', 'AC3', 'Device token on an admin route; unknown token on /prints', '401'),
+    "test_agent_syncs_findings_to_the_person_account": ('US-24', 'AC4', 'Agent gets fingerprints from the server and finds a copy in OneDrive', "Finding on the device owner's timeline"),
+    "test_agent_queues_findings_while_offline_and_sends_later": ('US-24', 'AC4', 'Server unreachable, then back', 'Finding queued, then sent and the queue removed'),
+    "test_short_admin_token_is_refused": ('US-24', 'AC3', 'Admin token under 16 characters', 'Server refuses to start'),
 }
 
 

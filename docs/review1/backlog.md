@@ -2,7 +2,7 @@
 
 Source files for MS Planner import: `product_backlog.csv` (one card per story; put acceptance criteria in the card's checklist) and `sprint1_backlog.csv` (one task per row; set the assignee in Planner). Priority uses MoSCoW; estimates are story points (Fibonacci). The Product Owner orders the backlog.
 
-## Product backlog (23 stories)
+## Product backlog (24 stories)
 
 | ID | Epic | User story | Acceptance criteria | Priority | Story points | Sprint | Status |
 |---|---|---|---|---|---|---|---|
@@ -29,6 +29,7 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-21 | E9 Leak monitoring | As a security officer, I want reported copies and org-channel DLP alerts fed into the same check, so that leaks by mail or upload inside our own systems are caught too. | AC1 upload intake for a reported copy<br>AC2 adapter for org mail / Drive DLP exports<br>AC3 employee notice and DPDP basis recorded before it runs. | Should | 5 | 3 | To do |
 | US-22 | E9 Leak monitoring | As an investigator, I want a found copy decoded to its recipient, so that a leak is attributed with a guilty / inconclusive answer. | AC1 runs only on a logged copy<br>AC2 uses the pre-committed Tardos parameters<br>AC3 OCR'd screenshots tested for robustness. | Could | 8 | 3 | Blocked (needs US-16) |
 | US-23 | E9 Leak monitoring | As a security officer, I want a background agent on organisation devices that spots protected documents landing in cloud-sync, Downloads or Desktop folders, so that leaks through sync uploads are caught without slowing the device or draining its battery. | AC1 device holds fingerprints only<br>AC2 reads only changed files, skips on battery, lowest priority, capped CPU duty<br>AC3 writes only on a finding, hash not content<br>AC4 runs only on organisation-managed devices after employee notice. | Should | 5 | 2 | In progress |
+| US-24 | E9 Leak monitoring | As an investigator, I want every release, device and finding stored centrally under the person's account, so that I can see everything about one person in one timeline when a leak is found. | AC1 one central database with person accounts, enrolled devices, documents, releases and findings<br>AC2 every change is also a log entry, so an edited or deleted row is detected<br>AC3 admin and device tokens separated, device tokens stored hashed and revocable<br>AC4 agents sync findings to the server and queue them while offline. | Must | 8 | 2 | In progress |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 
