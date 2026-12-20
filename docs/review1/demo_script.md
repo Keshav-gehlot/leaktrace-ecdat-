@@ -1,8 +1,8 @@
 # Live demo script (about 4 minutes)
 
-Before the review: `pip install -e ".[dev]"` on the demo laptop, run `pytest -q` once (95 passed), and keep a recording of the demo as a backup in case the projector laptop fails.
+Before the review: `pip install -e ".[dev]"` on the demo laptop, run `pytest -q` once (114 passed), and keep a recording of the demo as a backup in case the projector laptop fails.
 
-1. `pytest -q` → "95 passed". *Every acceptance criterion has a test; we planted 31 bugs and the tests caught all 31. The post-quantum code is also checked against NIST's official ML-KEM and ML-DSA test vectors.*
+1. `pytest -q` → "114 passed". *Every acceptance criterion has a test; we planted 43 bugs and the tests caught all 43. The post-quantum code is also checked against NIST's official ML-KEM and ML-DSA test vectors.*
 2. `python -m leaktrace.demo --out out/`, then walk through the seven steps:
    - [3] receipt at a log index. *The release is now public evidence.*
    - [4] tree head cosigned by 2 of 3 witnesses. *One witness is offline and it still works; the quorum is 2.*

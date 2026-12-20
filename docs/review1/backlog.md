@@ -22,7 +22,7 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-14 | E4 Cryptographic inventory | As a security engineer, I want ECDAT compared with IBM CBOMkit on code it was not tuned on, so that its accuracy claim is fair. | AC1 same independent ground truth for both tools<br>AC2 asset-level precision, recall and F1 with 95% CIs. | Must | 5 | 2 | To do |
 | US-15 | E4 Cryptographic inventory | As a security engineer, I want binaries and container images scanned too, so that cryptography outside the source tree is found. | AC1 ELF and JAR scanning<br>AC2 container image layers scanned<br>AC3 seeded ground truth for each. | Should | 8 | 3 | To do |
 | US-16 | E6 Leak attribution | As an investigator, I want each recipient's copy carry a receipt-bound fingerprint, so that a leaked copy can be traced to its recipient. | AC1 Tardos code with error correction<br>AC2 decoder answers guilty / inconclusive<br>AC3 bias vector and threshold committed in the log before release. | Must | 13 | 3 | To do |
-| US-17 | E7 Evidence renewal | As an auditor, I want old evidence re-signed with SLH-DSA after anchoring, so that it stays valid after the original algorithm is broken. | AC1 renewal records chain to the original<br>AC2 a re-signed record without an earlier anchor is rejected. | Should | 8 | 3 | To do |
+| US-17 | E7 Evidence renewal | As an auditor, I want old evidence re-signed with SLH-DSA after anchoring, so that it stays valid after the original algorithm is broken. | AC1 renewal records chain to the original<br>AC2 a re-signed record without an earlier anchor is rejected. | Should | 8 | 3 | In progress |
 | US-18 | E6 Leak attribution | As an investigator, I want an accusation-time opening protocol, so that only the codewords needed for an accusation are revealed. | AC1 opening only after the leaked artefact is logged<br>AC2 refusal by the accused recipient handled<br>AC3 reviewed by an applied cryptographer. | Could | 13 | 3 | Blocked (needs cryptographer review) |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
@@ -54,4 +54,5 @@ Each task links to the commit that finished it, so the panel can check the dates
 | T-21 | US-09 | Demo test in CI | [Member] | 2026-12-20 | Done | bfdcf1e |
 | T-22 | — | CodeCarbon set-up and one logged test run | [Member] | 2026-12-20 | Done | cb14690 |
 | T-23 | — | Review 1 documents (architecture / functional / UI / tests / retrospective / TRL) | [Member] | 2026-12-20 | Done | cb14690 |
+| T-25 | US-17 | Inventory-driven renewal planner and deadline-soundness verifier (ML-DSA-87 renewal signer; SLH-DSA pending) | [Member] | 2026-12-20 | In progress | 32f7fab |
 | T-24 | US-10 | pqcore: ML-DSA-65/87 signers, ML-KEM-768/1024 key wrap, NIST ACVP vector tests; Ed25519 removed | [Member] | 2026-12-20 | Done | 4e377bc |
