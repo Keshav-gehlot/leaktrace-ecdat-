@@ -1,0 +1,56 @@
+digraph HLD {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.5, size="16,7", ratio=compress, label="LeakTrace + ECDAT: high-level design (Sprint 1)", labelloc=t, fontsize=14];
+  node  [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#333333"];
+  edge  [fontname="Helvetica", fontsize=9, color="#333333"];
+
+  subgraph cluster_actors { label="Actors"; style=dashed; color="#999999";
+    owner [label="Document owner\n(distributor)", shape=ellipse, fillcolor="#f2f2f2"];
+    recip [label="Recipient", shape=ellipse, fillcolor="#f2f2f2"];
+    auditor [label="Auditor /\ninvestigator", shape=ellipse, fillcolor="#f2f2f2"];
+    engineer [label="Security engineer", shape=ellipse, fillcolor="#f2f2f2"];
+  }
+  subgraph cluster_lt { label="LeakTrace"; color="#1f5f8b"; style="rounded";
+    enc  [label="Document encryption\nAES-256-GCM", fillcolor="#dbeaf5"];
+    rcpt [label="Receipt issuer\nsigned release receipts", fillcolor="#dbeaf5"];
+    log  [label="Transparency log\nRFC 9162 Merkle tree\ninclusion + consistency proofs", fillcolor="#dbeaf5"];
+    sth  [label="Log operator\nsigned tree heads", fillcolor="#dbeaf5"];
+    wit  [label="Witnesses (n)\ncosign if consistent\nquorum k of n", fillcolor="#dbeaf5"];
+    gate [label="Key-release gate\n5 checks, named refusals", fillcolor="#dbeaf5"];
+    pq   [label="pqcore\nML-DSA-65, ML-KEM-768,\nHKDF", fillcolor="#ffffff", style="rounded,dashed"];
+    wm   [label="Receipt-bound watermark\nTardos + ECC", fillcolor="#ffffff", style="rounded,dashed"];
+    ren  [label="Evidence renewal\nSLH-DSA + anchoring", fillcolor="#ffffff", style="rounded,dashed"];
+  }
+  subgraph cluster_ec { label="ECDAT"; color="#7a4b00"; style="rounded";
+    scan [label="Scanner\nsource code (v0)", fillcolor="#f7e6c7"];
+    cbom [label="CBOM writer\nCycloneDX 1.6 + signature", fillcolor="#f7e6c7"];
+    bin  [label="Binary / container\nscanning", fillcolor="#ffffff", style="rounded,dashed"];
+  }
+
+  owner -> enc [label="document"];
+  owner -> rcpt [label="release to recipient"];
+  enc -> gate [label="document key"];
+  rcpt -> log [label="append receipt"];
+  log -> sth [label="size, root"];
+  sth -> wit [label="tree head +\nconsistency proof"];
+  wit -> gate [label="cosignatures"];
+  recip -> gate [label="receipt + head +\ninclusion proof"];
+  gate -> recip [label="key (only if all\nchecks pass)"];
+  auditor -> log [label="verify proofs"];
+  engineer -> scan [label="source tree"];
+  scan -> cbom [label="findings"];
+  cbom -> engineer [label="signed CBOM"];
+  pq -> rcpt [style=dashed, color="#888888"];
+  wm -> enc [style=dashed, color="#888888"];
+  cbom -> ren [label="legacy algorithm\nfound", style=dashed, color="#888888"];
+  bin -> cbom [style=dashed, color="#888888"];
+
+  subgraph cluster_legend { label="Legend"; color="#999999"; style=dashed; fontsize=10;
+    l1 [label="Built in Sprint 1", fillcolor="#dbeaf5"];
+    l2 [label="ECDAT, built in Sprint 1", fillcolor="#f7e6c7"];
+    l3 [label="Planned (Sprint 2-3)", style="rounded,dashed", fillcolor="#ffffff"];
+    l4 [label="Actor", shape=ellipse, fillcolor="#f2f2f2"];
+    l1 -> l2 [label="solid arrow: data flow", fontsize=8];
+    l2 -> l3 [label="dashed: planned flow", style=dashed, color="#888888", fontsize=8];
+    l3 -> l4 [style=invis];
+  }
+}

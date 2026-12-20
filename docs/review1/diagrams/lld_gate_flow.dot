@@ -1,0 +1,28 @@
+digraph G {
+  graph [rankdir=TB, fontname="Helvetica", label="Low-level design: key-release gate decision", labelloc=t, fontsize=14];
+  node [fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9];
+  start [shape=oval, label="ReleaseRequest\n(receipt, tree head, cosignatures, proof)"];
+  c1 [shape=diamond, label="Receipt signature\nverifies under\ndistributor key?"];
+  c2 [shape=diamond, label="Document key\nheld by gate?"];
+  c3 [shape=diamond, label="Tree head signed by\noperator AND >= k distinct\nknown cosignatures?"];
+  c4 [shape=diamond, label="0 <= log_index\n< tree_size?"];
+  c5 [shape=diamond, label="Inclusion proof puts\nthis receipt at log_index\nunder the head's root?"];
+  ok [shape=box, style="rounded,filled", fillcolor="#d9f0d3", label="Release document key"];
+  r1 [shape=box, style="rounded,filled", fillcolor="#f6d5d5", label="Refuse: receipt signature\ndoes not verify"];
+  r2 [shape=box, style="rounded,filled", fillcolor="#f6d5d5", label="Refuse: unknown document"];
+  r3 [shape=box, style="rounded,filled", fillcolor="#f6d5d5", label="Refuse: tree head is not\nwitnessed by a quorum"];
+  r4 [shape=box, style="rounded,filled", fillcolor="#f6d5d5", label="Refuse: receipt index is\noutside the witnessed tree"];
+  r5 [shape=box, style="rounded,filled", fillcolor="#f6d5d5", label="Refuse: receipt is not\nincluded in the witnessed tree"];
+  start -> c1;
+  c1 -> c2 [label="yes"]; c1 -> r1 [label="no"];
+  c2 -> c3 [label="yes"]; c2 -> r2 [label="no"];
+  c3 -> c4 [label="yes"]; c3 -> r3 [label="no"];
+  c4 -> c5 [label="yes"]; c4 -> r4 [label="no"];
+  c5 -> ok [label="yes"]; c5 -> r5 [label="no"];
+  subgraph cluster_legend { label="Legend"; style=dashed; color="#999999"; fontsize=10;
+    la [shape=diamond, label="check", fontsize=9]; lb [shape=box, style="rounded,filled", fillcolor="#d9f0d3", label="success", fontsize=9];
+    lc [shape=box, style="rounded,filled", fillcolor="#f6d5d5", label="refusal (GateRefused.reason)", fontsize=9];
+    la -> lb [style=invis]; lb -> lc [style=invis];
+  }
+}

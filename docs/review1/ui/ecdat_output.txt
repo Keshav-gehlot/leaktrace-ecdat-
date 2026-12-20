@@ -1,0 +1,11 @@
+3DES                 broken      1 place(s)
+AES-GCM              ok          3 place(s)
+ECDSA                vulnerable  2 place(s)
+Ed25519              vulnerable  1 place(s)
+PBKDF2               ok          1 place(s)
+RC4                  broken      1 place(s)
+RSA                  vulnerable  2 place(s)
+SHA-1                broken      2 place(s)
+SHA-256              ok          3 place(s)
+SHA-384              ok          1 place(s)
+17 finding(s), 10 algorithm(s) -> cbom.json

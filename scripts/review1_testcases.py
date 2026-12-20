@@ -1,0 +1,122 @@
+"""Builds docs/review1/test_cases.md from a real pytest run (JUnit XML).
+
+Each functional test case maps one test (parametrised cases grouped) to the user story and
+acceptance criterion it checks. The "Actual" column is copied from this run, never typed.
+Run: python scripts/review1_testcases.py
+"""
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from collections import OrderedDict
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "review1" / "test_cases.md"
+XML = ROOT / "docs" / "review1" / "pytest-junit.xml"
+
+# test name -> (story, AC, input / steps, expected)
+CASES = {
+    "test_empty_root_is_hash_of_empty_string": ("US-02", "AC3", "Empty log", "Root = SHA-256 of the empty string (RFC 9162)"),
+    "test_single_leaf_root_is_leaf_hash": ("US-02", "AC3", "Log with one entry", "Root = leaf hash SHA-256(0x00 || entry)"),
+    "test_two_leaf_root_matches_rfc_formula": ("US-02", "AC3", "Log with two entries", "Root = SHA-256(0x01 || leaf0 || leaf1)"),
+    "test_every_inclusion_proof_verifies": ("US-02", "AC1", "Every entry of every tree size 1..64", "Every inclusion proof verifies"),
+    "test_tampered_inclusion_proofs_fail": ("US-02", "AC2", "Every proof with its root, leaf or index changed (7 tree sizes)", "Verification fails"),
+    "test_impossible_inclusion_requests_raise": ("US-02", "AC2", "Index = size, negative index, size beyond the log", "Request is refused with an error"),
+    "test_verifiers_reject_out_of_range_sizes": ("US-02/US-03", "AC2", "Out-of-range sizes given to the verifiers", "Verifiers return false"),
+    "test_every_consistency_proof_verifies": ("US-03", "AC1", "Every pair m <= n up to 64", "Every consistency proof verifies"),
+    "test_tampered_consistency_proofs_fail": ("US-03", "AC3", "Consistency proofs with an old/new root or a proof node changed (6 pairs)", "Verification fails"),
+    "test_rewriting_history_breaks_consistency": ("US-03", "AC2", "Second log with an earlier entry changed", "Consistency fails"),
+    "test_impossible_consistency_requests_raise": ("US-03", "AC3", "m = 0, m > n, n beyond log size", "Request is refused with an error"),
+    "test_issue_signs_logs_and_verifies": ("US-01", "AC1", "Issue a receipt into a log", "Signature and inclusion both verify"),
+    "test_any_changed_field_fails": ("US-01", "AC2", "Receipt with document, session, time, index or signature changed", "Verification fails for each field"),
+    "test_wrong_key_fails": ("US-01", "AC3", "Verify with another public key", "Verification fails"),
+    "test_signature_by_right_key_but_wrong_key_id_fails": ("US-01", "AC3", "Valid signature but key ID of another key", "Verification fails"),
+    "test_unknown_algorithm_fails": ("US-01", "AC3", "Receipt naming an unknown algorithm", "Verification fails"),
+    "test_encoding_has_unambiguous_field_boundaries": ("US-01", "AC4", "Two receipts whose fields concatenate to the same string", "Encodings differ"),
+    "test_inclusion_must_match_index_and_content": ("US-01", "AC1", "Proof of another entry; validly signed receipt never logged", "verify_logged fails for both"),
+    "test_receipt_still_verifies_after_log_grows": ("US-01", "AC1", "Log grows after the receipt is issued", "Receipt still verifies in the larger tree"),
+    "test_bad_input_is_refused": ("US-01", "AC4", "Negative time, 2000-byte field, text instead of bytes", "Issue is refused"),
+    "test_logged_receipt_with_bad_signature_fails": ("US-01", "AC2", "Receipt present in the log but with a bad signature", "verify_logged fails"),
+    "test_honest_growth_is_cosigned_and_meets_quorum": ("US-04/US-05", "AC1/AC4", "Log grows honestly; operator signs; 3 witnesses cosign", "Cosigned head meets quorum k = 3"),
+    "test_bad_operator_signature_is_refused": ("US-04", "AC2/AC3", "Tree head with a bad operator signature", "Witness refuses to cosign"),
+    "test_rollback_is_refused": ("US-05", "AC1", "Smaller tree after a larger one was cosigned", "Witness refuses (rollback)"),
+    "test_fork_is_refused": ("US-05", "AC3", "Larger tree that does not extend the last head", "Witness refuses (consistency fails)"),
+    "test_equivocation_is_kept_as_evidence": ("US-05", "AC2", "Two different roots for the same size", "Refused; both heads kept as evidence"),
+    "test_quorum_counts_distinct_known_valid_witnesses": ("US-05", "AC4", "Repeated, unknown and forged cosignatures", "Only distinct known valid witnesses count"),
+    "test_quorum_rule": ("US-05", "AC5", "(n, k, f) combinations incl. boundary cases", "quorum_ok true only when 1 <= k <= n and 2k - n > f"),
+    "test_valid_evidence_releases_the_key": ("US-06", "AC1", "Valid receipt, witnessed head, correct proof", "Document key released"),
+    "test_forged_receipt_signature_is_refused": ("US-06", "AC2/AC7", "Receipt with zeroed signature", "Refused: receipt signature does not verify"),
+    "test_receipt_from_another_signer_is_refused": ("US-06", "AC2", "Receipt signed by a rogue key", "Refused: receipt signature does not verify"),
+    "test_editing_the_document_id_breaks_the_signature": ("US-06", "AC2", "Receipt edited to another document", "Refused: receipt signature does not verify"),
+    "test_unknown_document_is_refused": ("US-06", "AC3", "Gate holds no key for the document", "Refused: unknown document"),
+    "test_too_few_cosignatures_is_refused": ("US-06", "AC4", "Only 1 cosignature, k = 2", "Refused: tree head is not witnessed by a quorum"),
+    "test_repeated_cosignature_counts_once": ("US-06", "AC4", "Same cosignature three times", "Refused: tree head is not witnessed by a quorum"),
+    "test_tree_head_from_another_operator_is_refused": ("US-06", "AC4", "Tree head signed by another operator", "Refused: tree head is not witnessed by a quorum"),
+    "test_receipt_logged_after_the_witnessed_tree_is_refused": ("US-06", "AC5", "Receipt at index 6, witnessed tree of size 6", "Refused: receipt index is outside the witnessed tree"),
+    "test_proof_for_another_entry_is_refused": ("US-06", "AC6", "Inclusion proof of entry 0", "Refused: receipt is not included in the witnessed tree"),
+    "test_valid_but_unlogged_receipt_is_refused": ("US-06", "AC6", "Correctly signed receipt that was never appended", "Refused: receipt is not included in the witnessed tree"),
+    "test_truncated_proof_is_refused": ("US-06", "AC6", "Inclusion proof with its last node removed", "Refused: receipt is not included in the witnessed tree"),
+    "test_seeded_set_precision_and_recall": ("US-07", "AC1/AC3/AC5", "Seeded tree: 17 usages in Python, C, Java, Go", "Precision 1.0, recall 1.0 (regression floor)"),
+    "test_mentions_in_comments_and_docstrings_are_not_reported": ("US-07", "AC2", "5 decoy mentions in comments and docstrings", "None reported"),
+    "test_precision_recall_counts_errors": ("US-07", "AC5", "Ground truth with one item removed / one added", "TP, FP, FN, precision and recall computed correctly"),
+    "test_cbom_groups_by_algorithm_with_quantum_class": ("US-07/US-08", "AC4/AC2", "CBOM from the seeded tree", "One component per algorithm, quantum class and NIST level, occurrences listed"),
+    "test_cbom_is_deterministic_for_the_same_input": ("US-08", "AC5", "Same input scanned twice", "Identical CBOM"),
+    "test_cbom_validates_against_cyclonedx_1_6_and_the_validator_can_fail": ("US-08", "AC1", "CBOM, and a CBOM with an invalid primitive", "First validates against CycloneDX 1.6; second is rejected"),
+    "test_signature_verifies_and_any_edit_breaks_it": ("US-08", "AC3/AC4", "Signed CBOM; CBOM with RC4 removed; other key; bad signature", "Only the original verifies"),
+    "test_cli_writes_cbom_and_signature": ("US-08", "AC3", "python -m ecdat <seeded> --sign", "CBOM and signature written; signature verifies; 17 findings"),
+    "test_demo_releases_once_and_refuses_every_attack": ("US-09", "AC1-AC4", "python -m leaktrace.demo", "Key released once, 6 attacks refused, Ed25519 flagged, signed CBOM written"),
+}
+
+
+def main() -> int:
+    subprocess.run([sys.executable, "-m", "pytest", "-q", f"--junitxml={XML}"], cwd=ROOT,
+                   stdout=subprocess.DEVNULL)
+    results: "OrderedDict[str, list[str]]" = OrderedDict()
+    for tc in ET.parse(XML).getroot().iter("testcase"):
+        base = re.sub(r"\[.*\]$", "", tc.get("name"))
+        failed = any(c.tag in ("failure", "error") for c in tc)
+        skipped = any(c.tag == "skipped" for c in tc)
+        results.setdefault(base, []).append("FAIL" if failed else "SKIP" if skipped else "PASS")
+    missing = [b for b in results if b not in CASES]
+    if missing:
+        print("unmapped tests:", missing)
+        return 1
+    order = sorted(results, key=lambda b: (CASES[b][0], list(CASES).index(b)))
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    total = sum(len(v) for v in results.values())
+    passed = sum(v.count("PASS") for v in results.values())
+    lines = [
+        "# Functional test case document: Sprint 1",
+        "",
+        f"Generated by `scripts/review1_testcases.py` from a pytest run on {now} at commit `{commit}`.",
+        f"Result: **{passed} of {total} test runs passed** ({len(results)} test cases; parametrised runs are grouped).",
+        "Environment: laboratory (team machine / CI), synthetic data only. Each case comes from an acceptance",
+        "criterion in `product_backlog.csv`. The Actual column is copied from the run, not typed.",
+        "",
+        "| TC | Story | AC | Input / steps | Expected | Actual | Runs | Test |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for i, b in enumerate(order, 1):
+        story, ac, steps, expected = CASES[b]
+        r = results[b]
+        actual = "PASS" if all(x == "PASS" for x in r) else "FAIL" if "FAIL" in r else "SKIP"
+        lines.append(f"| TC-{i:02d} | {story} | {ac} | {steps} | {expected} | **{actual}** | {len(r)} | `{b}` |")
+    lines += ["", "## Can these tests fail?", "",
+              "A test that cannot fail proves nothing, so bugs were planted on purpose and the suite re-run:",
+              "",
+              "| Module | Planted bugs | Caught |", "|---|---|---|",
+              "| receipts.py | 5 (Sprint 1, 8 Dec) | 5 |",
+              "| witness.py | 5 (Sprint 1, 13 Dec) | 5 |",
+              "| gate.py | 6: each of the five checks skipped; quorum k forced to 1 | 6 |",
+              "| ecdat | 6: comments kept, docstrings kept, RC4 rule dropped, precision formula wrong, signature over metadata only, wrong NIST level | 6 (the precision bug only after one test was added) |",
+              ""]
+    OUT.write_text("\n".join(lines))
+    print(f"{passed}/{total} passed -> {OUT}")
+    return 0 if passed == total else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

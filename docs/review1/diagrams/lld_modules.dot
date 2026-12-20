@@ -1,0 +1,35 @@
+digraph LLD {
+  graph [rankdir=TB, fontname="Helvetica", label="Low-level design: modules, types and functions (Python package layout)", labelloc=t, fontsize=14, nodesep=0.4];
+  node [shape=record, fontname="Helvetica", fontsize=9, style=filled, fillcolor="#ffffff", color="#333333"];
+  edge [fontname="Helvetica", fontsize=8, arrowhead=vee];
+
+  merkle [fillcolor="#dbeaf5", label="{leaktrace.merkle|MerkleLog: append(entry) -\> index\l  root(size) · inclusion_proof(i, size)\l  consistency_proof(m, n)\l|verify_inclusion(leaf, i, size, proof, root)\lverify_consistency(m, n, r1, r2, proof)\lleaf = SHA-256(0x00 ‖ entry); node = SHA-256(0x01 ‖ L ‖ R)\l}"];
+  receipts [fillcolor="#dbeaf5", label="{leaktrace.receipts|Receipt(document_id, session_id, issued_at,\l  log_index, alg, key_id, signature)\l  body() = TAG ‖ len‖field ... ‖ u64 ‖ u64\l|Signer protocol · Ed25519Signer (placeholder)\lkey_id = SHA-256(alg ‖ 0x00 ‖ pk)\lissue(log, signer, doc, session, t) -\> Receipt\lverify_signature · verify_logged\l}"];
+  witness [fillcolor="#dbeaf5", label="{leaktrace.witness|SignedTreeHead(tree_size, root, timestamp,\l  alg, key_id, signature)\lCosignature(alg, key_id, signature)\l|sign_tree_head(log, signer, t)\lWitness.cosign(sth, consistency_proof)\l  refuses rollback, fork (keeps evidence)\lverify_witnessed(sth, pk, cosigs, keys, k)\lquorum_ok(n, k, f): 2k - n \> f\l}"];
+  gate [fillcolor="#dbeaf5", label="{leaktrace.gate|ReleaseRequest(receipt, sth, cosignatures,\l  inclusion_proof)\lKeyReleaseGate(distributor_pk, log_pk,\l  witness_keys, k, document_keys)\l|check(req): raises GateRefused(reason)\lrelease(req) -\> document key\l}"];
+  demo [label="{leaktrace.demo|run(out) · main(argv)\lpython -m leaktrace.demo --out DIR\l}"];
+  rules [fillcolor="#f7e6c7", label="{ecdat.rules|Rule(algorithm, primitive, quantum, level, pattern)\lRULES: 21 algorithms\l}"];
+  scan [fillcolor="#f7e6c7", label="{ecdat.scan|Finding(path, line, rule)\l|scan(root) · scan_file(path, root)\lblank comments / docstrings, then match\l}"];
+  cbom [fillcolor="#f7e6c7", label="{ecdat.cbom|to_cyclonedx(findings, target) -\> dict\lsign(doc, signer) · verify(doc, sig, pk)\lprecision_recall(findings, truth)\l}"];
+  cli [fillcolor="#f7e6c7", label="{ecdat.__main__|python -m ecdat DIR -o cbom.json --sign\l}"];
+  crypto [shape=box, style="rounded,filled", fillcolor="#eeeeee", label="cryptography library\n(Ed25519, AES-GCM)"];
+
+  receipts -> merkle [label="appends to /\nverifies with"];
+  witness -> merkle [label="consistency"];
+  witness -> receipts [label="Signer, key_id"];
+  gate -> receipts [label="verify_signature"];
+  gate -> witness [label="verify_witnessed"];
+  gate -> merkle [label="verify_inclusion"];
+  demo -> gate; demo -> witness; demo -> receipts; demo -> cbom;
+  scan -> rules; cbom -> scan; cli -> cbom;
+  cbom -> receipts [label="Signer, VERIFIERS"];
+  receipts -> crypto; demo -> crypto;
+
+  subgraph cluster_legend { label="Legend"; style=dashed; color="#999999"; fontsize=10;
+    a [shape=box, style=filled, fillcolor="#dbeaf5", label="LeakTrace module"];
+    b [shape=box, style=filled, fillcolor="#f7e6c7", label="ECDAT module"];
+    c [shape=box, style="rounded,filled", fillcolor="#eeeeee", label="External library"];
+    a -> b [label="arrow: depends on / calls", fontsize=8];
+    b -> c [style=invis];
+  }
+}

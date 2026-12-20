@@ -1,0 +1,18 @@
+digraph E {
+  graph [rankdir=LR, fontname="Helvetica", label="Low-level design: ECDAT pipeline", labelloc=t, fontsize=14];
+  node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#f7e6c7"];
+  edge [fontname="Helvetica", fontsize=9];
+  src [shape=folder, fillcolor="#ffffff", label="Source tree\n.py .c .h .java .go ..."];
+  walk [label="Walk files\nskip .git, venv,\nnode_modules, >2 MB"];
+  py [label="Python: blank comments\n(tokenize) and docstrings (ast)"];
+  cl [label="C-like: blank // and /* */\nkeep string literals"];
+  match [label="Match 21 rules per line\n(API calls, algorithm strings)"];
+  find [label="Findings\n(path, line, algorithm,\nprimitive, quantum class)"];
+  cbom [label="CycloneDX 1.6 CBOM\none component per algorithm\noccurrences as evidence"];
+  sig [label="Detached signature\nover canonical JSON"];
+  pr [label="Precision / recall\nvs seeded ground truth"];
+  src -> walk; walk -> py [label=".py"]; walk -> cl [label="other"]; py -> match; cl -> match; match -> find;
+  find -> cbom; cbom -> sig; find -> pr;
+  subgraph cluster_legend { label="Legend"; style=dashed; color="#999999"; fontsize=10;
+    l1 [label="processing step"]; l2 [shape=folder, fillcolor="#ffffff", label="input"]; l1 -> l2 [label="data flow", fontsize=8]; }
+}
