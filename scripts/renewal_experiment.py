@@ -1,0 +1,132 @@
+"""[SYNTHETIC] Part B experiment: inventory-driven renewal vs fixed-schedule renewal.
+
+A synthetic archive of release evidence is renewed year by year under four strategies, and
+the deadline-soundness checker (``leaktrace.renewal.uncovered``) counts every (record, year)
+in which a record's evidence is no longer sound. Deadlines are ILLUSTRATIVE, not NIST
+IR 8547 dates; the archive is synthetic. Results go to docs/paper/generated/.
+
+Run: python scripts/renewal_experiment.py [--records 300] [--seeds 3]
+"""
+import argparse
+import csv
+import random
+import statistics
+import time
+from pathlib import Path
+
+from leaktrace.pqcore import DSA_VERIFIERS, MLDSASigner
+from leaktrace.renewal import SIGN, origin, plan_and_renew, renew, trusted_until, uncovered
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "paper" / "generated"
+
+# Illustrative deadlines (year after which the algorithm is no longer trusted). Not NIST values.
+DEADLINES = {"RSA": 2031, "Ed25519": 2031, "SHA-1": 2029, "SHA-256": 2040, "SHA3-384": 2070,
+             "ml-dsa-65": 2060, "ml-dsa-87": 2055}
+PROFILES = [  # (share, hash, signature) of evidence as issued
+    (0.6, "SHA-256", "Ed25519"),
+    (0.2, "SHA-256", "ml-dsa-65"),
+    (0.2, "SHA-1", "RSA"),
+]
+YEARS = range(2026, 2050)
+HASH_PREF = ["SHA-256", "SHA3-384"]
+# name -> (period in years, renewal kind); None = inventory-driven planner run every year
+STRATEGIES = {
+    "none": (0, None),
+    "scheduled-timestamp-3y": (3, "timestamp"),
+    "scheduled-rehash-3y": (3, "rehash"),
+    "scheduled-rehash-1y": (1, "rehash"),
+    "inventory-driven": (1, None),
+}
+
+
+def make_archive(n, rng):
+    archive, contents = {}, {}
+    for i in range(n):
+        r, acc = rng.random(), 0.0
+        for share, h, s in PROFILES:
+            acc += share
+            if r <= acc:
+                break
+        content = rng.randbytes(64)
+        archive[f"r{i}"] = [origin(content, rng.randint(2026, 2029), h, {(s, SIGN)})]
+        contents[f"r{i}"] = content
+    return archive, contents
+
+
+def renewal_hash(now, margin):
+    return next(h for h in HASH_PREF if DEADLINES[h] > now + margin)
+
+
+def run(strategy, n, seed, signer):
+    period, kind = STRATEGIES[strategy]
+    rng = random.Random(seed)
+    archive, contents = make_archive(n, rng)
+    links = reads = sigs = 0
+    for year in YEARS:
+        live = {r: c for r, c in archive.items() if c[0].created <= year}
+        if strategy == "inventory-driven":
+            res = plan_and_renew(live, contents, DEADLINES, now=year, margin=1, signer=signer,
+                                 hash_alg=renewal_hash(year, 1))
+            kinds = res.renewed
+            sigs += res.signatures
+        elif period and (year - 2026) % period == period - 1:
+            # same lookahead as the planner: the renewal's own algorithms outlive the next renewal
+            kinds = renew(live, [(r, kind) for r in live], contents, year, signer, renewal_hash(year, period))
+            sigs += 1 if kinds else 0
+        else:
+            kinds = {}
+        links += len(kinds)
+        reads += sum(k == "rehash" for k in kinds.values())
+    # evidence issued with an algorithm already past its deadline cannot be saved by any
+    # strategy; it is counted separately and left out of the soundness figures
+    born_expired = {r for r, c in archive.items() if trusted_until(c[0], DEADLINES) <= c[0].created}
+    bad = [(r, t) for r, t, _ in uncovered(archive, contents, YEARS, DEADLINES, DSA_VERIFIERS,
+                                            [signer.public_key()])
+           if archive[r][0].created <= t and r not in born_expired]
+    return {"born_expired": len(born_expired), "links": links, "content_reads": reads, "signatures": sigs,
+            "uncovered_record_years": len(bad), "records_ever_uncovered": len({r for r, _ in bad})}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--records", type=int, default=300)
+    ap.add_argument("--seeds", type=int, default=3)
+    a = ap.parse_args()
+    signer = MLDSASigner("ml-dsa-87", seed=bytes(32))
+    strategies = list(STRATEGIES)
+    rows = []
+    for s in strategies:
+        for seed in range(a.seeds):
+            t0 = time.perf_counter()
+            r = run(s, a.records, seed, signer)
+            rows.append({"strategy": s, "seed": seed, "records": a.records, **r,
+                         "seconds": round(time.perf_counter() - t0, 2)})
+            print(rows[-1], flush=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    with open(OUT / "renewal_synthetic.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    keys = ["links", "content_reads", "signatures", "uncovered_record_years", "records_ever_uncovered"]
+    lines = ["# [SYNTHETIC] Renewal strategies on a synthetic archive",
+             "",
+             f"Generated by `scripts/renewal_experiment.py --records {a.records} --seeds {a.seeds}`. "
+             "Illustrative deadlines, not NIST IR 8547 dates. Mean over seeds (min–max). "
+             f"Records issued with an already-expired algorithm (born_expired, mean "
+             f"{statistics.mean(r['born_expired'] for r in rows):.1f}) are excluded from the soundness columns.",
+             "",
+             "| Strategy | " + " | ".join(keys) + " |",
+             "|---" * (len(keys) + 1) + "|"]
+    for s in strategies:
+        cells = []
+        for k in keys:
+            v = [r[k] for r in rows if r["strategy"] == s]
+            cells.append(f"{statistics.mean(v):.1f} ({min(v)}–{max(v)})")
+        lines.append(f"| {s} | " + " | ".join(cells) + " |")
+    (OUT / "renewal_synthetic.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

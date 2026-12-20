@@ -1,0 +1,16 @@
+strategy,seed,records,born_expired,links,content_reads,signatures,uncovered_record_years,records_ever_uncovered,seconds
+none,0,300,18,0,0,0,4867,282,0.02
+none,1,300,17,0,0,0,5052,283,0.02
+none,2,300,11,0,0,0,5030,289,0.02
+scheduled-timestamp-3y,0,300,18,2312,0,8,3865,282,12.34
+scheduled-timestamp-3y,1,300,17,2317,0,8,3974,283,11.97
+scheduled-timestamp-3y,2,300,11,2308,0,8,4034,289,12.3
+scheduled-rehash-3y,0,300,18,2312,2312,8,1008,48,12.44
+scheduled-rehash-3y,1,300,17,2317,2317,8,1155,55,12.28
+scheduled-rehash-3y,2,300,11,2308,2308,8,1449,69,12.4
+scheduled-rehash-1y,0,300,18,6714,6714,24,0,0,39.93
+scheduled-rehash-1y,1,300,17,6742,6742,24,0,0,40.59
+scheduled-rehash-1y,2,300,11,6730,6730,24,0,0,41.17
+inventory-driven,0,300,18,499,329,3,0,0,3.14
+inventory-driven,1,300,17,519,332,3,0,0,3.29
+inventory-driven,2,300,11,519,324,3,0,0,3.25

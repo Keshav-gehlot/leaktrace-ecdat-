@@ -176,6 +176,9 @@ Stopped: no
 Conclusion: no title or abstract opened meets part B's kill criterion; this does not show part B is new.
 ```
 
+### 7.4b Status of part B (20 Dec 2026)
+Algorithm, verifier, tests and a [SYNTHETIC] comparison exist: docs/paper/RENEWAL_ALGORITHM.md. The soundness statement there is a proof sketch (status: conjectured). The original element we can point to is narrow: choosing the renewal kind per record from the dependency inventory, tracking the open hash deadline across the whole chain, and the checkable deadline-soundness invariant. Batching and both renewal kinds are RFC 4998.
+
 ### 7.5 What has to happen before part B goes into the paper
 1. Read Dilly & Martina 2026, Herzinger et al. 2026 and the Wathīqa draft (-02) in full; record assumptions and whether any is inventory-driven.
 2. Build the evidence-dependency map and the deadline-driven planner (AUTOPILOT queue) with a failing test for a record left uncovered at a deadline.
