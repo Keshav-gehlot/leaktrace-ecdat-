@@ -1,6 +1,6 @@
 """python -m ecdat <dir> [-o cbom.json] [--target NAME] [--sign]
 
-Scans <dir>, writes a CycloneDX 1.6 CBOM, and with --sign a detached ML-DSA-65 signature
+Scans <dir>, writes a CycloneDX 1.6 CBOM, and with --sign a detached ML-DSA-87 signature
 (<out>.sig.json) using a key generated for this run; the public key is written alongside
 so the signature can be checked.
 """

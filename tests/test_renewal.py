@@ -18,7 +18,7 @@ from leaktrace.renewal import (
 )
 
 DEADLINES = {"Ed25519": 2030, "SHA-1": 2028, "SHA-256": 2045, "SHA3-384": 2070,
-             "ml-dsa-65": 2060, "ml-dsa-87": 2040, "slh-dsa-sha2-128s": 2080}
+             "ml-dsa-65": 2060, "ml-dsa-87": 2040, "slh-dsa-sha2-128s": 2080, "slh-dsa-sha2-256s": 2080}
 SIGNER = MLDSASigner("ml-dsa-87", seed=bytes(32))
 SIGNER2 = MLDSASigner("ml-dsa-65", seed=bytes([1]) * 32)
 KEYS = [SIGNER.public_key(), SIGNER2.public_key()]
@@ -151,7 +151,7 @@ def test_rehash_that_bound_other_content_is_refused():
 
 
 def test_slhdsa_renewal_keeps_evidence_sound_and_refuses_a_forged_batch():
-    slh = SLHDSASigner(seeds=(b"a" * 16, b"b" * 16, b"c" * 16))
+    slh = SLHDSASigner("slh-dsa-sha2-128s", seeds=(b"a" * 16, b"b" * 16, b"c" * 16))
     keys = KEYS + [slh.public_key()]
     arc, contents = archive_with(hash_alg="SHA-1")
     res = plan_and_renew(arc, contents, DEADLINES, now=2027, margin=1, signer=slh, hash_alg="SHA3-384")

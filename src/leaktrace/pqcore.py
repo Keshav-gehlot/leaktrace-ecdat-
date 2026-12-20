@@ -7,9 +7,9 @@
   turns it into a 256-bit key-encryption key; AES-256-GCM wraps the document key under
   it (a KEM-DEM key wrap).
 
-Parameter sets: ML-DSA-65 + ML-KEM-768 (NIST security category 3) is the project default
-fixed in the project brief; ML-DSA-87 + ML-KEM-1024 (category 5, the sizes NSA's CNSA 2.0
-suite names) is also supported. Which one the paper uses is Keshav's decision.
+Parameter sets (Keshav, 20 Dec 2026): the paper and the defaults use NIST security
+category 5 throughout: ML-DSA-87, ML-KEM-1024 and SLH-DSA-SHA2-256s. ML-DSA-65, ML-KEM-768
+(category 3) and SLH-DSA-SHA2-128s/192s stay supported and tested.
 
 ML-DSA and ML-KEM come from the ``cryptography`` library (OpenSSL backend); SLH-DSA from
 the ``slh-dsa`` package (0.2.5, LGPL-3.0, one maintainer; added at Keshav's request on
@@ -51,8 +51,9 @@ KEM = {
 SLH = {
     "slh-dsa-sha2-128s": (slhdsa.sha2_128s, 16, 32, 7856),
     "slh-dsa-sha2-192s": (slhdsa.sha2_192s, 24, 48, 16224),
+    "slh-dsa-sha2-256s": (slhdsa.sha2_256s, 32, 64, 29792),
 }
-DEFAULT_DSA, DEFAULT_KEM, DEFAULT_SLH = "ml-dsa-65", "ml-kem-768", "slh-dsa-sha2-128s"
+DEFAULT_DSA, DEFAULT_KEM, DEFAULT_SLH = "ml-dsa-87", "ml-kem-1024", "slh-dsa-sha2-256s"
 
 
 class PQError(ValueError):

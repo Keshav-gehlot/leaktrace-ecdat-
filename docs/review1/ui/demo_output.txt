@@ -1,18 +1,18 @@
 
 [1] Set up: distributor, log operator, 3 witnesses (quorum k = 2)
-    OK      keys generated: ML-DSA-65 for distributor, operator and witnesses; ML-KEM-768 for the recipient
+    OK      keys generated: ML-DSA-87 for distributor, operator and witnesses; ML-KEM-1024 for the recipient
 
 [2] Distributor encrypts the document with AES-256-GCM; the gate holds the key
-    OK      ciphertext 53 bytes, sha256 871763073a4a258e...
+    OK      ciphertext 53 bytes, sha256 1a579f2df7c43c96...
 
 [3] Release to a recipient: signed receipt appended to the log
     OK      receipt at log index 3, log size 4
 
 [4] Operator signs the tree head; witnesses check it and cosign
-    OK      tree size 4, root 042ec561c6f3cabd..., cosigned by 2 of 3 (one offline)
+    OK      tree size 4, root 0433d7506cebca6a..., cosigned by 2 of 3 (one offline)
 
 [5] Recipient asks for the key with receipt + witnessed head + inclusion proof
-    OK      all five checks passed; key released wrapped to Alice (ML-KEM-768, 1088-byte ciphertext)
+    OK      all five checks passed; key released wrapped to Alice (ML-KEM-1024, 1568-byte ciphertext)
     OK      Alice unwraps the key and the document decrypts
     REFUSED someone else intercepts the wrapped key: only Alice's ML-KEM key opens it
 
@@ -25,17 +25,18 @@
     REFUSED operator shows a second log of the same size: equivocation; witness keeps both heads as evidence
 
 [7] ECDAT: scan LeakTrace's own source and write a signed CycloneDX 1.6 CBOM
-    AES-GCM            ok       demo.py:56, demo.py:75, pqcore.py:168, pqcore.py:205
-    HKDF               ok       pqcore.py:180
+    AES-GCM            ok       demo.py:57, demo.py:76, pqcore.py:169, pqcore.py:206
+    HKDF               ok       pqcore.py:181
     ML-DSA-65          ok       pqcore.py:42
     ML-DSA-87          ok       pqcore.py:43
     ML-KEM-1024        ok       pqcore.py:48
     ML-KEM-768         ok       pqcore.py:47
     SHA-1              broken   renewal.py:41
-    SHA-256            ok       demo.py:58, merkle.py:22, pqcore.py:180, receipts.py:55, renewal.py:42
+    SHA-256            ok       demo.py:59, merkle.py:22, pqcore.py:181, receipts.py:55, renewal.py:42
     SHA-384            ok       renewal.py:43
-    SLH-DSA-SHA2-128s  ok       pqcore.py:52, pqcore.py:55
+    SLH-DSA-SHA2-128s  ok       pqcore.py:52
     SLH-DSA-SHA2-192s  ok       pqcore.py:53
+    SLH-DSA-SHA2-256s  ok       pqcore.py:54, pqcore.py:56
     OK      CBOM and signature written to out
 
 Done: key released once, 7 attacks refused, quantum-vulnerable algorithms in LeakTrace itself: none.

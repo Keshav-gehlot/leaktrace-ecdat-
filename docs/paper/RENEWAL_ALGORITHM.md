@@ -1,6 +1,6 @@
 # Inventory-driven evidence renewal: algorithm, property and first result
 
-Part B of the candidate claim (docs/NOVELTY.md §7). Code: `src/leaktrace/renewal.py`; tests: `tests/test_renewal.py`; experiment: `scripts/renewal_experiment.py`. Renewal batches are signed with SLH-DSA-SHA2-128s (FIPS 205, hash-based), so renewed evidence rests on hash functions only. Written 20 Dec 2026 by the drafting session; not reviewed by anyone outside the project.
+Part B of the candidate claim (docs/NOVELTY.md §7). Code: `src/leaktrace/renewal.py`; tests: `tests/test_renewal.py`; experiment: `scripts/renewal_experiment.py`. Renewal batches are signed with SLH-DSA-SHA2-256s (FIPS 205, hash-based, NIST category 5), so renewed evidence rests on hash functions only. Written 20 Dec 2026 by the drafting session; not reviewed by anyone outside the project.
 
 ## Problem
 Release evidence (receipts, signed tree heads, cosignatures) is signed and hashed with algorithms that will be retired. RFC 4998 keeps archived data verifiable by adding renewal links: a timestamp renewal when a signature algorithm weakens, a hash-tree renewal (re-hash of the content) when a hash weakens. RFC 4998 says *how* to renew; it does not say *which* records need which renewal *when*. In practice that is a fixed schedule. LeakTrace's forward non-frameability (part A) depends on the timeline of each record surviving, so a missed renewal silently voids an accusation.

@@ -65,7 +65,7 @@ def main() -> None:
 
 
 SLH_SETS = ["SLH-DSA-keyGen-FIPS205", "SLH-DSA-sigVer-FIPS205", "SLH-DSA-sigGen-FIPS205"]
-SLH_PARAMS = ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-192s")
+SLH_PARAMS = ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-192s", "SLH-DSA-SHA2-256s")
 SIGGEN_PER_SET = 3  # signing 128s/192s takes seconds; three deterministic vectors per set
 
 
@@ -97,7 +97,7 @@ def main_slh() -> None:
     want = {f"{p.lower()}_{k}" for p in SLH_PARAMS for k in ("keygen", "sigver", "siggen")}
     if want - cases.keys() or any(not v for v in cases.values()):
         sys.exit(f"SLH-DSA groups missing or empty: {sorted(want - cases.keys())}")
-    doc = {"note": "NIST ACVP vectors (FIPS 205: SHA2-128s, SHA2-192s; external interface, pure), extracted by scripts/fetch_acvp.py --slh",
+    doc = {"note": "NIST ACVP vectors (FIPS 205: SHA2-128s, SHA2-192s, SHA2-256s; external interface, pure), extracted by scripts/fetch_acvp.py --slh",
            "extracted": datetime.datetime.now(datetime.timezone.utc).date().isoformat(), "sources": sources, "cases": cases}
     (OUT / "slh_vectors.json").write_text(json.dumps(doc, indent=1) + "\n")
     print({k: len(v) for k, v in cases.items()})

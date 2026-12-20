@@ -8,7 +8,7 @@ Encoding: a fixed domain-separation tag, then every field as a 4-byte big-endian
 followed by its bytes, so no two different receipts share an encoding (unlike ad-hoc
 string joins). The signature covers the body; the log entry is body || signature block.
 
-Signatures sit behind ``Signer`` / ``VERIFIERS``; the signers are ML-DSA-65 (default) or
+Signatures sit behind ``Signer`` / ``VERIFIERS``; the signers are ML-DSA-87 (default) or
 ML-DSA-87 from pqcore. The Ed25519 placeholder used until 20 Dec 2026 is gone.
 
 Not decided here (see AUTOPILOT queue): whether document/session IDs may appear in the

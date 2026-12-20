@@ -92,4 +92,6 @@ RULES: tuple[Rule, ...] = (
        r"\bslhdsa\.sha2_128s\b", r"\bOQS_SIG_alg_slh_dsa_pure_sha2_128s\b"),
     _r("SLH-DSA-SHA2-192s", "signature", "ok", 3, r'["\']SLH-DSA-SHA2-192s["\']', r'["\']slh-dsa-sha2-192s["\']',
        r"\bslhdsa\.sha2_192s\b", r"\bOQS_SIG_alg_slh_dsa_pure_sha2_192s\b"),
+    _r("SLH-DSA-SHA2-256s", "signature", "ok", 5, r'["\']SLH-DSA-SHA2-256s["\']', r'["\']slh-dsa-sha2-256s["\']',
+       r"\bslhdsa\.sha2_256s\b", r"\bOQS_SIG_alg_slh_dsa_pure_sha2_256s\b"),
 )

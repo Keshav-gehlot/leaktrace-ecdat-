@@ -129,7 +129,7 @@ def test_wrap_refuses_mismatched_parameter_sets():
     r768 = Recipient("ml-kem-768")
     with pytest.raises(PQError):
         wrap(r768.public_key(), b"k" * 32, b"", "ml-kem-1024")
-    w = wrap(r768.public_key(), b"k" * 32, b"")
+    w = wrap(r768.public_key(), b"k" * 32, b"", "ml-kem-768")
     with pytest.raises(PQError):
         Recipient("ml-kem-1024").unwrap(dataclasses.replace(w, alg="ml-kem-1024"), b"")
     with pytest.raises(PQError):                 # a 768 wrap relabelled as 1024 is refused, not opened
@@ -164,6 +164,13 @@ def test_mldsa_receipts_log_and_gate_release_a_wrapped_key():
     assert alice.unwrap(gate.release_wrapped(req, alice.public_key()), r.body()) == dkey
 
 
+def test_defaults_are_nist_category_5():
+    """Keshav, 20 Dec 2026: the paper uses ML-DSA-87, ML-KEM-1024 and SLH-DSA-SHA2-256s."""
+    assert (pqcore.DEFAULT_DSA, pqcore.DEFAULT_KEM, pqcore.DEFAULT_SLH) == ("ml-dsa-87", "ml-kem-1024", "slh-dsa-sha2-256s")
+    assert MLDSASigner().alg == "ml-dsa-87" and Recipient().alg == "ml-kem-1024"
+    assert len(MLDSASigner().sign(b"m")) == 4627
+
+
 def test_no_classical_signature_left_in_leaktrace():
     """ECDAT's self-scan target: no quantum-vulnerable algorithm in LeakTrace's own code."""
     from ecdat.scan import scan
@@ -174,7 +181,7 @@ def test_no_classical_signature_left_in_leaktrace():
 
 # --- SLH-DSA (FIPS 205) against NIST ACVP vectors: tests/fixtures/acvp/slh_vectors.json ---
 SLHV = json.loads((Path(__file__).parent / "fixtures" / "acvp" / "slh_vectors.json").read_text())["cases"]
-SLH_ALGS = ["slh-dsa-sha2-128s", "slh-dsa-sha2-192s"]
+SLH_ALGS = ["slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "slh-dsa-sha2-256s"]
 
 
 @pytest.mark.parametrize("alg", SLH_ALGS)
@@ -217,7 +224,7 @@ def test_slhdsa_deterministic_signing_matches_nist(alg):
 
 
 def test_slhdsa_signer_round_trip_and_rejections():
-    s = pqcore.SLHDSASigner(seeds=(b"a" * 16, b"b" * 16, b"c" * 16))
+    s = pqcore.SLHDSASigner("slh-dsa-sha2-128s", seeds=(b"a" * 16, b"b" * 16, b"c" * 16))
     sig = s.sign(b"m")
     v = DSA_VERIFIERS["slh-dsa-sha2-128s"]
     assert len(sig) == 7856 and v(s.public_key(), b"m", sig)
@@ -227,11 +234,12 @@ def test_slhdsa_signer_round_trip_and_rejections():
     with pytest.raises(PQError):
         pqcore.SLHDSASigner("slh-dsa-sha2-256f")
     with pytest.raises(PQError):
-        pqcore.SLHDSASigner(seeds=(b"a" * 15, b"b" * 16, b"c" * 16))
+        pqcore.SLHDSASigner(seeds=(b"a" * 31, b"b" * 32, b"c" * 32))
 
 
 def test_slhdsa_signing_is_hedged_unless_asked_to_be_deterministic():
     seeds = (b"a" * 16, b"b" * 16, b"c" * 16)
-    hedged, det = pqcore.SLHDSASigner(seeds=seeds), pqcore.SLHDSASigner(seeds=seeds, deterministic=True)
+    hedged = pqcore.SLHDSASigner("slh-dsa-sha2-128s", seeds=seeds)
+    det = pqcore.SLHDSASigner("slh-dsa-sha2-128s", seeds=seeds, deterministic=True)
     assert hedged.sign(b"m") != hedged.sign(b"m")
     assert det.sign(b"m") == det.sign(b"m")

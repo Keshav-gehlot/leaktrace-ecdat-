@@ -90,7 +90,7 @@ class Link:
 
 
 def origin(content: bytes, created: int, hash_alg: str, evidence_deps: Iterable = ()) -> Link:
-    """First link: the evidence as issued, e.g. a receipt signed with ML-DSA-65 over SHA-256."""
+    """First link: the evidence as issued, e.g. a receipt signed with ML-DSA-87 over SHA-256."""
     h = HASHES[hash_alg]
     return Link("origin", created, hash_alg, None, h(content), b"", frozenset(evidence_deps))
 

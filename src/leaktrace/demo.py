@@ -3,7 +3,7 @@
 receipt -> Merkle log -> witnessed tree head -> inclusion proof -> key release -> decrypt,
 then five attacks the system must refuse, then an ECDAT scan of LeakTrace's own code.
 
-Signatures are ML-DSA-65 and the released key is wrapped to the recipient with ML-KEM-768
+Signatures are ML-DSA-87 and the released key is wrapped to the recipient with ML-KEM-1024
 (pqcore); the ECDAT step checks that no quantum-vulnerable algorithm is left in LeakTrace.
 """
 
@@ -48,7 +48,8 @@ def run(out: Path | None = None) -> dict:
     witnesses = [Witness(s, op.public_key()) for s in wsigners]
     wkeys = {key_id(s.alg, s.public_key()): (s.alg, s.public_key()) for s in wsigners}
     alice = Recipient()
-    ok("keys generated: ML-DSA-65 for distributor, operator and witnesses; ML-KEM-768 for the recipient")
+    ok(f"keys generated: {dist.alg.upper()} for distributor, operator and witnesses; "
+       f"{alice.alg.upper()} for the recipient")
 
     step(2, "Distributor encrypts the document with AES-256-GCM; the gate holds the key")
     doc_id, plaintext = b"board-minutes-2027-01", b"Q3 board minutes: confidential draft."
@@ -75,7 +76,7 @@ def run(out: Path | None = None) -> dict:
     assert AESGCM(key).decrypt(nonce, ciphertext, doc_id) == plaintext
     result["released"] = True
     ok(f"all five checks passed; key released wrapped to Alice "
-       f"(ML-KEM-768, {len(wrapped.kem_ciphertext)}-byte ciphertext)")
+       f"({alice.alg.upper()}, {len(wrapped.kem_ciphertext)}-byte ciphertext)")
     ok("Alice unwraps the key and the document decrypts")
     try:
         Recipient().unwrap(wrapped, receipt.body())

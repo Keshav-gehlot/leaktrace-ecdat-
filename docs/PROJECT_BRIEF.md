@@ -12,7 +12,7 @@ Keep LeakTrace and ECDAT as **separable modules**.
 
 ## Build order
 1. **Vertical slice first:** document ID → per-session signed receipt → append-only Merkle log with inclusion and consistency proofs and k-of-n witnesses → a key-release gate that refuses unless the proofs verify.
-2. **pqcore:** ML-KEM-768, ML-DSA-65, AES-256-GCM, HKDF-SHA-256, with test vectors traceable to FIPS 203 / FIPS 204 and the RFCs (use liboqs or pqcrypto if they install).
+2. **pqcore:** ML-KEM-1024, ML-DSA-87 (NIST category 5; Keshav, 20 Dec 2026, replacing the earlier 768/65 choice), SLH-DSA-SHA2-256s for renewal, AES-256-GCM, HKDF-SHA-256, with test vectors traceable to FIPS 203 / FIPS 204 and the RFCs (use liboqs or pqcrypto if they install).
 3. **Receipt-bound watermarking:** Tardos codes + error-correcting code, with a decoder that can answer "inconclusive".
 4. **ECDAT scanner** over source code, binaries and containers, with seeded ground truth, precision/recall, and a signed CycloneDX CBOM.
 5. First ECDAT scan run against LeakTrace itself.

@@ -5,6 +5,7 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - [x] Target venue: IEEE TIFS (Keshav: all papers to IEEE, 4 Dec 2026); single-anonymized review, so no anonymisation
 - [ ] IEEEtran journal template, 10-pt; **full version ≤11 pages** (TIFS allows 13 at first submission, 16 revised), references included; supplementary ≤6 pages
 - [ ] Condensed 7–8-page version builds from the same source (`\longonly`/`\shortonly`); page counts of both builds recorded – docs/paper/PAPER_LENGTH_PLAN.md
+  - Build 20 Dec 2026 (after the ML-DSA-87 / ML-KEM-1024 threat-model edit): full 5 pages, condensed 5 pages (draft; both still below target), 0 undefined citations, 1 overfull line (6.8 pt, lines 116–126, already present before this edit).
 - [ ] Abstract 150–250 words, no abbreviations, equations or references; EDICS chosen
 - [ ] AI-generated content disclosed in Acknowledgments (system, sections, how used)
 - [ ] Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk)

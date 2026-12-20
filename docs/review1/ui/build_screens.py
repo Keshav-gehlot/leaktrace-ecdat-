@@ -71,7 +71,7 @@ SCREENS = {
 <div class="row"><div class="box"><div class="lbl">New release</div><div class="fld">Document: choose file…</div>
 <div class="fld">Recipient (session)</div><span class="btn p">Encrypt and release</span><span class="btn">Cancel</span></div>
 <div class="box"><div class="lbl">Last receipt</div><div class="mono">document  board-minutes-2027-01<br>session   recipient-alice/session-1<br>
-time      2027-01-09 05:30 IST<br>log index 3 · tree size 4<br>key ID    9f2c…e41a (ML-DSA-65)</div><span class="btn">Download receipt</span></div></div>
+time      2027-01-09 05:30 IST<br>log index 3 · tree size 4<br>key ID    9f2c…e41a (ML-DSA-87)</div><span class="btn">Download receipt</span></div></div>
 <table><tr><th>Time</th><th>Document</th><th>Recipient</th><th>Log index</th><th>Witnessed</th></tr>
 <tr><td>05:30</td><td>board-minutes-2027-01</td><td>alice</td><td>3</td><td><span class="tag">2 of 3</span></td></tr>
 <tr><td>04:30</td><td>earlier-doc-2</td><td>bob</td><td>2</td><td><span class="tag">3 of 3</span></td></tr></table>

@@ -21,12 +21,12 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | Key-release gate | Releases a document key only if five checks pass; names the failed check otherwise | Built (`gate.py`) |
 | ECDAT scanner | Finds algorithm use in Python, C/C++, Java and Go source, skipping comments and docstrings | Built (`ecdat/scan.py`, `rules.py`) |
 | CBOM writer | CycloneDX 1.6 CBOM, validated against the official schema, with a detached signature | Built (`ecdat/cbom.py`) |
-| pqcore | ML-DSA-65 signatures, ML-KEM-768 key wrapping, HKDF-SHA-256 | Sprint 2 |
+| pqcore | ML-DSA-87 signatures, ML-KEM-1024 key wrapping, SLH-DSA-SHA2-256s renewal, HKDF-SHA-256 | Sprint 2 |
 | Receipt-bound watermark | Tardos fingerprint codes with error correction; decoder may answer "inconclusive" | Sprint 3 |
 | Evidence renewal | SLH-DSA re-signing after hash-chain anchoring | Sprint 3 |
 | Binary / container scanning | ECDAT beyond source code | Sprint 3 |
 
-**Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys and releases each key wrapped to the recipient's ML-KEM-768 key, so only that recipient can open it. Signatures are ML-DSA-65 (FIPS 204) behind a `Signer` interface; the parameter sets are not yet final.
+**Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys and releases each key wrapped to the recipient's ML-KEM-1024 key, so only that recipient can open it. Signatures are ML-DSA-87 (FIPS 204) behind a `Signer` interface; ML-DSA-87, ML-KEM-1024 and SLH-DSA-SHA2-256s are the parameter sets the paper reports (NIST category 5, decided 20 Dec 2026).
 
 ## 3. Design alternatives considered
 
@@ -34,7 +34,7 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 |---|---|---|---|
 | Evidence store | (a) Merkle transparency log, RFC 9162 · (b) public or permissioned blockchain · (c) simple hash chain · (d) database with an audit table | Proof size, checking without trusting the operator, cost, standardisation | **(a)**: logarithmic inclusion and consistency proofs, no consensus or fees, an IETF standard. (c) needs the whole chain to prove one entry; (d) relies on the operator; (b) adds consensus cost without a need for one once witnesses exist. |
 | Stopping a lying operator | (a) k-of-n witness cosigning · (b) one trusted timestamp authority (RFC 3161) · (c) gossip between clients only | Single point of trust, detection of forks, availability | **(a)**: no single party can fork the log unnoticed, and it tolerates witnesses going offline. (b) is one point of trust; (c) only detects forks after the fact. |
-| Signature algorithm | (a) ML-DSA-65 (FIPS 204) · (b) SLH-DSA (FIPS 205) · (c) Ed25519 · (d) FN-DSA/Falcon | Quantum resistance, signature size, speed, standard status | **(a) target, (c) placeholder now**: ML-DSA-65 is standardised and fast with mid-size signatures. SLH-DSA is kept for long-lived renewal because it relies only on hash functions, at the cost of large signatures. Ed25519 sits behind the interface until pqcore lands. |
+| Signature algorithm | (a) ML-DSA-87 (FIPS 204) · (b) SLH-DSA (FIPS 205) · (c) Ed25519 · (d) FN-DSA/Falcon | Quantum resistance, signature size, speed, standard status | **(a) target, (c) placeholder now**: ML-DSA-87 is standardised and fast with mid-size signatures. SLH-DSA is kept for long-lived renewal because it relies only on hash functions, at the cost of large signatures. Ed25519 sits behind the interface until pqcore lands. |
 | Key release | (a) gate that checks the evidence · (b) DRM server with access lists · (c) hand keys out directly | Can a key leave without a logged release? | **(a)**: a key cannot leave without a logged, witnessed receipt. (b) and (c) leave no checkable trail. |
 | ECDAT detection | (a) comment-aware pattern rules per line · (b) full data-flow analysis (CodeQL-style) · (c) binary-only scanning | Languages covered in Sprint 1, effort, false positives from comments | **(a) for v0**: four languages in one sprint, and comments and docstrings are blanked first. (b) is more precise but costs one analyser per language; it is the Sprint 2 comparison point (IBM CBOMkit). (c) is planned for Sprint 3. |
 | Inventory format | (a) CycloneDX 1.6 CBOM · (b) in-house JSON | Interoperability, schema validation | **(a)**: CycloneDX 1.6 has a cryptographic-asset component type, and the output is validated against its official schema in the tests. |
@@ -54,7 +54,7 @@ All multi-field structures use a fixed domain-separation tag followed by each fi
 | Merkle leaf / node | leaf = SHA-256(0x00 ‖ entry); node = SHA-256(0x01 ‖ left ‖ right) | RFC 9162 §2.1 |
 | Signed tree head | `STH tag ‖ alg ‖ key_id ‖ root ‖ u64 tree_size ‖ u64 timestamp` | Signed by the log operator |
 | Cosignature | `COSIG tag ‖ STH body ‖ STH signature` | Signed by each witness; counted once per known key |
-| CBOM signature | ML-DSA-65 over canonical JSON (sorted keys, no spaces) | Stored next to the CBOM as `<cbom>.sig.json` |
+| CBOM signature | ML-DSA-87 over canonical JSON (sorted keys, no spaces) | Stored next to the CBOM as `<cbom>.sig.json` |
 
 ### 4.3 Key-release sequence
 ![Key-release sequence](diagrams/seq_release.png)
@@ -73,7 +73,7 @@ Each of the 21 rules maps a pattern to an algorithm, its CycloneDX primitive, a 
 Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synthetic data, no network services. `python -m leaktrace.demo` runs every component in one process. Sprint 2 splits the log, witnesses and gate into HTTP services with persistent state (US-12), which is the step to TRL 4.
 
 ## 6. Known limitations
-- Signatures are ML-DSA-65 (FIPS 204) since 20 Dec 2026 (`src/leaktrace/pqcore.py`); released keys are wrapped to the recipient with ML-KEM-768 + HKDF-SHA-256 + AES-256-GCM. ML-DSA-87 / ML-KEM-1024 are also supported; which pair the paper uses is still the team's decision.
+- Signatures are ML-DSA-87 (FIPS 204) since 20 Dec 2026 (`src/leaktrace/pqcore.py`); released keys are wrapped to the recipient with ML-KEM-1024 + HKDF-SHA-256 + AES-256-GCM; renewal batches are signed with SLH-DSA-SHA2-256s. All three are NIST category 5, the sets the paper reports (team decision, 20 Dec 2026). ML-DSA-65 / ML-KEM-768 remain supported.
 - Log, witness and gate state is in memory; nothing survives a restart.
 - ECDAT's seeded test set was written alongside its rules, so its precision and recall of 1.0 is a regression floor, not an accuracy result. A file that names algorithms in code strings, such as ECDAT's own rule table, is reported too.
 - The security proofs for attribution (forward non-frameability) are not done and need review by an applied cryptographer.
@@ -81,7 +81,7 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 123 tests
+pytest -q                                   # 127 tests
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)
