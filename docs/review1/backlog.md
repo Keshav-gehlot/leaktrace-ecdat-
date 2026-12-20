@@ -55,5 +55,5 @@ Each task links to the commit that finished it, so the panel can check the dates
 | T-22 | — | CodeCarbon set-up and one logged test run | [Member] | 2026-12-20 | Done | cb14690 |
 | T-23 | — | Review 1 documents (architecture / functional / UI / tests / retrospective / TRL) | [Member] | 2026-12-20 | Done | cb14690 |
 | T-25 | US-17 | Inventory-driven renewal planner, deadline-soundness verifier and SLH-DSA renewal signatures | [Member] | 2026-12-20 | In progress | 32f7fab |
-| T-26 | US-10 | Parameter sets fixed at NIST category 5: ML-DSA-87, ML-KEM-1024 defaults; SLH-DSA-SHA2-256s added for renewal | [Member] | 2026-12-20 | Done | (this commit) |
+| T-26 | US-10 | Parameter sets fixed at NIST category 5: ML-DSA-87, ML-KEM-1024 defaults; SLH-DSA-SHA2-256s added for renewal | [Member] | 2026-12-20 | Done | 1d978cb |
 | T-24 | US-10 | pqcore: ML-DSA-65/87 signers, ML-KEM-768/1024 key wrap, NIST ACVP vector tests; Ed25519 removed | [Member] | 2026-12-20 | Done | 4e377bc |
