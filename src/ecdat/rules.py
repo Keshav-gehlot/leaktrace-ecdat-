@@ -84,6 +84,8 @@ RULES: tuple[Rule, ...] = (
     _r("HKDF", "kdf", "ok", None, r"\bHKDF\(", r"\bEVP_PKEY_HKDF\b", r"\bhkdf\.New\("),
     _r("PBKDF2", "kdf", "ok", None,
        r"\bhashlib\.pbkdf2_hmac\(", r"\bPBKDF2HMAC\(", r"\bPKCS5_PBKDF2_HMAC\(", r"\bpbkdf2\.Key\("),
-    _r("ML-KEM-768", "kem", "ok", 3, r'["\']ML-KEM-768["\']', r"\bOQS_KEM_alg_ml_kem_768\b"),
-    _r("ML-DSA-65", "signature", "ok", 3, r'["\']ML-DSA-65["\']', r"\bOQS_SIG_alg_ml_dsa_65\b"),
+    _r("ML-KEM-768", "kem", "ok", 3, r'["\']ML-KEM-768["\']', r"\bOQS_KEM_alg_ml_kem_768\b", r"\bMLKEM768P(rivate|ublic)Key\b"),
+    _r("ML-KEM-1024", "kem", "ok", 5, r'["\']ML-KEM-1024["\']', r"\bOQS_KEM_alg_ml_kem_1024\b", r"\bMLKEM1024P(rivate|ublic)Key\b"),
+    _r("ML-DSA-65", "signature", "ok", 3, r'["\']ML-DSA-65["\']', r"\bOQS_SIG_alg_ml_dsa_65\b", r"\bMLDSA65P(rivate|ublic)Key\b"),
+    _r("ML-DSA-87", "signature", "ok", 5, r'["\']ML-DSA-87["\']', r"\bOQS_SIG_alg_ml_dsa_87\b", r"\bMLDSA87P(rivate|ublic)Key\b"),
 )

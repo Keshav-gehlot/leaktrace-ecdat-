@@ -7,7 +7,7 @@ import pytest
 from ecdat.__main__ import main
 from ecdat.cbom import precision_recall, sign, to_cyclonedx, verify
 from ecdat.scan import scan
-from leaktrace.receipts import Ed25519Signer
+from leaktrace.pqcore import MLDSASigner
 
 SEEDED = Path(__file__).parent / "fixtures" / "ecdat_seeded"
 TRUTH = json.loads((SEEDED / "ground_truth.json").read_text())
@@ -67,13 +67,13 @@ def test_cbom_validates_against_cyclonedx_1_6_and_the_validator_can_fail():
 
 
 def test_signature_verifies_and_any_edit_breaks_it():
-    doc, s = to_cyclonedx(scan(SEEDED), "seeded"), Ed25519Signer()
+    doc, s = to_cyclonedx(scan(SEEDED), "seeded"), MLDSASigner()
     sig = sign(doc, s)
     assert verify(doc, sig, s.public_key())
     edited = copy.deepcopy(doc)
     edited["components"] = [c for c in edited["components"] if c["name"] != "RC4"]   # hide a finding
     assert not verify(edited, sig, s.public_key())
-    assert not verify(doc, sig, Ed25519Signer().public_key())
+    assert not verify(doc, sig, MLDSASigner().public_key())
     assert not verify(doc, {**sig, "signature": "zz"}, s.public_key())
 
 

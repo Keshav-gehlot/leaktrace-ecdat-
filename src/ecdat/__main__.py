@@ -1,6 +1,6 @@
 """python -m ecdat <dir> [-o cbom.json] [--target NAME] [--sign]
 
-Scans <dir>, writes a CycloneDX 1.6 CBOM, and with --sign a detached Ed25519 signature
+Scans <dir>, writes a CycloneDX 1.6 CBOM, and with --sign a detached ML-DSA-65 signature
 (<out>.sig.json) using a key generated for this run; the public key is written alongside
 so the signature can be checked.
 """
@@ -24,8 +24,8 @@ def main(argv=None) -> int:
     doc = to_cyclonedx(findings, a.target or Path(a.root).resolve().name)
     Path(a.out).write_text(json.dumps(doc, indent=2) + "\n")
     if a.sign:
-        from leaktrace.receipts import Ed25519Signer
-        s = Ed25519Signer()
+        from leaktrace.pqcore import MLDSASigner
+        s = MLDSASigner()
         Path(a.out + ".sig.json").write_text(json.dumps({**sign(doc, s), "public_key": s.public_key().hex()}, indent=2) + "\n")
     for c in doc["components"]:
         q = c["properties"][0]["value"]

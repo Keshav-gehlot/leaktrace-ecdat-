@@ -12,7 +12,7 @@ most f Byzantine with 2k - n > f; ``quorum_ok`` checks that rule, nothing here p
 sufficient. Gossip between witnesses, availability and recovery are not built yet.
 
 Encoding and signatures reuse receipts.py (length-prefixed fields, ``Signer``,
-``VERIFIERS``), so the Ed25519 placeholder is swapped for ML-DSA-65 in one place.
+``VERIFIERS``), so signature algorithms are swapped in one place (ML-DSA from pqcore).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from typing import Mapping, Sequence
 
 from .merkle import sha256, verify_consistency
-from .receipts import VERIFIERS, Signer, _field, key_id
+from .receipts import MAX_SIG, VERIFIERS, Signer, _field, key_id
 
 STH_TAG = b"leaktrace/sth/v1"
 COSIG_TAG = b"leaktrace/cosig/v1"
@@ -83,7 +83,7 @@ def verify_tree_head(sth: SignedTreeHead, log_public_key: bytes) -> bool:
 
 
 def _cosig_message(sth: SignedTreeHead) -> bytes:
-    return COSIG_TAG + _field(sth.body()) + _field(sth.signature)
+    return COSIG_TAG + _field(sth.body()) + _field(sth.signature, MAX_SIG)
 
 
 class Witness:

@@ -8,8 +8,8 @@ Encoding: a fixed domain-separation tag, then every field as a 4-byte big-endian
 followed by its bytes, so no two different receipts share an encoding (unlike ad-hoc
 string joins). The signature covers the body; the log entry is body || signature block.
 
-Signatures sit behind ``Signer`` / ``VERIFIERS`` so Ed25519 (a placeholder, NOT
-post-quantum) can be swapped for ML-DSA-65 once pqcore lands without touching receipts.
+Signatures sit behind ``Signer`` / ``VERIFIERS``; the signers are ML-DSA-65 (default) or
+ML-DSA-87 from pqcore. The Ed25519 placeholder used until 20 Dec 2026 is gone.
 
 Not decided here (see AUTOPILOT queue): whether document/session IDs may appear in the
 clear in a public log, or only as commitments opened at accusation time.
@@ -23,19 +23,21 @@ from dataclasses import dataclass
 from typing import Callable, Protocol, Sequence
 
 from .merkle import MerkleLog, sha256, verify_inclusion
+from .pqcore import DSA_VERIFIERS
 
 TAG = b"leaktrace/receipt/v1"
 MAX_FIELD = 1024  # bytes per ID field; receipts are small, oversized input is a bug
+MAX_SIG = 8192    # signatures: ML-DSA-87 is 4627 bytes (FIPS 204)
 
 
 class ReceiptError(ValueError):
     pass
 
 
-def _field(b: bytes) -> bytes:
+def _field(b: bytes, limit: int = MAX_FIELD) -> bytes:
     if not isinstance(b, bytes):
         raise ReceiptError("fields must be bytes")
-    if len(b) > MAX_FIELD:
+    if len(b) > limit:
         raise ReceiptError("field too long")
     return struct.pack(">I", len(b)) + b
 
@@ -53,34 +55,7 @@ def key_id(alg: str, public_key: bytes) -> bytes:
     return hashlib.sha256(alg.encode() + b"\x00" + public_key).digest()
 
 
-class Ed25519Signer:
-    """Placeholder signer (classical). Replace with ML-DSA-65 from pqcore."""
-
-    alg = "ed25519"
-
-    def __init__(self, private_key=None) -> None:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        self._sk = private_key or Ed25519PrivateKey.generate()
-
-    def public_key(self) -> bytes:
-        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-        return self._sk.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-
-    def sign(self, message: bytes) -> bytes:
-        return self._sk.sign(message)
-
-
-def _verify_ed25519(public_key: bytes, message: bytes, signature: bytes) -> bool:
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    try:
-        Ed25519PublicKey.from_public_bytes(public_key).verify(signature, message)
-        return True
-    except (InvalidSignature, ValueError):
-        return False
-
-
-VERIFIERS: dict[str, Callable[[bytes, bytes, bytes], bool]] = {"ed25519": _verify_ed25519}
+VERIFIERS: dict[str, Callable[[bytes, bytes, bytes], bool]] = dict(DSA_VERIFIERS)
 
 
 @dataclass(frozen=True)
@@ -102,7 +77,7 @@ class Receipt:
 
     def entry(self) -> bytes:
         """The bytes appended to the log."""
-        return self.body() + _field(self.signature)
+        return self.body() + _field(self.signature, MAX_SIG)
 
 
 def issue(log: MerkleLog, signer: Signer, document_id: bytes, session_id: bytes, issued_at: int) -> Receipt:

@@ -20,7 +20,11 @@ with a forged or unlogged receipt.
 Each refusal names the first failed check (``GateRefused.reason``), so tests can assert
 that each check, on its own, stops a release.
 
-Not here yet (AUTOPILOT queue): keys wrapped to the recipient with ML-KEM-768 (pqcore),
+``release_wrapped`` returns the key wrapped to the recipient's ML-KEM key (pqcore), bound to
+the receipt body, so the key never travels in the clear and a wrap cannot be replayed for
+another receipt.
+
+Not here yet (AUTOPILOT queue): binding the recipient key to the session inside the receipt,
 replay limits per session, and persistence of what was released.
 """
 
@@ -30,6 +34,7 @@ from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
 from .merkle import sha256, verify_inclusion
+from .pqcore import DEFAULT_KEM, WrappedKey, wrap
 from .receipts import Receipt, verify_signature
 from .witness import Cosignature, SignedTreeHead, verify_witnessed
 
@@ -85,3 +90,7 @@ class KeyReleaseGate:
         """The document key, only if ``check`` passes."""
         self.check(req)
         return self.document_keys[req.receipt.document_id]
+
+    def release_wrapped(self, req: ReleaseRequest, recipient_public_key: bytes, alg: str = DEFAULT_KEM) -> WrappedKey:
+        """The document key wrapped to the recipient (ML-KEM + HKDF + AES-256-GCM), only if ``check`` passes."""
+        return wrap(recipient_public_key, self.release(req), req.receipt.body(), alg)

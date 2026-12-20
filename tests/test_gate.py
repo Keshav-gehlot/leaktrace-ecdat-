@@ -4,7 +4,8 @@ import pytest
 
 from leaktrace.gate import REASONS, GateRefused, KeyReleaseGate, ReleaseRequest
 from leaktrace.merkle import MerkleLog
-from leaktrace.receipts import Ed25519Signer, issue, key_id
+from leaktrace.pqcore import MLDSASigner
+from leaktrace.receipts import issue, key_id
 from leaktrace.witness import Witness, sign_tree_head
 
 T0 = 1_765_000_000
@@ -13,8 +14,8 @@ DOC, KEY = b"doc-42", b"\x11" * 32
 
 @pytest.fixture
 def world():
-    log, dist, op = MerkleLog(), Ed25519Signer(), Ed25519Signer()
-    wsigners = [Ed25519Signer() for _ in range(3)]
+    log, dist, op = MerkleLog(), MLDSASigner(), MLDSASigner()
+    wsigners = [MLDSASigner() for _ in range(3)]
     witnesses = [Witness(s, op.public_key()) for s in wsigners]
     wkeys = {key_id(s.alg, s.public_key()): (s.alg, s.public_key()) for s in wsigners}
     for i in range(4):                       # other releases already in the log
@@ -40,13 +41,13 @@ def test_valid_evidence_releases_the_key(world):
 
 def test_forged_receipt_signature_is_refused(world):
     req = world["req"]
-    bad = dataclasses.replace(req.receipt, signature=bytes(64))
+    bad = dataclasses.replace(req.receipt, signature=bytes(3309))
     assert refused(world["gate"], dataclasses.replace(req, receipt=bad)) == REASONS[0]
 
 
 def test_receipt_from_another_signer_is_refused(world):
     log, req = world["log"], world["req"]
-    rogue = issue(log, Ed25519Signer(), DOC, b"session-7", T0)
+    rogue = issue(log, MLDSASigner(), DOC, b"session-7", T0)
     assert refused(world["gate"], dataclasses.replace(req, receipt=rogue)) == REASONS[0]
 
 
@@ -74,7 +75,7 @@ def test_repeated_cosignature_counts_once(world):
 
 def test_tree_head_from_another_operator_is_refused(world):
     req = world["req"]
-    forged = sign_tree_head(world["log"], Ed25519Signer(), T0 + 10)
+    forged = sign_tree_head(world["log"], MLDSASigner(), T0 + 10)
     assert refused(world["gate"], dataclasses.replace(req, sth=forged)) == REASONS[2]
 
 

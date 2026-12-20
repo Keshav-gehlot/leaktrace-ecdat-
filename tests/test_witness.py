@@ -3,9 +3,15 @@ import dataclasses
 import pytest
 
 from leaktrace.merkle import MerkleLog
-from leaktrace.receipts import Ed25519Signer, key_id
+from leaktrace.pqcore import MLDSASigner
+from leaktrace.receipts import key_id
 from leaktrace.witness import (
-    EquivocationError, WitnessError, Witness, quorum_ok, sign_tree_head, verify_tree_head,
+    EquivocationError,
+    Witness,
+    WitnessError,
+    quorum_ok,
+    sign_tree_head,
+    verify_tree_head,
     verify_witnessed,
 )
 
@@ -19,8 +25,8 @@ def grow(log, n, tag=b"e"):
 
 @pytest.fixture
 def net():
-    log, op = MerkleLog(), Ed25519Signer()
-    signers = [Ed25519Signer() for _ in range(3)]
+    log, op = MerkleLog(), MLDSASigner()
+    signers = [MLDSASigner() for _ in range(3)]
     witnesses = [Witness(s, op.public_key()) for s in signers]
     keys = {key_id(s.alg, s.public_key()): (s.alg, s.public_key()) for s in signers}
     return log, op, witnesses, keys
@@ -81,7 +87,7 @@ def test_bad_operator_signature_is_refused(net):
     sth = dataclasses.replace(sign_tree_head(log, op, T0), timestamp=T0 + 1)
     with pytest.raises(WitnessError, match="operator signature"):
         ws[0].cosign(sth)
-    stranger = Witness(Ed25519Signer(), Ed25519Signer().public_key())
+    stranger = Witness(MLDSASigner(), MLDSASigner().public_key())
     with pytest.raises(WitnessError):
         stranger.cosign(sign_tree_head(log, op, T0))
 
@@ -92,15 +98,15 @@ def test_quorum_counts_distinct_known_valid_witnesses(net):
     c0, c1, _ = cosign_all(ws, sth)
     pk = op.public_key()
     assert not verify_witnessed(sth, pk, [c0, c0, c0], keys, k=2)          # one witness repeated
-    rogue = Witness(Ed25519Signer(), pk).cosign(sth)
+    rogue = Witness(MLDSASigner(), pk).cosign(sth)
     assert not verify_witnessed(sth, pk, [c0, rogue], keys, k=2)            # unknown key
-    forged = dataclasses.replace(c1, signature=bytes(64))
+    forged = dataclasses.replace(c1, signature=bytes(3309))
     assert not verify_witnessed(sth, pk, [c0, forged], keys, k=2)          # bad signature
     assert verify_witnessed(sth, pk, [c0, c1], keys, k=2)
     grow(log, 1); later = sign_tree_head(log, op, T0 + 1)
     assert not verify_witnessed(later, pk, [c0, c1], keys, k=2)           # cosigned another head
     assert not verify_witnessed(sth, pk, [c0, c1], keys, k=4)             # k > n
-    assert not verify_witnessed(sth, Ed25519Signer().public_key(), [c0, c1], keys, k=2)
+    assert not verify_witnessed(sth, MLDSASigner().public_key(), [c0, c1], keys, k=2)
 
 
 @pytest.mark.parametrize("n,k,f,ok", [

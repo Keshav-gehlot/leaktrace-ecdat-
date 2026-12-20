@@ -1,9 +1,8 @@
 """CycloneDX 1.6 CBOM output, a detached signature over it, and precision/recall.
 
 One component per algorithm found, with every place it was found as an evidence
-occurrence. The signature is Ed25519 over the canonical JSON (sorted keys, no spaces),
-stored next to the CBOM; it uses the same Signer interface as LeakTrace receipts, so it
-moves to ML-DSA-65 with them.
+occurrence. The signature is ML-DSA-65 (pqcore) over the canonical JSON (sorted keys, no
+spaces), stored next to the CBOM; it uses the same Signer interface as LeakTrace receipts.
 """
 
 from __future__ import annotations

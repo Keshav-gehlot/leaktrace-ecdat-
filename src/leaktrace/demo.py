@@ -3,8 +3,8 @@
 receipt -> Merkle log -> witnessed tree head -> inclusion proof -> key release -> decrypt,
 then five attacks the system must refuse, then an ECDAT scan of LeakTrace's own code.
 
-Keys are Ed25519 placeholders (classical, not post-quantum) until pqcore lands; the ECDAT
-step reports exactly that.
+Signatures are ML-DSA-65 and the released key is wrapped to the recipient with ML-KEM-768
+(pqcore); the ECDAT step checks that no quantum-vulnerable algorithm is left in LeakTrace.
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .gate import GateRefused, KeyReleaseGate, ReleaseRequest
 from .merkle import MerkleLog
-from .receipts import Ed25519Signer, Receipt, issue, key_id
+from .pqcore import MLDSASigner, PQError, Recipient
+from .receipts import Receipt, issue, key_id
 from .witness import EquivocationError, Witness, WitnessError, sign_tree_head
 
 T0 = 1_767_916_800   # 9 Jan 2027 00:00 UTC, fixed so runs are comparable
@@ -42,11 +43,12 @@ def run(out: Path | None = None) -> dict:
     result = {"released": False, "refused": [], "cbom_components": []}
 
     step(1, "Set up: distributor, log operator, 3 witnesses (quorum k = 2)")
-    log, dist, op = MerkleLog(), Ed25519Signer(), Ed25519Signer()
-    wsigners = [Ed25519Signer() for _ in range(3)]
+    log, dist, op = MerkleLog(), MLDSASigner(), MLDSASigner()
+    wsigners = [MLDSASigner() for _ in range(3)]
     witnesses = [Witness(s, op.public_key()) for s in wsigners]
     wkeys = {key_id(s.alg, s.public_key()): (s.alg, s.public_key()) for s in wsigners}
-    ok("keys generated (Ed25519 placeholder; ML-DSA-65 after pqcore)")
+    alice = Recipient()
+    ok("keys generated: ML-DSA-65 for distributor, operator and witnesses; ML-KEM-768 for the recipient")
 
     step(2, "Distributor encrypts the document with AES-256-GCM; the gate holds the key")
     doc_id, plaintext = b"board-minutes-2027-01", b"Q3 board minutes: confidential draft."
@@ -68,15 +70,23 @@ def run(out: Path | None = None) -> dict:
 
     step(5, "Recipient asks for the key with receipt + witnessed head + inclusion proof")
     req = ReleaseRequest(receipt, sth, cos, log.inclusion_proof(receipt.log_index, sth.tree_size))
-    key = gate.release(req)
+    wrapped = gate.release_wrapped(req, alice.public_key())
+    key = alice.unwrap(wrapped, receipt.body())
     assert AESGCM(key).decrypt(nonce, ciphertext, doc_id) == plaintext
     result["released"] = True
-    ok("all five checks passed; key released; document decrypts")
+    ok(f"all five checks passed; key released wrapped to Alice (ML-KEM-768 ciphertext "
+       f"{len(wrapped.kem_ciphertext)} bytes); she unwraps it and the document decrypts")
+    try:
+        Recipient().unwrap(wrapped, receipt.body())
+        print("    !! another recipient opened the wrapped key")
+    except PQError:
+        refused("someone else intercepts the wrapped key", "only Alice's ML-KEM key opens it")
+        result["refused"].append("intercepted wrapped key")
 
     step(6, "Attacks that must be refused")
     attacks = {
         "forged receipt (signature changed)":
-            dataclasses.replace(req, receipt=dataclasses.replace(receipt, signature=bytes(64))),
+            dataclasses.replace(req, receipt=dataclasses.replace(receipt, signature=bytes(len(receipt.signature)))),
         "receipt edited to another document":
             dataclasses.replace(req, receipt=dataclasses.replace(receipt, document_id=b"payroll-2027")),
         "tree head with only 1 witness cosignature":
@@ -118,7 +128,7 @@ def run(out: Path | None = None) -> dict:
     from ecdat.scan import scan
     findings = scan(Path(__file__).resolve().parent)
     cbom = to_cyclonedx(findings, "leaktrace")
-    signer = Ed25519Signer()
+    signer = MLDSASigner()
     sig = sign(cbom, signer)
     assert verify(cbom, sig, signer.public_key())
     for c in cbom["components"]:
