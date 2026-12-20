@@ -27,6 +27,7 @@ Readiness: draft – code: Merkle log + signed receipts + witnessed tree heads +
 - [x] End-to-end demo script for SRM Review I (receipt → log → proof → key release)
 - [x] ECDAT scanner v0: source-tree scan with seeded ground truth, precision/recall
 - [x] ECDAT signed CycloneDX CBOM output; first scan against LeakTrace itself
+- [ ] LeakWatch (E9, US-19–US-22; part of LeakTrace): done 21 Dec 2026 — text fingerprint matcher, public-only crawler with robots.txt, found copies logged before accusation (src/leaktrace/leakwatch.py, 21 tests). Next: CLI `leaktrace leakwatch scan` with a URL list file; upload intake for reported copies (US-21); measure match rate on OCR'd screenshots; wire found copy → Tardos decode once US-16 exists (US-22)
 - [ ] Receipt-bound watermarking with client-side embedding (Tardos + ECC; decoder can answer "inconclusive")
 - [ ] SLH-DSA renewal records for long-lived evidence
 - [ ] Temporal anchoring before renewal (W3): hash-chain anchoring of tree heads; tests that a post-break re-signed record without an earlier anchor is rejected

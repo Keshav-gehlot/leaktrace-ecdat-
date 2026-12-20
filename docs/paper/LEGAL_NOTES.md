@@ -38,6 +38,15 @@
 - **Embedding marks:** only in documents the organisation owns, after telling recipients that documents are fingerprinted.
 - **Evaluation data:** synthetic recipients and documents only. No real staff data.
 
+### 2.1 Leak monitoring (LeakWatch, part of LeakTrace)
+These are working notes for the design, not legal advice; §3.1 (written confirmation) applies to them too.
+- **Public sources only.** The crawler reads public https pages (paste sites, public channels and repositories, open file-sharing links, news and forums). It never logs in, never joins private groups and refuses any URL that carries credentials. Reading behind a login without the site's permission risks IT Act s.43 (unauthorised access) and s.66.
+- **Site rules.** It honours robots.txt and stays out of a site whose robots.txt is access-controlled. Each site's terms of use still need checking before it is added to the crawl list; robots.txt is not permission by itself.
+- **Encrypted and personal channels are out of scope.** WhatsApp, Signal and personal mail are end-to-end encrypted or belong to the person; they are not read or intercepted. Intercepting them would need lawful authority under IT Act s.69 and its rules, which an employer does not have.
+- **Organisation channels (DLP).** Matching on the organisation's own mail, Drive or Teams, or on managed work profiles, needs a written notice to employees before it starts, a DPDP Act lawful basis (§2: section 7 was not read for these notes) and only the data needed for the match. Personal profiles on the same phone stay out.
+- **What is stored.** The log keeps the found copy's hash, the matched document, the source URL and the time, not the copy itself. Copies kept as evidence go to restricted storage with a retention period.
+- **Found copy ≠ guilt.** A match only says a copy of the document is public. Attribution to a recipient is the separate Tardos decode, which may answer "inconclusive", and a person reviews it before any action (IT Act s.72A covers disclosure of personal information obtained under contract).
+
 ## 3. What Keshav must still confirm (only a person can)
 1. Ask SRMIST's legal cell or your guide to confirm §1–§2. Get the answer in writing and keep it with the paper's ethics records.
 2. Ask your guide whether studies by CET students use the SRM MCH&RC ethics sub-committee or a separate committee.
