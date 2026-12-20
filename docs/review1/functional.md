@@ -10,11 +10,11 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | Module | Main algorithm | Parameters (Sprint 1 values) |
 |---|---|---|
 | Transparency log | RFC 9162 Merkle tree, inclusion and consistency proofs | Hash SHA-256; leaf prefix 0x00, node prefix 0x01 |
-| Receipts | Domain-separated, length-prefixed encoding; signature | Ed25519 placeholder (target ML-DSA-65); ID fields ≤ 1024 bytes; 64-bit time and index |
+| Receipts | Domain-separated, length-prefixed encoding; signature | ML-DSA-65 (FIPS 204), signature fields ≤ 8192 bytes; ID fields ≤ 1024 bytes; 64-bit time and index |
 | Witnessing | Signed tree heads; cosign only after a consistency check | n witnesses, quorum k, faulty f with 2k − n > f (demo: n = 3, k = 2) |
 | Key-release gate | Five ordered checks | k from the witness set; document keys AES-256 |
 | ECDAT scanner | Comment/docstring blanking, then per-line rules | 21 algorithm rules; 4 languages; files ≤ 2 MB |
-| CBOM writer | CycloneDX 1.6, canonical-JSON signature | Spec 1.6; Ed25519 detached signature |
+| CBOM writer | CycloneDX 1.6, canonical-JSON signature | Spec 1.6; ML-DSA-65 detached signature |
 
 ## 3. Functional requirements
 
@@ -34,8 +34,8 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-12 | ECDAT shall classify each algorithm as quantum-vulnerable, classically broken or ok, with its primitive and NIST category where known. | US-07 | US-07 AC4 | Done |
 | FR-13 | ECDAT shall compute precision and recall against a ground-truth list. | US-07 | US-07 AC5 | Done |
 | FR-14 | ECDAT shall write a CycloneDX 1.6 CBOM with one component per algorithm and every occurrence as evidence, and sign it. | US-08 | US-08 AC1–5 | Done |
-| FR-15 | One command shall demonstrate the full flow, six refused attacks and a self-scan. | US-09 | US-09 AC1–4 | Done |
-| FR-16 | Receipts, tree heads and cosignatures shall use ML-DSA-65; released keys shall be wrapped with ML-KEM-768. | US-10, US-11 | — | Sprint 2 |
+| FR-15 | One command shall demonstrate the full flow, seven refused attacks and a self-scan. | US-09 | US-09 AC1–4 | Done |
+| FR-16 | Receipts, tree heads and cosignatures shall use ML-DSA-65; released keys shall be wrapped with ML-KEM-768. | US-10, US-11 | US-10 AC1–3 | Done (20 Dec 2026, 4e377bc) |
 | FR-17 | Log, witness and gate shall persist state and expose an HTTP API. | US-12 | — | Sprint 2 |
 | FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | — | Sprint 2 |
 | FR-19 | ECDAT shall scan binaries and container images. | US-15 | — | Sprint 3 |
@@ -48,8 +48,8 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | NFR-01 Security | No key is released without a logged, witnessed receipt; every check can fail on its own. | US-06 | One test per refusal; 6 of 6 planted bugs caught | Met |
 | NFR-02 Integrity | Any edit to a receipt, tree head or CBOM is detected. | US-01, US-04, US-08 | Tamper tests | Met |
 | NFR-03 Standards | Merkle proofs follow RFC 9162; CBOM validates against CycloneDX 1.6. | US-02, US-08 | RFC vector tests; schema validation test with a failing control | Met |
-| NFR-04 Crypto-agility | Signature algorithm swappable without changing receipts, witnesses or gate. | US-10 | `Signer` interface and `VERIFIERS` table | Met (design); swap in Sprint 2 |
-| NFR-05 Post-quantum readiness | No quantum-vulnerable algorithm in LeakTrace's own CBOM. | US-10 | ECDAT self-scan | Not met yet (Ed25519 placeholder flagged) |
+| NFR-04 Crypto-agility | Signature algorithm swappable without changing receipts, witnesses or gate. | US-10 | `Signer` interface and `VERIFIERS` table | Met: Ed25519 swapped for ML-DSA-65 without changing receipts, witnesses or gate |
+| NFR-05 Post-quantum readiness | No quantum-vulnerable algorithm in LeakTrace's own CBOM. | US-10 | ECDAT self-scan | Met: self-scan finds no quantum-vulnerable algorithm (20 Dec 2026) |
 | NFR-06 Determinism | Same input gives the same CBOM (serial number derived from content). | US-08 | Determinism test | Met |
 | NFR-07 Performance | Proof size and verification grow with log(n). | US-02 | By construction (RFC 9162); measurement in Sprint 2 | Design met; not measured |
 | NFR-08 Reproducibility | One command builds, tests and demonstrates; CI on Python 3.10, 3.12, 3.13. | US-09 | GitHub Actions | Met |

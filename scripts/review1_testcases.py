@@ -66,7 +66,18 @@ CASES = {
     "test_cbom_validates_against_cyclonedx_1_6_and_the_validator_can_fail": ("US-08", "AC1", "CBOM, and a CBOM with an invalid primitive", "First validates against CycloneDX 1.6; second is rejected"),
     "test_signature_verifies_and_any_edit_breaks_it": ("US-08", "AC3/AC4", "Signed CBOM; CBOM with RC4 removed; other key; bad signature", "Only the original verifies"),
     "test_cli_writes_cbom_and_signature": ("US-08", "AC3", "python -m ecdat <seeded> --sign", "CBOM and signature written; signature verifies; 17 findings"),
-    "test_demo_releases_once_and_refuses_every_attack": ("US-09", "AC1-AC4", "python -m leaktrace.demo", "Key released once, 6 attacks refused, Ed25519 flagged, signed CBOM written"),
+    "test_demo_releases_once_and_refuses_every_attack": ("US-09", "AC1-AC4", "python -m leaktrace.demo", "Key released once (wrapped to the recipient), 7 attacks refused, no quantum-vulnerable algorithm in the self-scan, signed CBOM written"),
+    "test_mlkem_keygen_matches_nist": ("US-10", "AC1", "NIST ACVP ML-KEM-768/1024 keyGen vectors (25 each)", "Encapsulation and decapsulation keys match NIST byte for byte"),
+    "test_mldsa_keygen_matches_nist": ("US-10", "AC1", "NIST ACVP ML-DSA-65/87 keyGen vectors (25 each)", "Public keys match NIST byte for byte"),
+    "test_mldsa_sigver_matches_nist": ("US-10", "AC1", "NIST ACVP ML-DSA-65/87 sigVer vectors (15 each, valid and modified)", "Every verdict matches NIST's expected result"),
+    "test_wrap_applies_the_fips203_encapsulation_key_check": ("US-10", "AC1", "NIST ACVP ML-KEM encapsulation-key check vectors (10 each)", "Malformed keys are refused, valid keys accepted"),
+    "test_hkdf_sha256_matches_rfc5869_test_case_1": ("US-10", "AC1", "RFC 5869 HKDF-SHA-256 test case 1", "Output key matches the RFC (library and independent implementation)"),
+    "test_sizes_match_fips204": ("US-10", "AC1", "ML-DSA-65/87 keys and signatures", "Sizes match FIPS 204"),
+    "test_wrap_round_trip_and_tampering": ("US-10", "AC1", "Wrapped key with ciphertext, nonce, body or receipt changed", "Unwrap refuses every changed field"),
+    "test_wrap_refuses_mismatched_parameter_sets": ("US-10", "AC1", "768 wrap given to a 1024 recipient, relabelled set, unknown set", "Refused"),
+    "test_key_encryption_key_is_bound_to_parameter_set_and_kem_ciphertext": ("US-10", "AC1", "Same shared secret, different set or KEM ciphertext", "Different key-encryption keys"),
+    "test_mldsa_receipts_log_and_gate_release_a_wrapped_key": ("US-10", "AC3", "ML-DSA receipts through log, witnesses and gate", "Key released wrapped; recipient unwraps it"),
+    "test_no_classical_signature_left_in_leaktrace": ("US-10", "AC2", "ECDAT self-scan of LeakTrace", "No quantum-vulnerable algorithm found"),
 }
 
 

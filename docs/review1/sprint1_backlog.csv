@@ -18,7 +18,8 @@ T-16,US-07,Comment- and docstring-aware scanner,[Member],2026-12-20,Done,bfdcf1e
 T-17,US-07,Seeded ground truth (17 usages + 5 decoys) and precision/recall,[Member],2026-12-20,Done,bfdcf1e
 T-18,US-08,CycloneDX 1.6 CBOM writer validated against the official schema,[Member],2026-12-20,Done,bfdcf1e
 T-19,US-08,Detached CBOM signature and verification,[Member],2026-12-20,Done,bfdcf1e
-T-20,US-09,End-to-end demo script with six attack cases and self-scan,[Member],2026-12-20,Done,bfdcf1e
+T-20,US-09,End-to-end demo script with attack cases and self-scan (six at first; seven after T-24),[Member],2026-12-20,Done,bfdcf1e
 T-21,US-09,Demo test in CI,[Member],2026-12-20,Done,bfdcf1e
-T-22,—,CodeCarbon set-up and one logged test run,[Member],2026-12-20,Done,(this commit)
-T-23,—,Review 1 documents (architecture / functional / UI / tests / retrospective / TRL),[Member],2026-12-20,Done,(this commit)
+T-22,—,CodeCarbon set-up and one logged test run,[Member],2026-12-20,Done,cb14690
+T-23,—,Review 1 documents (architecture / functional / UI / tests / retrospective / TRL),[Member],2026-12-20,Done,cb14690
+T-24,US-10,"pqcore: ML-DSA-65/87 signers, ML-KEM-768/1024 key wrap, NIST ACVP vector tests; Ed25519 removed",[Member],2026-12-20,Done,4e377bc

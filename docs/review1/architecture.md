@@ -26,7 +26,7 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | Evidence renewal | SLH-DSA re-signing after hash-chain anchoring | Sprint 3 |
 | Binary / container scanning | ECDAT beyond source code | Sprint 3 |
 
-**Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys (Sprint 2 wraps keys to the recipient instead). Signatures are Ed25519 placeholders behind a `Signer` interface; they are classical, not post-quantum, and ECDAT's self-scan reports exactly that.
+**Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys and releases each key wrapped to the recipient's ML-KEM-768 key, so only that recipient can open it. Signatures are ML-DSA-65 (FIPS 204) behind a `Signer` interface; the parameter sets are not yet final.
 
 ## 3. Design alternatives considered
 
@@ -54,7 +54,7 @@ All multi-field structures use a fixed domain-separation tag followed by each fi
 | Merkle leaf / node | leaf = SHA-256(0x00 ‖ entry); node = SHA-256(0x01 ‖ left ‖ right) | RFC 9162 §2.1 |
 | Signed tree head | `STH tag ‖ alg ‖ key_id ‖ root ‖ u64 tree_size ‖ u64 timestamp` | Signed by the log operator |
 | Cosignature | `COSIG tag ‖ STH body ‖ STH signature` | Signed by each witness; counted once per known key |
-| CBOM signature | Ed25519 over canonical JSON (sorted keys, no spaces) | Stored next to the CBOM as `<cbom>.sig.json` |
+| CBOM signature | ML-DSA-65 over canonical JSON (sorted keys, no spaces) | Stored next to the CBOM as `<cbom>.sig.json` |
 
 ### 4.3 Key-release sequence
 ![Key-release sequence](diagrams/seq_release.png)
@@ -73,7 +73,7 @@ Each of the 21 rules maps a pattern to an algorithm, its CycloneDX primitive, a 
 Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synthetic data, no network services. `python -m leaktrace.demo` runs every component in one process. Sprint 2 splits the log, witnesses and gate into HTTP services with persistent state (US-12), which is the step to TRL 4.
 
 ## 6. Known limitations
-- Signatures are classical (Ed25519) until pqcore; the self-scan flags this on purpose.
+- Signatures are ML-DSA-65 (FIPS 204) since 20 Dec 2026 (`src/leaktrace/pqcore.py`); released keys are wrapped to the recipient with ML-KEM-768 + HKDF-SHA-256 + AES-256-GCM. ML-DSA-87 / ML-KEM-1024 are also supported; which pair the paper uses is still the team's decision.
 - Log, witness and gate state is in memory; nothing survives a restart.
 - ECDAT's seeded test set was written alongside its rules, so its precision and recall of 1.0 is a regression floor, not an accuracy result. A file that names algorithms in code strings, such as ECDAT's own rule table, is reported too.
 - The security proofs for attribution (forward non-frameability) are not done and need review by an applied cryptographer.
@@ -81,7 +81,7 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 78 tests
+pytest -q                                   # 95 tests
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)

@@ -1,4 +1,4 @@
-# LeakTrace – novelty position (v2, 3 Dec 2026)
+# LeakTrace – novelty position (v3, 20 Dec 2026; v2 3 Dec 2026)
 
 v2 folds in an external adversarial novelty assessment that Keshav shared ("LeakTrace–ECDAT Research Novelty, Originality & Technical Validation", 3 Dec 2026). Its new sources were checked: the Wathīqa IETF draft (now at -02), the IEEE PKIA 2026 CBOM paper, and Chor et al., IEEE Trans. IT 2000.
 
@@ -130,3 +130,54 @@ Still true from v1: this is a candidate claim. The kill criterion in §4 also ap
 
 - The §2 observation ("every protocol rests on public-key assumptions that fail later") has **not** been checked against these 2018–2026 papers. Kill criterion (§4) applies to each.
 - These titles are search results, not readings. The independent audit must read them in full; this file does not validate the claim.
+
+## 7. v3 (20 Dec 2026): one claim, two parts, aligned with the Review 0 deck
+
+The Review 0 deck (team, Nov 2026) lists six gaps. G1–G3 (marks are not evidence; collusion under recapture; logs need trust) are covered by §2. G4–G6 (single-layer crypto discovery; "found" is not "executed"; evidence ages and nothing links a crypto inventory to evidence renewal) were not in this file. v3 states how ECDAT's side contributes to the claim, so that the paper is one contribution, not two projects stapled together.
+
+Status: **candidate claim, not a proven novelty.** Nothing below was read in full.
+
+### 7.1 The claim, stated once
+**Primary (part A, unchanged):** forward non-frameability of the recipient-specific attribution chain (§2): an accusation that verifies at time T implies the accused really received the leaked copy, even if every public-key primitive used at release is broken after release.
+
+**Secondary (part B, new):** *inventory-driven, dependency-aware evidence renewal.* Part A assumes that the timeline (the commitment existed before the leak) is re-anchored **before** the release-time signature scheme breaks (§2, step 3; W3). Today that is a scheduling assumption nobody enforces. Part B makes it a checked property:
+- every evidence record (receipt, signed tree head, cosignature, wrapped key) records which algorithms it depends on, as CycloneDX CBOM component references produced by ECDAT;
+- each algorithm carries a deadline (the deck uses the NIST IR 8547 transition dates; to be checked against the final IR 8547 text before the paper cites them);
+- a renewal planner re-anchors **only** the records that depend on an at-risk algorithm, under hash-based SLH-DSA, keeping the previous record hash (RFC 4998-style chain), before that algorithm's deadline minus a margin.
+
+**Measurable property (deadline soundness, working name):** for every record e and every algorithm a that e depends on, e has a renewal under algorithms not in the at-risk set, logged before deadline(a) − margin. Measured against scheduled whole-archive renewal (RFC 4998 practice): records renewed, signatures computed, verification cost, and the number of records left uncovered at each deadline (target 0).
+
+**Why part B belongs in the same paper:** without it, part A's guarantee silently expires the day the release-time scheme breaks. ECDAT is the component that tells LeakTrace *which* evidence is about to lose its timeline. That coupling is the answer to "these are two unrelated tools".
+
+### 7.2 Strongest rejection argument, and the answer
+- **Reviewer:** "Renewal is RFC 4998; inventories are CycloneDX CBOM; joining them is integration work."
+- **Answer:** the contribution is the property, not the join: part A's security definition is conditional on a timeline assumption, and part B is the mechanism plus an invariant (deadline soundness) that a test and an independent verifier can check. If part B's measured result is only "it works", the paper must present it as an engineering section, not as a contribution. Part A stays the headline either way.
+
+### 7.3 Prior work checked for part B (20 Dec 2026)
+| Work | Read | What it does | Meets part B's kill criterion? |
+|---|---|---|---|
+| Dilly & Martina, "A Post-Quantum Evidence Layer for Incremental Migration of Legacy Digital Signature Systems", SBSeg 2026, doi 10.5753/sbseg.2026.27116 | abstract-only | Commits a document digest, its classical signature, validation material and policy under a Merkle root protected by a post-quantum timestamp, before classical compromise; ML-DSA and SLH-DSA tokens measured | No, on the abstract: no inventory or dependency map drives which evidence is renewed or when. **Closest work; read in full and cite.** It also states the limit we share: evidence captured too late cannot be repaired |
+| Jenkins Bey, "Operational Dependency: What Cryptographic Inventories Omit", Zenodo 2026 (v1.1, 27 Aug 2026), doi 10.5281/zenodo.22086989, not peer-reviewed | abstract-only | Argues CBOMs record what an asset is, not the services it depends on; six dependency classes | No: no link from inventory to evidence renewal. Useful framing for G4/G5 |
+| Mitra, "CATALOGA … CBOMs … PQC Migration", SSRN 2026, doi 10.2139/ssrn.7568779 | title only | CBOM minimum elements | Unknown |
+| Herzinger et al., "Supporting Cryptographic Migration with an IT Infrastructure Digital Twin", MAgiCS 2026, doi 10.1007/978-3-032-28946-9_3 | title only | Migration planning over a dependency model | Unknown: **read**, closest on the planning side |
+| "Provably Complete Post-Quantum Migration for SMEs: A Risk-Ordered, Dependency-Safe Framework", Zenodo 2026, doi 10.5281/zenodo.24813747 | title only | Dependency-ordered migration | Unknown: read |
+| Long Meng, "Long-Term Cryptographic Renewal in Time-Stamping Services and Blockchains" (Surrey thesis); Geihs 2018 thesis | title only | Renewal security for timestamps and archives | Background for the renewal chain; not inventory-driven on the titles |
+| Hasan et al., IEEE Access 2024, doi 10.1109/access.2024.3360412 | title only | Security dependency analysis | Unknown |
+
+**Kill criterion for part B:** a paper that maps entries of a cryptographic inventory (CBOM or equivalent) to the signed evidence records that depend on them and schedules those records' renewal by algorithm deadline. If one exists, part B becomes a cited building block and the paper rests on part A alone.
+
+### 7.4 Searches behind 7.3
+```
+Query: "cryptographic bill of materials evidence renewal"; "cryptographic inventory triggered re-signing long-term archive"; "evidence record renewal post-quantum algorithm agility"; "crypto-agility dependency graph migration deadline"; "long-term integrity digital signatures renewal quantum"; "screen-shooting watermark transparency log receipt attribution"
+Date: 2026-12-20 (OpenAlex title search via the research-desk lookup tool)
+Opened: abstracts of Dilly & Martina 2026 (sol.sbc.org.br) and Jenkins Bey 2026 (zenodo.org); other hits titles only
+Blocked: Google Scholar, IEEE Xplore, ACM DL (not reachable from the build environment); IACR ePrint and DBLP not searched
+Stopped: no
+Conclusion: no title or abstract opened meets part B's kill criterion; this does not show part B is new.
+```
+
+### 7.5 What has to happen before part B goes into the paper
+1. Read Dilly & Martina 2026, Herzinger et al. 2026 and the Wathīqa draft (-02) in full; record assumptions and whether any is inventory-driven.
+2. Build the evidence-dependency map and the deadline-driven planner (AUTOPILOT queue) with a failing test for a record left uncovered at a deadline.
+3. Run the cost comparison against scheduled whole-archive renewal on a synthetic archive, stamped [SYNTHETIC] until real data exists.
+4. Wording stays "candidate" and "within the searches listed" in every file that ships (paper, README, slides).

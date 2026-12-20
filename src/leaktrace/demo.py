@@ -74,8 +74,9 @@ def run(out: Path | None = None) -> dict:
     key = alice.unwrap(wrapped, receipt.body())
     assert AESGCM(key).decrypt(nonce, ciphertext, doc_id) == plaintext
     result["released"] = True
-    ok(f"all five checks passed; key released wrapped to Alice (ML-KEM-768 ciphertext "
-       f"{len(wrapped.kem_ciphertext)} bytes); she unwraps it and the document decrypts")
+    ok(f"all five checks passed; key released wrapped to Alice "
+       f"(ML-KEM-768, {len(wrapped.kem_ciphertext)}-byte ciphertext)")
+    ok("Alice unwraps the key and the document decrypts")
     try:
         Recipient().unwrap(wrapped, receipt.body())
         print("    !! another recipient opened the wrapped key")
