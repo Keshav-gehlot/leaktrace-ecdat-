@@ -51,7 +51,7 @@ All multi-field structures use a fixed domain-separation tag followed by each fi
 | Structure | Signed bytes | Notes |
 |---|---|---|
 | Receipt | `"leaktrace/receipt/v1" ‖ alg ‖ key_id ‖ document_id ‖ session_id ‖ u64 issued_at ‖ u64 log_index` | Log entry = body ‖ signature; key_id = SHA-256(alg ‖ 0x00 ‖ public key); ID fields ≤ 1024 bytes |
-| Merkle leaf / node | leaf = SHA-256(0x00 ‖ entry); node = SHA-256(0x01 ‖ left ‖ right) | RFC 9162 §2.1 |
+| Merkle leaf / node | leaf = SHA-384(0x00 ‖ entry); node = SHA-384(0x01 ‖ left ‖ right) | RFC 9162 §2.1 structure; SHA-384 instead of SHA-256 for the quantum collision margin (SHA-256 still selectable) |
 | Signed tree head | `STH tag ‖ alg ‖ key_id ‖ root ‖ u64 tree_size ‖ u64 timestamp` | Signed by the log operator |
 | Cosignature | `COSIG tag ‖ STH body ‖ STH signature` | Signed by each witness; counted once per known key |
 | CBOM signature | ML-DSA-87 over canonical JSON (sorted keys, no spaces) | Stored next to the CBOM as `<cbom>.sig.json` |
@@ -81,7 +81,7 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 127 tests
+pytest -q                                   # 132 tests
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)

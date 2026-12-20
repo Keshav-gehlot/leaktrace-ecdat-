@@ -21,7 +21,7 @@ import struct
 from dataclasses import dataclass, replace
 from typing import Mapping, Sequence
 
-from .merkle import sha256, verify_consistency
+from .merkle import DEFAULT_HASHER, verify_consistency
 from .receipts import MAX_SIG, VERIFIERS, Signer, _field, key_id
 
 STH_TAG = b"leaktrace/sth/v1"
@@ -90,7 +90,7 @@ class Witness:
     """Cosigns heads of one log. ponytail: state is in memory; a real witness persists
     ``latest`` and ``evidence`` before returning a cosignature."""
 
-    def __init__(self, signer: Signer, log_public_key: bytes, hasher=sha256) -> None:
+    def __init__(self, signer: Signer, log_public_key: bytes, hasher=DEFAULT_HASHER) -> None:
         self.signer, self.log_public_key, self.hasher = signer, log_public_key, hasher
         self.latest: SignedTreeHead | None = None
         self.evidence: list[tuple[SignedTreeHead, SignedTreeHead]] = []

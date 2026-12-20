@@ -16,7 +16,8 @@ Readiness: draft – code: Merkle log + signed receipts + witnessed tree heads +
 - [ ] Novelty check: read in full Wathīqa (-02), Li et al. TIFS 2024, Bianchi–Piva 2014, Charpentier 2011, Kiayias 2015, Chen 2026; IACR ePrint/DBLP/IEEE Xplore citation chase; keep or drop the claim in docs/NOVELTY.md
 - [ ] Write the bounded-compromise threat model (NOVELTY.md §5 W2) and witness quorum (n, k, f; 2k − n > f)
 - [ ] Write the game-based definitions: assignment integrity, receipt integrity, attribution soundness; proof sketch
-- [ ] Fix hash parameters for binding commitments (W1): pick and justify SHA-384/SHA3-384 or document the SHA-256 margin
+- [x] Fix hash parameters for binding commitments (W1): SHA-384 is the default hash of the log, receipts, witnesses and gate (21 Dec 2026, `merkle.DEFAULT_HASHER`); SHA-256 selectable for RFC 9162; 6 of 6 planted faults caught
+- [ ] Argue in the proof that a SHA-256 collision on key IDs (`receipts.key_id`) cannot frame a recipient, or move key IDs to SHA-384
 - [ ] Pre-committed accusation: commit Tardos bias vector + threshold in the log before release; public score recomputation; tests that a tuned p/threshold is rejected
 - [x] Per-session signed receipts (document ID, session, time, log index) – Ed25519 placeholder behind an interface, swapped for ML-DSA-65 once pqcore lands
 - [x] pqcore: ML-KEM-768, ML-DSA-65, AES-256-GCM, HKDF-SHA-256 with test vectors traceable to FIPS 203/204 and RFC 5869 (done 20 Dec 2026 with `cryptography` ≥50 / OpenSSL, not liboqs; ML-DSA-87 + ML-KEM-1024 also supported; Ed25519 placeholder removed)

@@ -22,7 +22,7 @@ import struct
 from dataclasses import dataclass
 from typing import Callable, Protocol, Sequence
 
-from .merkle import MerkleLog, sha256, verify_inclusion
+from .merkle import DEFAULT_HASHER, MerkleLog, verify_inclusion
 from .pqcore import DSA_VERIFIERS
 
 TAG = b"leaktrace/receipt/v1"
@@ -107,7 +107,7 @@ def verify_signature(receipt: Receipt, public_key: bytes) -> bool:
 
 
 def verify_logged(receipt: Receipt, public_key: bytes, tree_size: int, proof: Sequence[bytes],
-                  root: bytes, hasher=sha256) -> bool:
+                  root: bytes, hasher=DEFAULT_HASHER) -> bool:
     """Signature valid AND the receipt is entry ``log_index`` of the tree with this root."""
     if not verify_signature(receipt, public_key):
         return False

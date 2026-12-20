@@ -18,9 +18,11 @@ XML = ROOT / "docs" / "review1" / "pytest-junit.xml"
 
 # test name -> (story, AC, input / steps, expected)
 CASES = {
-    "test_empty_root_is_hash_of_empty_string": ("US-02", "AC3", "Empty log", "Root = SHA-256 of the empty string (RFC 9162)"),
-    "test_single_leaf_root_is_leaf_hash": ("US-02", "AC3", "Log with one entry", "Root = leaf hash SHA-256(0x00 || entry)"),
-    "test_two_leaf_root_matches_rfc_formula": ("US-02", "AC3", "Log with two entries", "Root = SHA-256(0x01 || leaf0 || leaf1)"),
+    "test_empty_root_is_hash_of_empty_string": ("US-02", "AC3", "Empty log, SHA-256 and SHA-384", "Root = hash of the empty string (RFC 9162)"),
+    "test_single_leaf_root_is_leaf_hash": ("US-02", "AC3", "Log with one entry, SHA-256 and SHA-384", "Root = leaf hash H(0x00 || entry)"),
+    "test_two_leaf_root_matches_rfc_formula": ("US-02", "AC3", "Log with two entries, SHA-256 and SHA-384", "Root = H(0x01 || leaf0 || leaf1)"),
+    "test_default_hash_is_sha384": ("US-02", "AC3", "Default log", "Hash is SHA-384: 48-byte roots and proof nodes (quantum collision margin)"),
+    "test_proofs_do_not_verify_under_the_other_hash": ("US-02", "AC1", "SHA-384 proofs checked with SHA-256 and the reverse", "Every mixed-hash check is refused"),
     "test_every_inclusion_proof_verifies": ("US-02", "AC1", "Every entry of every tree size 1..64", "Every inclusion proof verifies"),
     "test_tampered_inclusion_proofs_fail": ("US-02", "AC2", "Every proof with its root, leaf or index changed (7 tree sizes)", "Verification fails"),
     "test_impossible_inclusion_requests_raise": ("US-02", "AC2", "Index = size, negative index, size beyond the log", "Request is refused with an error"),

@@ -9,7 +9,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 
 | Module | Main algorithm | Parameters (Sprint 1 values) |
 |---|---|---|
-| Transparency log | RFC 9162 Merkle tree, inclusion and consistency proofs | Hash SHA-256; leaf prefix 0x00, node prefix 0x01 |
+| Transparency log | RFC 9162 Merkle tree, inclusion and consistency proofs | Hash SHA-384 by default (SHA-256 selectable for RFC 9162 interoperability); leaf prefix 0x00, node prefix 0x01 |
 | Receipts | Domain-separated, length-prefixed encoding; signature | ML-DSA-87 (FIPS 204), signature fields ≤ 8192 bytes; ID fields ≤ 1024 bytes; 64-bit time and index |
 | Witnessing | Signed tree heads; cosign only after a consistency check | n witnesses, quorum k, faulty f with 2k − n > f (demo: n = 3, k = 2) |
 | Key-release gate | Five ordered checks | k from the witness set; document keys AES-256 |

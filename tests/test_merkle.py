@@ -3,7 +3,8 @@ import itertools
 
 import pytest
 
-from leaktrace.merkle import MerkleLog, ProofError, verify_consistency, verify_inclusion
+from leaktrace.merkle import (DEFAULT_HASHER, MerkleLog, ProofError, sha256, sha384, verify_consistency,
+                              verify_inclusion)
 
 MAX = 40  # exhaustive over every (index, size) and (first, second) pair up to this size
 
@@ -19,20 +20,47 @@ def flip(b: bytes) -> bytes:
     return bytes([b[0] ^ 1]) + b[1:]
 
 
-def test_empty_root_is_hash_of_empty_string():
-    assert MerkleLog().root() == hashlib.sha256(b"").digest()
+HASHES = [pytest.param(sha256, hashlib.sha256, id="sha256-rfc9162"), pytest.param(sha384, hashlib.sha384, id="sha384")]
 
 
-def test_single_leaf_root_is_leaf_hash():
-    log = build(1)
-    assert log.root() == hashlib.sha256(b"\x00receipt-0").digest()
+@pytest.mark.parametrize("h,ref", HASHES)
+def test_empty_root_is_hash_of_empty_string(h, ref):
+    assert MerkleLog(h).root() == ref(b"").digest()
 
 
-def test_two_leaf_root_matches_rfc_formula():
-    log = build(2)
-    l0 = hashlib.sha256(b"\x00receipt-0").digest()
-    l1 = hashlib.sha256(b"\x00receipt-1").digest()
-    assert log.root() == hashlib.sha256(b"\x01" + l0 + l1).digest()
+@pytest.mark.parametrize("h,ref", HASHES)
+def test_single_leaf_root_is_leaf_hash(h, ref):
+    log = MerkleLog(h)
+    log.append(b"receipt-0")
+    assert log.root() == ref(b"\x00receipt-0").digest()
+
+
+@pytest.mark.parametrize("h,ref", HASHES)
+def test_two_leaf_root_matches_rfc_formula(h, ref):
+    log = MerkleLog(h)
+    log.append(b"receipt-0")
+    log.append(b"receipt-1")
+    l0 = ref(b"\x00receipt-0").digest()
+    l1 = ref(b"\x00receipt-1").digest()
+    assert log.root() == ref(b"\x01" + l0 + l1).digest()
+
+
+def test_default_hash_is_sha384():
+    """NOVELTY.md W1 / paper "Quantum margin": binding commitments use a 384-bit hash."""
+    assert DEFAULT_HASHER is sha384
+    log = build(5)
+    assert len(log.root()) == 48 and len(log.inclusion_proof(2)[0]) == 48
+
+
+def test_proofs_do_not_verify_under_the_other_hash():
+    log, other = build(7), MerkleLog(sha256)
+    for i in range(7):
+        other.append(f"receipt-{i}".encode())
+    leaf = sha384(b"\x00receipt-2")
+    assert verify_inclusion(leaf, 2, 7, log.inclusion_proof(2), log.root())
+    assert not verify_inclusion(leaf, 2, 7, log.inclusion_proof(2), log.root(), sha256)
+    assert not verify_inclusion(sha256(b"\x00receipt-2"), 2, 7, other.inclusion_proof(2), other.root())
+    assert not verify_consistency(3, 7, log.root(3), log.root(), log.consistency_proof(3), sha256)
 
 
 def test_every_inclusion_proof_verifies():

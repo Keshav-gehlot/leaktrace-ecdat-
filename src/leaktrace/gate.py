@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
-from .merkle import sha256, verify_inclusion
+from .merkle import DEFAULT_HASHER, verify_inclusion
 from .pqcore import DEFAULT_KEM, WrappedKey, wrap
 from .receipts import Receipt, verify_signature
 from .witness import Cosignature, SignedTreeHead, verify_witnessed
@@ -68,7 +68,7 @@ class KeyReleaseGate:
     witness_keys: Mapping[bytes, tuple[str, bytes]]   # key ID -> (alg, public key)
     k: int
     document_keys: Mapping[bytes, bytes] = field(default_factory=dict)
-    hasher: object = sha256
+    hasher: object = DEFAULT_HASHER
 
     def check(self, req: ReleaseRequest) -> None:
         """Raises GateRefused with the first failed check; returns None if all pass."""

@@ -1,7 +1,12 @@
 """Append-only Merkle log with inclusion and consistency proofs.
 
 Hashing and proof algorithms follow RFC 9162 (Certificate Transparency v2), section 2.1:
-leaf hash = H(0x00 || data), interior node = H(0x01 || left || right), H = SHA-256.
+leaf hash = H(0x00 || data), interior node = H(0x01 || left || right). RFC 9162 uses
+SHA-256; LeakTrace defaults to SHA-384 (NOVELTY.md W1, paper "Quantum margin": the log is
+where codewords and receipts are *bound*, so its collision resistance carries the
+non-frameability argument, and generic quantum collision search is O(2^(n/3)) queries,
+about 2^128 for n = 384 but only about 2^85 for n = 256). `sha256` stays available for
+RFC 9162 interoperability and its test vectors.
 Proof *generation* follows the recursive definitions (MTH, PATH, PROOF/SUBPROOF);
 proof *verification* follows the iterative algorithms in 2.1.3.2 and 2.1.4.2, so the
 two sides are implemented independently and tests check that they agree.
@@ -22,6 +27,13 @@ def sha256(data: bytes) -> bytes:
     return hashlib.sha256(data).digest()
 
 
+def sha384(data: bytes) -> bytes:
+    return hashlib.sha384(data).digest()
+
+
+DEFAULT_HASHER: Hasher = sha384
+
+
 class ProofError(ValueError):
     """Raised when a proof is requested for impossible parameters."""
 
@@ -37,7 +49,7 @@ def _largest_pow2_below(n: int) -> int:
 class MerkleLog:
     """In-memory append-only log. Entries are opaque bytes; only their leaf hashes are kept."""
 
-    def __init__(self, hasher: Hasher = sha256) -> None:
+    def __init__(self, hasher: Hasher = DEFAULT_HASHER) -> None:
         self._h = hasher
         self._leaves: list[bytes] = []
 
@@ -107,7 +119,7 @@ class MerkleLog:
 # --- verification (RFC 9162 2.1.3.2 and 2.1.4.2), independent of MerkleLog ---------
 
 def verify_inclusion(leaf_hash: bytes, index: int, tree_size: int, proof: Sequence[bytes],
-                     root: bytes, hasher: Hasher = sha256) -> bool:
+                     root: bytes, hasher: Hasher = DEFAULT_HASHER) -> bool:
     if not 0 <= index < tree_size:
         return False
     fn, sn, r = index, tree_size - 1, leaf_hash
@@ -128,7 +140,7 @@ def verify_inclusion(leaf_hash: bytes, index: int, tree_size: int, proof: Sequen
 
 
 def verify_consistency(first: int, second: int, first_root: bytes, second_root: bytes,
-                       proof: Sequence[bytes], hasher: Hasher = sha256) -> bool:
+                       proof: Sequence[bytes], hasher: Hasher = DEFAULT_HASHER) -> bool:
     if not 0 < first <= second:
         return False
     if first == second:
