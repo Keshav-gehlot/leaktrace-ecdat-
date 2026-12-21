@@ -1,0 +1,49 @@
+# Running LeakTrace on Windows
+
+Tested on GitHub's Windows Server runner (Python 3.12) on every push: all tests,
+`scripts/smoke.py` and the demo. Steps for your own PC (PowerShell):
+
+```powershell
+cd "E:\all the papers and projects\LeakTrace-ECDAT"
+git pull                                   # or: git clone https://github.com/Keshav-gehlot/leaktrace-ecdat- .
+py -3.12 -m venv .venv                     # Python 3.10–3.13 from python.org
+.\.venv\Scripts\Activate.ps1               # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -e ".[dev]"
+pytest -q                                  # all tests should pass
+python scripts\smoke.py                    # end-to-end check, ends with "ALL PASS"
+python -m leaktrace.demo                   # the Review 1 demo
+```
+
+## Run the server and the agent yourself
+Terminal 1 (server):
+```powershell
+$env:LEAKTRACE_ADMIN_TOKEN = python -c "import secrets;print(secrets.token_urlsafe(24))"
+$env:LEAKTRACE_TESTMARK_KEY = "test-only-key"
+$env:LEAKTRACE_ADMIN_TOKEN                 # copy it for terminal 2
+python -m leaktrace.central --db leaktrace.db
+```
+Terminal 2 (admin calls; `Invoke-RestMethod` instead of curl):
+```powershell
+$S = "http://127.0.0.1:8750"; $H = @{ Authorization = "Bearer <token from terminal 1>" }
+Invoke-RestMethod -Method Post -Uri "$S/accounts" -Headers $H -Body '{"name":"Alice","role":"finance"}'
+$dev = Invoke-RestMethod -Method Post -Uri "$S/devices" -Headers $H -Body '{"account_id":1,"label":"my-pc"}'
+$env:LEAKTRACE_DEVICE_TOKEN = $dev.token
+python -m leaktrace.agent --server $S --outbox queue.jsonl --once
+```
+The agent watches Downloads, Desktop, OneDrive, Dropbox and Google Drive in your user folder. On Windows it
+runs at idle CPU priority and reads the battery state from Windows (`GetSystemPowerStatus`), skipping
+the cycle on battery unless `--run-on-battery` is given.
+
+To run the agent every 30 minutes in the background, only on mains power:
+```powershell
+$py = (Resolve-Path .\.venv\Scripts\pythonw.exe).Path
+$act = New-ScheduledTaskAction -Execute $py -Argument "-m leaktrace.agent --server $S --outbox $env:LOCALAPPDATA\LeakTrace\queue.jsonl --once" -WorkingDirectory (Get-Location)
+$trg = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 30)
+$set = New-ScheduledTaskSettingsSet -DontStopIfGoingOnBatteries:$false -AllowStartIfOnBatteries:$false -Priority 7
+Register-ScheduledTask -TaskName "LeakTrace agent" -Action $act -Trigger $trg -Settings $set
+```
+(The device token must be set as a user environment variable for the task: `setx LEAKTRACE_DEVICE_TOKEN <token>`.)
+Only on organisation-managed PCs, after employees are told (docs/paper/LEGAL_NOTES.md §2.1).
+
+The other walkthrough steps are in TESTING.md (bash). For PowerShell, send JSON bodies with
+`Invoke-RestMethod -Method Post -Body (Get-Content body.json -Raw)`.

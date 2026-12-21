@@ -34,3 +34,14 @@ jobs:
       - run: pytest -q tests/test_central.py
         env:
           LEAKTRACE_TEST_PG: postgresql://postgres@localhost:5432/postgres
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - run: python scripts/smoke.py
+      - run: python -m leaktrace.demo

@@ -42,7 +42,18 @@ DEFAULT_DIRS = ["Downloads", "Desktop", "Dropbox", "OneDrive", "Google Drive"]
 
 
 def on_battery() -> bool | None:
-    """True on battery, False on mains, None if unknown (Linux sysfs only)."""
+    """True on battery, False on mains, None if unknown (Windows and Linux)."""
+    if os.name == "nt":
+        import ctypes
+
+        class _Status(ctypes.Structure):
+            _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                        ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                        ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+        s = _Status()
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
+            return None
+        return {0: True, 1: False}.get(s.ACLineStatus)   # 255 = unknown
     supplies = Path("/sys/class/power_supply")
     if not supplies.is_dir():
         return None
@@ -50,6 +61,17 @@ def on_battery() -> bool | None:
     if not mains:
         return None
     return not any((s / "online").is_file() and (s / "online").read_text().strip() == "1" for s in mains)
+
+
+def lowest_priority() -> None:
+    """Idle CPU priority so the agent never competes with the person's work."""
+    if os.name == "nt":
+        import ctypes
+        IDLE_PRIORITY_CLASS = 0x40
+        k32 = ctypes.windll.kernel32
+        k32.SetPriorityClass(k32.GetCurrentProcess(), IDLE_PRIORITY_CLASS)
+    elif hasattr(os, "nice"):
+        os.nice(19)
 
 
 @dataclass
@@ -159,8 +181,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--run-on-battery", action="store_true")
     a = ap.parse_args(argv)
-    if hasattr(os, "nice"):
-        os.nice(19)
+    lowest_priority()
     home = Path.home()
     roots = [Path(r) for r in a.root] if a.root else [home / d for d in DEFAULT_DIRS]
     upload = None

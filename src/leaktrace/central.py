@@ -774,7 +774,7 @@ def _seed(folder: Path, name: str) -> bytes:
     folder.mkdir(mode=0o700, exist_ok=True)
     f = folder / f"{name}.seed"
     if not f.exists():
-        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)  # binary: no CRLF on Windows
         with os.fdopen(fd, "wb") as out:
             out.write(secrets.token_bytes(32))
     return f.read_bytes()
