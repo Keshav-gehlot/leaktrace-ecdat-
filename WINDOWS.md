@@ -17,8 +17,8 @@ python -m leaktrace.demo                   # the Review 1 demo
 ### Command Prompt (cmd.exe) instead of PowerShell
 ```bat
 cd /d "E:\all the papers and projects"
-git clone https://github.com/Keshav-gehlot/leaktrace-ecdat- leaktrace-ecdat
-cd leaktrace-ecdat
+git clone https://github.com/Keshav-gehlot/leaktrace-ecdat- leaktrace-code
+cd leaktrace-code
 python --version
 python -m venv .venv
 .venv\Scripts\activate.bat
@@ -26,7 +26,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 python scripts\smoke.py
 ```
-`cd` without `/d` does not change drive in cmd. Run one command per line (`;` does not chain commands in cmd).
+Windows folder names ignore case, so `leaktrace-ecdat` would clash with an existing `LeakTrace-ECDAT` folder; use a new name such as `leaktrace-code`. `cd` without `/d` does not change drive in cmd. Run one command per line (`;` does not chain commands in cmd).
 `python --version` must show 3.10 or newer; if `py -3.12` says "No suitable Python runtime", use `python` as above, or install 3.12 from python.org.
 
 ## Run the server and the agent yourself
