@@ -56,6 +56,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   anyone (witnesses check signatures, not tokens):
     GET  /log                   {"size", "root"}
     GET  /log/key               the log's signing public key (witnesses pin it once)
+    GET  /trust                 public keys of the distributor, the log and every witness (pin once)
     GET  /log/head              latest signed tree head + cosignatures
     GET  /log/consistency?first=<m>&second=<n>
     POST /log/cosign            {"tree_size", "cosignature"}  (must verify against a registered witness)
@@ -537,6 +538,14 @@ class Central:
         self._tx(go)
         return kid
 
+    def trust(self) -> dict:
+        """Public keys a verifier pins once (`leaktrace trust`): distributor, log, witnesses."""
+        d, s = self.distributor, self.log_signer
+        return {"distributor": None if d is None else {"alg": d.alg, "public_key": d.public_key().hex()},
+                "log": None if s is None else {"alg": s.alg, "public_key": s.public_key().hex()},
+                "witnesses": [{"key_id": k.hex(), "alg": a, "public_key": p.hex()}
+                              for k, (a, p) in sorted(self.witness_keys().items())]}
+
     def witness_keys(self) -> dict[bytes, tuple[str, bytes]]:
         return {bytes.fromhex(k): (a, bytes.fromhex(p)) for k, a, p in
                 self.db.q("SELECT key_id, alg, public_key FROM witnesses")}
@@ -637,6 +646,8 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             if method == "GET" and parts == ["log", "key"]:
                 s = central.log_signer
                 return {"alg": s.alg, "public_key": s.public_key().hex()}
+            if method == "GET" and parts == ["trust"]:
+                return central.trust()
             if method == "GET" and parts == ["log", "head"]:
                 sth = central.head()
                 return {"sth": sth_json(sth), "cosignatures": [cosig_json(c) for c in central.cosignatures(sth.tree_size)]}

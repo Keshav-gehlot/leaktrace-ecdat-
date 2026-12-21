@@ -81,7 +81,7 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 192 tests
+pytest -q                                   # 202 tests
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)

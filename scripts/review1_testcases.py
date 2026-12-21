@@ -159,6 +159,16 @@ CASES = {
     "test_sharing_over_http_with_person_tokens": ('US-27', 'AC4', 'Two people with their own tokens over HTTP; token revoked', 'Allowed 200, refused 403, person token not admin, revoked token 401'),
     "test_soc_sees_alerts_and_every_lookup_is_logged": ('US-28', 'AC1', 'Refused access and a device finding; SOC reads alerts and a timeline', "Both alerts with names; only newer alerts after since=; each lookup on the analyst's timeline; log check passes"),
     "test_soc_routes_are_soc_only_and_soc_cannot_administer": ('US-28', 'AC3', 'SOC, ordinary user and admin keys on SOC and admin routes', 'SOC 200 on SOC routes; user and admin keys 403; SOC key 401 on admin routes'),
+    "test_release_cosign_request_verify_end_to_end": ('US-29', 'AC1', 'leaktrace release, cosign --register, trust, request, verify --k 1', 'VALID, exit 0; request carries the same receipt'),
+    "test_verify_refuses_a_head_with_too_few_witnesses": ('US-29', 'AC3', 'verify with k=2 against one cosignature; k=0', 'Quorum not met; k must be at least 1'),
+    "test_verify_refuses_edited_evidence": ('US-29', 'AC3', 'Receipt moved to another document, head root rewritten, inclusion proof replaced, head missing', 'Each refused with the matching reason'),
+    "test_verify_refuses_keys_from_another_server": ('US-29', 'AC3', "Release checked against another server's distributor key", 'Receipt signature does not verify'),
+    "test_trust_refuses_to_replace_pinned_keys_that_changed": ('US-29', 'AC2', 'trust run twice; pinned log key then changed', 'Same keys accepted; changed keys refused, file not overwritten'),
+    "test_witness_state_persists_and_a_forked_head_is_refused": ('US-29', 'AC4', 'Witness cosigns after the log grows; saved head edited to another root', 'Second cosign accepted with consistency proof; forked head refused'),
+    "test_open_is_role_checked_and_returns_file_and_receipt": ('US-29', 'AC1', 'leaktrace open by a finance and a sales person', 'Finance gets file and receipt; sales refused 403, no file written'),
+    "test_admin_commands_need_the_token_and_reject_a_wrong_one": ('US-29', 'AC1', 'Admin command with no token, then a wrong token', 'Stops asking for the token; wrong token 401'),
+    "test_plain_http_is_refused_except_localhost": ('US-29', 'AC1', 'Server URL on plain http to a remote host', 'Refused: https required'),
+    "test_scan_with_no_urls_reports_nothing": ('US-29', 'AC1', 'leaktrace scan with an empty URL list', '0 URLs, 0 findings'),
 }
 
 

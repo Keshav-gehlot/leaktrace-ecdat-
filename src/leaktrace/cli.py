@@ -1,0 +1,177 @@
+"""`leaktrace`: one command for the whole flow, on top of the central server.
+
+    leaktrace serve   --db leaktrace.db --k 1          run the central server (same flags as python -m leaktrace.central)
+    leaktrace trust   --server URL --out trust.json    pin the public keys once (distributor, log, witnesses)
+    leaktrace release --server URL --doc D --account N [--session S] [--out receipt.json]
+    leaktrace cosign  --server URL --keys DIR --name w1 [--register]
+    leaktrace request --server URL --index N --out request.json
+    leaktrace verify  --trust trust.json --request request.json --k K
+    leaktrace open    --server URL --doc D --out FILE   a person opens a file their role allows
+    leaktrace scan    --server URL --urls urls.txt      LeakWatch public scan
+
+Tokens come from the environment, never from flags (flags end up in shell history):
+LEAKTRACE_ADMIN_TOKEN for release, request, cosign --register and scan; LEAKTRACE_TOKEN (a
+person's own key) for open. `verify` needs no server and no token: it checks a release with
+the keys pinned by `trust`, so a server that later swaps its keys cannot pass it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import sys
+import time
+import urllib.error
+from pathlib import Path
+
+from .agent import _http
+from .central import _seed, cosig_from, cosign_remote, receipt_from, sth_from
+from .gate import GateRefused, KeyReleaseGate, ReleaseRequest
+from .witness import WitnessError
+
+
+def _write(path: str, obj) -> None:
+    Path(path).write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+
+
+def _token(name: str) -> str:
+    t = os.environ.get(name, "")
+    if not t:
+        raise SystemExit(f"set {name} in the environment")
+    return t
+
+
+def verify(trust: dict, request: dict, k: int) -> str | None:
+    """None if the release evidence checks out against the pinned keys, else the reason."""
+    if k < 1:
+        return "k must be at least 1"
+    if not trust.get("distributor") or not trust.get("log"):
+        return "trust file has no distributor or log key"
+    witnesses = {bytes.fromhex(w["key_id"]): (w["alg"], bytes.fromhex(w["public_key"])) for w in trust["witnesses"]}
+    try:
+        req = ReleaseRequest(receipt_from(request["receipt"]), sth_from(request["sth"]),
+                             [cosig_from(c) for c in request["cosignatures"]],
+                             [bytes.fromhex(p) for p in request["inclusion_proof"]])
+    except (KeyError, TypeError, ValueError) as e:
+        return f"malformed request file: {e}"
+    # ponytail: the gate's own checks, with the document marked known; the key itself stays with the gate
+    gate = KeyReleaseGate(bytes.fromhex(trust["distributor"]["public_key"]), bytes.fromhex(trust["log"]["public_key"]),
+                          witnesses, k, {req.receipt.document_id: b""})
+    try:
+        gate.check(req)
+    except GateRefused as e:
+        return str(e)
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["serve"]:
+        from .central import main as serve
+        serve(argv[1:])
+        return 0
+    ap = argparse.ArgumentParser(prog="leaktrace", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("serve", help="run the central server")
+    p = sub.add_parser("trust", help="pin the server's public keys")
+    p.add_argument("--server", required=True)
+    p.add_argument("--out", default="trust.json")
+    p = sub.add_parser("release", help="record a signed release to a person")
+    p.add_argument("--server", required=True)
+    p.add_argument("--doc", required=True)
+    p.add_argument("--account", type=int, required=True)
+    p.add_argument("--session", default="")
+    p.add_argument("--out")
+    p = sub.add_parser("cosign", help="act as a witness: check the log grew, cosign its head")
+    p.add_argument("--server", required=True)
+    p.add_argument("--keys", default="leaktrace-witness")
+    p.add_argument("--name", default="w1")
+    p.add_argument("--register", action="store_true", help="register this witness first (admin token)")
+    p = sub.add_parser("request", help="fetch the key-release gate inputs for one release")
+    p.add_argument("--server", required=True)
+    p.add_argument("--index", type=int, required=True)
+    p.add_argument("--out", default="request.json")
+    p = sub.add_parser("verify", help="check a release offline against pinned keys")
+    p.add_argument("--trust", default="trust.json")
+    p.add_argument("--request", default="request.json")
+    p.add_argument("--k", type=int, required=True, help="witness cosignatures required")
+    p = sub.add_parser("open", help="open a file your role allows (signed, logged release)")
+    p.add_argument("--server", required=True)
+    p.add_argument("--doc", required=True)
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("scan", help="LeakWatch public scan")
+    p.add_argument("--server", required=True)
+    p.add_argument("--urls", required=True)
+    a = ap.parse_args(argv)
+    try:
+        return _run(a)
+    except urllib.error.HTTPError as e:   # the server said no: show its reason, not a traceback
+        try:
+            why = json.loads(e.read()).get("error", "")
+        except ValueError:
+            why = ""
+        print(f"REFUSED by server ({e.code}): {why}", file=sys.stderr)
+        return 1
+    except WitnessError as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 1
+
+
+def _run(a) -> int:
+    if a.cmd == "trust":
+        got = _http(a.server, "", "GET", "/trust")
+        old = Path(a.out)
+        if old.exists() and json.loads(old.read_text(encoding="utf-8")) != got:
+            # pinning: a changed key is exactly what this file is there to catch
+            print(f"REFUSED: the server's keys differ from {a.out}; check why before replacing it", file=sys.stderr)
+            return 1
+        _write(a.out, got)
+        print(f"pinned {len(got['witnesses'])} witness key(s) in {a.out}")
+    elif a.cmd == "release":
+        got = _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), "POST", "/releases",
+                    {"doc_id": a.doc, "account_id": a.account, "session_id": a.session or f"cli-{int(time.time())}"})
+        if a.out:
+            _write(a.out, got["receipt"])
+        print(json.dumps({"log_index": got["log_index"]}))
+    elif a.cmd == "cosign":
+        from .central import sth_json
+        from .pqcore import MLDSASigner
+        from .witness import Witness
+        signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
+        admin = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
+        http = lambda m, p, b: _http(a.server, admin, m, p, b)
+        if a.register:
+            http("POST", "/witnesses", {"alg": signer.alg, "public_key": signer.public_key().hex(), "label": a.name})
+        w = Witness(signer, bytes.fromhex(http("GET", "/log/key", None)["public_key"]))
+        state = Path(a.keys) / f"{a.name}.head.json"
+        if state.exists():   # the last head this witness cosigned: refuses rollbacks across runs
+            w.latest = sth_from(json.loads(state.read_text(encoding="utf-8")))
+        print(json.dumps(cosign_remote(a.server, w, http)))
+        _write(str(state), sth_json(w.latest))
+    elif a.cmd == "request":
+        _write(a.out, _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), "GET", f"/releases/{a.index}/request"))
+        print(f"wrote {a.out}")
+    elif a.cmd == "verify":
+        why = verify(json.loads(Path(a.trust).read_text(encoding="utf-8")),
+                     json.loads(Path(a.request).read_text(encoding="utf-8")), a.k)
+        print("VALID: receipt signed, head witnessed, release included in the log" if why is None else f"INVALID: {why}")
+        return 0 if why is None else 1
+    elif a.cmd == "open":
+        got = _http(a.server, _token("LEAKTRACE_TOKEN"), "GET", f"/files/{a.doc}")
+        Path(a.out).write_bytes(base64.b64decode(got["content_b64"]))
+        _write(a.out + ".receipt.json", got["receipt"])
+        print(f"wrote {a.out} (receipt at log index {got['receipt']['log_index']})")
+    elif a.cmd == "scan":
+        from .leakwatch import http_fetch, scan_to_server
+        token = _token("LEAKTRACE_ADMIN_TOKEN")
+        lines = Path(a.urls).read_text(encoding="utf-8").splitlines()
+        urls = [u.strip() for u in lines if u.strip() and not u.startswith("#")]
+        sent = scan_to_server(urls, http_fetch, lambda m, p, b: _http(a.server, token, m, p, b), int(time.time()))
+        print(json.dumps({"urls": len(urls), "findings": len(sent)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

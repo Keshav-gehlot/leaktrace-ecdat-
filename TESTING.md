@@ -58,6 +58,36 @@ PY
 ```
 (The full witness → gate flow runs in `tests/test_central.py::test_full_flow_receipt_witnesses_gate_over_http`.)
 
+## 2a. The same flow with the `leaktrace` command
+`pip install -e .` puts a `leaktrace` command on the PATH. Tokens come from the environment,
+never from flags. Continue in terminal 2 after section 2 (server running with `--k 1`):
+```bash
+export LEAKTRACE_ADMIN_TOKEN=<token from terminal 1>
+S=http://127.0.0.1:8750
+leaktrace release --server $S --doc DOC-A --account 1 --out receipt.json   # -> {"log_index": N}
+leaktrace cosign  --server $S --keys wkeys --name w2 --register            # a witness checks the log grew and cosigns
+leaktrace trust   --server $S --out trust.json                             # pin the public keys once
+leaktrace request --server $S --index N --out request.json                 # N from the release line
+leaktrace verify  --trust trust.json --request request.json --k 1          # VALID ... (exit 0)
+```
+Things that must fail (each prints INVALID or REFUSED and exits 1):
+```bash
+leaktrace verify --trust trust.json --request request.json --k 2           # quorum of 2 not met
+sed -i 's/"DOC-A"/"DOC-B"/' request.json && leaktrace verify --trust trust.json --request request.json --k 1
+                                                                           # receipt signature does not verify
+leaktrace trust --server http://127.0.0.1:9999 --out trust.json            # another server: refused (or no connection)
+```
+A person opens a file their role allows (every open is a signed, logged release):
+```bash
+export LEAKTRACE_TOKEN=$(curl -s -X POST -H "Authorization: Bearer $LEAKTRACE_ADMIN_TOKEN" $S/accounts/1/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")
+leaktrace open --server $S --doc DOC-A --out alice.txt                     # alice.txt + alice.txt.receipt.json
+```
+LeakWatch public scan: `leaktrace scan --server $S --urls urls.txt` (one https URL per line).
+`verify` needs no server: it checks the receipt signature, the k-of-n witnessed head, the index
+and the inclusion proof against `trust.json`, so a server that later swaps its keys fails it.
+The witness keeps its last cosigned head in `wkeys/w2.head.json` and refuses a rollback or a
+second root for the same size on the next run.
+
 ## 2b. Role-based file sharing
 ```bash
 python -c "import json;print(json.dumps({'doc_id':'DOC-F','title':'Finance plan','text':open('doc.txt').read(),'roles':['finance']}))" > fin.json

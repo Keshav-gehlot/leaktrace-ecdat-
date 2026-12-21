@@ -2,7 +2,7 @@
 
 Source files for MS Planner import: `product_backlog.csv` (one card per story; put acceptance criteria in the card's checklist) and `sprint1_backlog.csv` (one task per row; set the assignee in Planner). Priority uses MoSCoW; estimates are story points (Fibonacci). The Product Owner orders the backlog.
 
-## Product backlog (28 stories)
+## Product backlog (29 stories)
 
 | ID | Epic | User story | Acceptance criteria | Priority | Story points | Sprint | Status |
 |---|---|---|---|---|---|---|---|
@@ -34,6 +34,7 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-26 | E9 Leak monitoring | As a tester, I want a TEST-ONLY per-person mark in each released copy, so that the whole release → leak → identify flow can be tried before the client-side watermark exists. | AC1 an excerpt of a marked copy names its recipient and nobody else<br>AC2 labelled test-only, not evidence, on every result and timeline entry<br>AC3 not used in the paper. | Could | 3 | 2 | In progress |
 | US-27 | E3 Controlled key release | As a document owner, I want files shared by role, so that each person opens only what their role allows and every open or refusal is on their record. | AC1 a person sees and opens only files whose roles include theirs<br>AC2 every open is a signed release receipt in the log, every refusal an access.denied event<br>AC3 files encrypted at rest (per-file AES-256-GCM key wrapped by a master key)<br>AC4 each person signs in with their own revocable token. | Must | 8 | 2 | In progress |
 | US-28 | E9 Leak monitoring | As a SOC analyst, I want my own investigation side, separate from admins and ordinary users, so that I can follow alerts and timelines without being able to change accounts, roles or files. | AC1 alerts feed of findings, identifications and refused access<br>AC2 people list, timelines, identify and log integrity check for SOC accounts only<br>AC3 SOC cannot administer, and the admin and device keys cannot use SOC routes<br>AC4 every SOC lookup is logged on the analyst's own timeline. | Must | 5 | 2 | In progress |
+| US-29 | E3 Controlled key release | As a tester or investigator, I want one command for the whole flow, so that I can release, verify, request keys and scan without writing scripts. | AC1 leaktrace release, cosign, request, open and scan call the central server with tokens only from the environment<br>AC2 leaktrace trust pins the public keys once and refuses to replace them silently when they change<br>AC3 leaktrace verify checks a release offline against the pinned keys (receipt signature, k-of-n witnessed head, index, inclusion proof) and names the first failed check<br>AC4 a witness run keeps its last cosigned head and refuses a rollback or a second root for the same size. | Must | 5 | 2 | In progress |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 
