@@ -149,6 +149,16 @@ CASES = {
     "test_testmark_names_the_recipient_of_a_leaked_copy": ('US-26', 'AC1', "Excerpt of Bob's marked copy", 'Names Bob only; logged as test-only on his timeline; unmarked text names nobody'),
     "test_testmark_is_lost_when_invisible_characters_are_stripped": ('US-26', 'AC2', 'Marked copy with invisible characters removed', 'Nobody named'),
     "test_testmark_does_not_affect_matching": ('US-26', 'AC1', 'Marked copy checked by LeakWatch', 'Still matches fully'),
+    "test_people_see_only_the_files_their_role_allows": ('US-27', 'AC1', 'Finance and sales staff list their files', 'Each sees only files shared with their role'),
+    "test_opening_an_allowed_file_is_a_signed_logged_release": ('US-27', 'AC2', 'Alice opens a finance file', 'Gets the file; signed receipt on her timeline; log still verifies'),
+    "test_refused_access_is_refused_and_logged": ('US-27', 'AC2', 'Bob (sales) opens a finance file', 'Refused; access.denied on his timeline; no release'),
+    "test_role_changes_take_effect_and_are_logged": ('US-27', 'AC1', 'Bob moved to finance; then the file restricted to board', 'Access follows each change; change logged'),
+    "test_account_without_a_role_opens_nothing": ('US-27', 'AC1', 'Account with no role', 'Sees and opens nothing'),
+    "test_files_are_encrypted_at_rest": ('US-27', 'AC3', 'Database contents', 'No document text stored in the clear'),
+    "test_binary_file_is_shared_but_not_fingerprinted": ('US-27', 'AC1', 'PDF-like binary file', 'Shared intact; no fingerprints'),
+    "test_sharing_over_http_with_person_tokens": ('US-27', 'AC4', 'Two people with their own tokens over HTTP; token revoked', 'Allowed 200, refused 403, person token not admin, revoked token 401'),
+    "test_soc_sees_alerts_and_every_lookup_is_logged": ('US-28', 'AC1', 'Refused access and a device finding; SOC reads alerts and a timeline', "Both alerts with names; only newer alerts after since=; each lookup on the analyst's timeline; log check passes"),
+    "test_soc_routes_are_soc_only_and_soc_cannot_administer": ('US-28', 'AC3', 'SOC, ordinary user and admin keys on SOC and admin routes', 'SOC 200 on SOC routes; user and admin keys 403; SOC key 401 on admin routes'),
 }
 
 

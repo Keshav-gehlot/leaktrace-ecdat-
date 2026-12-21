@@ -58,6 +58,32 @@ PY
 ```
 (The full witness → gate flow runs in `tests/test_central.py::test_full_flow_receipt_witnesses_gate_over_http`.)
 
+## 2b. Role-based file sharing
+```bash
+python -c "import json;print(json.dumps({'doc_id':'DOC-F','title':'Finance plan','text':open('doc.txt').read(),'roles':['finance']}))" > fin.json
+curl -s -H "$H" -d @fin.json $S/documents
+TA=$(curl -s -H "$H" -X POST $S/accounts/1/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")   # Alice, finance
+TB=$(curl -s -H "$H" -X POST $S/accounts/2/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")   # Bob, no role
+curl -s -H "Authorization: Bearer $TA" $S/files                    # lists DOC-F
+curl -s -H "Authorization: Bearer $TA" $S/files/DOC-F | head -c 200; echo   # 200, file + signed receipt
+curl -s -H "Authorization: Bearer $TB" $S/files/DOC-F               # 403: your role may not open this document
+curl -s -H "$H" -d '{"role":"finance"}' $S/accounts/2/role          # give Bob the finance role
+curl -s -H "Authorization: Bearer $TB" $S/files                    # now lists DOC-F
+```
+Bob's timeline now shows the refusal, the role change and anything he opens.
+
+## 2c. SOC side
+```bash
+SAM=$(curl -s -H "$H" -d '{"name":"Sam","role":"soc"}' $S/accounts | python -c "import json,sys;print(json.load(sys.stdin)['account_id'])")
+TS=$(curl -s -H "$H" -X POST $S/accounts/$SAM/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")
+curl -s -H "Authorization: Bearer $TS" $S/soc/alerts | python -m json.tool     # Bob's refused access, findings
+curl -s -H "Authorization: Bearer $TS" $S/soc/accounts/2/timeline | python -m json.tool
+curl -s -H "Authorization: Bearer $TS" $S/soc/integrity                        # {"log_ok": true, ...}
+curl -s -H "Authorization: Bearer $TS" -d '{"name":"Eve"}' $S/accounts           # 401: SOC cannot administer
+curl -s -H "$H" $S/soc/alerts                                                  # 403: admin key is not a SOC key
+curl -s -H "$H" $S/accounts/$SAM/timeline | python -m json.tool                # Sam's own lookups are logged
+```
+
 ## 3. Device agent on a "laptop" (terminal 3)
 ```bash
 curl -s -H "$H" -d '{"account_id":2,"label":"bob-laptop"}' $S/devices     # copy "token"

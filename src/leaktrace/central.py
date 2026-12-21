@@ -25,7 +25,11 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /accounts              {"name", "role"}           -> {"account_id"}
     POST /devices               {"account_id", "label"}    -> {"device_id", "token"} (token shown once)
     POST /devices/<id>/revoke
-    POST /documents             {"doc_id", "title", "text"}
+    POST /documents             {"doc_id", "title", "text" | "content_b64" + "filename", "roles": [...]}
+    POST /documents/<id>/roles  {"roles": [...]}        who may open it (matched against account roles)
+    POST /accounts/<id>/role    {"role"}
+    POST /accounts/<id>/token   -> {"token"} a person's own sign-in key (shown once)
+    POST /accounts/<id>/revoke  revoke that person's sign-in keys
     POST /releases              {"doc_id", "account_id", "session_id", "text"?}
                                 -> {"log_index", "receipt", "marked_text"? (test-only mark)}
     GET  /releases/<log_index>/request   receipt + witnessed head + cosignatures + inclusion proof
@@ -33,6 +37,18 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /findings/public       {"doc_id", "source", "sha384", "containment", "seen_at"}
     POST /identify              {"doc_id", "text"}  -> {"accounts", "method": "test-only mark"}
     GET  /accounts/<id>/timeline
+  person token (role-based file sharing; every open is a signed, logged release,
+  every refusal is logged on the person's timeline):
+    GET  /files                 files this person's role may open
+    GET  /files/<doc_id>        -> {"filename", "content_b64", "receipt"}; 403 if the role may not
+  SOC analyst token (a person token whose account role is "soc"; read-only
+  investigation, cannot manage accounts, roles, documents or files; every
+  lookup is logged on the analyst's own timeline):
+    GET  /soc/alerts?since=<log_index>   findings, identifications and refused access, newest last
+    GET  /soc/accounts
+    GET  /soc/accounts/<id>/timeline
+    POST /soc/identify          {"doc_id", "text"}
+    GET  /soc/integrity         log check, size, root, latest signed head and its cosignatures
   admin or device token:
     GET  /prints                fingerprints only, never document text
   device token:
@@ -47,6 +63,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -57,6 +74,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import testmark
 from .gate import ReleaseRequest
@@ -79,6 +98,12 @@ CREATE TABLE IF NOT EXISTS documents(doc_id TEXT PRIMARY KEY, title TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS events(idx BIGINT PRIMARY KEY, at BIGINT NOT NULL, kind TEXT NOT NULL,
   account_id INTEGER, device_id INTEGER, doc_id TEXT, detail TEXT NOT NULL, entry {blob} NOT NULL);
 CREATE INDEX IF NOT EXISTS events_account ON events(account_id);
+CREATE TABLE IF NOT EXISTS user_tokens(id {pk}, account_id INTEGER NOT NULL REFERENCES accounts(id),
+  token_hash TEXT NOT NULL UNIQUE, issued_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS document_roles(doc_id TEXT NOT NULL REFERENCES documents(doc_id), role TEXT NOT NULL,
+  PRIMARY KEY (doc_id, role));
+CREATE TABLE IF NOT EXISTS files(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), filename TEXT NOT NULL,
+  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS witnesses(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL,
   public_key TEXT NOT NULL, label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS heads(tree_size BIGINT PRIMARY KEY, sth TEXT NOT NULL);
@@ -89,6 +114,19 @@ CREATE TABLE IF NOT EXISTS cosignatures(tree_size BIGINT NOT NULL REFERENCES hea
 
 class CentralError(ValueError):
     pass
+
+
+class AccessDenied(PermissionError):
+    pass
+
+
+def _seal(key: bytes, plaintext: bytes, aad: bytes) -> bytes:
+    nonce = secrets.token_bytes(12)
+    return nonce + AESGCM(key).encrypt(nonce, plaintext, aad)
+
+
+def _open(key: bytes, sealed: bytes, aad: bytes) -> bytes:
+    return AESGCM(key).decrypt(sealed[:12], sealed[12:], aad)
 
 
 def _token_hash(token: str) -> str:
@@ -161,10 +199,11 @@ class _DB:
 
 class Central:
     def __init__(self, path: str | Path, clock=time.time, distributor=None, log_signer=None,
-                 testmark_key: bytes | None = None) -> None:
+                 testmark_key: bytes | None = None, master_key: bytes | None = None) -> None:
         self.db = _DB(path)
         self.clock = clock
         self.distributor, self.log_signer, self.testmark_key = distributor, log_signer, testmark_key
+        self.master_key = master_key   # 32 bytes; wraps each file's own AES-256-GCM key
         self.lock = threading.Lock()
         self.log = self._load_log()
 
@@ -252,18 +291,116 @@ class Central:
         return (row[0][0], row[0][1]) if row else None
 
     # --- documents and releases ---
-    def register_document(self, doc_id: str, title: str, text: str) -> None:
+    def register_document(self, doc_id: str, title: str, text: str = "", roles: list[str] | tuple = (),
+                          content: bytes | None = None, filename: str = "") -> None:
+        """Register a document: fingerprints for LeakWatch (from its text) and, when the
+        server has a master key, the file itself encrypted at rest for role-based sharing."""
+        if content is None:
+            content = text.encode()
+        if not text:
+            try:
+                text = content.decode("utf-8")
+            except UnicodeDecodeError:
+                text = ""   # binary file: shared and logged, but LeakWatch cannot fingerprint it
         ix = Index()
-        ix.register(doc_id, text)
+        try:
+            ix.register(doc_id, text)
+            prints = ix.export()[doc_id]
+        except ValueError:
+            if not content:
+                raise
+            prints = []
+        roles = sorted({str(x).strip() for x in roles if str(x).strip()})
 
         def go():
             try:
                 self.db.q("INSERT INTO documents VALUES (?,?,?,?)",
-                          (doc_id, title, json.dumps(ix.export()[doc_id]), int(self.clock())))
+                          (doc_id, title, json.dumps(prints), int(self.clock())))
             except self.db.integrity as e:
                 raise CentralError("document exists") from e
-            self._event("document.registered", {"title": title}, doc_id=doc_id)
+            for role in roles:
+                self.db.q("INSERT INTO document_roles VALUES (?,?)", (doc_id, role))
+            if self.master_key:
+                file_key = secrets.token_bytes(32)
+                self.db.q("INSERT INTO files VALUES (?,?,?,?)",
+                          (doc_id, filename or f"{doc_id}.txt", _seal(self.master_key, file_key, doc_id.encode()),
+                           _seal(file_key, content, doc_id.encode())))
+            self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)},
+                        doc_id=doc_id)
         self._tx(go)
+
+    # --- role-based sharing ---
+    def set_roles(self, doc_id: str, roles: list[str]) -> None:
+        roles = sorted({str(x).strip() for x in roles if str(x).strip()})
+
+        def go():
+            self._document(doc_id)
+            self.db.q("DELETE FROM document_roles WHERE doc_id=?", (doc_id,))
+            for role in roles:
+                self.db.q("INSERT INTO document_roles VALUES (?,?)", (doc_id, role))
+            self._event("document.roles", {"roles": roles}, doc_id=doc_id)
+        self._tx(go)
+
+    def set_account_role(self, account_id: int, role: str) -> None:
+        def go():
+            self._account(account_id)
+            self.db.q("UPDATE accounts SET role=? WHERE id=?", (role, account_id))
+            self._event("account.role", {"role": role}, account_id=account_id)
+        self._tx(go)
+
+    def issue_user_token(self, account_id: int) -> str:
+        token = secrets.token_urlsafe(32)
+
+        def go():
+            self._account(account_id)
+            self.db.insert("INSERT INTO user_tokens(account_id, token_hash, issued_at) VALUES (?,?,?)",
+                           (account_id, _token_hash(token), int(self.clock())))
+            self._event("user.token_issued", {}, account_id=account_id)
+        self._tx(go)
+        return token
+
+    def revoke_user_tokens(self, account_id: int) -> None:
+        def go():
+            self._account(account_id)
+            self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
+            self._event("user.tokens_revoked", {}, account_id=account_id)
+        self._tx(go)
+
+    def user_for_token(self, token: str) -> int | None:
+        row = self.db.q("SELECT account_id FROM user_tokens WHERE token_hash=? AND revoked=0", (_token_hash(token),))
+        return row[0][0] if row else None
+
+    def _allowed(self, account_id: int, doc_id: str) -> bool:
+        return bool(self.db.q("SELECT 1 FROM accounts a JOIN document_roles r ON r.role = a.role "
+                              "WHERE a.id=? AND r.doc_id=? AND a.role <> ''", (account_id, doc_id)))
+
+    def files_for(self, account_id: int) -> list[dict]:
+        rows = self.db.q("SELECT d.doc_id, d.title, f.filename FROM documents d JOIN files f ON f.doc_id = d.doc_id "
+                         "JOIN document_roles r ON r.doc_id = d.doc_id JOIN accounts a ON a.role = r.role "
+                         "WHERE a.id=? AND a.role <> '' ORDER BY d.doc_id", (account_id,))
+        return [{"doc_id": d, "title": t, "filename": f} for d, t, f in rows]
+
+    def fetch_file(self, account_id: int, doc_id: str, session_id: str) -> tuple[Receipt, str, bytes]:
+        """Role check, then a signed release receipt, then the person's copy (with the
+        test-only mark in text files when that key is set). A refusal is logged too."""
+        self._account(account_id)
+        self._document(doc_id)
+        if not self._allowed(account_id, doc_id):
+            self._tx(lambda: self._event("access.denied", {"session_id": session_id},
+                                         account_id=account_id, doc_id=doc_id))
+            raise AccessDenied("your role may not open this document")
+        row = self.db.q("SELECT filename, wrapped_key, ciphertext FROM files WHERE doc_id=?", (doc_id,))
+        if not row or not self.master_key:
+            raise CentralError("no stored file for this document")
+        filename, wrapped, sealed = row[0][0], bytes(row[0][1]), bytes(row[0][2])
+        content = _open(_open(self.master_key, wrapped, doc_id.encode()), sealed, doc_id.encode())
+        r = self.record_release(doc_id, account_id, session_id)
+        if self.testmark_key:
+            try:
+                content = testmark.embed(content.decode("utf-8"), self.testmark_key, doc_id, account_id).encode()
+            except UnicodeDecodeError:
+                pass   # binary files carry no mark
+        return r, filename, content
 
     def _document(self, doc_id: str) -> None:
         if not self.db.q("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)):
@@ -346,6 +483,46 @@ class Central:
                          "WHERE account_id=? ORDER BY idx", (account_id,))
         return [{"log_index": i, "at": at, "kind": k, "device_id": d, "doc_id": doc, "detail": json.loads(det)}
                 for i, at, k, d, doc, det in rows]
+
+    # --- SOC side: investigators, separate from admins and from ordinary users ---
+    SOC_ROLE = "soc"
+    ALERT_KINDS = ("finding.device", "finding.public", "finding.identified", "access.denied")
+
+    def is_soc(self, account_id: int) -> bool:
+        return bool(self.db.q("SELECT 1 FROM accounts WHERE id=? AND role=?", (account_id, self.SOC_ROLE)))
+
+    def _soc_view(self, analyst: int, what: str, target=None) -> None:
+        """Every SOC lookup lands on the analyst's own timeline: who looked at what, when."""
+        self._tx(lambda: self._event("soc.viewed", {"what": what, "target": target}, account_id=analyst))
+
+    def soc_alerts(self, analyst: int, since: int = -1) -> list[dict]:
+        self._soc_view(analyst, "alerts", since)
+        marks = ",".join("?" * len(self.ALERT_KINDS))
+        rows = self.db.q(f"SELECT e.idx, e.at, e.kind, e.account_id, a.name, e.device_id, e.doc_id, e.detail "
+                         f"FROM events e LEFT JOIN accounts a ON a.id = e.account_id "
+                         f"WHERE e.kind IN ({marks}) AND e.idx > ? ORDER BY e.idx", (*self.ALERT_KINDS, since))
+        return [{"log_index": i, "at": at, "kind": k, "account_id": acc, "name": n, "device_id": d, "doc_id": doc,
+                 "detail": json.loads(det)} for i, at, k, acc, n, d, doc, det in rows]
+
+    def soc_accounts(self, analyst: int) -> list[dict]:
+        self._soc_view(analyst, "accounts")
+        return [{"account_id": i, "name": n, "role": r} for i, n, r in
+                self.db.q("SELECT id, name, role FROM accounts ORDER BY id")]
+
+    def soc_timeline(self, analyst: int, account_id: int) -> list[dict]:
+        self._soc_view(analyst, "timeline", account_id)
+        return self.timeline(account_id)
+
+    def soc_identify(self, analyst: int, doc_id: str, text: str) -> list[int]:
+        self._soc_view(analyst, "identify", doc_id)
+        return self.identify(doc_id, text)
+
+    def soc_integrity(self, analyst: int) -> dict:
+        self._soc_view(analyst, "integrity")
+        row = self.db.q("SELECT tree_size FROM heads ORDER BY tree_size DESC LIMIT 1")
+        return {"log_ok": self.verify_log(), "size": self.log.size, "root": self.log.root().hex(),
+                "latest_signed_head": row[0][0] if row else None,
+                "cosignatures": len(self.cosignatures(row[0][0])) if row else 0}
 
     # --- witnesses ---
     def add_witness(self, alg: str, public_key: bytes, label: str) -> str:
@@ -474,6 +651,35 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 return {"accepted": True}
             admin = self._admin()
             dev = None if admin else central.device_for_token(self._token())
+            user = None if admin or dev else central.user_for_token(self._token())
+            if user and parts and parts[0] == "soc":
+                if not central.is_soc(user):
+                    return 403, {"error": "SOC team only"}
+                if method == "GET" and parts == ["soc", "alerts"]:
+                    return central.soc_alerts(user, int(qs.get("since", ["-1"])[0]))
+                if method == "GET" and parts == ["soc", "accounts"]:
+                    return central.soc_accounts(user)
+                if method == "GET" and len(parts) == 4 and parts[1] == "accounts" and parts[3] == "timeline":
+                    return central.soc_timeline(user, int(parts[2]))
+                if method == "POST" and parts == ["soc", "identify"]:
+                    b = self._body()
+                    return {"accounts": central.soc_identify(user, str(b.get("doc_id", "")), str(b.get("text", ""))),
+                            "method": "test-only mark, not evidence"}
+                if method == "GET" and parts == ["soc", "integrity"]:
+                    return central.soc_integrity(user)
+                return 404, {"error": "not found"}
+            if parts and parts[0] == "soc":
+                return 403, {"error": "SOC team only"}   # the admin key and device keys are not SOC keys
+            if user and method == "GET" and parts == ["files"]:
+                return central.files_for(user)
+            if user and method == "GET" and len(parts) == 2 and parts[0] == "files":
+                try:
+                    r, name, content = central.fetch_file(user, parts[1], qs.get("session", [secrets.token_hex(8)])[0])
+                except AccessDenied as e:
+                    return 403, {"error": str(e)}
+                return {"filename": name, "content_b64": base64.b64encode(content).decode(),
+                        "receipt": receipt_json(r),
+                        "mark": "test-only, not evidence" if central.testmark_key else None}
             if (dev or admin) and method == "GET" and parts == ["prints"]:
                 return central.prints()
             if dev and method == "POST" and parts == ["findings"]:
@@ -490,8 +696,21 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 central.revoke_device(int(parts[1]))
                 return {"revoked": True}
             if method == "POST" and parts == ["documents"]:
-                central.register_document(str(b.get("doc_id", "")), str(b.get("title", "")), str(b.get("text", "")))
+                content = base64.b64decode(b["content_b64"]) if "content_b64" in b else None
+                central.register_document(str(b.get("doc_id", "")), str(b.get("title", "")), str(b.get("text", "")),
+                                          list(b.get("roles", [])), content, str(b.get("filename", "")))
                 return {"registered": True}
+            if method == "POST" and len(parts) == 3 and parts[0] == "documents" and parts[2] == "roles":
+                central.set_roles(parts[1], list(b.get("roles", [])))
+                return {"roles": sorted(set(b.get("roles", [])))}
+            if method == "POST" and len(parts) == 3 and parts[0] == "accounts" and parts[2] == "role":
+                central.set_account_role(int(parts[1]), str(b.get("role", "")))
+                return {"role": b.get("role", "")}
+            if method == "POST" and len(parts) == 3 and parts[0] == "accounts" and parts[2] == "token":
+                return {"token": central.issue_user_token(int(parts[1]))}
+            if method == "POST" and len(parts) == 3 and parts[0] == "accounts" and parts[2] == "revoke":
+                central.revoke_user_tokens(int(parts[1]))
+                return {"revoked": True}
             if method == "POST" and parts == ["releases"]:
                 args = (str(b.get("doc_id", "")), int(b.get("account_id", 0)), str(b.get("session_id", "")))
                 if "text" in b:
@@ -577,7 +796,7 @@ def main(argv: list[str] | None = None) -> None:
     mark = os.environ.get("LEAKTRACE_TESTMARK_KEY", "")
     central = Central(a.db, distributor=MLDSASigner(seed=_seed(Path(a.keys), "distributor")),
                       log_signer=MLDSASigner(seed=_seed(Path(a.keys), "log")),
-                      testmark_key=mark.encode() or None)
+                      testmark_key=mark.encode() or None, master_key=_seed(Path(a.keys), "master"))
     srv = make_server(central, token, a.host, a.port, a.k)
     print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {a.db})")
     srv.serve_forever()

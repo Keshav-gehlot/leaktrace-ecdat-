@@ -283,3 +283,134 @@ def test_testmark_does_not_affect_matching(central):
     ix.register("DOC-A", synthetic_doc(1))
     marked = testmark.embed(synthetic_doc(1), MARK, "DOC-A", 1)
     assert ix.match(marked)[0].containment == 1.0
+
+
+# --- role-based file sharing ------------------------------------------------------
+@pytest.fixture
+def sharing(dbpath):
+    c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, testmark_key=MARK,
+                master_key=b"m" * 32)
+    alice, bob = c.create_account("Alice", "finance"), c.create_account("Bob", "sales")
+    c.register_document("DOC-A", "Q4 budget", synthetic_doc(1), roles=["finance"])
+    c.register_document("DOC-B", "Price list", synthetic_doc(2), roles=["finance", "sales"])
+    return c, alice, bob
+
+
+def test_people_see_only_the_files_their_role_allows(sharing):
+    c, alice, bob = sharing
+    assert [f["doc_id"] for f in c.files_for(alice)] == ["DOC-A", "DOC-B"]
+    assert [f["doc_id"] for f in c.files_for(bob)] == ["DOC-B"]
+
+
+def test_opening_an_allowed_file_is_a_signed_logged_release(sharing):
+    c, alice, _ = sharing
+    r, name, content = c.fetch_file(alice, "DOC-A", "s-1")
+    assert name == "DOC-A.txt"
+    assert Index.load(c.prints()).match(content.decode())[0].doc_id == "DOC-A"
+    assert testmark.identify(content.decode(), MARK, "DOC-A", [alice]) == [alice]
+    assert c.timeline(alice)[-1]["kind"] == "document.released"
+    assert c.timeline(alice)[-1]["log_index"] == r.log_index and c.verify_log()
+
+
+def test_refused_access_is_refused_and_logged(sharing):
+    c, _, bob = sharing
+    with pytest.raises(PermissionError):
+        c.fetch_file(bob, "DOC-A", "s-2")
+    assert c.timeline(bob)[-1]["kind"] == "access.denied"
+    assert "document.released" not in [e["kind"] for e in c.timeline(bob)]
+
+
+def test_role_changes_take_effect_and_are_logged(sharing):
+    c, _, bob = sharing
+    c.set_account_role(bob, "finance")
+    assert [f["doc_id"] for f in c.files_for(bob)] == ["DOC-A", "DOC-B"]
+    c.set_roles("DOC-A", ["board"])
+    assert [f["doc_id"] for f in c.files_for(bob)] == ["DOC-B"]
+    assert [e["kind"] for e in c.timeline(bob)][-1] == "account.role"
+
+
+def test_account_without_a_role_opens_nothing(sharing):
+    c, *_ = sharing
+    nobody = c.create_account("Nobody")
+    c.set_roles("DOC-B", ["finance", "sales", ""])
+    assert c.files_for(nobody) == []
+    with pytest.raises(PermissionError):
+        c.fetch_file(nobody, "DOC-B", "s")
+
+
+def test_files_are_encrypted_at_rest(sharing):
+    c, *_ = sharing
+    stored = b"".join(bytes(x) for row in c.db.q("SELECT wrapped_key, ciphertext FROM files") for x in row)
+    assert synthetic_doc(1)[:30].encode() not in stored
+
+
+def test_binary_file_is_shared_but_not_fingerprinted(sharing):
+    c, alice, _ = sharing
+    blob = bytes(range(256)) * 4
+    c.register_document("DOC-PDF", "Scan", content=blob, filename="scan.pdf", roles=["finance"])
+    _, name, content = c.fetch_file(alice, "DOC-PDF", "s")
+    assert (name, content) == ("scan.pdf", blob)
+    assert c.prints()["DOC-PDF"] == []
+
+
+def test_sharing_over_http_with_person_tokens(dbpath):
+    import base64
+    c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    srv = make_server(c, ADMIN)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        a = call(url, "/accounts", ADMIN, "POST", {"name": "Alice", "role": "finance"})[1]["account_id"]
+        b = call(url, "/accounts", ADMIN, "POST", {"name": "Bob", "role": "sales"})[1]["account_id"]
+        call(url, "/documents", ADMIN, "POST", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1),
+                                                "roles": ["finance"]})
+        ta = call(url, f"/accounts/{a}/token", ADMIN, "POST", {})[1]["token"]
+        tb = call(url, f"/accounts/{b}/token", ADMIN, "POST", {})[1]["token"]
+        assert [f["doc_id"] for f in call(url, "/files", ta)[1]] == ["DOC-A"]
+        code, got = call(url, "/files/DOC-A", ta)
+        assert code == 200 and base64.b64decode(got["content_b64"]).decode() == synthetic_doc(1)
+        assert call(url, "/files/DOC-A", tb)[0] == 403
+        assert call(url, "/accounts", ta, "POST", {"name": "Eve"})[0] == 401   # a person token is not admin
+        call(url, f"/accounts/{a}/revoke", ADMIN, "POST", {})
+        assert call(url, "/files", ta)[0] == 401
+    finally:
+        srv.shutdown()
+
+
+# --- SOC side ------------------------------------------------------------------------
+def test_soc_sees_alerts_and_every_lookup_is_logged(sharing):
+    c, alice, bob = sharing
+    soc = c.create_account("Sam", "soc")
+    with pytest.raises(PermissionError):
+        c.fetch_file(bob, "DOC-A", "s")
+    dev, _ = c.enrol_device(alice, "laptop")
+    c.device_finding(dev, alice, {"doc_id": "DOC-A", "sha384": SHA, "containment": 0.9, "seen_at": 1})
+    alerts = c.soc_alerts(soc)
+    assert [(a["kind"], a["name"]) for a in alerts] == [("access.denied", "Bob"), ("finding.device", "Alice")]
+    assert c.soc_alerts(soc, since=alerts[-1]["log_index"]) == []
+    c.soc_timeline(soc, alice)
+    views = [e["detail"] for e in c.timeline(soc) if e["kind"] == "soc.viewed"]
+    assert views == [{"what": "alerts", "target": -1}, {"what": "alerts", "target": alerts[-1]["log_index"]},
+                     {"what": "timeline", "target": alice}]
+    assert c.soc_integrity(soc)["log_ok"]
+
+
+def test_soc_routes_are_soc_only_and_soc_cannot_administer(dbpath):
+    c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    srv = make_server(c, ADMIN)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        sam = call(url, "/accounts", ADMIN, "POST", {"name": "Sam", "role": "soc"})[1]["account_id"]
+        ann = call(url, "/accounts", ADMIN, "POST", {"name": "Ann", "role": "finance"})[1]["account_id"]
+        ts = call(url, f"/accounts/{sam}/token", ADMIN, "POST", {})[1]["token"]
+        ta = call(url, f"/accounts/{ann}/token", ADMIN, "POST", {})[1]["token"]
+        assert call(url, "/soc/alerts", ts)[0] == 200
+        assert call(url, f"/soc/accounts/{ann}/timeline", ts)[0] == 200
+        assert call(url, "/soc/integrity", ts)[1]["log_ok"] is True
+        assert call(url, "/soc/alerts", ta)[0] == 403                       # ordinary user
+        assert call(url, "/soc/alerts", ADMIN)[0] == 403                    # admin key is not a SOC key
+        assert call(url, "/accounts", ts, "POST", {"name": "Eve"})[0] == 401  # SOC cannot administer
+        assert call(url, f"/accounts/{ann}/role", ts, "POST", {"role": "soc"})[0] == 401
+    finally:
+        srv.shutdown()
