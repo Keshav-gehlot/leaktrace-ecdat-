@@ -26,10 +26,16 @@ finding waits in the outbox and is sent on the next cycle.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
+import re
+import shlex
+import subprocess
+import sys
 import time
 import urllib.request
+import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,10 +45,28 @@ from .merkle import DEFAULT_HASHER
 
 TEXT_TYPES = {".txt", ".md", ".html", ".htm", ".csv", ".eml", ".json", ".xml", ".rtf"}
 DEFAULT_DIRS = ["Downloads", "Desktop", "Dropbox", "OneDrive", "Google Drive"]
+OFFICE_TYPES = {".docx"}   # ponytail: DOCX via stdlib zipfile; PDF needs a parser dependency, add when asked
+
+
+def pmset_on_battery(out: str) -> bool | None:
+    """macOS `pmset -g batt` first line: "Now drawing from 'AC Power'" or "'Battery Power'"."""
+    if "'Battery Power'" in out:
+        return True
+    if "'AC Power'" in out:
+        return False
+    return None
+
+
+def docx_text(path: Path, max_bytes: int) -> str:
+    """Visible text of a .docx (word/document.xml), reading at most max_bytes of XML."""
+    with zipfile.ZipFile(path) as z, z.open("word/document.xml") as f:
+        xml = f.read(max_bytes).decode("utf-8", "ignore")
+    xml = re.sub(r"</w:p>|<w:tab/>|<w:br/>", " ", xml)
+    return html.unescape(re.sub(r"<[^>]+>", "", xml))
 
 
 def on_battery() -> bool | None:
-    """True on battery, False on mains, None if unknown (Windows and Linux)."""
+    """True on battery, False on mains, None if unknown (Windows, macOS, Linux)."""
     if os.name == "nt":
         import ctypes
 
@@ -54,6 +78,12 @@ def on_battery() -> bool | None:
         if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
             return None
         return {0: True, 1: False}.get(s.ACLineStatus)   # 255 = unknown
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5, check=False).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return pmset_on_battery(out)
     supplies = Path("/sys/class/power_supply")
     if not supplies.is_dir():
         return None
@@ -96,7 +126,7 @@ class Agent:
             for dirpath, dirnames, filenames in os.walk(root):
                 dirnames[:] = [d for d in dirnames if not d.startswith(".")]
                 for name in filenames:
-                    if Path(name).suffix.lower() in TEXT_TYPES:
+                    if Path(name).suffix.lower() in TEXT_TYPES | OFFICE_TYPES:
                         yield Path(dirpath, name)
 
     def scan_once(self) -> dict[str, int]:
@@ -120,10 +150,12 @@ class Agent:
             try:
                 with path.open("rb") as f:
                     data = f.read(self.max_bytes)
-            except OSError:
+                text = (docx_text(path, self.max_bytes) if path.suffix.lower() in OFFICE_TYPES
+                        else data.decode("utf-8", "ignore"))
+            except (OSError, KeyError, zipfile.BadZipFile):   # unreadable, or not really a .docx
                 continue
             stats["read"] += 1
-            for m in self.index.match(data.decode("utf-8", "ignore")):
+            for m in self.index.match(text):
                 self._report(path, data, m.doc_id, m.containment)
                 stats["findings"] += 1
             busy = self.clock() - start
@@ -171,6 +203,26 @@ def _http(server: str, token: str, method: str, path: str, body: dict | None = N
         return json.loads(resp.read())
 
 
+def service_file(kind: str, args: list[str]) -> str:
+    """A user service that runs the agent at the lowest CPU and disk priority.
+    The device token stays in a separate owner-only file (--token-file), never in the unit."""
+    cmd = [sys.executable, "-m", "leaktrace.agent", *args]
+    if kind == "systemd":   # ~/.config/systemd/user/leaktrace-agent.service
+        return ("[Unit]\nDescription=LeakTrace device agent (organisation-managed device)\n\n"
+                "[Service]\nExecStart=" + shlex.join(cmd) + "\nNice=19\nIOSchedulingClass=idle\n"
+                "CPUQuota=5%\nRestart=on-failure\nRestartSec=300\n\n[Install]\nWantedBy=default.target\n")
+    if kind == "launchd":   # ~/Library/LaunchAgents/org.leaktrace.agent.plist
+        items = "".join(f"<string>{html.escape(c)}</string>" for c in cmd)
+        return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>'
+                "<key>Label</key><string>org.leaktrace.agent</string>"
+                f"<key>ProgramArguments</key><array>{items}</array>"
+                "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>"
+                "<key>ProcessType</key><string>Background</string><key>LowPriorityIO</key><true/>"
+                "<key>Nice</key><integer>19</integer></dict></plist>\n")
+    raise ValueError("kind must be systemd or launchd")
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--prints", help="fingerprint file exported by the organisation (standalone mode)")
@@ -180,15 +232,28 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--interval", type=float, default=1800, help="seconds between cycles")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--run-on-battery", action="store_true")
+    ap.add_argument("--token-file", help="file holding the device token (owner-only); instead of the env variable")
+    ap.add_argument("--print-service", choices=["systemd", "launchd"],
+                    help="print a low-priority user service for these arguments and exit")
     a = ap.parse_args(argv)
+    if a.print_service:
+        rest, skip = [], False
+        for x in (sys.argv[1:] if argv is None else argv):
+            if skip or x.startswith("--print-service"):
+                skip = x == "--print-service"   # its value is the next item
+                continue
+            rest.append(x)
+        print(service_file(a.print_service, rest), end="")
+        return
     lowest_priority()
     home = Path.home()
     roots = [Path(r) for r in a.root] if a.root else [home / d for d in DEFAULT_DIRS]
     upload = None
     if a.server:
-        token = os.environ.get("LEAKTRACE_DEVICE_TOKEN", "")
+        token = (Path(a.token_file).read_text(encoding="utf-8").strip() if a.token_file
+                 else os.environ.get("LEAKTRACE_DEVICE_TOKEN", ""))
         prints = _http(a.server, token, "GET", "/prints")
-        upload = lambda rec: "log_index" in _http(a.server, token, "POST", "/findings", rec)  # noqa: E731
+        upload = lambda rec: "log_index" in _http(a.server, token, "POST", "/findings", rec)
     elif a.prints:
         prints = json.loads(Path(a.prints).read_text())
     else:

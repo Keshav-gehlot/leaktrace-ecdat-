@@ -1,11 +1,10 @@
 import json
 
 import pytest
+from test_leakwatch import synthetic_doc
 
 from leaktrace.agent import Agent, main
 from leaktrace.leakwatch import Index
-
-from test_leakwatch import synthetic_doc
 
 
 @pytest.fixture
@@ -102,3 +101,72 @@ def test_cli_once(tmp_path, capsys):
     main(["--prints", str(tmp_path / "prints.json"), "--outbox", str(tmp_path / "o.jsonl"),
           "--root", str(tmp_path / "w"), "--once", "--run-on-battery"])
     assert json.loads(capsys.readouterr().out)["findings"] == 1
+
+
+# --- macOS power, DOCX text, low-priority service files ---------------------
+def make_docx(path, text):
+    import zipfile
+    from xml.sax.saxutils import escape
+    paras = "".join(f"<w:p><w:r><w:t>{escape(line)}</w:t></w:r></w:p>" for line in text.split(". "))
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", f'<w:document xmlns:w="x"><w:body>{paras}</w:body></w:document>')
+
+
+def test_pmset_output_is_read():
+    from leaktrace.agent import pmset_on_battery
+    assert pmset_on_battery("Now drawing from 'Battery Power'\n -InternalBattery-0\t80%") is True
+    assert pmset_on_battery("Now drawing from 'AC Power'\n") is False
+    assert pmset_on_battery("") is None
+    assert pmset_on_battery("Now drawing from 'UPS Power'") is None
+
+
+def test_copy_inside_a_docx_is_reported(setup):
+    agent, root, _ = setup
+    make_docx(root / "report.docx", synthetic_doc(1))
+    make_docx(root / "other.docx", synthetic_doc(9))
+    assert agent.scan_once()["findings"] == 1
+    (f,) = findings(agent)
+    assert f["path"].endswith("report.docx") and "text" not in f
+
+
+def test_broken_or_fake_docx_is_skipped(setup):
+    agent, root, _ = setup
+    (root / "fake.docx").write_text(synthetic_doc(1))            # plain text named .docx: not a zip
+    import zipfile
+    with zipfile.ZipFile(root / "empty.docx", "w") as z:          # a zip without word/document.xml
+        z.writestr("x.txt", "nothing")
+    stats = agent.scan_once()
+    assert stats["findings"] == 0 and stats["read"] == 0
+
+
+def test_service_files_run_at_lowest_priority_without_the_token(capsys):
+    main(["--server", "https://lt.example.org", "--outbox", "/var/q.jsonl", "--token-file", "/home/a/.lt-token",
+          "--print-service", "systemd"])
+    unit = capsys.readouterr().out
+    for line in ("Nice=19", "IOSchedulingClass=idle", "CPUQuota=5%"):
+        assert line in unit
+    assert "--token-file /home/a/.lt-token" in unit and "--print-service" not in unit
+    main(["--print-service=launchd", "--server", "https://lt.example.org", "--outbox", "/q.jsonl"])
+    plist = capsys.readouterr().out
+    assert "<key>LowPriorityIO</key><true/>" in plist and "<integer>19</integer>" in plist
+    assert "print-service" not in plist and "LEAKTRACE_DEVICE_TOKEN" not in plist
+    import xml.dom.minidom
+    xml.dom.minidom.parseString(plist)                                # well-formed
+
+
+def test_unknown_service_kind_is_refused():
+    from leaktrace.agent import service_file
+    with pytest.raises(ValueError):
+        service_file("cron", [])
+
+
+def test_token_file_is_used_for_the_server(tmp_path, monkeypatch):
+    import leaktrace.agent as ag
+    seen = []
+    monkeypatch.setattr(ag, "_http", lambda s, tok, m, p, b=None: seen.append(tok) or {})
+    monkeypatch.setattr(ag, "lowest_priority", lambda: None)
+    (tmp_path / "tok").write_text("device-token-123\n")
+    ag.main(["--server", "https://lt.example.org", "--token-file", str(tmp_path / "tok"),
+             "--outbox", str(tmp_path / "q.jsonl"), "--root", str(tmp_path), "--once", "--run-on-battery"])
+    assert seen == ["device-token-123"]

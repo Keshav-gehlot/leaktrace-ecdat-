@@ -121,7 +121,20 @@ export LEAKTRACE_DEVICE_TOKEN=<token>
 mkdir -p ~/OneDrive && cp bob_copy.txt ~/OneDrive/notes.txt
 python -m leaktrace.agent --server http://127.0.0.1:8750 --outbox queue.jsonl --root ~/OneDrive --once --run-on-battery
 ```
-Expected: `{"read": 1, ..., "findings": 1}`.
+Expected: `{"read": 1, ..., "findings": 1}`. Word files (`.docx`) are read too (text only).
+
+Run it as a low-priority background service (Linux systemd user unit / macOS launchd agent).
+The token goes in its own owner-only file, never in the unit; use absolute paths:
+```bash
+umask 077; echo "$LEAKTRACE_DEVICE_TOKEN" > ~/.leaktrace-token
+python -m leaktrace.agent --server https://lt.example.org --token-file ~/.leaktrace-token \
+  --outbox ~/.leaktrace-queue.jsonl --print-service systemd > ~/.config/systemd/user/leaktrace-agent.service
+systemctl --user daemon-reload && systemctl --user enable --now leaktrace-agent   # Nice=19, idle I/O, CPUQuota=5%
+# macOS: --print-service launchd > ~/Library/LaunchAgents/org.leaktrace.agent.plist
+#        launchctl load ~/Library/LaunchAgents/org.leaktrace.agent.plist        # Nice 19, LowPriorityIO
+```
+Windows: scheduled task, see WINDOWS.md. On battery the agent skips its cycle (Windows, macOS
+via `pmset`, Linux via sysfs).
 
 ## 4. Public scan
 ```bash

@@ -93,7 +93,7 @@ for agents. API list: docstring at the top of `central.py`.
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (202 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (208 on 22 Dec 2026)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
