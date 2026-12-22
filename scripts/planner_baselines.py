@@ -1,11 +1,12 @@
 """[SYNTHETIC] Does the inventory help renewal, or would reading each record's own fields do?
 
 Every receipt names its signature algorithm, so a planner needs no CBOM to see that. This
-script puts one component at a time at risk and compares three planners on the same archive of
+script puts one component at a time at risk and compares the planners on the same archive of
 real (synthetic-content) LeakTrace receipts and the real CBOM of LeakTrace's own source:
 
   record fields    deadlines looked up for the algorithms the record and its link name
-  inventory        the same, with deadlines from the CBOM including what each scheme is built on
+  fields + table   the same, plus ECDAT's fixed table of what each scheme is built on, no scan
+  inventory        deadlines from the scanned CBOM, including what each scheme is built on
   inventory, gap   the inventory planner when the scanner missed the component the records use
 
 A record is LOST when it rests on the at-risk component, was not renewed before the deadline and
@@ -15,7 +16,7 @@ python scripts/planner_baselines.py [--records 200]
 import argparse
 from pathlib import Path
 
-from ecdat.cbom import to_cyclonedx
+from ecdat.cbom import CONSTITUENTS, to_cyclonedx
 from ecdat.scan import scan
 from leaktrace.inventory import UnmappedAlgorithm, affected, depends_on, evidence_origin, policy, refs
 from leaktrace.merkle import MerkleLog
@@ -65,6 +66,9 @@ def main() -> int:
         own = {k: (DEADLINE if k == name.lower() else LATER) for k in refs(cbom)}
         own |= {k.upper(): v for k, v in own.items()} | {"SHA3-384": LATER}
         fields = set(renewed_by_fields(records, contents, own, signer).renewed)
+        table = own | {scheme.lower(): min(own[x.lower()] for x in (scheme, *inner))
+                       for scheme, inner in CONSTITUENTS.items() if scheme.lower() in own}
+        tabled = set(renewed_by_fields(records, contents, table, signer).renewed)
         inv = set(renewed_by_inventory(records, contents, cbom, by_ref, signer).renewed)
         gap = without(cbom, name)
         try:
@@ -72,8 +76,8 @@ def main() -> int:
             gap_cell = f"{len(resting - got)} lost"
         except UnmappedAlgorithm:
             gap_cell = "refused"
-        rows.append((name, len(resting), len(resting - fields), len(resting - inv), len(inv - resting), gap_cell))
-    head = ("At-risk component", "Records resting on it", "Lost, record fields only", "Lost, inventory",
+        rows.append((name, len(resting), len(resting - fields), len(resting - tabled), len(resting - inv), len(inv - resting), gap_cell))
+    head = ("At-risk component", "Records resting on it", "Lost, record fields only", "Lost, record fields + fixed table", "Lost, inventory",
             "Renewed needlessly, inventory", "Inventory missing that component")
     OUT.write_text("\n".join([
         "# [SYNTHETIC] Planner baselines: what the inventory adds", "",

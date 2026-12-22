@@ -94,13 +94,13 @@ def test_parameters_that_miss_the_agreed_rate_are_refused():
 
 @pytest.fixture(scope="module")
 def split():
-    return world(segments=3, faulty=1, length=1800)
+    return world(segments=4, faulty=1, length=2400)
 
 
 def test_one_bad_dealer_cannot_name_anybody_or_hide_the_leaker(split):
     _, p, _, _, words = split
     guess = random.Random(3)
-    framed = list(words["bob"][0].bits) + [guess.randrange(2) for _ in range(1200)]   # dealer 0 told the distributor
+    framed = list(words["bob"][0].bits) + [guess.randrange(2) for _ in range(1800)]   # dealer 0 told the distributor
     verdict, scores = run(split, who="bob", found=framed)
     assert verdict == "inconclusive" and scores[0] > p.threshold
     wiped = [None] * 600 + bits(words["alice"])[600:]                                 # dealer 0 helped the leaker
@@ -111,9 +111,20 @@ def test_an_unopened_segment_counts_for_nobody(split):
     _, p, _, _, words = split
     a = words["alice"]
     closed = [s.commitment(p, j) for j, s in enumerate(a)]
-    assert run(split, segments=[a[0], a[1], closed[2]])[0] == "guilty"
-    verdict, scores = run(split, segments=[a[0], closed[1], closed[2]])
-    assert verdict == "inconclusive" and scores[1:] == (0, 0)
+    assert run(split, segments=[a[0], a[1], *closed[2:]])[0] == "guilty"
+    verdict, scores = run(split, segments=[a[0], *closed[1:]])
+    assert verdict == "inconclusive" and scores[1:] == (0, 0, 0)
+
+
+def test_two_leakers_can_split_the_segments_between_them(split):
+    """Why (coalition + 1) * faulty + 1: two leakers and one bad dealer. Each honest segment names
+    one of them, and with three honest segments one of them is named twice."""
+    _, p, _, _, words = split
+    a, b = bits(words["alice"]), bits(words["bob"])
+    found = [None] * 600 + a[600:1200] + b[1200:1800] + a[1800:]
+    assert run(split, found=found)[0] == "guilty" and run(split, who="bob", found=found)[0] == "inconclusive"
+    with pytest.raises(AccusationError, match="faulty"):
+        dataclasses.replace(p, segments=3)          # would leave two honest segments, one for each
 
 
 def test_threshold_meets_the_requested_rate_and_not_by_a_wide_margin():

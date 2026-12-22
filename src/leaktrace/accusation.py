@@ -16,8 +16,10 @@ Whose codeword it is: the codeword is split into segments, each drawn from the c
 one dealer (embedding.py) who also commits to it. The recipient signs over all segment
 commitments in the receipt's acknowledgement, so a segment opened later, by its dealer or by the
 recipient, is either the one that was accepted or refused. A verdict needs more than ``faulty``
-segments over the threshold, so that many dealers working with the distributor cannot name
-anybody by themselves, and ``segments >= 2 * faulty + 1`` leaves enough honest ones to trace.
+segments over the threshold for the same recipient, so that many dealers working with the
+distributor cannot name anybody by themselves. Tracing needs ``(coalition + 1) * faulty + 1``
+segments: each honest one points at some leaker, but not always at the same one, and only that
+many leave one of the c0 leakers with more than ``faulty``.
 
 How often the wrong person is named: ``false_accusation_bound`` is a Chernoff bound on an
 innocent codeword's score, computed from the committed bias and threshold and taken at the worst
@@ -75,8 +77,8 @@ class Parameters:
             raise AccusationError("coalition bound and threshold must be positive")
         if len(self.salt) != SALT_LEN:
             raise AccusationError("salt must be 32 bytes")
-        if self.faulty < 0 or self.segments < 2 * self.faulty + 1 or len(self.bias) % self.segments:
-            raise AccusationError("need at least 2 * faulty + 1 segments of equal length")
+        if self.faulty < 0 or self.segments < (self.coalition + 1) * self.faulty + 1 or len(self.bias) % self.segments:
+            raise AccusationError("need at least (coalition + 1) * faulty + 1 segments of equal length")
 
     def part(self, sequence: Sequence, index: int) -> Sequence:
         """Segment ``index`` of anything as long as the codeword."""

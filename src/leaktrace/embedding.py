@@ -1,6 +1,6 @@
 """CANDIDATE client-side fingerprint delivery with dealers. Not adopted, not reviewed, not proven.
 
-Specification, argument and limits: docs/paper/EMBEDDING_PROTOCOL.md section 7. In short:
+Specification, argument and limits: docs/paper/EMBEDDING_PROTOCOL.md, direction 5. In short:
 
 1. The distributor cuts the document into blocks, marks each in two versions, encrypts every
    version under its own key and publishes one ``Package`` for all recipients; its hash is logged.

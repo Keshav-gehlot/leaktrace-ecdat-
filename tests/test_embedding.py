@@ -1,4 +1,4 @@
-"""CANDIDATE protocol (docs/paper/EMBEDDING_PROTOCOL.md section 7): these check the code, not its security."""
+"""CANDIDATE protocol (docs/paper/EMBEDDING_PROTOCOL.md, direction 5): these check the code, not its security."""
 import dataclasses
 
 import pytest
