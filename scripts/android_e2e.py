@@ -132,7 +132,7 @@ def main(apk: str, out: Path) -> None:
             tap("Allow", "Button", scroll=False)            # Android's own question about notifications
         tap("Allow access to files", "Button")
         shot(out / "3-permission.png")
-        tap(cls="Switch")
+        tap("Allow access to manage all files")         # the row; its switch has another name on each Android version
         adb("shell", "input", "keyevent", "BACK")
         wait("the app says it is active", lambda: find("LeakTrace is active") is not None)
         tap("Check now", "Button")
