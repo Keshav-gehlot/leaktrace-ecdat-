@@ -29,7 +29,7 @@ _ENDS: dict[str, tuple[int | None, int]] = {
     **dict.fromkeys(("SHA-224", "SHA3-224"), (None, 2030)),
 }
 _NO_END = {"AES", "AES-GCM", "SHA-256", "SHA-384", "SHA-512", "SHA3-256", "SHA3-384", "SHA3-512", "SHAKE-128", "SHAKE-256",
-           "SHA-3", "ML-DSA", "ML-KEM"}
+           "SHA-3", "ML-DSA", "ML-KEM", "SLH-DSA"}
 
 
 def transition(algorithm: str) -> dict:

@@ -68,8 +68,8 @@ _C_COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', re.S)
 
 def _blank_c_like(src: str) -> list[str]:
     def keep_strings(m: re.Match) -> str:
-        s = m.group(0)
-        return s if s.startswith('"') else re.sub(r"[^\n]", " ", s)
+        s = m.group(0)          # an algorithm's name in a string counts, a call written in one does not
+        return s.replace("(", " ") if s.startswith('"') else re.sub(r"[^\n]", " ", s)
     return _C_COMMENT.sub(keep_strings, src).splitlines()
 
 

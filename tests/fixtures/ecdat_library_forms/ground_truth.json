@@ -1,0 +1,9 @@
+[["Library.java", 7, "AES-GCM"], ["Library.java", 7, "AES"], ["Library.java", 8, "AES"], ["Library.java", 9, "3DES"], ["Library.java", 10, "SHA-256"], ["Library.java", 11, "SHA-3"],
+ ["Library.java", 12, "HKDF"], ["Library.java", 12, "SHA-512"], ["Library.java", 13, "Argon2"], ["Library.java", 14, "scrypt"], ["Library.java", 15, "RSA"], ["Library.java", 16, "ECDSA"],
+ ["Library.java", 17, "X25519"], ["Library.java", 18, "Ed25519"], ["Library.java", 19, "ML-KEM"], ["Library.java", 20, "ML-DSA"], ["Library.java", 21, "SLH-DSA"],
+ ["Library.java", 26, "AES"], ["Library.java", 27, "SHA-384"], ["Library.java", 28, "HKDF"], ["Library.java", 28, "SHA-256"], ["Library.java", 29, "ML-KEM"], ["Library.java", 30, "UNRESOLVED"],
+ ["Library.java", 31, "ECDSA"], ["Library.java", 31, "SHA-512"],
+ ["library.go", 13, "SHA-256"], ["library.go", 14, "HKDF"], ["library.go", 14, "SHA-384"], ["library.go", 15, "ML-KEM-768"], ["library.go", 16, "ML-KEM-1024"], ["library.go", 17, "DSA"],
+ ["library.py", 11, "ChaCha20"], ["library.py", 12, "ChaCha20-Poly1305"], ["library.py", 13, "AES"], ["library.py", 14, "SHA-3"], ["library.py", 15, "SHA-224"], ["library.py", 16, "HKDF"],
+ ["library.py", 16, "SHA-512"], ["library.py", 17, "PBKDF2"], ["library.py", 18, "scrypt"], ["library.py", 19, "DSA"], ["library.py", 20, "Ed25519"], ["library.py", 21, "ECDSA"],
+ ["library.py", 22, "ECDSA"], ["library.py", 23, "AES"], ["library.py", 24, "HKDF"]]
