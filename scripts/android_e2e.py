@@ -55,6 +55,22 @@ def tap(label: str = "", cls: str = "", scroll: bool = True) -> None:
     raise SystemExit(f"FAIL no {label or cls!r} on the screen: {[n.get('text') for n in nodes() if n.get('text')]}")
 
 
+def type_in(text: str) -> None:
+    """adb types key by key and can lose some on a slow emulator, where a person would paste; so look at the result."""
+    for size in (60, 20, 5):
+        tap(cls="EditText")
+        adb("shell", "input", "keycombination", "113", "29")        # Ctrl+A, then Delete
+        adb("shell", "input", "keyevent", "67")
+        for i in range(0, len(text), size):
+            adb("shell", "input", "text", text[i:i + size])
+        time.sleep(1)
+        got = find(cls="EditText").get("text")
+        if got == text:
+            return
+        print(f"typing in pieces of {size} gave {len(got)} characters instead of {len(text)}", flush=True)
+    raise SystemExit("FAIL the code cannot be typed")
+
+
 def shot(path: Path) -> None:
     with path.open("wb") as f:
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=False, timeout=60)
@@ -97,8 +113,10 @@ def main(apk: str, out: Path) -> None:
         push("shopping.txt", "milk bread eggs " * 30)
         adb("install", "-r", apk)
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-        tap(cls="EditText")
-        adb("shell", "input", "text", code)
+        type_in(code[:-9])
+        tap("Continue", "Button")
+        wait("a code that was not copied whole is refused where the person sees it", lambda: find("Copy the whole code again") is not None, 60)
+        type_in(code)
         shot(out / "1-code.png")
         tap("Continue", "Button")
         wait("the notice pops up", lambda: find("I do not agree") is not None, 60)
@@ -160,9 +178,9 @@ def main(apk: str, out: Path) -> None:
         log = adb("logcat", "-d", "-t", "3000", check=False)
         (out / "logcat.txt").write_text(log, encoding="utf-8")
         # also into the build log, which is easier to reach than the screenshots
-        print("On the screen:", [(n.get("class", "").rsplit(".", 1)[-1], n.get("bounds"), n.get("text")[:300])
+        print("On the screen:", [(n.get("class", "").rsplit(".", 1)[-1], n.get("bounds"), n.get("text")[:1500])
                                  for n in nodes() if n.get("text")], flush=True)
-        print("\n".join([x for x in log.splitlines() if re.search(r"leaktrace|python|AndroidRuntime|chaquo", x, re.I)][-60:]), flush=True)
+        print("\n".join([x for x in log.splitlines() if re.search(r"leaktrace|python|chaquo|FATAL", x, re.I) and "NodeInfoDumper" not in x][-40:]), flush=True)
         raise
     finally:
         srv.terminate()

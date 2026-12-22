@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,6 +13,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.format.DateUtils;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -119,12 +121,19 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setOnClickListener(v -> { say(""); onClick.run(); });
+        b.setOnClickListener(v -> {
+            // on a small screen the keyboard would cover the message that follows
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(), 0);
+            say("");
+            onClick.run();
+        });
         page.addView(b);
     }
 
     private void say(String s) {
-        if (message != null) message.setText(s);
+        if (message == null) return;
+        message.setText(s);
+        if (!s.isEmpty()) message.post(() -> message.requestRectangleOnScreen(new Rect(0, 0, message.getWidth(), message.getHeight())));
     }
 
     private void showCode() {
