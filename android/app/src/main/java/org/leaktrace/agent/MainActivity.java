@@ -246,7 +246,8 @@ public class MainActivity extends Activity {
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         ui.data(code);                      // after the input type, which sets a typeface of its own
-        code.setMaxLines(5);
+        code.setTextSize(13);
+        code.setMaxLines(3);                // so that "Continue" stays above the keyboard of a small phone
         add(code, 14);
         button("Continue", true, () -> {
             say("Connecting…");

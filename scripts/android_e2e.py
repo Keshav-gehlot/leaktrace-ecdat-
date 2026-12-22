@@ -42,15 +42,17 @@ def find(label: str = "", cls: str = ""):
 
 
 def tap(label: str = "", cls: str = "", scroll: bool = True) -> None:
-    for i in range(12):
+    high = int(re.findall(r"x(\d+)", adb("shell", "wm", "size"))[-1])
+    for i in range(18):
         n = find(label, cls)
         if n is not None:
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
             adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
             time.sleep(1.5)
             return
-        if scroll and i > 2:
-            adb("shell", "input", "swipe", "300", "900", "300", "500")
+        if scroll and i > 2:                                            # down the page, then up again; above a keyboard
+            low, up = str(high * 55 // 100), str(high * 25 // 100)
+            adb("shell", "input", "swipe", "150", *((low, "150", up) if i < 11 else (up, "150", low)))
         time.sleep(1)
     raise SystemExit(f"FAIL no {label or cls!r} on the screen: {[n.get('text') for n in nodes() if n.get('text')]}")
 
