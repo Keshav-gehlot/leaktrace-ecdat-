@@ -4,14 +4,16 @@ import dataclasses
 import pytest
 
 from leaktrace.merkle import MerkleLog
-from leaktrace.pqcore import MLDSASigner
+from leaktrace.pqcore import MLDSASigner, Recipient
 from leaktrace.receipts import (
     VERIFIERS,
     Receipt,
     ReceiptError,
+    acknowledge,
     issue,
     KEY_ID_LEN,
     key_id,
+    verify_acknowledged,
     verify_logged,
     verify_signature,
 )
@@ -119,3 +121,56 @@ def test_receipt_naming_its_key_by_the_old_sha256_id_is_refused():
     r = Receipt(b"d", b"s", T0, 0, signer.alg, legacy, b"")
     r = dataclasses.replace(r, signature=signer.sign(r.body()))  # right key, valid signature, old-style ID
     assert not verify_signature(r, signer.public_key())
+
+
+@pytest.fixture(scope="module")
+def signed():
+    """(log, distributor, recipient, enrolled keys, receipt acknowledged by the recipient)"""
+    log, dist, alice, phone = MerkleLog(), MLDSASigner(), MLDSASigner("ml-dsa-65"), Recipient()
+    ack = acknowledge(alice, b"doc-42", b"session-7", T0, key_id(dist.alg, dist.public_key()),
+                      phone.alg, phone.public_key(), b"m" * 48)
+    r = issue(log, dist, b"doc-42", b"session-7", T0, ack, alice.public_key())
+    return log, dist, alice, {key_id(alice.alg, alice.public_key()): (alice.alg, alice.public_key())}, r
+
+
+def test_acknowledged_receipt_carries_both_signatures(signed):
+    log, dist, alice, enrolled, r = signed
+    assert verify_logged(r, dist.public_key(), 1, log.inclusion_proof(0), log.root())
+    assert verify_acknowledged(r, enrolled)
+    assert r.body().startswith(b"leaktrace/receipt/v2")
+
+
+def test_receipt_without_acknowledgement_keeps_its_old_encoding_and_accuses_nobody(setup, signed):
+    _, _, r = setup
+    assert r.body().startswith(b"leaktrace/receipt/v1") and r.ack is None
+    assert not verify_acknowledged(r, signed[3])
+
+
+@pytest.mark.parametrize("field, value", [("document_id", b"doc-43"), ("session_id", b"session-8"), ("issued_at", T0 + 1),
+                                          ("key_id", b"\x00" * KEY_ID_LEN), ("issued_at", -1)])
+def test_acknowledgement_covers_the_release(signed, field, value):
+    assert not verify_acknowledged(dataclasses.replace(signed[4], **{field: value}), signed[3])
+
+
+@pytest.mark.parametrize("field, value", [("mark_commitment", b"x" * 48), ("mark_commitment", b""), ("delivery_key_id", b"y" * 48),
+                                          ("alg", "ml-dsa-87"), ("signature", b""), ("key_id", b"z" * 48)])
+def test_changed_acknowledgement_fails_for_recipient_and_distributor(signed, field, value):
+    log, dist, _, enrolled, r = signed
+    changed = dataclasses.replace(r, ack=dataclasses.replace(r.ack, **{field: value}))
+    assert not verify_acknowledged(changed, enrolled)
+    assert not verify_signature(changed, dist.public_key())
+
+
+def test_distributor_cannot_log_a_release_the_recipient_did_not_sign(signed):
+    """Another document, another person's key, or the distributor signing in the recipient's place."""
+    _, dist, alice, enrolled, r = signed
+    log, me = MerkleLog(), key_id(dist.alg, dist.public_key())
+    phone = Recipient()
+    forged = acknowledge(dist, b"doc-42", b"session-7", T0, me, phone.alg, phone.public_key())
+    for doc, ack, key in [(b"payroll", r.ack, alice.public_key()), (b"doc-42", r.ack, dist.public_key()),
+                          (b"doc-42", dataclasses.replace(forged, alg=r.ack.alg, key_id=r.ack.key_id), alice.public_key())]:
+        with pytest.raises(ReceiptError, match="does not verify"):
+            issue(log, dist, doc, b"session-7", T0, ack, key)
+    assert log.size == 0
+    own = issue(log, dist, b"doc-42", b"session-7", T0, forged, dist.public_key())   # signs as itself:
+    assert not verify_acknowledged(own, enrolled)                                    # not an enrolled recipient

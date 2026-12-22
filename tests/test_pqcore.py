@@ -27,7 +27,7 @@ from leaktrace.pqcore import (
     Recipient,
     wrap,
 )
-from leaktrace.receipts import issue, key_id, verify_logged
+from leaktrace.receipts import acknowledge, issue, key_id, verify_logged
 from leaktrace.witness import Witness, sign_tree_head
 
 V = json.loads((Path(__file__).parent / "fixtures" / "acvp" / "pq_vectors.json").read_text())["cases"]
@@ -155,12 +155,14 @@ def test_mldsa_receipts_log_and_gate_release_a_wrapped_key():
     witnesses = [Witness(s, op.public_key()) for s in ws]
     keys = {key_id(s.alg, s.public_key()): (s.alg, s.public_key()) for s in ws}
     dkey = b"\x42" * 32
-    gate = KeyReleaseGate(dist.public_key(), op.public_key(), keys, k=2, document_keys={b"doc": dkey})
-    r = issue(log, dist, b"doc", b"alice/1", 1_767_225_600)
+    alice, me = Recipient(), MLDSASigner()
+    gate = KeyReleaseGate(dist.public_key(), op.public_key(), keys, k=2, document_keys={b"doc": dkey},
+                          recipient_keys={key_id(me.alg, me.public_key()): (me.alg, me.public_key())})
+    ack = acknowledge(me, b"doc", b"alice/1", 1_767_225_600, key_id(dist.alg, dist.public_key()), alice.alg, alice.public_key())
+    r = issue(log, dist, b"doc", b"alice/1", 1_767_225_600, ack, me.public_key())
     sth = sign_tree_head(log, op, 1_767_225_660)
     req = ReleaseRequest(r, sth, [w.cosign(sth) for w in witnesses[:2]], log.inclusion_proof(0, 1))
     assert verify_logged(r, dist.public_key(), 1, req.inclusion_proof, sth.root)
-    alice = Recipient()
     assert alice.unwrap(gate.release_wrapped(req, alice.public_key()), r.body()) == dkey
 
 

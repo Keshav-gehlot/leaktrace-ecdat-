@@ -7,7 +7,7 @@ from leaktrace.demo import run
 def test_demo_releases_once_and_refuses_every_attack(tmp_path, capsys):
     r = run(tmp_path)
     assert r["released"] is True
-    assert len(r["refused"]) == 7                      # 6 gate/witness attacks + intercepted wrap
+    assert len(r["refused"]) == 9                      # 8 gate/witness attacks + intercepted wrap
     out = capsys.readouterr().out
     assert "!!" not in out                              # nothing slipped through
     assert ("ML-DSA-65", "ok") in r["cbom_components"]
