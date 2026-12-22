@@ -18,6 +18,12 @@ renewed evidence rests on hash functions only; any signer with ``alg``, ``sign``
 One renewal run signs a single Merkle root over all records it renews (batching as in
 RFC 4998 archive timestamps), so the signature cost per run is one signature.
 
+The dependency list decides when a record expires, so nobody may shorten it. It is hashed
+into the origin link (every later link commits to it), and because an unrenewed origin link
+is not signed by anyone, ``verify_chain`` and ``plan_and_renew`` also take ``evidence_deps``,
+the dependencies the caller recomputed from the record itself (``inventory.depends_on``),
+and refuse a chain that lists anything else.
+
 Deadline soundness (the checked property): for every record and every time t up to the
 horizon, ``verify_chain(content, chain, t, ...)`` accepts. ``uncovered`` lists the
 (record, t) pairs where it does not. What is not claimed: that the creation time of a link
@@ -35,7 +41,7 @@ from typing import Callable, Iterable, Mapping, Sequence
 from .merkle import MerkleLog, verify_inclusion
 
 SIGN, HASH = "sign", "hash"
-DOMAIN = b"LeakTrace-renewal-v1"
+DOMAIN = b"LeakTrace-renewal-v2"   # v2: the origin's dependencies are inside the hashed leaf
 
 HASHES: dict[str, Callable[[bytes], bytes]] = {
     "SHA-1": lambda b: hashlib.sha1(b).digest(),      # only so legacy evidence can be modelled
@@ -56,6 +62,11 @@ def _lp(b: bytes) -> bytes:
 
 def _u64(n: int) -> bytes:
     return struct.pack(">q", n)
+
+
+def _deps_bytes(deps: Iterable) -> bytes:
+    items = sorted(deps)
+    return _u64(len(items)) + b"".join(_lp(a.encode()) + _lp(role.encode()) for a, role in items)
 
 
 @dataclass(frozen=True)
@@ -83,7 +94,7 @@ class Link:
 
     def leaf(self) -> bytes:
         return (DOMAIN + _lp(self.kind.encode()) + _u64(self.created) + _lp(self.hash_alg.encode())
-                + _lp(self.digest) + _lp(self.prev))
+                + _lp(self.digest) + _lp(self.prev) + _deps_bytes(self.extra_deps))
 
     def encode(self) -> bytes:
         return self.leaf() + _lp(self.root) + _u64(self.size) + _lp(self.key) + _lp(self.signature)
@@ -131,12 +142,17 @@ class PlanResult:
     signatures: int = 0
 
 
+DEPS_CHANGED = "origin link does not list the dependencies of this evidence"
+
+
 def plan_and_renew(archive: dict, contents: Mapping, deadlines: Mapping[str, int], now: int,
-                   margin: int, signer, hash_alg: str) -> PlanResult:
+                   margin: int, signer, hash_alg: str, *, evidence_deps: Mapping) -> PlanResult:
     """Renew every record whose newest link stops being trusted before ``now + margin``.
 
     ``archive`` maps record id -> list[Link] and is extended in place. ``contents`` maps
     record id -> content bytes for records whose content is still available.
+    ``evidence_deps`` maps record id -> the dependencies recomputed from the record; a chain
+    that lists others is an error, because it would otherwise be skipped and lapse unseen.
     """
     if HASHES.get(hash_alg) is None:
         raise RenewalError(f"unknown hash {hash_alg!r}")
@@ -145,6 +161,8 @@ def plan_and_renew(archive: dict, contents: Mapping, deadlines: Mapping[str, int
             raise RenewalError(f"renewal algorithm {alg} is itself at risk before {now + margin}")
     res, todo = PlanResult(), []
     for rid, chain in archive.items():
+        if chain[0].extra_deps != frozenset(evidence_deps[rid]):
+            raise RenewalError(f"{rid}: {DEPS_CHANGED}")
         last = chain[-1]
         until = trusted_until(last, deadlines)
         hash_due = _open_hash_deadline(chain, deadlines)  # earliest hash not yet re-bound by a rehash
@@ -188,11 +206,16 @@ def renew(archive: dict, todo: Sequence[tuple], contents: Mapping, now: int, sig
 
 def verify_chain(content: bytes | None, chain: Sequence[Link], t: int, deadlines: Mapping[str, int],
                  verifiers: Mapping[str, Callable[[bytes, bytes, bytes], bool]],
-                 trusted_keys: Iterable[bytes]) -> tuple[bool, str]:
-    """Is the record's evidence still sound at time ``t``? Returns (ok, reason)."""
+                 trusted_keys: Iterable[bytes], evidence_deps: Iterable) -> tuple[bool, str]:
+    """Is the record's evidence still sound at time ``t``? Returns (ok, reason).
+
+    ``evidence_deps`` comes from the record, never from the chain. The caller checks the
+    original evidence itself (e.g. ``receipts.verify_logged``); this checks its renewals."""
     keys = set(trusted_keys)
     if not chain or chain[0].kind != "origin":
         return False, "chain does not start with an origin link"
+    if chain[0].extra_deps != frozenset(evidence_deps):
+        return False, DEPS_CHANGED
     if content is not None and HASHES[chain[0].hash_alg](content) != chain[0].digest:
         return False, "content does not match the origin digest"
     for i in range(1, len(chain)):
@@ -232,7 +255,7 @@ def verify_chain(content: bytes | None, chain: Sequence[Link], t: int, deadlines
 
 
 def uncovered(archive: Mapping, contents: Mapping, times: Iterable[int], deadlines, verifiers,
-              trusted_keys) -> list[tuple]:
+              trusted_keys, evidence_deps: Mapping) -> list[tuple]:
     """Deadline soundness check: every (record, t, reason) where the evidence is not sound."""
     keys = list(trusted_keys)
     memo: dict = {}   # one batch signature is shared by many links: verify it once per call
@@ -248,7 +271,7 @@ def uncovered(archive: Mapping, contents: Mapping, times: Iterable[int], deadlin
     out = []
     for t in times:
         for rid, chain in archive.items():
-            ok, why = verify_chain(contents.get(rid), chain, t, deadlines, verifiers, keys)
+            ok, why = verify_chain(contents.get(rid), chain, t, deadlines, verifiers, keys, evidence_deps[rid])
             if not ok:
                 out.append((rid, t, why))
     return out

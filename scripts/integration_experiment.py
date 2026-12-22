@@ -19,7 +19,7 @@ from pathlib import Path
 from ecdat.cbom import sign, to_cyclonedx, verify
 from ecdat.scan import scan
 from leaktrace.anchor import AnchorChain, check_anchored, renewal_content
-from leaktrace.inventory import affected, evidence_origin, policy, refs
+from leaktrace.inventory import affected, depends_on, evidence_origin, policy, refs
 from leaktrace.merkle import MerkleLog
 from leaktrace.pqcore import DSA_VERIFIERS, MLDSASigner, SLHDSASigner
 from leaktrace.receipts import issue, verify_signature
@@ -54,13 +54,14 @@ def main() -> int:
     hit = affected(records, cbom, [risky])
     deadlines = policy(cbom, {r: 2090 for r in refs(cbom).values()} | {risky: DEADLINE})
     contents = {i: renewal_content(r, where[i][1]) for i, r in records.items()}
+    deps = {i: depends_on(r) for i, r in records.items()}
     archive = {i: [evidence_origin(r, contents[i], ISSUED, cbom)] for i, r in records.items()}
     untouched = copy.deepcopy(archive)
     signer = SLHDSASigner(seeds=(b"a" * 32, b"b" * 32, b"c" * 32))
-    res = plan_and_renew(archive, contents, deadlines, RENEWED, 1, signer, "SHA-384")
+    res = plan_and_renew(archive, contents, deadlines, RENEWED, 1, signer, "SHA-384", evidence_deps=deps)
 
     def lapsed(a):
-        return len(uncovered(a, contents, [CHECKED], deadlines, DSA_VERIFIERS, [signer.public_key()]))
+        return len(uncovered(a, contents, [CHECKED], deadlines, DSA_VERIFIERS, [signer.public_key()], deps))
 
     def anchored(r, pos, sth, proof):
         return check_anchored(r, sth, proof, chain.digests, pos, pins, DEADLINE, need=2) is None

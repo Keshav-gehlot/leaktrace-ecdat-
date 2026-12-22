@@ -50,7 +50,8 @@ def test_post_break_resigned_record_without_an_earlier_anchor_is_refused(honest)
     renew(archive, [("r", "timestamp")], {"r": content}, 2029, signer, "SHA-384")   # backdated link
     deadlines = {"ml-dsa-87": BREAK, "SHA-384": 2090, "slh-dsa-sha2-128s": 2090}
     assert verify_signature(fake, DIST.public_key())
-    assert verify_chain(content, archive["r"], 2035, deadlines, DSA_VERIFIERS, [signer.public_key()])[0]
+    assert verify_chain(content, archive["r"], 2035, deadlines, DSA_VERIFIERS, [signer.public_key()],
+                        {("ml-dsa-87", SIGN)})[0]
     late = [chain.pin("w1", 2031), chain.pin("w2", 2031)]
     args = dict(receipt=fake, sth=fake_sth, inclusion_proof=[], digests=chain.digests, position=pos,
                 broken_at=BREAK)

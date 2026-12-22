@@ -29,7 +29,7 @@ def main(argv=None) -> int:
         Path(a.out + ".sig.json").write_text(json.dumps({**sign(doc, s), "public_key": s.public_key().hex()}, indent=2) + "\n")
     for c in doc["components"]:
         q = c["properties"][0]["value"]
-        print(f'{c["name"]:<20} {q:<11} {len(c["evidence"]["occurrences"])} place(s)')
+        print(f'{c["name"]:<20} {q:<11} {len(c.get("evidence", {}).get("occurrences", ()))} place(s)')
     print(f"{len(findings)} finding(s), {len(doc['components'])} algorithm(s) -> {a.out}")
     return 0
 

@@ -1,7 +1,9 @@
 """CycloneDX 1.6 CBOM output, a detached signature over it, and precision/recall.
 
 One component per algorithm found, with every place it was found as an evidence
-occurrence. The signature is ML-DSA-87 (pqcore) over the canonical JSON (sorted keys, no
+occurrence. A scheme built on another primitive (ML-DSA on SHAKE, SLH-DSA on SHA-2) gets a
+``dependencies`` edge to it, so whoever plans from the CBOM sees what a break of the inner
+primitive reaches even though no record or source line names it. The signature is ML-DSA-87 (pqcore) over the canonical JSON (sorted keys, no
 spaces), stored next to the CBOM; it uses the same Signer interface as LeakTrace receipts.
 """
 
@@ -15,6 +17,24 @@ from typing import Iterable
 
 from . import __version__
 from .scan import Finding
+
+
+# What each scheme is built on, from the standard that defines it. Only fixed choices are
+# listed: HKDF and ECDSA take their hash as a parameter, which the scanner does not see.
+CONSTITUENTS: dict[str, tuple[str, ...]] = {
+    "ML-KEM-768": ("SHA3-256", "SHA3-512", "SHAKE-128", "SHAKE-256"),    # FIPS 203
+    "ML-KEM-1024": ("SHA3-256", "SHA3-512", "SHAKE-128", "SHAKE-256"),   # FIPS 203
+    "ML-DSA-65": ("SHAKE-128", "SHAKE-256"),                             # FIPS 204
+    "ML-DSA-87": ("SHAKE-128", "SHAKE-256"),                             # FIPS 204
+    "SLH-DSA-SHA2-128s": ("SHA-256",),                                   # FIPS 205, category 1
+    "SLH-DSA-SHA2-192s": ("SHA-256", "SHA-512"),                         # FIPS 205, categories 3 and 5
+    "SLH-DSA-SHA2-256s": ("SHA-256", "SHA-512"),
+}
+_PRIMITIVE = {"SHAKE-128": "xof", "SHAKE-256": "xof"}
+
+
+def _ref(alg: str) -> str:
+    return "crypto/algorithm/" + alg.lower()
 
 
 def canonical(doc: dict) -> bytes:
@@ -33,14 +53,23 @@ def to_cyclonedx(findings: Iterable[Finding], target: str, timestamp: str | None
             props["nistQuantumSecurityLevel"] = rule.level
         components.append({
             "type": "cryptographic-asset",
-            "bom-ref": "crypto/algorithm/" + alg.lower(),
+            "bom-ref": _ref(alg),
             "name": alg,
             "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": props},
             "properties": [{"name": "ecdat:quantum", "value": rule.quantum}],
             "evidence": {"occurrences": [{"location": f.path, "line": f.line}
                                          for f in sorted(by_alg[alg], key=lambda f: (f.path, f.line))]},
         })
-    serial = uuid.UUID(bytes=hashlib.sha256(canonical({"t": target, "c": components})).digest()[:16], version=5)
+    edges = {alg: CONSTITUENTS[alg] for alg in sorted(by_alg) if alg in CONSTITUENTS}
+    for alg in sorted({c for parts in edges.values() for c in parts} - set(by_alg)):
+        components.append({   # not seen in the source: present because a scheme above is built on it
+            "type": "cryptographic-asset", "bom-ref": _ref(alg), "name": alg,
+            "cryptoProperties": {"assetType": "algorithm",
+                                 "algorithmProperties": {"primitive": _PRIMITIVE.get(alg, "hash")}},
+            "properties": [{"name": "ecdat:quantum", "value": "ok"}, {"name": "ecdat:source", "value": "constituent"}],
+        })
+    dependencies = [{"ref": _ref(a), "dependsOn": [_ref(c) for c in parts]} for a, parts in edges.items()]
+    serial = uuid.UUID(bytes=hashlib.sha256(canonical({"t": target, "c": components, "d": dependencies})).digest()[:16], version=5)
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
@@ -52,6 +81,7 @@ def to_cyclonedx(findings: Iterable[Finding], target: str, timestamp: str | None
             "component": {"type": "application", "bom-ref": "target", "name": target},
         },
         "components": components,
+        "dependencies": dependencies,
     }
 
 

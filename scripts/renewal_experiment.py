@@ -12,6 +12,8 @@ import csv
 import random
 import statistics
 import time
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 from leaktrace.pqcore import DSA_VERIFIERS, SLHDSASigner
@@ -61,16 +63,30 @@ def renewal_hash(now, margin):
     return next(h for h in HASH_PREF if DEADLINES[h] > now + margin)
 
 
+# The checker meets the same few renewal signatures for every record and year. Verification is a
+# pure function of (key, message, signature), so remembering the answer changes no result.
+VERIFIERS = {alg: lru_cache(maxsize=None)(v) for alg, v in DSA_VERIFIERS.items()}
+
+
+def job(args):
+    strategy, n, seed = args
+    t0 = time.perf_counter()
+    signer = SLHDSASigner("slh-dsa-sha2-256s", seeds=(b"a" * 32, b"b" * 32, b"c" * 32))
+    return {"strategy": strategy, "seed": seed, "records": n, **run(strategy, n, seed, signer),
+            "seconds": round(time.perf_counter() - t0, 2)}
+
+
 def run(strategy, n, seed, signer):
     period, kind = STRATEGIES[strategy]
     rng = random.Random(seed)
     archive, contents = make_archive(n, rng)
+    deps = {r: c[0].extra_deps for r, c in archive.items()}   # as issued: nobody tampers here
     links = reads = sigs = 0
     for year in YEARS:
         live = {r: c for r, c in archive.items() if c[0].created <= year}
         if strategy == "inventory-driven":
             res = plan_and_renew(live, contents, DEADLINES, now=year, margin=1, signer=signer,
-                                 hash_alg=renewal_hash(year, 1))
+                                 hash_alg=renewal_hash(year, 1), evidence_deps=deps)
             kinds = res.renewed
             sigs += res.signatures
         elif period and (year - 2026) % period == period - 1:
@@ -84,8 +100,8 @@ def run(strategy, n, seed, signer):
     # evidence issued with an algorithm already past its deadline cannot be saved by any
     # strategy; it is counted separately and left out of the soundness figures
     born_expired = {r for r, c in archive.items() if trusted_until(c[0], DEADLINES) <= c[0].created}
-    bad = [(r, t) for r, t, _ in uncovered(archive, contents, YEARS, DEADLINES, DSA_VERIFIERS,
-                                            [signer.public_key()])
+    bad = [(r, t) for r, t, _ in uncovered(archive, contents, YEARS, DEADLINES, VERIFIERS,
+                                            [signer.public_key()], deps)
            if archive[r][0].created <= t and r not in born_expired]
     return {"born_expired": len(born_expired), "links": links, "content_reads": reads, "signatures": sigs,
             "uncovered_record_years": len(bad), "records_ever_uncovered": len({r for r, _ in bad})}
@@ -96,16 +112,9 @@ def main():
     ap.add_argument("--records", type=int, default=300)
     ap.add_argument("--seeds", type=int, default=3)
     a = ap.parse_args()
-    signer = SLHDSASigner("slh-dsa-sha2-256s", seeds=(b"a" * 32, b"b" * 32, b"c" * 32))
     strategies = list(STRATEGIES)
-    rows = []
-    for s in strategies:
-        for seed in range(a.seeds):
-            t0 = time.perf_counter()
-            r = run(s, a.records, seed, signer)
-            rows.append({"strategy": s, "seed": seed, "records": a.records, **r,
-                         "seconds": round(time.perf_counter() - t0, 2)})
-            print(rows[-1], flush=True)
+    with ProcessPoolExecutor() as pool:   # independent jobs; "seconds" is per job on a shared machine
+        rows = list(pool.map(job, [(s, a.records, seed) for s in strategies for seed in range(a.seeds)]))
     OUT.mkdir(parents=True, exist_ok=True)
     with open(OUT / "renewal_synthetic.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
