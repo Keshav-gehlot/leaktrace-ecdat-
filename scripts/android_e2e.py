@@ -79,7 +79,12 @@ def shot(path: Path) -> None:
 def push(name: str, text: str, folder: str = "Download") -> None:
     p = Path(tempfile.mkdtemp()) / "f.txt"
     p.write_text(text, encoding="utf-8")
-    adb("push", str(p), f"/sdcard/{folder}/{name}")
+    for _ in range(30):         # the shared storage comes up some seconds after the phone says it has started
+        got = subprocess.run(["adb", "push", str(p), f"/sdcard/{folder}/{name}"], capture_output=True, text=True, timeout=60)
+        if got.returncode == 0:
+            return
+        time.sleep(2)
+    raise SystemExit(f"FAIL cannot copy {name} to the phone: {got.stdout}{got.stderr}")
 
 
 def booted() -> bool:
@@ -121,6 +126,13 @@ def main(apk: str, out: Path) -> None:
         tap("Continue", "Button")
         wait("the notice pops up", lambda: find("I do not agree") is not None, 60)
         shot(out / "2-notice.png")
+        sizes = []
+        for label in ("I do not agree", "I am 18 or older and I agree"):
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", find(label, "Button").get("bounds")))
+            sizes.append((x2 - x1, y2 - y1))
+        if sizes[0] != sizes[1]:
+            raise SystemExit(f"FAIL the two answers are not equally large on the screen: {sizes}")
+        print("PASS both answers are whole and equally large", flush=True)
         adb("shell", "input", "keyevent", "BACK")
         time.sleep(1)
         if find("I do not agree") is None or answers() or events("finding.device"):

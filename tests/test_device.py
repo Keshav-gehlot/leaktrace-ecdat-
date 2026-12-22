@@ -68,7 +68,8 @@ def test_a_restart_reads_nothing_twice_and_a_new_document_is_picked_up(net):
     again = Device(app.home)
     assert again.check([down], **FAST)["last"]["read"] == 0
     c.register_document("DOC-B", "own", synthetic_doc(50))
-    assert again.check([down], **FAST)["last"]["read"] == 2
+    s = again.check([down], **FAST)
+    assert s["last"]["read"] == 2 and s["found"] == 2                    # the copy already reported is not counted again
     assert [f["path"] for f in found(c, alice)] == ["Downloads/copy.txt", "Downloads/own.txt"]        # no doubles
     assert "copy.txt" not in (app.home / "checked.json").read_text()
 

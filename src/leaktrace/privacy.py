@@ -72,8 +72,9 @@ def notice(p: dict) -> dict:
                                 *([f"Data protection officer: {p['officer']}."] if p["officer"] else [])]),
         ("What LeakTrace does", [
             f"It looks for copies of {org}'s protected documents, to find and investigate leaks.",
-            "On a device, it checks files in Downloads, Documents, Desktop and cloud folders in the background, also after "
-            "a restart. The check happens on the device. Files that do not match stay there and are not reported.",
+            "On a computer, it checks files in Downloads, Documents, Desktop and cloud folders; on an Android phone, only in "
+            "Download and Documents. It does so in the background, also after a restart. The check happens on the device. "
+            "Files that do not match stay there and are not reported.",
             "When you open a protected document through LeakTrace, that is recorded."]),
         ("What is recorded", [
             "Your name, your role and the name given to this device.",

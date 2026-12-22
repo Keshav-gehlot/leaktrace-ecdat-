@@ -157,14 +157,34 @@ public class MainActivity extends Activity {
     private void showNotice(JSONObject n) throws JSONException {
         if (dialog != null && dialog.isShowing()) return;
         String version = n.getString("version");
-        dialog = new AlertDialog.Builder(this).setTitle(n.getString("title")).setMessage(n.getString("text")).setCancelable(false)
-                .setNegativeButton(n.getString("decline"), (d, w) -> stop("declined"))
-                .setPositiveButton(n.getString("agree"), (d, w) -> ask("agree", version, v -> {
-                    CheckJob.start(this);
-                    if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
-                    refresh();
-                })).show();
-        for (int which : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE}) dialog.getButton(which).setAllCaps(false);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        TextView body = new TextView(this);
+        body.setText(n.getString("text"));
+        body.setTextSize(16);
+        body.setPadding(pad, pad / 2, pad, pad / 2);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        dialog = new AlertDialog.Builder(this).setTitle(n.getString("title")).setView(box).setCancelable(false).create();
+        answer(box, n.getString("decline"), () -> stop("declined"));
+        answer(box, n.getString("agree"), () -> ask("agree", version, v -> {
+            CheckJob.start(this);
+            if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
+            refresh();
+        }));
+        dialog.show();
+    }
+
+    /** Both answers look the same and are always whole: a dialog's own buttons are cut off on a narrow screen. */
+    private void answer(LinearLayout box, String label, Runnable then) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setSingleLine(true);
+        b.setOnClickListener(v -> { dialog.dismiss(); then.run(); });
+        box.addView(b);
     }
 
     private void stop(String answer) {

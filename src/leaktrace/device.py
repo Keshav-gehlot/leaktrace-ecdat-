@@ -225,6 +225,7 @@ class Device:
                 raise OSError(str(e)) from e
             sent.add(key)                # kept at once: the device may be switched off before this cycle ends
             self._write("checked.json", {"prints": old.get("prints"), "seen": old.get("seen", {}), "sent": sorted(sent)})
+            self.note(found=self.status().get("found", 0) + 1)
             return True
 
         end = time.monotonic() + limit
@@ -239,9 +240,8 @@ class Device:
                 (self.home / name).unlink(missing_ok=True)
             return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
-        total = self.status().get("found", 0) + stats["findings"]
         return self.note(state="waiting for mains power" if stats.get("skipped_battery") else "running",
-                            last=stats, found=total, why="")
+                         last=stats, why="")
 
 
 def default_roots(home: Path | None = None) -> list[Path]:
