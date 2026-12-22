@@ -76,24 +76,29 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/gate.py` | key-release gate: receipt signature, known document, witnessed head, index in tree, inclusion proof; wraps the key to the recipient with ML-KEM |
 | `leaktrace/pqcore.py` | ML-DSA, ML-KEM, SLH-DSA, HKDF, AES-GCM wrappers + ACVP vectors |
 | `leaktrace/renewal.py` | inventory-driven renewal planner + deadline-soundness verifier; synthetic experiment |
+| `leaktrace/inventory.py` | evidence-dependency map: CBOM component refs of each evidence record; refuses unmapped algorithms |
+| `leaktrace/anchor.py` | hash chain over tree heads + pins from before a break (W3); backdated re-signed records refused |
+| `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; no codeword binding yet |
 | `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams), public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
+| `leaktrace/console.html` | web console served at `/` by central.py (admin, person, SOC, receipt check) |
+| `leaktrace/cli.py` | `leaktrace` command; `leaktrace start` = server + console in one step; `scripts/build_windows.ps1` builds release/leaktrace.exe |
 | `leaktrace/testmark.py` | TEST-ONLY per-person invisible mark |
 | `leaktrace/demo.py` | Review 1 demo: release → log → witnesses → key release, 7 refused attacks, ECDAT self-scan |
 | `ecdat/` | source scanner (Python, C/C++, Java, Go), seeded ground truth, signed CycloneDX 1.6 CBOM |
 
 Central server roles: **admin** (env `LEAKTRACE_ADMIN_TOKEN`) manages accounts, devices,
 documents, roles; **person tokens** open files their role allows (every open a signed receipt,
-every refusal logged); **role `soc`** gets read-only `/soc/*` routes (alerts, timelines,
-identify, integrity), every SOC lookup logged on the analyst's own timeline; **device tokens**
+every refusal logged); **role `soc`** gets `/soc/*` routes (alerts, timelines,
+identify, integrity; read-only except adding case notes), every SOC lookup logged on the analyst's own timeline; **device tokens**
 for agents. API list: docstring at the top of `central.py`.
 
 ## 6. How to run and test
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (208 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (257 on 22 Dec 2026)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -111,13 +116,11 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 - **Research (blocks the watermark):** choose the client-side embedding protocol; design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
-- **Code:** pre-committed accusation (Tardos p + threshold in the log before release);
-  receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); SLH-DSA renewal
-  records + temporal anchoring (W3); evidence-dependency map from ECDAT's CBOM; real NIST IR
-  8547 deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline; key IDs to
-  SHA-384 or argue SHA-256 is safe.
-- **Product:** SOC case notes/status and dashboard; web console (US-13); Android work-profile
-  agent; witnesses persisting state; key store instead of seed files; TLS deployment guide.
+- **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal
+  records and anchor pins stored by the central server and witnesses; real NIST IR 8547
+  deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
+- **Product:** Android work-profile agent; key store instead of seed files; key request and
+  inventory screens in the console; mail/Drive DLP adapter (US-21).
 - **Paper:** draft is 5 pages full / 5 condensed, Section III drafted, proof pending, no
   experiments; readiness "draft".
 - **Blocked on Keshav:** faculty acceptance; an applied cryptographer to review the

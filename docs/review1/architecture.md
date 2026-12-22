@@ -22,8 +22,9 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | ECDAT scanner | Finds algorithm use in Python, C/C++, Java and Go source, skipping comments and docstrings | Built (`ecdat/scan.py`, `rules.py`) |
 | CBOM writer | CycloneDX 1.6 CBOM, validated against the official schema, with a detached signature | Built (`ecdat/cbom.py`) |
 | pqcore | ML-DSA-87 signatures, ML-KEM-1024 key wrapping, SLH-DSA-SHA2-256s renewal, HKDF-SHA-256 | Sprint 2 |
-| Receipt-bound watermark | Tardos fingerprint codes with error correction; decoder may answer "inconclusive" | Sprint 3 |
-| Evidence renewal | SLH-DSA re-signing after hash-chain anchoring | Sprint 3 |
+| Receipt-bound watermark | Tardos fingerprint codes with error correction; decoder may answer "inconclusive" | Sprint 3; only the pre-committed scoring rule exists (`accusation.py`) |
+| Evidence renewal | SLH-DSA re-signing after hash-chain anchoring | Prototype (`renewal.py`, `anchor.py`, `inventory.py`), started early |
+| Central server and web console | Accounts, releases, role-based files, SOC side; one page served by the server | Prototype (`central.py`, `console.html`), started early |
 | Binary / container scanning | ECDAT beyond source code | Sprint 3 |
 
 **Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys and releases each key wrapped to the recipient's ML-KEM-1024 key, so only that recipient can open it. Signatures are ML-DSA-87 (FIPS 204) behind a `Signer` interface; ML-DSA-87, ML-KEM-1024 and SLH-DSA-SHA2-256s are the parameter sets the paper reports (NIST category 5, decided 20 Dec 2026).
@@ -50,7 +51,7 @@ All multi-field structures use a fixed domain-separation tag followed by each fi
 
 | Structure | Signed bytes | Notes |
 |---|---|---|
-| Receipt | `"leaktrace/receipt/v1" ‖ alg ‖ key_id ‖ document_id ‖ session_id ‖ u64 issued_at ‖ u64 log_index` | Log entry = body ‖ signature; key_id = SHA-256(alg ‖ 0x00 ‖ public key); ID fields ≤ 1024 bytes |
+| Receipt | `"leaktrace/receipt/v1" ‖ alg ‖ key_id ‖ document_id ‖ session_id ‖ u64 issued_at ‖ u64 log_index` | Log entry = body ‖ signature; key_id = SHA-384(alg ‖ 0x00 ‖ public key) (SHA-256 until 21 Dec 2026); ID fields ≤ 1024 bytes |
 | Merkle leaf / node | leaf = SHA-384(0x00 ‖ entry); node = SHA-384(0x01 ‖ left ‖ right) | RFC 9162 §2.1 structure; SHA-384 instead of SHA-256 for the quantum collision margin (SHA-256 still selectable) |
 | Signed tree head | `STH tag ‖ alg ‖ key_id ‖ root ‖ u64 tree_size ‖ u64 timestamp` | Signed by the log operator |
 | Cosignature | `COSIG tag ‖ STH body ‖ STH signature` | Signed by each witness; counted once per known key |
@@ -74,14 +75,14 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 
 ## 6. Known limitations
 - Signatures are ML-DSA-87 (FIPS 204) since 20 Dec 2026 (`src/leaktrace/pqcore.py`); released keys are wrapped to the recipient with ML-KEM-1024 + HKDF-SHA-256 + AES-256-GCM; renewal batches are signed with SLH-DSA-SHA2-256s. All three are NIST category 5, the sets the paper reports (team decision, 20 Dec 2026). ML-DSA-65 / ML-KEM-768 remain supported.
-- Log, witness and gate state is in memory; nothing survives a restart.
+- The demo keeps everything in memory. The central server keeps its log in SQLite or PostgreSQL, and `leaktrace cosign` keeps a witness's last head; the gate still keeps no record of what it released.
 - ECDAT's seeded test set was written alongside its rules, so its precision and recall of 1.0 is a regression floor, not an accuracy result. A file that names algorithms in code strings, such as ECDAT's own rule table, is reported too.
 - The security proofs for attribution (forward non-frameability) are not done and need review by an applied cryptographer.
 
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 208 tests
+pytest -q                                   # 257 tests
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)

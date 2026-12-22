@@ -3,3 +3,9 @@ __pycache__/
 .pytest_cache/
 .env
 docs/review1/pytest-junit.xml
+# build output, keys and local data
+build/
+release/
+*.db
+leaktrace-keys/
+leaktrace-witness/

@@ -29,6 +29,27 @@ python scripts\smoke.py
 Windows folder names ignore case, so `leaktrace-ecdat` would clash with an existing `LeakTrace-ECDAT` folder; use a new name such as `leaktrace-code`. `cd` without `/d` does not change drive in cmd. Run one command per line (`;` does not chain commands in cmd).
 `python --version` must show 3.10 or newer; if `py -3.12` says "No suitable Python runtime", use `python` as above, or install 3.12 from python.org.
 
+## One-step start
+```powershell
+leaktrace start          # server + web console on 127.0.0.1; prints the admin token, opens the browser
+```
+Keys, admin token and database go to `%LOCALAPPDATA%\LeakTrace` (`--home DIR` to change). The folder holds
+private keys: do not share or commit it. Then `leaktrace cosign --server http://127.0.0.1:8750 --register`
+(with `LEAKTRACE_ADMIN_TOKEN` set) adds a witness, so the third line of the receipt check passes.
+
+If you moved the project folder and see `No module named 'leaktrace'`, the virtual environment still points
+at the old place: run `python -m pip install -e ".[dev]"` again.
+
+## Build leaktrace.exe (no Python needed to run it)
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
+.\release\leaktrace.exe           # same as "leaktrace start"; double-click works too
+.\release\leaktrace.exe demo      # also: smoke, ecdat, agent, serve, cosign, trust, request, verify, open, scan
+```
+The script checks the result with `smoke` and `demo`. `release\` and `build\` are not committed. The file is not
+code-signed, so SmartScreen may warn on another PC. It contains `slh-dsa` (LGPL-3.0): check the licence terms
+before giving the program to anyone outside the project.
+
 ## Run the server and the agent yourself
 Terminal 1 (server):
 ```powershell

@@ -1,6 +1,6 @@
 # UI design: LeakTrace + ECDAT (Sprint 1)
 
-Sprint 1's users are technical (security engineers, auditors), and its stories are delivered through two command-line interfaces. Screens 1 and 2 are the real Sprint 1 interface, captured from the commands. Screens 3–6 are wireframes of the web console planned for Sprint 2 (US-13). They use the same components and check names as the architecture document, so each panel maps to a module. Screens are rendered by `ui/build_screens.py`.
+Sprint 1's users are technical (security engineers, auditors), and its stories are delivered through two command-line interfaces. Screens 1 and 2 are the real Sprint 1 interface, captured from the commands. Screens 3–6 are the wireframes made for the web console (US-13). A first version of the console now runs (`leaktrace start`): releases and receipts, receipt check, witness status, role-based files, reported copies and the SOC alerts. Requesting a key (screen 5) and the inventory (screen 6) are still command-line only. They use the same components and check names as the architecture document, so each panel maps to a module. Screens are rendered by `ui/build_screens.py`.
 
 | Screen | Stories | Component (architecture) | Status |
 |---|---|---|---|

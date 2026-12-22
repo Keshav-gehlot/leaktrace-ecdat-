@@ -151,6 +151,18 @@ curl -s -H "$H" $S/accounts/2/timeline | python -m json.tool
 ```
 Bob's timeline shows: account created, document released (signed receipt), device enrolled, copy found on his OneDrive, copy identified by the test-only mark.
 
+## 6. Web console
+Open http://127.0.0.1:8750/ (or run `leaktrace start` instead of section 1) and sign in with the admin token:
+- add a person and a document, release it, save the receipt;
+- upload that receipt under "Verify a receipt": signature and log pass, the witness line passes after `leaktrace cosign`;
+- "New token" for a person, sign out, sign in with it: only the files of that role are listed; report a copy;
+- sign in with a `soc` person's token: the report and refusals are alerts; add a case note.
+
+## 7. Renewal, anchoring and the inventory
+```bash
+python scripts/integration_experiment.py             # must end "ALL PASS"
+```
+
 ## What this does NOT show
 - The test-only mark is made by the server, so the organisation could plant it. It is gone after retyping, OCR or stripping invisible characters. It is not the paper's design and not evidence.
 - A copy on someone's device shows the file was there, not that they leaked it.

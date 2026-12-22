@@ -9,7 +9,7 @@ followed by its bytes, so no two different receipts share an encoding (unlike ad
 string joins). The signature covers the body; the log entry is body || signature block.
 
 Signatures sit behind ``Signer`` / ``VERIFIERS``; the signers are ML-DSA-87 (default) or
-ML-DSA-87 from pqcore. The Ed25519 placeholder used until 20 Dec 2026 is gone.
+ML-DSA-65 from pqcore. The Ed25519 placeholder used until 20 Dec 2026 is gone.
 
 Not decided here (see AUTOPILOT queue): whether document/session IDs may appear in the
 clear in a public log, or only as commitments opened at accusation time.

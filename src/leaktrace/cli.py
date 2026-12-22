@@ -1,5 +1,7 @@
 """`leaktrace`: one command for the whole flow, on top of the central server.
 
+    leaktrace start   [--home DIR] [--no-browser]      local server + web console, keys and database in one folder
+    leaktrace demo | smoke | agent | ecdat ...         the other entry points (python -m leaktrace.demo and so on)
     leaktrace serve   --db leaktrace.db --k 1          run the central server (same flags as python -m leaktrace.central)
     leaktrace trust   --server URL --out trust.json    pin the public keys once (distributor, log, witnesses)
     leaktrace release --server URL --doc D --account N [--session S] [--out receipt.json]
@@ -66,15 +68,54 @@ def verify(trust: dict, request: dict, k: int) -> str | None:
     return None
 
 
+def start(argv: list[str]) -> int:
+    """One-step local use: makes the admin token once, serves on 127.0.0.1 only, opens the console."""
+    import webbrowser
+
+    from .central import central_from_folder, make_server
+    default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "LeakTrace"
+    ap = argparse.ArgumentParser(prog="leaktrace start", description=start.__doc__)
+    ap.add_argument("--home", type=Path, default=default, help="folder for keys and database (default: %(default)s)")
+    ap.add_argument("--port", type=int, default=8750)
+    ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args(argv)
+    a.home.mkdir(parents=True, exist_ok=True)
+    keys = a.home / "leaktrace-keys"
+    token = _seed(keys, "admin").hex()
+    srv = make_server(central_from_folder(str(a.home / "leaktrace.db"), keys), token, "127.0.0.1", a.port, a.k)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
+          f"Keys and database: {a.home}\nPress Ctrl+C to stop.", flush=True)
+    if not a.no_browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+OTHERS = {"demo": "leaktrace.demo", "smoke": "leaktrace.smoke", "agent": "leaktrace.agent", "ecdat": "ecdat.__main__"}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["start"]:
+        return start(argv[1:])
+    if argv and argv[0] in OTHERS:
+        from importlib import import_module
+        return import_module(OTHERS[argv[0]]).main(argv[1:]) or 0
     if argv[:1] == ["serve"]:
         from .central import main as serve
         serve(argv[1:])
         return 0
     ap = argparse.ArgumentParser(prog="leaktrace", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("serve", help="run the central server")
+    for name, text in (("start", "local server and web console in one step"), ("demo", "Review 1 demo"),
+                       ("smoke", "end-to-end check"), ("agent", "device agent"),
+                       ("ecdat", "cryptographic inventory (CBOM)"), ("serve", "run the central server")):
+        sub.add_parser(name, help=text)
     p = sub.add_parser("trust", help="pin the server's public keys")
     p.add_argument("--server", required=True)
     p.add_argument("--out", default="trust.json")

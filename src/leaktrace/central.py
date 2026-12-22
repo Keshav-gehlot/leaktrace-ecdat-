@@ -22,6 +22,7 @@ Database: SQLite file by default, PostgreSQL when the path is a
 
 HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
+    GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
     POST /accounts              {"name", "role"}           -> {"account_id"}
     POST /devices               {"account_id", "label"}    -> {"device_id", "token"} (token shown once)
     POST /devices/<id>/revoke
@@ -41,10 +42,12 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   every refusal is logged on the person's timeline):
     GET  /files                 files this person's role may open
     GET  /files/<doc_id>        -> {"filename", "content_b64", "receipt"}; 403 if the role may not
-  SOC analyst token (a person token whose account role is "soc"; read-only
-  investigation, cannot manage accounts, roles, documents or files; every
-  lookup is logged on the analyst's own timeline):
-    GET  /soc/alerts?since=<log_index>   findings, identifications and refused access, newest last
+    POST /findings/reported     {"text" | "content_b64", "source"}  report a copy seen elsewhere (admin token too)
+  SOC analyst token (a person token whose account role is "soc"; cannot manage
+  accounts, roles, documents or files, and only adds case notes, never changes
+  or removes anything; every lookup is logged on the analyst's own timeline):
+    GET  /soc/alerts?since=<log_index>   findings, identifications and refused access, newest last, with case status
+    POST /soc/cases/<log_index>  {"status": "open" | "investigating" | "closed", "note"}  case note on one alert
     GET  /soc/accounts
     GET  /soc/accounts/<id>/timeline
     POST /soc/identify          {"doc_id", "text"}
@@ -54,6 +57,10 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   device token:
     POST /findings              {"doc_id", "sha384", "path", "containment", "seen_at"}
   anyone (witnesses check signatures, not tokens):
+    GET  /                      web console (a static page; it asks for a token)
+    POST /verify                {"receipt"}  each check on a receipt, by name
+  any valid token:
+    GET  /whoami                {"kind": "admin" | "soc" | "person" | "device"}
     GET  /log                   {"size", "root"}
     GET  /log/key               the log's signing public key (witnesses pin it once)
     GET  /trust                 public keys of the distributor, the log and every witness (pin once)
@@ -81,12 +88,13 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from . import testmark
 from .gate import ReleaseRequest
 from .leakwatch import Index
-from .merkle import MerkleLog
-from .receipts import KEY_ID_LEN, Receipt, issue, key_id
+from .merkle import MerkleLog, verify_inclusion
+from .receipts import KEY_ID_LEN, Receipt, issue, key_id, verify_signature
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
 TAG = b"leaktrace/central/event/v1"
 MAX_BODY = 4 * 1024 * 1024
+CONSOLE = Path(__file__).with_name("console.html")
 
 _TABLES = """
 CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
@@ -420,6 +428,17 @@ class Central:
         if not self.db.q("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)):
             raise CentralError("no such document")
 
+    def accounts(self) -> list[dict]:
+        return [{"account_id": i, "name": n, "role": r} for i, n, r in
+                self.db.q("SELECT id, name, role FROM accounts ORDER BY id")]
+
+    def documents(self) -> list[dict]:
+        roles: dict[str, list[str]] = {}
+        for d, r in self.db.q("SELECT doc_id, role FROM document_roles ORDER BY role"):
+            roles.setdefault(d, []).append(r)
+        return [{"doc_id": d, "title": t, "roles": roles.get(d, [])} for d, t in
+                self.db.q("SELECT doc_id, title FROM documents ORDER BY doc_id")]
+
     def prints(self) -> dict[str, list[int]]:
         return {d: json.loads(p) for d, p in self.db.q("SELECT doc_id, prints FROM documents")}
 
@@ -498,9 +517,41 @@ class Central:
         return [{"log_index": i, "at": at, "kind": k, "device_id": d, "doc_id": doc, "detail": json.loads(det)}
                 for i, at, k, d, doc, det in rows]
 
+    def reported_copy(self, reporter: int | None, content: bytes, source: str) -> list[str]:
+        """A copy somebody saw and handed in (US-21). It goes through the same match as the
+        crawler; only its hash is kept. A match is an unattributed finding: the reporter is
+        named in the detail, never as the account the finding is about."""
+        text = content.decode("utf-8", "ignore")
+        hits = Index.load(self.prints()).match(text)
+        sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
+
+        def go():
+            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}, account_id=reporter)
+            for m in hits:
+                self._event("finding.reported", {"sha384": sha, "containment": round(m.containment, 3), "source": source,
+                                                 "seen_at": int(self.clock()), "reported_by": reporter}, doc_id=m.doc_id)
+        self._tx(go)
+        return [m.doc_id for m in hits]
+
+    def verify_receipt(self, r: Receipt, k: int) -> list[dict]:
+        """Every check on a receipt, by name, so a person sees which one failed."""
+        checks = [("receipt signature verifies", self.distributor is not None
+                   and verify_signature(r, self.distributor.public_key()))]
+        leaf = self.log._h(b"\x00" + r.entry())
+        logged = 0 <= r.log_index < self.log.size and verify_inclusion(
+            leaf, r.log_index, self.log.size, self.log.inclusion_proof(r.log_index), self.log.root())
+        checks.append(("receipt is in the log at its index", logged))
+        try:
+            size = self.witnessed_head(k)[0].tree_size
+        except CentralError:
+            size = 0
+        checks.append((f"covered by a head that {k} witness(es) cosigned", logged and r.log_index < size))
+        return [{"check": name, "ok": bool(ok)} for name, ok in checks]
+
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("finding.device", "finding.public", "finding.identified", "access.denied")
+    ALERT_KINDS = ("finding.device", "finding.public", "finding.reported", "finding.identified", "access.denied")
+    CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
         return bool(self.db.q("SELECT 1 FROM accounts WHERE id=? AND role=?", (account_id, self.SOC_ROLE)))
@@ -515,13 +566,31 @@ class Central:
         rows = self.db.q(f"SELECT e.idx, e.at, e.kind, e.account_id, a.name, e.device_id, e.doc_id, e.detail "
                          f"FROM events e LEFT JOIN accounts a ON a.id = e.account_id "
                          f"WHERE e.kind IN ({marks}) AND e.idx > ? ORDER BY e.idx", (*self.ALERT_KINDS, since))
+        cases = self._cases()
         return [{"log_index": i, "at": at, "kind": k, "account_id": acc, "name": n, "device_id": d, "doc_id": doc,
-                 "detail": json.loads(det)} for i, at, k, acc, n, d, doc, det in rows]
+                 "detail": json.loads(det), "status": cases[i][-1]["status"] if i in cases else "open",
+                 "notes": cases.get(i, [])} for i, at, k, acc, n, d, doc, det in rows]
+
+    def _cases(self) -> dict[int, list[dict]]:
+        out: dict[int, list[dict]] = {}
+        for at, analyst, det in self.db.q("SELECT at, account_id, detail FROM events WHERE kind='soc.case' ORDER BY idx"):
+            d = json.loads(det)
+            out.setdefault(d["alert"], []).append({"at": at, "analyst": analyst, "status": d["status"], "note": d["note"]})
+        return out
+
+    def soc_case(self, analyst: int, alert: int, status: str, note: str) -> int:
+        """Add a case note. Notes are log events: they are added, never edited."""
+        if status not in self.CASE_STATUS:
+            raise CentralError("status must be open, investigating or closed")
+        row = self.db.q("SELECT kind FROM events WHERE idx=?", (alert,))
+        if not row or row[0][0] not in self.ALERT_KINDS:
+            raise CentralError("no such alert")
+        return self._tx(lambda: self._event("soc.case", {"alert": alert, "status": status, "note": note[:2048]},
+                                            account_id=analyst))
 
     def soc_accounts(self, analyst: int) -> list[dict]:
         self._soc_view(analyst, "accounts")
-        return [{"account_id": i, "name": n, "role": r} for i, n, r in
-                self.db.q("SELECT id, name, role FROM accounts ORDER BY id")]
+        return self.accounts()
 
     def soc_timeline(self, analyst: int, account_id: int) -> list[dict]:
         self._soc_view(analyst, "timeline", account_id)
@@ -631,6 +700,19 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             self.end_headers()
             self.wfile.write(data)
 
+        def _page(self) -> None:
+            data = CONSOLE.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
+                             "style-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
+                             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(data)
+
         def _token(self) -> str:
             h = self.headers.get("Authorization", "")
             return h[7:] if h.startswith("Bearer ") else ""
@@ -673,9 +755,16 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 b = self._body()
                 central.add_cosignature(int(b["tree_size"]), cosig_from(b["cosignature"]))
                 return {"accepted": True}
+            if method == "POST" and parts == ["verify"]:
+                r = self._body().get("receipt")
+                if not isinstance(r, dict):
+                    raise CentralError("receipt must be a JSON object")
+                return {"checks": central.verify_receipt(receipt_from(r), k)}
             admin = self._admin()
             dev = None if admin else central.device_for_token(self._token())
             user = None if admin or dev else central.user_for_token(self._token())
+            if method == "GET" and parts == ["whoami"] and (admin or dev or user):
+                return {"kind": "admin" if admin else "device" if dev else "soc" if central.is_soc(user) else "person"}
             if user and parts and parts[0] == "soc":
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
@@ -689,6 +778,9 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                     b = self._body()
                     return {"accounts": central.soc_identify(user, str(b.get("doc_id", "")), str(b.get("text", ""))),
                             "method": "test-only mark, not evidence"}
+                if method == "POST" and len(parts) == 3 and parts[1] == "cases":
+                    b = self._body()
+                    return {"log_index": central.soc_case(user, int(parts[2]), str(b.get("status", "")), str(b.get("note", "")))}
                 if method == "GET" and parts == ["soc", "integrity"]:
                     return central.soc_integrity(user)
                 return 404, {"error": "not found"}
@@ -704,12 +796,22 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 return {"filename": name, "content_b64": base64.b64encode(content).decode(),
                         "receipt": receipt_json(r),
                         "mark": "test-only, not evidence" if central.testmark_key else None}
+            if (user or admin) and method == "POST" and parts == ["findings", "reported"]:
+                b = self._body()
+                content = base64.b64decode(b["content_b64"]) if "content_b64" in b else str(b.get("text", "")).encode()
+                hits = central.reported_copy(user, content, str(b.get("source", "")))
+                # a person learns that their report matched, not which protected document it was
+                return {"matches": len(hits)} | ({"doc_ids": hits} if admin else {})
             if (dev or admin) and method == "GET" and parts == ["prints"]:
                 return central.prints()
             if dev and method == "POST" and parts == ["findings"]:
                 return {"log_index": central.device_finding(dev[0], dev[1], self._body())}
             if not admin:
                 return 401, {"error": "unauthorised"}
+            if method == "GET" and parts == ["accounts"]:
+                return central.accounts()
+            if method == "GET" and parts == ["documents"]:
+                return central.documents()
             b = self._body() if method == "POST" else {}
             if method == "POST" and parts == ["accounts"]:
                 return {"account_id": central.create_account(str(b.get("name", "")), str(b.get("role", "")))}
@@ -763,13 +865,15 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
         def _handle(self, method: str) -> None:
             try:
                 out = self._route(method)
-            except (CentralError, ValueError, KeyError) as e:
+            except (CentralError, ValueError, KeyError, TypeError) as e:
                 return self._send(400, {"error": str(e)})
             if isinstance(out, tuple):
                 return self._send(*out)
             self._send(200, out)
 
         def do_GET(self):
+            if urlsplit(self.path).path == "/":
+                return self._page()
             self._handle("GET")
 
         def do_POST(self):
@@ -804,11 +908,21 @@ def _seed(folder: Path, name: str) -> bytes:
     return f.read_bytes()
 
 
+def central_from_folder(db: str, keys: Path) -> Central:
+    """The server object with its signing and master keys from a key folder."""
+    import os
+
+    from .pqcore import MLDSASigner
+    return Central(db, distributor=MLDSASigner(seed=_seed(keys, "distributor")),
+                   log_signer=MLDSASigner(seed=_seed(keys, "log")),
+                   testmark_key=os.environ.get("LEAKTRACE_TESTMARK_KEY", "").encode() or None,
+                   master_key=_seed(keys, "master"))
+
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
     import os
 
-    from .pqcore import MLDSASigner
     ap = argparse.ArgumentParser(description="LeakTrace central server")
     ap.add_argument("--db", default="leaktrace.db", help="SQLite file or postgresql:// URL")
     ap.add_argument("--host", default="127.0.0.1")
@@ -817,10 +931,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--keys", default="leaktrace-keys", help="folder for the signing-key seeds (created 0700)")
     a = ap.parse_args(argv)
     token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
-    mark = os.environ.get("LEAKTRACE_TESTMARK_KEY", "")
-    central = Central(a.db, distributor=MLDSASigner(seed=_seed(Path(a.keys), "distributor")),
-                      log_signer=MLDSASigner(seed=_seed(Path(a.keys), "log")),
-                      testmark_key=mark.encode() or None, master_key=_seed(Path(a.keys), "master"))
+    central = central_from_folder(a.db, Path(a.keys))
     srv = make_server(central, token, a.host, a.port, a.k)
     print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {a.db})")
     srv.serve_forever()

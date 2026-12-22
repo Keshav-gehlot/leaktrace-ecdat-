@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeakTrace console</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f6,#131715);--card:light-dark(#fff,#1b211e);--ink:light-dark(#17211c,#e6ece8);
+--soft:light-dark(#55635b,#9dada4);--line:light-dark(#d5dcd8,#323c36);--accent:light-dark(#0b6b4b,#5fcf9f);--on:light-dark(#fff,#0d1a14);--bad:light-dark(#a3271b,#ff9384)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 12px}
+header form{margin-left:auto}form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+main{max-width:1120px;margin:0 auto;padding:24px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;min-width:0}.wide{grid-column:1/-1}
+label{display:grid;gap:3px;font-size:13px;color:var(--soft);min-width:0}
+input,select,button{font:inherit;color:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);max-width:100%}
+button{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600;cursor:pointer}button.quiet{background:none;color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:12px}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--soft);font-weight:600}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+code{font-family:Consolas,ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
+#msg{padding:10px 24px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#msg.bad,.bad{color:var(--bad)}.ok{color:var(--accent)}p{margin:10px 0 0}.soft{color:var(--soft)}
+</style>
+</head>
+<body>
+<header>
+  <h1>LeakTrace console</h1><span id="who" class="soft">Not signed in</span>
+  <form id="signin"><label>Token<input id="token" type="password" autocomplete="off" required></label><button>Sign in</button>
+  <button type="button" class="quiet" id="signout" hidden>Sign out</button></form>
+</header>
+<div id="msg" role="status" hidden></div>
+<main>
+  <section><h2>Log and witnesses</h2><dl id="log"></dl></section>
+  <section><h2>Verify a receipt</h2>
+    <form id="verify"><label>Receipt file (JSON)<input type="file" name="f" accept=".json" required></label><button>Verify</button></form>
+    <div id="checks" class="scroll"></div></section>
+
+  <section data-for="admin"><h2>Release a document</h2>
+    <form id="release"><label>Document<select name="doc" required></select></label><label>To<select name="acc" required></select></label><button>Release</button></form>
+    <div id="released"></div></section>
+  <section data-for="admin"><h2>Add a document</h2>
+    <form id="adddoc"><label>ID<input name="docid" required></label><label>Title<input name="title" required></label>
+    <label>Roles that may open it<input name="roles" placeholder="finance, board"></label><label>File<input type="file" name="f" required></label><button>Add document</button></form>
+    <div id="docs" class="scroll"></div></section>
+  <section data-for="admin" class="wide"><h2>People</h2>
+    <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><button>Add person</button></form>
+    <div id="people" class="scroll"></div></section>
+
+  <section data-for="person soc"><h2>Files you may open</h2><div id="files" class="scroll"></div></section>
+  <section data-for="person soc admin"><h2>Report a copy</h2>
+    <form id="report"><label>Text file you found<input type="file" name="f" required></label><label>Where you saw it<input name="source" required></label><button>Report copy</button></form>
+    <p class="soft">Only the file's hash is kept, not the file.</p></section>
+  <section data-for="soc"><h2>Log integrity</h2><dl id="integrity"></dl></section>
+  <section data-for="soc" class="wide"><h2>Alerts</h2><p class="soft">An alert is evidence to weigh, not proof that a person leaked a file.</p><div id="alerts" class="scroll"></div></section>
+  <section id="tl" class="wide" hidden><h2>Timeline</h2><div id="timeline" class="scroll"></div></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem("lt-token") || "", kind = "";
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const when = t => new Date(t * 1000).toLocaleString();
+const say = (text, bad) => { const m = $("msg"); m.hidden = !text; m.textContent = text || ""; m.className = bad ? "bad" : ""; };
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: token ? {Authorization: "Bearer " + token} : {}, body: body && JSON.stringify(body)});
+  const out = await r.json();
+  if (!r.ok) throw new Error(out.error || "The server refused the request (" + r.status + ")");
+  return out;
+}
+function table(box, heads, rows, empty) {
+  box.replaceChildren();
+  if (!rows.length) { box.append(el("p", empty, "soft")); return; }
+  const t = el("table"), h = t.createTHead().insertRow(), b = t.createTBody();
+  heads.forEach(x => h.append(el("th", x)));
+  rows.forEach(r => { const tr = b.insertRow(); r.forEach(c => tr.insertCell().append(c instanceof Node ? c : String(c ?? ""))); });
+  box.append(t);
+}
+const list = (dl, pairs) => dl.replaceChildren(...pairs.flatMap(([k, v]) => { const d = el("dd"); d.append(v instanceof Node ? v : String(v)); return [el("dt", k), d]; }));
+const button = (text, fn) => { const b = el("button", text, "quiet"); b.type = "button"; b.onclick = () => run(fn); return b; };
+const run = async fn => { say(""); try { await fn(); } catch (e) { say(e.message, true); } };
+const on = (id, fn) => $(id).addEventListener("submit", e => { e.preventDefault(); const form = e.target; run(() => fn(form.elements, form)); });
+function save(name, data, type) {
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function b64(file) {
+  const u = new Uint8Array(await file.arrayBuffer()); let s = "";
+  for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+  return btoa(s);
+}
+async function showLog() {
+  const [log, trust] = await Promise.all([api("/log"), api("/trust")]);
+  const pairs = [["Entries", log.size], ["Root", el("code", log.root)], ["Known witnesses", trust.witnesses.length]];
+  if (log.size) {
+    const h = await api("/log/head");
+    pairs.push(["Latest signed head", h.sth.tree_size + " entries, " + when(h.sth.timestamp)], ["Cosigned by", h.cosignatures.length + " of " + trust.witnesses.length + " witnesses"]);
+  }
+  list($("log"), pairs);
+}
+async function showAdmin() {
+  const [people, docs] = await Promise.all([api("/accounts"), api("/documents")]);
+  const r = $("release").elements;
+  r.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id)));
+  r.acc.replaceChildren(...people.map(p => new Option(p.name, p.account_id)));
+  table($("docs"), ["ID", "Title", "Roles"], docs.map(d => [d.doc_id, d.title, d.roles.join(", ") || "none"]), "No documents yet. Add one above.");
+  table($("people"), ["ID", "Name", "Role", "", ""], people.map(p => [p.account_id, p.name, p.role || "none",
+    button("New token", async () => { const t = await api("/accounts/" + p.account_id + "/token", {}); say("Token for " + p.name + ", shown once: " + t.token); }),
+    button("Timeline", async () => showTimeline(await api("/accounts/" + p.account_id + "/timeline")))]), "Nobody yet. Add a person above.");
+}
+function showTimeline(events) {
+  $("tl").hidden = false;
+  table($("timeline"), ["Entry", "Time", "Event", "Document", "Detail"], events.map(e => {
+    const d = {...e.detail}, c = el("div"), r = d.receipt;
+    delete d.receipt;
+    if (Object.keys(d).length) c.append(el("code", JSON.stringify(d)), " ");
+    if (r) c.append(button("Save receipt", () => save("receipt-" + r.log_index + ".json", JSON.stringify(r, null, 2), "application/json")));
+    return [e.log_index, when(e.at), e.kind, e.doc_id, c];
+  }), "No events.");
+  $("tl").scrollIntoView();
+}
+async function showFiles() {
+  table($("files"), ["ID", "Title", ""], (await api("/files")).map(f => [f.doc_id, f.title, button("Open", async () => {
+    const g = await api("/files/" + encodeURIComponent(f.doc_id));
+    save(g.filename, Uint8Array.from(atob(g.content_b64), c => c.charCodeAt(0)), "application/octet-stream");
+    await showLog();
+    say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
+  })]), "No files are shared with your role.");
+}
+async function showSoc() {
+  const i = await api("/soc/integrity");
+  list($("integrity"), [["Stored events match the log", el("span", i.log_ok ? "Yes" : "No: rows were changed", i.log_ok ? "ok" : "bad")], ["Entries", i.size], ["Latest signed head", i.latest_signed_head ?? "none"], ["Cosignatures", i.cosignatures]]);
+  table($("alerts"), ["Entry", "Time", "Alert", "Person", "Document", "Case"], (await api("/soc/alerts")).map(a => {
+    const who = a.account_id ? button(a.name, async () => showTimeline(await api("/soc/accounts/" + a.account_id + "/timeline"))) : "not attributed";
+    const box = el("div"), f = el("form"), s = el("select"), n = el("input"), go = el("button", "Save note", "quiet");
+    a.notes.forEach(x => box.append(el("div", when(x.at) + ", " + x.status + ": " + x.note)));
+    ["open", "investigating", "closed"].forEach(x => s.append(new Option(x, x, false, x === a.status)));
+    s.setAttribute("aria-label", "Case status"); n.setAttribute("aria-label", "Case note"); n.placeholder = "Case note";
+    f.append(s, n, go);
+    f.onsubmit = e => { e.preventDefault(); run(async () => { await api("/soc/cases/" + a.log_index, {status: s.value, note: n.value}); await showSoc(); }); };
+    box.append(f);
+    return [a.log_index, when(a.at), a.kind, who, a.doc_id, box];
+  }), "No alerts.");
+}
+async function refresh() {
+  document.querySelectorAll("[data-for]").forEach(s => s.hidden = !s.dataset.for.split(" ").includes(kind));
+  $("tl").hidden = true; $("signout").hidden = !kind;
+  $("who").textContent = kind ? "Signed in: " + {admin: "administrator", soc: "SOC analyst", person: "person", device: "device"}[kind] : "Not signed in";
+  if (kind === "admin") await showAdmin();
+  if (kind === "person" || kind === "soc") await showFiles();
+  if (kind === "soc") await showSoc();
+  await showLog();
+}
+async function signIn(t) {
+  token = t;
+  try { kind = (await api("/whoami")).kind; sessionStorage.setItem("lt-token", t); }
+  catch { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); throw new Error("That token is not valid here."); }
+  await refresh();
+}
+on("signin", async () => { const t = $("token").value.trim(); $("token").value = ""; await signIn(t); });
+$("signout").onclick = () => run(async () => { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); });
+on("verify", async f => {
+  let r; try { r = JSON.parse(await f.f.files[0].text()); } catch { throw new Error("That file is not JSON."); }
+  const got = await api("/verify", {receipt: r.receipt || r});
+  table($("checks"), ["Check", "Result"], got.checks.map(c => [c.check, el("span", c.ok ? "Passed" : "Failed", c.ok ? "ok" : "bad")]), "");
+});
+on("release", async f => {
+  const got = await api("/releases", {doc_id: f.doc.value, account_id: +f.acc.value, session_id: "console-" + Date.now()});
+  const p = el("p", "Released. The receipt is log entry " + got.log_index + ". ");
+  p.append(button("Save receipt", () => save("receipt-" + got.log_index + ".json", JSON.stringify(got.receipt, null, 2), "application/json")));
+  $("released").replaceChildren(p); await showLog();
+});
+on("adddoc", async (f, form) => {
+  await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
+  form.reset(); await showAdmin(); await showLog(); say("Document added.");
+});
+on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
+on("report", async (f, form) => {
+  const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
+  form.reset(); say(got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");
+});
+run(async () => { if (token) await signIn(token); else await refresh(); });
+</script>
+</body>
+</html>

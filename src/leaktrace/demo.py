@@ -1,7 +1,7 @@
 """End-to-end demo for Review 1:  python -m leaktrace.demo [--out DIR]
 
 receipt -> Merkle log -> witnessed tree head -> inclusion proof -> key release -> decrypt,
-then five attacks the system must refuse, then an ECDAT scan of LeakTrace's own code.
+then seven attacks the system must refuse, then an ECDAT scan of LeakTrace's own code.
 
 Signatures are ML-DSA-87 and the released key is wrapped to the recipient with ML-KEM-1024
 (pqcore); the ECDAT step checks that no quantum-vulnerable algorithm is left in LeakTrace.
