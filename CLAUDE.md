@@ -77,6 +77,8 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/merkle.py` | RFC 9162 Merkle log, inclusion + consistency proofs, SHA-384 default (SHA-256 selectable) |
 | `leaktrace/receipts.py` | per-session signed release receipts in the log; `verify_logged`; optional acknowledgement signed by the recipient (`acknowledge`, `verify_acknowledged`). Without it a receipt is no evidence about a person |
 | `leaktrace/witness.py` | signed tree heads, k-of-n witness cosigning, refuses rollback and forks, keeps equivocation evidence |
+| `leaktrace/witness_state.py` | witness memory across runs: pinned log key, last head, fork evidence; saved before a cosignature leaves |
+| `leaktrace/keystore.py` | key files, encrypted when `LEAKTRACE_KEY_PASSPHRASE` is set; `leaktrace protect-keys` converts a folder |
 | `leaktrace/gate.py` | key-release gate: receipt signature, known document, witnessed head, index in tree, inclusion proof, recipient acknowledgement; wraps the key with ML-KEM only to the key the recipient named |
 | `leaktrace/pqcore.py` | ML-DSA, ML-KEM, SLH-DSA, HKDF, AES-GCM wrappers + ACVP vectors |
 | `leaktrace/renewal.py` | renewal planner + deadline-soundness verifier; dependencies hashed into the chain and compared with the record's own; synthetic experiments |
@@ -135,7 +137,7 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); real NIST IR 8547 deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
-- **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; key store instead of seed files; key request screen in the
+- **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; key request screen in the
   console; whole mailboxes and live mail/Drive connections (would need a new notice); notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac.
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved

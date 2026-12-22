@@ -133,6 +133,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from . import alerts, evidence, mail, pins, privacy, testmark
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
+from .keystore import seed as _seed
 from .leakwatch import Index
 from .merkle import MerkleLog, verify_inclusion
 from .network import link_key
@@ -1457,19 +1458,6 @@ def cosign_remote(server: str, witness, http) -> dict:
         proof = [bytes.fromhex(p) for p in res["proof"]]
     c = witness.cosign(sth, proof)
     return http("POST", "/log/cosign", {"tree_size": sth.tree_size, "cosignature": cosig_json(c)})
-
-
-def _seed(folder: Path, name: str) -> bytes:
-    """32-byte ML-DSA seed, created once and kept owner-only.
-    ponytail: a file for the pilot; use an HSM or KMS before production."""
-    import os
-    folder.mkdir(mode=0o700, exist_ok=True)
-    f = folder / f"{name}.seed"
-    if not f.exists():
-        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)  # binary: no CRLF on Windows
-        with os.fdopen(fd, "wb") as out:
-            out.write(secrets.token_bytes(32))
-    return f.read_bytes()
 
 
 def central_from_folder(db: str, keys: Path) -> Central:

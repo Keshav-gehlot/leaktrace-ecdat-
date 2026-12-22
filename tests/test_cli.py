@@ -93,14 +93,14 @@ def test_trust_refuses_to_replace_pinned_keys_that_changed(flow, capsys):
     assert load(tmp, "trust.json") == pinned                                    # not overwritten
 
 
-def test_witness_state_persists_and_a_forked_head_is_refused(flow, capsys):
+def test_witness_state_persists_and_an_edited_state_is_refused(flow, capsys):
     url, _, tmp = flow
     _http(url, ADMIN, "POST", "/accounts", {"name": "Bob"})                     # log grows
     assert main(["cosign", "--server", url, "--keys", "wkeys", "--name", "w1"]) == 0   # consistency proof from saved head
-    state = tmp / "wkeys" / "w1.head.json"
-    head = json.loads(state.read_text())
-    head["root"] = "ff" * 48                                                     # pretend we cosigned a different root
-    state.write_text(json.dumps(head))
+    state = tmp / "wkeys" / "w1.state.json"
+    saved = json.loads(state.read_text())
+    saved["latest"]["root"] = "ff" * 48                                          # edited state is not trusted
+    state.write_text(json.dumps(saved))
     assert main(["cosign", "--server", url, "--keys", "wkeys", "--name", "w1"]) == 1
     assert "REFUSED" in capsys.readouterr().err
 
@@ -144,3 +144,20 @@ def test_scan_with_no_urls_reports_nothing(flow, capsys):
     (tmp / "urls.txt").write_text("# none yet\n")
     assert main(["scan", "--server", url, "--urls", "urls.txt"]) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"urls": 0, "findings": 0}
+
+
+def test_server_showing_a_second_history_is_caught_and_the_evidence_kept(flow, tmp_path, capsys):
+    url, _, tmp = flow
+    size = _http(url, "", "GET", "/log")["size"]
+    assert main(["cosign", "--server", url, "--keys", "wkeys", "--name", "w1"]) == 0
+    srv, other = serve(tmp_path, "fork.db")                      # same log key, different events, same size
+    try:
+        while (n := _http(other, "", "GET", "/log")["size"]) < size:
+            _http(other, ADMIN, "POST", "/accounts", {"name": f"Someone {n}"})
+        assert main(["cosign", "--server", other, "--keys", "wkeys", "--name", "w1"]) == 1
+    finally:
+        srv.shutdown()
+    err = capsys.readouterr().err
+    assert "two roots signed" in err and "two histories" in err
+    (a, b), = json.loads((tmp / "wkeys" / "w1.state.json").read_text())["evidence"]
+    assert a["tree_size"] == b["tree_size"] == size and a["root"] != b["root"]

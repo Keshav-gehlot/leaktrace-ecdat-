@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass, replace
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Sequence
 
 from .merkle import DEFAULT_HASHER, verify_consistency
 from .receipts import MAX_SIG, VERIFIERS, Signer, _field, key_id
@@ -87,11 +87,14 @@ def _cosig_message(sth: SignedTreeHead) -> bytes:
 
 
 class Witness:
-    """Cosigns heads of one log. ponytail: state is in memory; a real witness persists
-    ``latest`` and ``evidence`` before returning a cosignature."""
+    """Cosigns heads of one log. ``save`` is called with the witness before a cosignature
+    leaves it and before an equivocation is raised, so a crash cannot make it forget either
+    (see witness_state.py). Without ``save`` the state is in memory only."""
 
-    def __init__(self, signer: Signer, log_public_key: bytes, hasher=DEFAULT_HASHER) -> None:
+    def __init__(self, signer: Signer, log_public_key: bytes, hasher=DEFAULT_HASHER,
+                 save: Callable[["Witness"], None] | None = None) -> None:
         self.signer, self.log_public_key, self.hasher = signer, log_public_key, hasher
+        self.save = save or (lambda w: None)
         self.latest: SignedTreeHead | None = None
         self.evidence: list[tuple[SignedTreeHead, SignedTreeHead]] = []
 
@@ -104,7 +107,9 @@ class Witness:
                 raise WitnessError("rollback: tree is smaller than the last cosigned head")
             if sth.tree_size == last.tree_size:
                 if sth.root != last.root:
-                    self.evidence.append((last, sth))
+                    if (last, sth) not in self.evidence:   # the same fork shown again is one piece of evidence
+                        self.evidence.append((last, sth))
+                    self.save(self)
                     raise EquivocationError(last, sth)
             elif last.tree_size == 0:
                 pass   # every tree extends the empty tree
@@ -112,6 +117,7 @@ class Witness:
                                         consistency_proof, self.hasher):
                 raise WitnessError("consistency proof from the last cosigned head fails")
         self.latest = sth
+        self.save(self)
         return Cosignature(self.signer.alg, key_id(self.signer.alg, self.signer.public_key()),
                            self.signer.sign(_cosig_message(sth)))
 

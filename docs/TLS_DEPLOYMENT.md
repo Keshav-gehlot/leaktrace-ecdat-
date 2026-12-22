@@ -26,4 +26,4 @@
 
 **TLS is not post-quantum here unless the proxy negotiates a hybrid key exchange.** Traffic recorded today could be read after a break, including files people open. Check what your proxy version negotiates.
 
-**Keys.** `leaktrace-keys/` holds the signing seeds and the file master key as plain files (owner-only on Linux and macOS; on Windows they get the folder's permissions, so keep them in your user profile). Back the folder up offline, separately from the database. An HSM or key store is still open work.
+**Keys.** `leaktrace-keys/` holds the signing seeds and the file master key. Encrypt them: set `LEAKTRACE_KEY_PASSPHRASE` and run `leaktrace protect-keys --keys leaktrace-keys` once (scrypt + AES-256-GCM, see TESTING.md §2a). Without a passphrase they are plain files (owner-only on Linux and macOS; on Windows they get the folder's permissions, so keep them in your user profile). Losing the passphrase loses the stored files. Back the folder up offline, separately from the database and the passphrase. Encryption protects a copied folder, not a running server; an HSM or KMS is still open work.

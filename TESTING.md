@@ -103,8 +103,22 @@ leaktrace report --server $S --source "mail DLP export" exports/           # .em
 LeakWatch public scan: `leaktrace scan --server $S --urls urls.txt` (one https URL per line).
 `verify` needs no server: it checks the receipt signature, the k-of-n witnessed head, the index
 and the inclusion proof against `trust.json`, so a server that later swaps its keys fails it.
-The witness keeps its last cosigned head in `wkeys/w2.head.json` and refuses a rollback or a
-second root for the same size on the next run.
+The witness keeps its state in `wkeys/w2.state.json`: the log key it pinned on its first run, the
+last head it cosigned, and any two conflicting heads it caught. It refuses a changed log key, a
+rollback, or a second root for the same size (and keeps both signed heads as evidence).
+
+### Encrypted key files
+By default the server's and witness's keys are plain owner-only files. To encrypt them, stop the
+server, then set a passphrase (12 characters or more) and convert the folder once:
+```bash
+read -rs LEAKTRACE_KEY_PASSPHRASE && export LEAKTRACE_KEY_PASSPHRASE       # typed, not in shell history
+leaktrace protect-keys --keys leaktrace-keys                               # encrypted: distributor, log, master
+leaktrace serve --db leaktrace.db --k 1                                    # same keys, same database
+```
+Starting without the passphrase, or with a wrong one, must stop with a message and must not create
+new keys. **Keep the passphrase safe:** without it the stored files cannot be decrypted and the
+server cannot sign as itself again. Use one passphrase per key folder. Copies of the old plain key
+files in backups stay readable, so delete those yourself.
 
 ## 2b. Role-based file sharing
 ```bash
