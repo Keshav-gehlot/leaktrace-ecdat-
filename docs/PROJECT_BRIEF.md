@@ -22,9 +22,11 @@ Keep LeakTrace and ECDAT as **separable modules**.
 - Topic needs faculty acceptance.
 - **SRM Review 1: 9 Jan 2027** (moved from 23–30 Jan), product-oriented, TRL 2–3. Needs the Sprint 1 MVP demo (receipt → log → proof → key release, plus one CBOM scan) and the documents in docs/review1/.
 
-## Status (2 Dec 2026)
-- As of 3 Dec 2026: Python package `leaktrace` with an RFC 9162 Merkle log (inclusion and consistency proofs, 27 tests), CI workflow, AUTOPILOT.md queue, docs/NOVELTY.md (v2) and docs/paper/SUBMISSION_CHECKLIST.md. Not built yet: receipts, witnesses, pqcore, key-release gate, watermarking, ECDAT.
-- Target publication venue not chosen yet: the agent will propose a Q1/Q2 venue and ask Keshav to confirm.
+## Status (21 Dec 2026)
+- Built (192 tests pass): RFC 9162 Merkle log (SHA-384 default); ML-DSA-87-signed receipts; signed tree heads with k-of-n witness cosigning; key-release gate with ML-KEM-1024 key wrap; pqcore (ML-DSA, ML-KEM, SLH-DSA, HKDF, AES-GCM) checked against NIST ACVP vectors; renewal planner + deadline-soundness verifier (synthetic experiment only); LeakWatch (public-only crawler, device agent); central server (SQLite/PostgreSQL) with role-based file sharing and a read-only SOC side; Review 1 demo; ECDAT v0 source scanner with a signed CycloneDX 1.6 CBOM.
+- Not built yet: client-side receipt-bound watermark (only the TEST-ONLY `testmark.py` exists); pre-committed accusation; SLH-DSA renewal records in the live log and temporal anchoring; evidence-dependency map from ECDAT's CBOM; real NIST IR 8547 deadlines; ECDAT over binaries and containers and the IBM CBOMkit baseline.
+- Research open: choice of the client-side embedding protocol, accusation-time opening, security games and proof (needs an applied cryptographer's review). Paper draft 5 pages full / 5 condensed, no experiments. Queue and run log: AUTOPILOT.md.
+- Target venue: IEEE TIFS (alternative IEEE TDSC).
 
 ## Rules
 - Always call the project **LeakTrace**; never write its old competition code anywhere.

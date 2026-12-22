@@ -82,7 +82,7 @@ from . import testmark
 from .gate import ReleaseRequest
 from .leakwatch import Index
 from .merkle import MerkleLog
-from .receipts import Receipt, issue, key_id
+from .receipts import KEY_ID_LEN, Receipt, issue, key_id
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
 TAG = b"leaktrace/central/event/v1"
@@ -207,6 +207,19 @@ class Central:
         self.master_key = master_key   # 32 bytes; wraps each file's own AES-256-GCM key
         self.lock = threading.Lock()
         self.log = self._load_log()
+        self._refuse_legacy_key_ids()
+
+    def _refuse_legacy_key_ids(self) -> None:
+        """Key IDs moved from SHA-256 to SHA-384 on 21 Dec 2026 (receipts.key_id). Records made
+        before then carry 32-byte IDs that no longer verify, so the gate would refuse every
+        old release with no reason given; stop here with one instead."""
+        ids = [k for (k,) in self.db.q("SELECT key_id FROM witnesses")]
+        ids += [json.loads(s)["key_id"] for (s,) in self.db.q("SELECT sth FROM heads")]
+        ids += [json.loads(d)["receipt"]["key_id"] for (d,) in
+                self.db.q("SELECT detail FROM events WHERE kind='document.released'")]
+        if any(len(k) != 2 * KEY_ID_LEN for k in ids):
+            raise CentralError("database made before key IDs moved to SHA-384 (21 Dec 2026): "
+                               "its receipts and tree heads no longer verify; start a new database")
 
     def _load_log(self) -> MerkleLog:
         log = MerkleLog()

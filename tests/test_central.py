@@ -414,3 +414,26 @@ def test_soc_routes_are_soc_only_and_soc_cannot_administer(dbpath):
         assert call(url, f"/accounts/{ann}/role", ts, "POST", {"role": "soc"})[0] == 401
     finally:
         srv.shutdown()
+
+
+@pytest.mark.parametrize("table", ["witnesses", "heads", "releases"])
+def test_database_with_old_sha256_key_ids_is_refused_with_a_reason(tmp_path, table):
+    path = str(tmp_path / "old.db")
+    c = open_central(path)
+    a = c.create_account("Alice")
+    c.register_document("DOC-A", "t", synthetic_doc(1))
+    c.record_release("DOC-A", a, "s")
+    c.add_witness(W1.alg, W1.public_key(), "w1")
+    c.head()
+    short = "11" * 32   # a 32-byte (SHA-256) key ID, as stored before 21 Dec 2026
+    if table == "witnesses":
+        c.db.q("UPDATE witnesses SET key_id=?", (short,))
+    elif table == "heads":
+        (sth,), = c.db.q("SELECT sth FROM heads")
+        c.db.q("UPDATE heads SET sth=?", (json.dumps({**json.loads(sth), "key_id": short}),))
+    else:
+        (idx, d), = c.db.q("SELECT idx, detail FROM events WHERE kind='document.released'")
+        d = json.loads(d)
+        c.db.q("UPDATE events SET detail=? WHERE idx=?", (json.dumps({**d, "receipt": {**d["receipt"], "key_id": short}}), idx))
+    with pytest.raises(CentralError, match="SHA-384"):
+        open_central(path)

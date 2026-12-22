@@ -35,6 +35,10 @@ CASES = {
     "test_any_changed_field_fails": ("US-01", "AC2", "Receipt with document, session, time, index or signature changed", "Verification fails for each field"),
     "test_wrong_key_fails": ("US-01", "AC3", "Verify with another public key", "Verification fails"),
     "test_signature_by_right_key_but_wrong_key_id_fails": ("US-01", "AC3", "Valid signature but key ID of another key", "Verification fails"),
+    "test_key_id_is_sha384_of_algorithm_and_key": ("US-01", "AC3", "Key ID of an ML-DSA key", "48 bytes, equal to SHA-384(alg || 0x00 || key)"),
+    "test_receipt_naming_its_key_by_the_old_sha256_id_is_refused": ("US-01", "AC3", "Valid signature, key named by its old SHA-256 ID", "Verification fails"),
+    "test_tree_head_and_cosignature_with_old_sha256_key_ids_are_refused": ("US-04", "AC2/AC3", "Tree head and cosignature naming keys by old SHA-256 IDs", "Both refused"),
+    "test_database_with_old_sha256_key_ids_is_refused_with_a_reason": ("US-24", "AC2", "Database with SHA-256 key IDs in witnesses, tree heads or releases", "Server refuses to open it and says why"),
     "test_unknown_algorithm_fails": ("US-01", "AC3", "Receipt naming an unknown algorithm", "Verification fails"),
     "test_encoding_has_unambiguous_field_boundaries": ("US-01", "AC4", "Two receipts whose fields concatenate to the same string", "Encodings differ"),
     "test_inclusion_must_match_index_and_content": ("US-01", "AC1", "Proof of another entry; validly signed receipt never logged", "verify_logged fails for both"),
@@ -221,7 +225,7 @@ def main() -> int:
               "| gate.py | 6: each of the five checks skipped; quorum k forced to 1 | 6 |",
               "| ecdat | 6: comments kept, docstrings kept, RC4 rule dropped, precision formula wrong, signature over metadata only, wrong NIST level | 6 (the precision bug only after one test was added) |",
               ""]
-    OUT.write_text("\n".join(lines))
+    OUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"{passed}/{total} passed -> {OUT}")
     return 0 if passed == total else 1
 

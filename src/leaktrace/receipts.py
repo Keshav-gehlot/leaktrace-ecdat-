@@ -50,9 +50,18 @@ class Signer(Protocol):
     def sign(self, message: bytes) -> bytes: ...
 
 
+KEY_ID_LEN = 48  # SHA-384 digest
+
+
 def key_id(alg: str, public_key: bytes) -> bytes:
-    """Names a key independently of where it is stored: SHA-256(alg || 0x00 || key)."""
-    return hashlib.sha256(alg.encode() + b"\x00" + public_key).digest()
+    """Names a key independently of where it is stored: SHA-384(alg || 0x00 || key).
+
+    SHA-384, like the log (merkle.DEFAULT_HASHER), so that framing through a key-ID
+    collision costs as much as a log collision: generic quantum collision search is about
+    2^128 for 384 bits but about 2^85 for 256 bits (AUTOPILOT item, 21 Dec 2026). Records
+    made with the SHA-256 key IDs used before then carry a 32-byte ID and no longer verify.
+    """
+    return hashlib.sha384(alg.encode() + b"\x00" + public_key).digest()
 
 
 VERIFIERS: dict[str, Callable[[bytes, bytes, bytes], bool]] = dict(DSA_VERIFIERS)

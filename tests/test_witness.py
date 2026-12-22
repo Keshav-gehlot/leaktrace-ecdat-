@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 
 import pytest
 
@@ -6,6 +7,7 @@ from leaktrace.merkle import MerkleLog
 from leaktrace.pqcore import MLDSASigner
 from leaktrace.receipts import key_id
 from leaktrace.witness import (
+    SignedTreeHead,
     EquivocationError,
     Witness,
     WitnessError,
@@ -115,3 +117,17 @@ def test_quorum_counts_distinct_known_valid_witnesses(net):
 ])
 def test_quorum_rule(n, k, f, ok):
     assert quorum_ok(n, k, f) is ok
+
+
+def test_tree_head_and_cosignature_with_old_sha256_key_ids_are_refused(net):
+    log, op, ws, keys = net
+    grow(log, 3)
+    legacy = lambda s: hashlib.sha256(s.alg.encode() + b"\x00" + s.public_key()).digest()
+    sth = SignedTreeHead(log.size, log.root(), T0, op.alg, legacy(op), b"")
+    sth = dataclasses.replace(sth, signature=op.sign(sth.body()))   # valid signature, old-style ID
+    assert not verify_tree_head(sth, op.public_key())
+    good = sign_tree_head(log, op, T0)
+    c = ws[0].cosign(good)
+    old = dataclasses.replace(c, key_id=legacy(ws[0].signer))
+    assert verify_witnessed(good, op.public_key(), [c], keys, k=1)
+    assert not verify_witnessed(good, op.public_key(), [old], {old.key_id: keys[c.key_id]}, k=1)
