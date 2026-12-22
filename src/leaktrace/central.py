@@ -119,6 +119,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import sys
@@ -149,7 +150,11 @@ MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 CONSOLE = Path(__file__).with_name("console.html")
 VIEW = CONSOLE.with_name("chain3d.html")
-THREE = {f"/three/{f}": CONSOLE.with_name("three") / f for f in ("three.module.min.js", "three.core.min.js", "OrbitControls.js")}
+KINDS_OF_FILE = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
+                 ".webp": "image/webp", ".glb": "model/gltf-binary"}
+# the pages and what they are made of: a fixed list, read once, so no request can name another file
+PAGES = {"/": CONSOLE, "/3d": VIEW} | {"/" + f.relative_to(CONSOLE.parent).as_posix(): f for d in ("web", "three") for f in sorted(CONSOLE.with_name(d).rglob("*"))
+                                       if f.suffix in KINDS_OF_FILE}
 
 _TABLES = """
 CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
@@ -1193,11 +1198,13 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
         def _page(self, file: Path) -> None:
             data = file.read_bytes()
             self.send_response(200)
-            self.send_header("Content-Type", f"text/{'html' if file.suffix == '.html' else 'javascript'}; charset=utf-8")
+            self.send_header("Content-Type", KINDS_OF_FILE[file.suffix])
             self.send_header("Content-Length", str(len(data)))
-            own = "'self' " if file is VIEW else ""       # only the 3D view loads scripts, and only from here
-            self.send_header("Content-Security-Policy", f"default-src 'none'; script-src {own}'unsafe-inline'; "
-                             "style-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
+            # scripts: files from here and the page's own blocks, named by their hash, so nothing slipped into the page can run
+            own = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(s).digest()).decode()}'" for s in re.findall(rb"<script(?: type=.\w+.)?>(.*?)</script>", data.replace(b"\r\n", b"\n"), re.S)
+                           ) if file.suffix == ".html" else ""
+            self.send_header("Content-Security-Policy", f"default-src 'none'; script-src 'self' {own}; "
+                             "style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' data:; "
                              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
@@ -1437,7 +1444,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self._send(200, out)
 
         def do_GET(self):
-            page = ({"/": CONSOLE, "/3d": VIEW} | THREE).get(urlsplit(self.path).path)
+            page = PAGES.get(urlsplit(self.path).path)
             if page and admin_token is not None:
                 return self._page(page)
             self._handle("GET")

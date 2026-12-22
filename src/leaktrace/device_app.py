@@ -127,16 +127,33 @@ class Window:
     def __init__(self, home: Path) -> None:
         import tkinter as tk
         from tkinter import ttk
-        self.tk, self.ttk = tk, ttk
+
+        from leaktrace import device_look as look
+        if os.name == "nt":                 # draw in the screen's own pixels instead of being enlarged by Windows
+            import ctypes
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except (OSError, AttributeError):
+                pass
+        self.tk, self.ttk, self.kit = tk, ttk, look
         self.dev = Device(home)
         self.root = tk.Tk()
         self.root.title("LeakTrace Agent")
-        self.root.minsize(660, 460)
+        self.look = look.Look(self.root)
+        self.c, px = self.look.c, self.look.px
+        self.root.geometry(f"{px(780)}x{px(610)}")
+        self.root.minsize(px(700), px(540))
         self.turn = 0                   # counts the pages shown, so a late answer does not replace a newer page
-        self.root.option_add("*Font", "TkDefaultFont")
         self.done: queue.Queue = queue.Queue()
-        self.page = ttk.Frame(self.root, padding=20)
-        self.page.pack(fill="both", expand=True)
+        bar = tk.Frame(self.root, bg=self.c["bg"])
+        bar.pack(fill="x", padx=px(28), pady=(px(20), 0))
+        self.mark = tk.PhotoImage(master=self.root, width=px(26), height=px(26))
+        tk.Label(bar, image=self.mark, bg=self.c["bg"], bd=0).pack(side="left")
+        tk.Label(bar, text="LeakTrace", font=self.look.bold, bg=self.c["bg"], fg=self.c["ink"]).pack(side="left", padx=px(9))
+        self.look.run(700, lambda t: self.look.seal(self.mark, look.BAR, self.c["accent"], self.c["bg"], t, t))
+        self.stage = tk.Frame(self.root, bg=self.c["bg"])
+        self.stage.pack(fill="both", expand=True, padx=px(28), pady=(px(12), px(22)))
+        self.page = tk.Frame(self.stage, bg=self.c["bg"])
         self.root.after(100, self._drain)
         if self.dev.agreed:
             autostart(True, command("--background"))      # also corrects the entry after the program was moved
@@ -171,81 +188,135 @@ class Window:
             then(value, error)
         self.root.after(100, self._drain)
 
+    # --- the parts of a page ---
     def clear(self, title: str) -> None:
+        """A new page comes up from below while its heading takes on its colour; the old one is gone at once."""
         self.turn += 1
-        for w in self.page.winfo_children():
-            w.destroy()
-        self.ttk.Label(self.page, text=title, font=("TkDefaultFont", 14, "bold")).pack(anchor="w", pady=(0, 10))
+        self.page.destroy()
+        self.page = page = self.tk.Frame(self.stage, bg=self.c["bg"])
+        page.place(x=0, y=0, relwidth=1, relheight=1)
+        head = self.tk.Label(page, text=title, font=self.look.big, bg=self.c["bg"], fg=self.c["bg"], anchor="w", justify="left", wraplength=self.look.px(680))
+        head.pack(fill="x", pady=(0, self.look.px(10)))
+        far = self.look.px(22)
 
-    def line(self, text: str, **kw):
-        w = self.ttk.Label(self.page, text=text, wraplength=520, justify="left", **kw)
-        w.pack(anchor="w", pady=3)
+        def step(t):
+            page.place_configure(y=round(far * (1 - t)))
+            head.config(fg=self.kit.mix(self.c["bg"], self.c["ink"], t * 1.4))
+        self.look.run(300, step)
+
+    def line(self, text: str, parent=None, soft: bool = False, bad: bool = False, side: str = "top"):
+        w = self.tk.Label(parent or self.page, text=text, bg=(parent or self.page)["bg"], fg=self.c["bad" if bad else "soft" if soft else "ink"], font=self.look.text,
+                          wraplength=self.look.px(660), justify="left", anchor="w")
+        w.pack(anchor="w", pady=self.look.px(4), side=side)
         return w
 
+    def tell(self, w, text: str, bad: bool = False) -> None:
+        """Change a line; its new text takes on its colour."""
+        w.config(text=text)
+        to = self.c["bad" if bad else "soft"]
+        self.look.run(260, lambda t: w.config(fg=self.kit.mix(w["bg"], to, .25 + .75 * t)))
+        if bad:
+            self.look.shake(w)
+
     def buttons(self, *items) -> list:
-        row, out = self.ttk.Frame(self.page), []
-        row.pack(anchor="w", side="bottom", pady=(12, 0))
-        for text, fn in items:
-            b = self.ttk.Button(row, text=text, command=fn)
-            b.bind("<Return>", lambda e, b=b: b.invoke())
-            b.pack(side="left", padx=(0, 8))
+        """(text, function) or (text, function, kind) from left to right at the foot of the page."""
+        row, out = self.tk.Frame(self.page, bg=self.c["bg"]), []
+        row.pack(anchor="w", side="bottom", pady=(self.look.px(14), 0))
+        for text, fn, *kind in items:
+            b = self.kit.Button(self.look, row, text, fn, *kind)
+            b.pack(side="left", padx=(0, self.look.px(5)))
             out.append(b)
         return out
 
-    def text(self, body: str):
-        box = self.ttk.Frame(self.page)
-        t = self.tk.Text(box, wrap="word", height=18, width=74, relief="flat", padx=10, pady=8)
+    def text(self, body: str, read=None):
+        """A long text in a card. read: called with how far it has been scrolled, 0 to 1."""
+        card = self.kit.Card(self.look, self.page, 6)
+        box = card.put(self.tk.Frame(card, bg=self.c["card"]))
+        t = self.tk.Text(box, wrap="word", height=8, width=40, relief="flat", bd=0, highlightthickness=0, padx=self.look.px(12), pady=self.look.px(8), font=self.look.text, bg=self.c["card"],
+                         fg=self.c["ink"], insertbackground=self.c["accent"], selectbackground=self.c["accent"], selectforeground=self.c["on"], spacing1=self.look.px(2), spacing3=self.look.px(3))
         bar = self.ttk.Scrollbar(box, command=t.yview)
-        t.config(yscrollcommand=bar.set)
+
+        def moved(a, b):
+            bar.set(a, b)
+            if read:
+                read(1.0 if float(b) - float(a) > .999 else float(a) / (1 - (float(b) - float(a))))
+        t.config(yscrollcommand=moved)
         t.insert("1.0", body)
         t.config(state="disabled")
         bar.pack(side="right", fill="y")
         t.pack(side="left", fill="both", expand=True)
-        return box
+        card.words = t
+        return card
+
+    def seal(self, on: bool):
+        """The large seal of a page: it draws itself, then breathes slowly while LeakTrace runs."""
+        n, colour, glyph = self.look.px(64), self.c["accent" if on else "edge"], self.kit.TICK if on else self.kit.BAR
+        image = self.tk.PhotoImage(master=self.root, width=n, height=n)
+        w = self.tk.Label(self.page, image=image, bg=self.c["bg"], bd=0)
+        w.image = image
+        w.pack(anchor="w", pady=(0, self.look.px(10)))
+
+        def breathe():
+            if w.winfo_exists() and on and not self.look.calm:
+                self.look.run(1800, lambda t: self.look.seal(image, glyph, self.kit.mix(colour, self.c["bg"], .38 * (1 - abs(2 * t - 1))), self.c["bg"]) if w.winfo_exists() else None,
+                              ease=self.ease.easeInOutSine, then=lambda: self.root.after(1400, breathe))
+        self.look.run(850, lambda t: self.look.seal(image, glyph, colour, self.c["bg"], min(1, t * 1.6), max(0, t * 2.2 - 1.2) or -1), ease=self.ease.easeInOutCubic, then=breathe)
+
+    @property
+    def ease(self):
+        return self.kit.pytweening
 
     # --- pages ---
     def show_code(self, error: str = "") -> None:
         self.clear("Connect this computer")
         self.line("Paste the enrolment code your administrator gave you. You will read the terms and privacy notice "
-                  "next. Nothing is checked or recorded before you agree to it.")
-        entry = self.tk.Text(self.page, height=5, width=70, wrap="char")
-        entry.pack(fill="x", pady=8)
+                  "next. Nothing is checked or recorded before you agree to it.", soft=True)
+        card = self.kit.Card(self.look, self.page, 10, field=True)
+        entry = card.put(self.tk.Text(card, height=6, width=40, wrap="char", relief="flat", bd=0, highlightthickness=0, font=("TkFixedFont", self.look.small[1]), bg=self.c["card"], fg=self.c["ink"],
+                                      insertbackground=self.c["accent"], selectbackground=self.c["accent"], selectforeground=self.c["on"]), grow=True)
+        card.pack(fill="x", pady=self.look.px(10))
         entry.focus_set()
-        note = self.line(error, foreground="#a3271b")
+        note = self.line(error, bad=True)
 
         def go(_=None):
             code = entry.get("1.0", "end")
-            note.config(text="Connecting…", foreground="")
+            self.tell(note, "Connecting…")
+            more.set(busy=True)
             self.work(lambda: self.dev.enrol(code), then)
             return "break"
 
         def then(notice, error):
             if error:
-                note.config(text=error, foreground="#a3271b")
+                more.set(busy=False)
+                self.tell(note, error, bad=True)
             else:
                 self.show_notice(notice)
         entry.bind("<Return>", go)
-        entry.bind("<Tab>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
-        self.buttons(("Continue", go))
+        entry.bind("<Tab>", lambda e: (more.focus_set(), "break")[1])
+        more, = self.buttons(("Continue", go, "main"))
 
     def ask_again(self) -> None:
         """Enrolled but not agreed: stopped by the person, or the organisation has a new notice."""
         self.clear("LeakTrace is not running")
-        self.line("Fetching the current notice…")
+        self.line("Fetching the current notice…", soft=True)
         # check() with nothing to check first tells the server about a withdrawal it has not heard of yet
         self.work(lambda: (self.dev.check([]), self.dev.notice())[1], lambda n, e: self.show_stopped(e) if e else self.show_notice(n))
 
     def show_notice(self, notice: dict) -> None:
         self.clear(notice["title"])
+        # both answers look the same, and neither is preselected in favour of agreeing
         no, yes = self.buttons((notice["decline"], lambda: answer(False)), (notice["agree"], lambda: answer(True)))
-        self.text(as_text(notice)).pack(fill="both", expand=True)
+        far = self.kit.Progress(self.look, self.page)
+        far.pack(fill="x", pady=(0, self.look.px(8)))
+        self.text(as_text(notice), far.set).pack(fill="both", expand=True)
         self.root.deiconify()
         self.root.lift()
-        no.focus_set()                  # neither answer is preselected in favour of agreeing
+        no.focus_set()
 
         def answer(agreed: bool):
-            no.config(state="disabled")
-            yes.config(state="disabled")
+            for b in (no, yes):
+                b.set(on=False)
+            (yes if agreed else no).set(busy=True)
             if agreed:
                 self.work(lambda: self.dev.agree(notice["version"]), started)
             else:
@@ -262,60 +333,88 @@ class Window:
     def show_stopped(self, error: str | None = None) -> None:
         autostart(False, [])
         self.clear("LeakTrace is not running")
+        self.seal(False)
         self.line("Nothing on this computer is checked or recorded. You can delete the program now.")
-        self.line("What was recorded before is kept for the time in the notice, unless you ask for it to be erased.")
+        self.line("What was recorded before is kept for the time in the notice, unless you ask for it to be erased.", soft=True)
         if error:
-            self.line(error, foreground="#a3271b")
+            self.line(error, bad=True)
         self.buttons(("Read the notice again", self.ask_again), ("See my data", self.show_data),
                      ("Ask for erasure", self.ask_erase), ("Use another code", self.show_code))[0].focus_set()
 
     def show_status(self) -> None:
-        self.clear("LeakTrace is running in the background")
+        self.clear("LeakTrace is running")
+        self.seal(True)
         org = next((s["text"][0] for s in self.dev.saved_notice().get("sections", [])[:1]), "")
-        self.line(f"For: {org}")
-        self.line("Folders: " + (", ".join(p.name for p in default_roots()) or "none found"))
-        state = self.line("")
-        said = self.line("")
-        mail, *_ = self.buttons(("Mail", self.show_mail), ("Check now", lambda: self._check_now(said)), ("See my data", self.show_data),
-                     ("Read the notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
-                     ("Stop and withdraw", self.withdraw))
+        card = self.kit.Card(self.look, self.page, 18)
+        grid = card.put(self.tk.Frame(card, bg=self.c["card"]), grow=True)
+        grid.columnconfigure(1, weight=1)
+        facts = {}
+        for i, name in enumerate(("For", "Folders", "State", "Last contact or check", "Files read last time", "Matching files reported")):
+            self.tk.Label(grid, text=name, font=self.look.text, bg=self.c["card"], fg=self.c["soft"], anchor="w").grid(row=i, column=0, sticky="nw", padx=(0, self.look.px(24)), pady=self.look.px(4))
+            facts[name] = self.tk.Label(grid, font=self.look.text, bg=self.c["card"], fg=self.c["ink"], anchor="w", justify="left", wraplength=self.look.px(430))
+            facts[name].grid(row=i, column=1, sticky="nw", pady=self.look.px(4))
+        facts["For"].config(text=org)
+        facts["Folders"].config(text=", ".join(p.name for p in default_roots()) or "none found")
+        card.pack(fill="x")
+        said = self.line("", soft=True)
+        mail, now, *_ = self.buttons(("Mail", self.show_mail, "main"), ("Check now", lambda: self._check_now(said)), ("See my data", self.show_data),
+                                     ("Read the notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
+                                     ("Stop and withdraw", self.withdraw))
         mail.focus_set()
-        self.load(self.dev.unread_mail, lambda n, e: mail.config(text=f"Mail ({n} new)") if n else None)
+        self.load(self.dev.unread_mail, lambda n, e: mail.set(text=f"Mail ({n} new)") if n else None)
+        shown: dict = {}
+
+        def show(name: str, value) -> None:
+            """A changed number runs to its new value, a changed word lights up."""
+            old, shown[name] = shown.get(name), value
+            if old == value:
+                return
+            w = facts[name]
+            if isinstance(value, int):
+                self.look.run(600, lambda t: w.config(text=f"{round((old or 0) + (value - (old or 0)) * t):,}"))
+            else:
+                w.config(text=value)
+            if old is not None:
+                self.look.run(1200, lambda t: w.config(fg=self.kit.mix(self.c["accent"], self.c["ink"], t)))
 
         def tick():
-            if not state.winfo_exists():
+            if not card.winfo_exists():
                 return
             if not self.dev.agreed:
                 self.ask_again()
                 return
             s = self.dev.status()
             last = s.get("last", {})
-            when = time.strftime("%d %b %Y, %H:%M", time.localtime(s["at"])) if s.get("at") else "not yet"
-            state.config(text=f"State: {s.get('state', 'starting')}. Last contact or check: {when}.\n"
-                              f"Files read in the last check: {last.get('read', 0)}. Matching files reported so far: {s.get('found', 0)}."
-                              + (f"\n{s['why']}" if s.get("why") else ""))
+            show("State", s.get("state", "starting").capitalize() + (f". {s['why']}" if s.get("why") else ""))
+            show("Last contact or check", time.strftime("%d %b %Y, %H:%M", time.localtime(s["at"])) if s.get("at") else "not yet")
+            show("Files read last time", last.get("read", 0))
+            show("Matching files reported", s.get("found", 0))
             self.root.after(1500, tick)
         tick()
 
     # --- LeakTrace's own mail ---
     def field(self, label: str, value: str = ""):
-        row = self.ttk.Frame(self.page)
-        row.pack(fill="x", pady=3)
-        self.ttk.Label(row, text=label, width=9).pack(side="left")
-        entry = self.ttk.Entry(row)
+        row = self.tk.Frame(self.page, bg=self.c["bg"])
+        row.pack(fill="x", pady=self.look.px(3))
+        self.tk.Label(row, text=label, width=9, anchor="w", font=self.look.text, bg=self.c["bg"], fg=self.c["soft"]).pack(side="left")
+        card = self.kit.Card(self.look, row, 9, field=True)
+        entry = card.put(self.tk.Entry(card, relief="flat", bd=0, highlightthickness=0, font=self.look.text, bg=self.c["card"], fg=self.c["ink"], insertbackground=self.c["accent"],
+                                       selectbackground=self.c["accent"], selectforeground=self.c["on"]), grow=True)
         entry.insert(0, value)
-        entry.pack(side="left", fill="x", expand=True)
+        card.pack(side="left", fill="x", expand=True)
         return entry
 
     def show_mail(self, box: str = "inbox", before: int | None = None) -> None:
         self.clear("Inbox" if box == "inbox" else "Sent")
-        said = self.line("Fetching…")
-        frame = self.ttk.Frame(self.page)
-        rows = self.ttk.Treeview(frame, columns=("who", "subject", "files", "at"), show="headings", height=12, selectmode="browse")
-        for c, title, width in (("who", "From" if box == "inbox" else "To", 150), ("subject", "Subject", 260), ("files", "Files", 45), ("at", "Time", 155)):
+        said = self.line("Fetching…", soft=True)
+        card = self.kit.Card(self.look, self.page, 8)
+        frame = card.put(self.tk.Frame(card, bg=self.c["card"]))
+        rows = self.ttk.Treeview(frame, columns=("who", "subject", "files", "at"), show="headings", height=6, selectmode="browse")
+        for c, title, width in (("who", "From" if box == "inbox" else "To", 150), ("subject", "Subject", 260), ("files", "Files", 50), ("at", "Time", 160)):
             rows.heading(c, text=title, anchor="w")
-            rows.column(c, width=width, stretch=c == "subject")
-        rows.tag_configure("new", font=("TkDefaultFont", 10, "bold"))
+            rows.column(c, width=self.look.px(width), stretch=c == "subject")
+        rows.tag_configure("new", font=self.look.bold)
+        rows.tag_configure("over", background=self.c["lift"])
         bar = self.ttk.Scrollbar(frame, command=rows.yview)
         rows.config(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
@@ -324,26 +423,36 @@ class Window:
         def open_one(_=None):
             if rows.selection():
                 self.show_message(int(rows.selection()[0]), box)
+
+        def over(e):
+            at = rows.identify_row(e.y) if e.type == self.tk.EventType.Motion else ""
+            for i in rows.tag_has("over"):
+                if i != at:
+                    rows.item(i, tags=[t for t in rows.item(i, "tags") if t != "over"])
+            if at and not rows.tag_has("over", at):
+                rows.item(at, tags=[*rows.item(at, "tags"), "over"])
         rows.bind("<Return>", open_one)
         rows.bind("<Double-1>", open_one)
+        rows.bind("<Motion>", over)
+        rows.bind("<Leave>", over)
         other = ("Sent", lambda: self.show_mail("sent")) if box == "inbox" else ("Inbox", self.show_mail)
-        *_, older, _ = self.buttons(("Open", open_one), ("Write", self.write), other, ("Older", lambda: self.show_mail(box, last[0])), ("Back", self.back))
-        older.config(state="disabled")
-        frame.pack(fill="both", expand=True)
+        *_, older, _ = self.buttons(("Open", open_one, "main"), ("Write", self.write), other, ("Older", lambda: self.show_mail(box, last[0])), ("Back", self.back))
+        older.set(on=False)
+        card.pack(fill="both", expand=True, pady=(self.look.px(6), 0))
         last = [0]
 
         def then(got, error):
             if error:
-                said.config(text=error, foreground="#a3271b")
+                self.tell(said, error, bad=True)
                 return
-            said.config(text=f"Your address: {got['address']}. It works only inside LeakTrace." + ("" if got["messages"] else "\nNo messages."))
+            self.tell(said, f"Your address: {got['address']}. It works only inside LeakTrace." + ("" if got["messages"] else "\nNo messages."))
             for m in got["messages"]:
                 who = m["from"]["name"] if box == "inbox" else ", ".join(p["name"] for p in m["to"])
                 rows.insert("", "end", iid=str(m["id"]), tags=("new",) if m["unread"] else (), values=(
                     who, m["subject"] or "(no subject)", len(m["files"]) or "", time.strftime("%d %b %Y, %H:%M", time.localtime(m["at"]))))
                 last[0] = m["id"]
             if len(got["messages"]) == 100:
-                older.config(state="normal")
+                older.set(on=True)
             if got["messages"]:
                 first = str(got["messages"][0]["id"])
                 rows.selection_set(first)
@@ -357,29 +466,26 @@ class Window:
     def _message(self, m: dict, box: str) -> None:
         self.clear(m["subject"] or "(no subject)")
         who = lambda ps: ", ".join(f"{p['name']} <{p['address']}>" for p in ps)
-        self.line(f"From: {who([m['from']])}\nTo: {who(m['to'])}\nSent: {time.strftime('%d %b %Y, %H:%M', time.localtime(m['at']))}")
+        self.line(f"From: {who([m['from']])}\nTo: {who(m['to'])}\nSent: {time.strftime('%d %b %Y, %H:%M', time.localtime(m['at']))}", soft=True)
         again = m["subject"] if m["subject"].lower().startswith("re:") else f"Re: {m['subject']}"
-        reply, *_ = self.buttons(("Reply", lambda: self.write(m["from"]["address"], again)), ("Delete", lambda: self._delete(m["id"], box)),
+        reply, *_ = self.buttons(("Reply", lambda: self.write(m["from"]["address"], again), "main"), ("Delete", lambda: self._delete(m, box), "danger"),
                                  ("Back", lambda: self.show_mail(box)))
-        said = self.ttk.Label(self.page, wraplength=600, justify="left")
-        said.pack(side="bottom", anchor="w")
+        said = self.line("", soft=True, side="bottom")
         if m["files"]:
-            row = self.ttk.Frame(self.page)
-            row.pack(side="bottom", anchor="w", pady=(8, 0))
-            pick = self.ttk.Combobox(row, state="readonly", width=48, values=[f"{f['name']} ({max(1, round(f['size'] / 1024)):,} KB)" for f in m["files"]])
-            pick.pack(side="left", padx=(0, 8))
-            save = self.ttk.Button(row, text="Save the file", command=lambda: self._save_file(m["id"], m["files"][pick.current()], said))
-            save.bind("<Return>", lambda e: save.invoke())
-            save.pack(side="left")
+            row = self.tk.Frame(self.page, bg=self.c["bg"])
+            row.pack(side="bottom", anchor="w", pady=(self.look.px(8), 0))
+            pick = self.ttk.Combobox(row, state="readonly", width=44, font=self.look.text, values=[f"{f['name']} ({max(1, round(f['size'] / 1024)):,} KB)" for f in m["files"]])
+            pick.pack(side="left", padx=(0, self.look.px(8)))
+            self.kit.Button(self.look, row, "Save the file", lambda: self._save_file(m["id"], m["files"][pick.current()], said)).pack(side="left")
 
             def about(_=None):
                 f = m["files"][pick.current()]
-                said.config(text="Holds a protected document. Saving it is recorded like opening the document." if f["protected"]
-                            else f"Not checked for protected documents: {f['note']}." if f["note"] else "")
+                self.tell(said, "Holds a protected document. Saving it is recorded like opening the document." if f["protected"]
+                          else f"Not checked for protected documents: {f['note']}." if f["note"] else "")
             pick.bind("<<ComboboxSelected>>", about)
             pick.current(0)
             about()
-        self.text(m["text"]).pack(fill="both", expand=True)
+        self.text(m["text"]).pack(fill="both", expand=True, pady=(self.look.px(6), 0))
         reply.focus_set()
 
     def _save_file(self, mail: int, f: dict, said) -> None:
@@ -387,34 +493,38 @@ class Window:
         # asked before the file is fetched: fetching it is what gets recorded
         path = filedialog.asksaveasfilename(parent=self.root, title="Save the file", initialfile=f["name"], initialdir=str(Path.home()))
         if path:
-            said.config(text="Fetching…")
-            self.load(lambda: save_from_mail(Path(path), self.dev.mail_file(mail, f["n"])[1]), lambda _, e: said.config(text=e or f"Saved to {path}"))
+            self.tell(said, "Fetching…")
+            self.load(lambda: save_from_mail(Path(path), self.dev.mail_file(mail, f["n"])[1]), lambda _, e: self.tell(said, e or f"Saved to {path}", bad=bool(e)))
 
-    def _delete(self, mail: int, box: str) -> None:
-        from tkinter import messagebox
-        if messagebox.askyesno("Delete", "Delete this message from your mail?", parent=self.root):
-            self.load(lambda: self.dev.delete_mail(mail), lambda _, e: self.show_text("Mail", e) if e else self.show_mail(box))
+    def _delete(self, m: dict, box: str) -> None:
+        self.clear("Delete this message?")
+        self.line(m["subject"] or "(no subject)")
+        self.line("It leaves your mail only. The other people keep theirs.", soft=True)
+        self.buttons(("Keep it", lambda: self._message(m, box)), ("Delete", lambda: self.load(
+            lambda: self.dev.delete_mail(m["id"]), lambda _, e: self.show_text("Mail", e) if e else self.show_mail(box)), "danger"))[0].focus_set()
 
     def write(self, to: str = "", subject: str = "") -> None:
         from tkinter import filedialog
         self.clear("Write a message")
         files: list[Path] = []
         names = self.field("To", to)
-        row = self.ttk.Frame(self.page)
-        row.pack(fill="x", pady=3)
-        self.ttk.Label(row, text="", width=9).pack(side="left")
-        book = self.ttk.Combobox(row, state="readonly", values=[], width=48)
+        row = self.tk.Frame(self.page, bg=self.c["bg"])
+        row.pack(fill="x", pady=self.look.px(3))
+        self.tk.Label(row, text="", width=9, font=self.look.text, bg=self.c["bg"]).pack(side="left")
+        book = self.ttk.Combobox(row, state="readonly", values=[], width=48, font=self.look.text)
         book.set("Add from the address book")
         book.pack(side="left")
         about = self.field("Subject", subject)
-        send, *_ = self.buttons(("Send", lambda: go()), ("Attach files", lambda: attach()), ("Remove files", lambda: attach(True)), ("Cancel", self.show_mail))
-        said = self.ttk.Label(self.page, wraplength=600, justify="left")
-        said.pack(side="bottom", anchor="w", pady=(6, 0))
+        send, *_ = self.buttons(("Send", lambda: go(), "main"), ("Attach files", lambda: attach()), ("Remove files", lambda: attach(True)), ("Cancel", self.show_mail))
+        said = self.line("", soft=True, side="bottom")
         box = self.text("")
-        body = box.winfo_children()[0]
-        body.config(state="normal", height=10, relief="solid", borderwidth=1)
+        body = box.words
+        body.config(state="normal")
+        box.edge = box.now = self.c["edge"]
+        body.bind("<FocusIn>", lambda _: box.glow(self.c["accent"]), add=True)
+        body.bind("<FocusOut>", lambda _: box.glow(box.edge), add=True)
         body.bind("<Tab>", lambda e: (send.focus_set(), "break")[1])
-        box.pack(fill="both", expand=True, pady=(6, 0))
+        box.pack(fill="both", expand=True, pady=(self.look.px(8), 0))
         (body if to else names).focus_set()
 
         def add(_=None):
@@ -432,25 +542,25 @@ class Window:
                 files.clear()
             else:
                 files.extend(Path(f) for f in filedialog.askopenfilenames(parent=self.root, title="Attach files") if Path(f) not in files)
-            said.config(text="Files: " + ", ".join(f.name for f in files) if files else "", foreground="")
+            self.tell(said, "Files: " + ", ".join(f.name for f in files) if files else "")
 
         def go():
-            send.config(state="disabled")
-            said.config(text="Checking and sending…", foreground="")
+            send.set(busy=True)
+            self.tell(said, "Checking and sending…")
             args = ([x.strip() for x in names.get().replace(";", ",").split(",") if x.strip()], about.get(), body.get("1.0", "end").strip(), [(f.name, f) for f in files])
             self.load(lambda: self.dev.send_mail(*args), then)
 
         def then(_, error):
             if error:                   # what was written stays, so it can be put right
-                send.config(state="normal")
-                said.config(text=error, foreground="#a3271b")
+                send.set(busy=False)
+                self.tell(said, error, bad=True)
             else:
                 self.show_mail("sent")
 
     def _check_now(self, said) -> None:
         (self.dev.home / "check-now").touch()
         launch("--background")          # does nothing when it is already running
-        said.config(text="A check was asked for. The state above changes when it ends.")
+        self.tell(said, "A check was asked for. The state above changes when it ends.")
 
     def show_text(self, title: str, body: str) -> None:
         self.clear(title)

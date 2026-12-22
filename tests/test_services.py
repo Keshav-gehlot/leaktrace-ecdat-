@@ -2,6 +2,7 @@
 import contextlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import threading
@@ -286,10 +287,20 @@ def test_the_3d_view_shows_kinds_and_heads_but_no_names(tmp_path):
 
 def test_the_3d_page_loads_scripts_from_this_server_only(tmp_path):
     with serve(open_central(tmp_path / "lt.db")) as url:
-        for path, kind in (("/3d", "text/html"), ("/three/three.module.min.js", "text/javascript"), ("/three/three.core.min.js", "text/javascript"),
-                           ("/three/OrbitControls.js", "text/javascript")):
+        page = {}
+        for path, kind in (("/", "text/html"), ("/3d", "text/html"), ("/three/three.module.min.js", "text/javascript"), ("/three/three.core.min.js", "text/javascript"),
+                           ("/three/OrbitControls.js", "text/javascript"), ("/three/loaders/GLTFLoader.js", "text/javascript"), ("/web/anime.umd.min.js", "text/javascript"),
+                           ("/web/look.js", "text/javascript"), ("/web/look.css", "text/css"), ("/web/log.glb", "model/gltf-binary"), ("/web/log.webp", "image/webp"),
+                           ("/web/instrument-sans.woff2", "font/woff2")):
             with urllib.request.urlopen(url + path) as r:
-                assert r.headers["Content-Type"].startswith(kind) and len(r.read()) > 1000
-                csp = r.headers["Content-Security-Policy"]
-                assert "http" not in csp and ("script-src 'self'" in csp) == (path == "/3d")
-        assert call(url, "/three/LICENSE")[0] == 401 and call(url, "/three/../central.py")[0] == 401
+                assert r.headers["Content-Type"].startswith(kind)
+                page[path], csp = r.read(), r.headers["Content-Security-Policy"]
+                assert len(page[path]) > 1000 and "http" not in csp
+                scripts = csp.split("script-src ")[1].split(";")[0]
+                assert "'self'" in scripts and "unsafe" not in scripts and ("sha256-" in scripts) == (kind == "text/html")
+        for path in ("/", "/3d"):          # everything a page names is on this server
+            for ref in re.findall(r'(?:src|href)="(/(?:web|three)/[^"]+)"|(?:import|loadAsync)\("(/[^"]+)"\)', page[path].decode()):
+                with urllib.request.urlopen(url + "".join(ref)) as r:
+                    assert r.status == 200
+        for path in ("/three/LICENSE", "/web/LICENSES.txt", "/three/../central.py", "/web/../keystore.py"):
+            assert call(url, path)[0] == 401
