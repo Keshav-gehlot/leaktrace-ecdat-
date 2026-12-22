@@ -136,6 +136,28 @@ The maximum covers every possible leaked copy, so coalition size, mixing strateg
 
 Search (Parallel web search, 22 Dec 2026): "unconditionally secure asymmetric fingerprinting arbiter"; "asymmetric fingerprinting oblivious transfer trusted dealer Tardos"; "commodity-based oblivious transfer buyer-seller watermarking"; "everlasting security asymmetric fingerprinting"; "Kurosawa Desmedt asymmetric traceability arbiter"; "Safavi-Naini Wang asymmetric fingerprinting arbiter unconditional"; "information-theoretic asymmetric traitor tracing framing"; "post-quantum buyer-seller watermarking protocol". Extracts only. No hit combined dealers, a probabilistic code and commitments that survive a later break. That does not show the combination is new, and a reviewer will see the parts as known.
 
+## The mark and its opening, prototyped (22 Dec 2026; candidate, not adopted, not reviewed)
+
+`src/leaktrace/lettermark.py` makes the two versions of a block, `src/leaktrace/opening.py` joins them with direction 5 and the committed scoring rule. Tests: `tests/test_lettermark.py`. The server does not use either. Nothing here changes the open points above; it only shows that the pieces fit together on real Word files.
+
+**The mark.** A block is a pair of neighbouring letters inside a word. In version 0 the second letter stands 0.2 pt (0.07 mm) to the left, in version 1 as much to the right; both versions are equally wide, so lines and pages break the same way for everybody. The distributor publishes the document without those pairs (the skeleton) and both versions of each, encrypted. The recipient's device puts its own versions back in; the distributor never holds a finished copy. Only Latin, Greek and Cyrillic letters carry marks: cutting a word of a joined script (Hindi, Arabic) would change how it looks. **Hindi documents therefore cannot carry this mark.**
+
+**The opening.**
+| Step | Who | What is shown |
+|---|---|---|
+| 1 | Distributor | The keys of the logged package. Anybody can now read the symbols out of the leaked file (`Release.read`); keys other than the logged ones open nothing, and the log entry covers the skeleton, so the places cannot be chosen later |
+| 2 | Each dealer | Scores its own segment in private (`answer`). It opens the segment only if it passes, otherwise it repeats the commitment. An innocent recipient's codeword stays closed |
+| 3 | Anybody | Repeats everything from the log, the leaked file and the answers (`verdict`): "guilty" needs more passing segments than there may be dishonest dealers, otherwise "inconclusive" |
+
+A refusal in step 2 does say one thing: this segment did not pass. That is the same single bit for every innocent recipient.
+
+**What was tried.**
+- 127 Word files (public Apache POI test files and this project's own), 176,938 places: every symbol came back from the Word file and the text was unchanged. No Microsoft Word was involved.
+- [SYNTHETIC] `docs/paper/generated/lettermark_synthetic.md`: made-up documents, 10 simulated recipients, two of them leaking, read from the Word file and from LibreOffice's PDF. With 1,024 places a leaker was named in 20 of 20 documents, also when the two compared their copies and mixed or erased what differed. With 512 places that fell to 8 of 20 (mix) and 0 of 20 (erase). Nobody innocent was named in any run; the bound is what limits that, not these few runs.
+- **One person who takes the character spacing out of the file names nobody**: 0 of 20. So does retyping, text recognition or copying the text elsewhere. This is the mark's main weakness, and no code length repairs it.
+
+**Not done:** photos and prints of marked pages, whether readers notice, PowerPoint and PDF originals, channels between dealers and recipients, a dealer program, and everything a cryptographer has to say about steps 1 to 3.
+
 ## Prior-art search for direction 4 (21 Dec 2026)
 
 Question: has anyone computed a recipient's fingerprinted copy or decryption key jointly among several parties (secret sharing or multi-party computation) so that no single party learns the fingerprint, and does any asymmetric fingerprinting scheme get non-framing without public-key assumptions?

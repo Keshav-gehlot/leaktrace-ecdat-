@@ -22,7 +22,7 @@ A dealer working with the distributor exposes its own segment; one working with 
 that recipient remove the mark from its segment. ``accusation.Parameters.faulty`` counts both.
 
 Blocks are opaque bytes here. Making two versions of a block that look alike and survive a
-photo of the screen is the watermark's job and is not solved by this module.
+photo of the screen is the watermark's job: ``lettermark.py`` is a first try for Word files.
 """
 
 from __future__ import annotations
