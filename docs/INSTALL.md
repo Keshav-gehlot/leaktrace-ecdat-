@@ -52,12 +52,23 @@ A newer test build has a different signature: uninstall the old one first.
 The console shows findings on the person's **Timeline**, and as **Alerts** for a person with the
 role `soc`. A finding means "a matching file was seen", never "this person leaked it".
 
-## 5. Hand in a copy somebody saw elsewhere
+The administrator and the security team also have **Evidence timeline**, **Attribution graph**, **Cryptographic inventory**
+and **Audit** in the console. "Pending" means recorded but not yet signed by enough witnesses; it turns to "Verified" after
+they sign. **Audit**, **Check the whole log** tests every record again.
+
+## 5. Send files with LeakTrace mail
+Everybody gets an address such as `anna@leaktrace.internal` when they are added. It works only between people of this
+server, not with Gmail or Outlook. Open **Mail** in the app. In the console, a person signs in with the token the administrator
+made for them (**System settings**, **People**, **New token**), and can then set a password and sign in with address and password. A protected document reaches only people who may
+open it. The server compares files before delivery, so messages are not encrypted from end to end. The phone looks for new
+mail about once an hour.
+
+## 6. Hand in a copy somebody saw elsewhere
 In the console, or a whole folder at once: `leaktrace.exe report --server http://127.0.0.1:8750 --source "mail export" FOLDER`
 (set `LEAKTRACE_ADMIN_TOKEN` first). Saved mails (`.eml`, `.msg`) and zips are opened. Photos, screenshots and
 scans are read only if [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed on the server.
 
-## 6. Optional: online database, alert mails, proof outside the server
+## 7. Optional: online database, alert mails, proof outside the server
 Open `%LOCALAPPDATA%\LeakTrace\services.txt` with Notepad (the first start makes it), fill in the lines you want and start
 the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB and chat webhooks.
 **See the log in 3D** in the console needs no setting.

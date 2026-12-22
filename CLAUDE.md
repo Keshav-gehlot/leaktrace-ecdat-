@@ -85,29 +85,33 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/inventory.py` | evidence-dependency map: `depends_on(record)`, CBOM refs including primitives inside a scheme, effective deadlines; refuses unmapped algorithms |
 | `leaktrace/anchor.py` | hash chain over tree heads + pins from before a break (W3); backdated re-signed records refused |
 | `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; codeword must match what the recipient signed; computed bound on naming an innocent; segments from several dealers |
-| `leaktrace/embedding.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5): not adopted, not reviewed, no watermark |
+| `leaktrace/embedding.py`, `lettermark.py`, `opening.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5), a letter mark in Word files, and its opening for an accusation: not adopted, not reviewed, never used by the server, never evidence |
 | `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`. Used by the server, the agent and the public scan; saved mails (.eml, .msg) and zips are opened only when somebody hands them in |
 | `leaktrace/ocr.py` | text in PNG, JPEG and scanned PDFs through the Tesseract program, if installed; server and public scan only, never on people's devices |
 | `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams) and, for tables, pairs of values in one row in any order; public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
-| `leaktrace/device.py`, `device_app.py`, `network.py` | the device app around the agent: enrolment code, notice first, background process, stop and withdraw; window for Windows, Linux and macOS; TLS 1.3 with a key per device (needs Python 3.13) |
+| `leaktrace/device.py`, `device_app.py`, `device_look.py`, `network.py` | the device app around the agent: enrolment code, notice first, background process, stop and withdraw; window for Windows, Linux and macOS; TLS 1.3 with a key per device (needs Python 3.13) |
 | `android/` | the Android app (Chaquopy, same Python code; hourly job; Download and Documents only) |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
 | `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
 | `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) or by mail through Resend for a new finding, without personal data |
 | `leaktrace/pins.py` | pins of the anchor chain at Cloudflare D1 and MongoDB, about hourly; `verify_receipt` and the console use them; all optional services and their settings: docs/SERVICES.md |
-| `leaktrace/chain3d.html`, `three/` | the log in 3D at `/3d` (Three.js r181 from npm, unchanged files) |
+| `leaktrace/mail.py` | addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them; not end-to-end encrypted |
+| `leaktrace/workspaces.py`, `web/` | forensic workspaces (`/forensics/*`, admin and `soc`): stored records only, four states (verified, pending, failed, historical), "recorded" is never shown as "verified"; fonts, Lucide icons, anime.js, Cytoscape.js, all served locally |
+| `leaktrace/chain3d.html`, `three/` | the log in 3D at `/3d` (Three.js r181 from npm, unchanged files; models from `scripts/blender_log.py`) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
 | `leaktrace/console.html` | web console served at `/` by central.py (admin, person, SOC, receipt check) |
 | `leaktrace/cli.py` | `leaktrace` command; `leaktrace start` = server + console in one step; `keys` and `open --keys` = opens signed by the person; `report` hands in files; `scripts/build_apps.py` builds the programs, `.github/workflows/build.yml` builds and drives them on Windows, Linux, macOS and an Android emulator |
 | `leaktrace/testmark.py` | TEST-ONLY per-person invisible mark |
 | `leaktrace/demo.py` | Review 1 demo: release → log → witnesses → key release, 9 refused attacks, ECDAT self-scan |
-| `ecdat/` | source scanner (Python, C/C++, Java, Go), seeded ground truth, signed CycloneDX 1.6 CBOM |
+| `ecdat/` | source scanner (Python, C/C++, Java, Go), compiled programs and archives (`binary.py`), container images (`image.py`), NIST IR 8547 end dates (`nist.py`), signed CycloneDX 1.6 CBOM; `scripts/compare_cbomkit.py` |
+
+Look of every interface ("Obsidian Evidence", Keshav's brief of 22 Dec 2026): palette and motion in `web/look.css`, `device_look.py` and `android/…/Ui.java`; status is always icon + word + colour; motion stops when the system asks for less.
 
 Central server roles: **admin** (env `LEAKTRACE_ADMIN_TOKEN`) manages accounts, devices,
 documents, roles; **person tokens** open files their role allows (every open a signed receipt,
 every refusal logged); **role `soc`** gets `/soc/*` routes (alerts, timelines,
-identify, integrity; read-only except adding case notes), every SOC lookup logged on the analyst's own timeline; **device tokens**
+identify, integrity; read-only except adding case notes and starting a check of the whole log), every SOC lookup logged on the analyst's own timeline; **device tokens**
 for agents. API list: docstring at the top of `central.py`. People and devices get 403 `needs_notice`
 until they agreed to the current privacy notice; a policy change is a new version and asks again.
 
@@ -115,7 +119,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (478 on 22 Dec 2026, 4 more need PostgreSQL and MongoDB)
+python -m pytest -q            :: all tests must pass (613 on 23 Dec 2026; 709 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -132,11 +136,12 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)
 - **Research (blocks the watermark):** choose the client-side embedding protocol (direction 5 is written and prototyped; it needs
   about 1,000 to 6,000 readable blocks per document; simulated pages carry enough with
-  letter shifts, real photos are not measured yet: `scripts/page_capacity.py`; Word and PowerPoint files keep
+  letter shifts, real photos are not measured yet: `scripts/page_capacity.py`; a prototype for Word files names simulated
+  leakers, and removing the character spacing defeats it: `scripts/lettermark_experiment.py`; Word and PowerPoint files keep
   such shifts, slides and small tables hold few of them: `scripts/format_capacity.py`); design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
-- **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); real NIST IR 8547 deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
+- **Code:** the watermark in the product (only the research prototype exists; needs direction 5 adopted and reviewed); ECDAT against IBM CBOMkit on independently labelled code (first run: docs/ECDAT_VS_CBOMKIT.md).
 - **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; key request screen in the
   console; whole mailboxes and live mail/Drive connections (would need a new notice); notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac.

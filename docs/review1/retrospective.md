@@ -1,6 +1,6 @@
 # Sprint 1 retrospective: LeakTrace + ECDAT
 
-**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 464 of 464 passing (29 of them for the evidence-renewal planner and its SLH-DSA signatures, started early from Sprint 3).
+**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 709 of 709 passing (many for work started early from Sprints 2 and 3).
 
 > Fill the team discussion below in your own words at the retrospective meeting; the items here are what the repository and run logs show.
 
@@ -16,7 +16,7 @@
 - **Protocol research is blocked.** The embedding protocol, accusation-time opening and security games need full reading of papers we could not obtain and an applied cryptographer's review.
 - **Topic acceptance still pending** from faculty.
 - **Review date moved** from 23–30 Jan to 9 Jan, which compressed the sprint.
-- **ECDAT accuracy not yet measured fairly.** The seeded set was written alongside the rules; it is a regression floor only.
+- **ECDAT accuracy not yet measured fairly.** The seeded set was written alongside the rules; it is a regression floor only. On CBOMkit's own tests ECDAT found 169 of 409 items at first sight, CBOMkit 388.
 - **Scrum records.** [Team: note here how complete the MS Planner board and OneNote stand-ups are.]
 
 ## Actions for Sprint 2

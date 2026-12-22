@@ -9,7 +9,8 @@ DPDP Rules 2025 (G.S.R. 843(E) and 846(E), 13 Nov 2025). The DPDP duties below a
 ## What is recorded, and nothing else
 | Recorded | Not recorded |
 |---|---|
-| name, role, device name, last contact | contents of files, messages, mail, calls, contacts, photos |
+| name, role, device name, last contact | contents of files, messages, mail, calls, contacts, photos outside LeakTrace's own mail |
+| messages and files sent with LeakTrace's own mail, encrypted, until they are deleted or their keeping time ends; who sent what to whom, and when | mail in any other account |
 | each protected document opened, refused or handed over by an administrator, and when | location, browsing, passwords, typing, screen |
 | for a file that **matches** a protected document: name and folder below the checked folder, hash, which document, how closely, when | files that do not match: they are checked on the device and never reported |
 | answers to the notice, requests and replies | the full path (it would name the person's user folder) |

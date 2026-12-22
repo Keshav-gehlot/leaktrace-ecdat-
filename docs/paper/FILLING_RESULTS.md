@@ -11,7 +11,9 @@ Every number the paper will quote, the script that produces it, and its status. 
 | Two-version positions per text page, misread rate per simulated capture, pages needed | `scripts/page_capacity.py` (needs numpy, pillow, opencv-python-headless) | `docs/paper/generated/page_capacity_synthetic.md` | synthetic captures; real photos not measured, visibility not judged, removal not measured |
 | Letter shift kept by Word and PowerPoint files after layout in LibreOffice; positions per page by file type | `scripts/format_capacity.py FILES...` (needs LibreOffice, pypdfium2) | `docs/paper/generated/format_capacity.md` | measured; Microsoft Office not tested; page counts come from public test files (Apache POI, pypdf), not from office documents |
 | ECDAT precision / recall on the seeded set | `ecdat.cbom.precision_recall` via the test suite | test output | synthetic regression floor, not an accuracy claim |
-| Test counts, planted faults | `scripts/review1_testcases.py`, mutation runs recorded in AUTOPILOT.md | `docs/review1/test_cases.md` | measured |
+| Test counts | `scripts/review1_testcases.py` | `docs/review1/test_cases.md` | measured |
 | Upper bound on naming an innocent recipient | `accusation.false_accusation_bound` | computed from the committed parameters | proven bound (standard argument, not reviewed outside the project), not a measurement |
 | Attribution accuracy on real documents, watermark capacity and robustness on real devices | not built (reader for real photos: `scripts/page_capacity.py read`) | — | not measured |
-| ECDAT vs IBM CBOMkit | not built | — | not measured |
+| ECDAT vs IBM CBOMkit on CBOMkit's own rule tests and our fixtures | `scripts/compare_cbomkit.py` | `docs/ECDAT_VS_CBOMKIT.md` | measured 22 Dec 2026; not for the paper's accuracy table: ECDAT's rules were extended with those files in view |
+| ECDAT vs IBM CBOMkit on independently labelled code | not built | — | not measured |
+| Letter mark end to end: leaker named, innocents named, letters not read | `scripts/lettermark_experiment.py --runs 20` | `docs/paper/generated/lettermark_synthetic.md` | synthetic (made-up text, simulated recipients; Word files and LibreOffice PDFs, no photo or print) |

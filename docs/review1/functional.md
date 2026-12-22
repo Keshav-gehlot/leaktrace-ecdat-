@@ -13,7 +13,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | Receipts | Domain-separated, length-prefixed encoding; signature | ML-DSA-87 (FIPS 204), signature fields ≤ 8192 bytes; ID fields ≤ 1024 bytes; 64-bit time and index |
 | Witnessing | Signed tree heads; cosign only after a consistency check | n witnesses, quorum k, faulty f with 2k − n > f (demo: n = 3, k = 2) |
 | Key-release gate | Five ordered checks | k from the witness set; document keys AES-256 |
-| ECDAT scanner | Comment/docstring blanking, then per-line rules | 21 algorithm rules; 4 languages; files ≤ 2 MB |
+| ECDAT scanner | Comment/docstring blanking, then per-line rules | 44 algorithm rules; 4 languages; compiled programs, archives and container images; source files ≤ 2 MB |
 | CBOM writer | CycloneDX 1.6, canonical-JSON signature | Spec 1.6; ML-DSA-87 detached signature |
 
 ## 3. Functional requirements
@@ -38,14 +38,16 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-16 | Receipts, tree heads and cosignatures shall use ML-DSA-87; released keys shall be wrapped with ML-KEM-1024 (NIST category 5). | US-10, US-11 | US-10 AC1–3 | Done (20 Dec 2026, 4e377bc) |
 | FR-17 | Log, witness and gate shall persist state and expose an HTTP API. | US-12 | — | Sprint 2; log and witnesses done early (`central.py`, `leaktrace cosign`), the gate keeps no record of releases |
 | FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | — | Sprint 2; releases and receipt check done early, key request screen open |
-| FR-19 | ECDAT shall scan binaries and container images. | US-15 | — | Sprint 3 |
-| FR-20 | Each recipient copy shall carry a receipt-bound fingerprint with a decoder that can answer "inconclusive". | US-16 | — | Sprint 3 |
+| FR-19 | ECDAT shall scan binaries and container images. | US-15 | US-15 AC1–3 | Done early (22 Dec 2026); packed programs are not seen, and "contains" is reported apart from "uses" |
+| FR-20 | Each recipient copy shall carry a receipt-bound fingerprint with a decoder that can answer "inconclusive". | US-16, US-18 | US-16 AC2, AC4; US-18 AC4 | Research prototype for Word files, not in the product: not reviewed, and one person can remove the mark |
 | FR-21 | Nothing a person or device does shall be recorded before that person agreed to the current notice; withdrawing shall be as easy and stop it at once. | US-30 | US-30 AC1–3 | Done early (22 Dec 2026) |
 | FR-22 | A person shall see, export, correct and have erased what is recorded about them, and the log shall still verify afterwards. | US-30 | US-30 AC4–5 | Done early |
-| FR-24 | The log's state shall be held by a store outside the server, so that a rewritten or rolled-back log is noticed and a receipt can say since when it existed. | US-32 | US-32 AC1–3 | Prototype; the server has not yet been connected to the hosted accounts |
+| FR-26 | The log's state shall be held by a store outside the server, so that a rewritten or rolled-back log is noticed and a receipt can say since when it existed. | US-32 | US-32 AC1–3 | Prototype; the server has not yet been connected to the hosted accounts |
 | FR-23 | An app for Windows, Linux, macOS and Android shall check agreed folders in the background, also after a restart, and report matching files only. | US-31 | US-31 AC1–4 | Prototype; built and driven in CI, macOS window not driven |
 | FR-24 | A copy handed in as a file, photo, saved mail or zip shall be matched, and the security team told without personal data in the message. | US-21, US-28 | US-21 AC1–2; US-28 AC6 | Done early; photos need Tesseract on the server |
-| FR-25 | Receipts shall be renewed before the administrator's date for any algorithm they depend on. | US-17 | US-17 AC1–2 | Prototype on the server; dates are the administrator's |
+| FR-25 | Receipts shall be renewed before the administrator's date for any algorithm they depend on. | US-17 | US-17 AC1–3 | Prototype on the server; NIST's dates (IR 8547) are offered, the decision is the administrator's |
+| FR-27 | Everybody shall have an address inside LeakTrace to send files; a protected document shall reach only people who may open it and leave a receipt. | US-33 | US-33 AC1–4 | Prototype; works only inside LeakTrace, not encrypted from end to end |
+| FR-28 | Timeline, relationships, cryptographic inventory and audit shall show stored records only, each with the result of its check. | US-34 | US-34 AC1–5 | Prototype |
 
 ## 4. Non-functional requirements
 

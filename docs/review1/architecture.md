@@ -22,14 +22,16 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | ECDAT scanner | Finds algorithm use in Python, C/C++, Java and Go source, skipping comments and docstrings | Built (`ecdat/scan.py`, `rules.py`) |
 | CBOM writer | CycloneDX 1.6 CBOM, validated against the official schema, with a detached signature | Built (`ecdat/cbom.py`) |
 | pqcore | ML-DSA-87 signatures, ML-KEM-1024 key wrapping, SLH-DSA-SHA2-256s renewal, HKDF-SHA-256 | Sprint 2 |
-| Receipt-bound watermark | Tardos fingerprint codes with error correction; decoder may answer "inconclusive" | Sprint 3; only the pre-committed scoring rule exists (`accusation.py`) |
+| Receipt-bound watermark | Tardos fingerprint codes with error correction; decoder may answer "inconclusive" | Sprint 3; research prototype for Word files (`accusation.py`, `embedding.py`, `lettermark.py`, `opening.py`), not used by the server |
 | Evidence renewal | SLH-DSA re-signing after hash-chain anchoring | Prototype (`renewal.py`, `anchor.py`, `inventory.py`), started early |
 | Central server and web console | Accounts, releases, role-based files, SOC side; one page served by the server | Prototype (`central.py`, `console.html`), started early |
 | Privacy notice and rights | Notice before recording, withdrawal, own data, erasure that leaves the log intact | Prototype (`privacy.py`, `docs/PRIVACY.md`), started early |
 | Device apps | Background check of agreed folders on Windows, Linux, macOS and Android; TLS 1.3 with a key per device | Prototype (`device.py`, `device_app.py`, `network.py`, `android/`), started early |
 | Reported copies and alerts | Files, photos, saved mails and zips handed in; message to a webhook without personal data | Prototype (`extract.py`, `ocr.py`, `alerts.py`), started early |
+| Internal mail | Addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them | Prototype (`mail.py`), started early |
+| Forensic workspaces | Evidence timeline, attribution graph, cryptographic inventory and audit from stored records, each with the result of its check | Prototype (`workspaces.py`, `web/`), started early |
 | Proof outside the server | Hash chain of the log given to stores of other companies; optional hosted database and alert mails (`docs/SERVICES.md`); the log in 3D | Prototype (`pins.py`, `chain3d.html`), started early |
-| Binary / container scanning | ECDAT beyond source code | Sprint 3 |
+| Binary / container scanning | Compiled programs, Java and Android archives, container images | Prototype (`ecdat/binary.py`, `ecdat/image.py`), started early |
 
 **Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys and releases each key wrapped to the recipient's ML-KEM-1024 key, so only that recipient can open it. Signatures are ML-DSA-87 (FIPS 204) behind a `Signer` interface; ML-DSA-87, ML-KEM-1024 and SLH-DSA-SHA2-256s are the parameter sets the paper reports (NIST category 5, decided 20 Dec 2026).
 
@@ -72,7 +74,7 @@ The checks run in a fixed order and the first failure is returned as `GateRefuse
 ### 4.5 ECDAT pipeline
 ![ECDAT pipeline](diagrams/lld_ecdat.png)
 
-Each of the 21 rules maps a pattern to an algorithm, its CycloneDX primitive, a planning class (quantum-vulnerable, classically broken, ok) and, where the parameter set is visible, the NIST post-quantum security category.
+Each of the 44 rules maps a pattern to an algorithm, its CycloneDX primitive, a planning class (quantum-vulnerable, classically broken, ok) and, where the parameter set is visible, the NIST post-quantum security category.
 
 ## 5. Deployment (Sprint 1)
 Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synthetic data, no network services. `python -m leaktrace.demo` runs every component in one process. Sprint 2 splits the log, witnesses and gate into HTTP services with persistent state (US-12), which is the step to TRL 4.
@@ -80,13 +82,13 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 6. Known limitations
 - Signatures are ML-DSA-87 (FIPS 204) since 20 Dec 2026 (`src/leaktrace/pqcore.py`); released keys are wrapped to the recipient with ML-KEM-1024 + HKDF-SHA-256 + AES-256-GCM; renewal batches are signed with SLH-DSA-SHA2-256s. All three are NIST category 5, the sets the paper reports (team decision, 20 Dec 2026). ML-DSA-65 / ML-KEM-768 remain supported.
 - The demo keeps everything in memory. The central server keeps its log in SQLite or PostgreSQL, and `leaktrace cosign` keeps a witness's last head; the gate still keeps no record of what it released.
-- ECDAT's seeded test set was written alongside its rules, so its precision and recall of 1.0 is a regression floor, not an accuracy result. A file that names algorithms in code strings, such as ECDAT's own rule table, is reported too.
+- ECDAT's seeded test set was written alongside its rules, so its precision and recall of 1.0 is a regression floor, not an accuracy result. On CBOMkit's own rule tests ECDAT found 169 of 409 items at first sight and CBOMkit 388; after rules written with those files in view ECDAT finds 335 (`docs/ECDAT_VS_CBOMKIT.md`). A file that names algorithms in code strings, such as ECDAT's own rule table, is reported too.
 - The security proofs for attribution (forward non-frameability) are not done and need review by an applied cryptographer.
 
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 464 tests
+pytest -q                                   # 709 test runs with PostgreSQL and MongoDB
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)

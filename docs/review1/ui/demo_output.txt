@@ -3,13 +3,13 @@
     OK      keys generated: ML-DSA-87 for distributor, operator and witnesses; ML-KEM-1024 and ML-DSA-87 for the recipient
 
 [2] Distributor encrypts the document with AES-256-GCM; the gate holds the key
-    OK      ciphertext 53 bytes, sha256 f3e7401800697c9a...
+    OK      ciphertext 53 bytes, sha256 327c5aa02f898ad0...
 
 [3] Release to a recipient: both sign, and the receipt is appended to the log
     OK      receipt at log index 3, log size 4
 
 [4] Operator signs the tree head; witnesses check it and cosign
-    OK      tree size 4, root c832b4bc74763a68..., cosigned by 2 of 3 (one offline)
+    OK      tree size 4, root 2db3265c1104bfea..., cosigned by 2 of 3 (one offline)
 
 [5] Recipient asks for the key with receipt + witnessed head + inclusion proof
     OK      all six checks passed; key released wrapped to Alice (ML-KEM-1024, 1568-byte ciphertext)
@@ -27,20 +27,22 @@
     REFUSED operator shows a second log of the same size: equivocation; witness keeps both heads as evidence
 
 [7] ECDAT: scan LeakTrace's own source and write a signed CycloneDX 1.6 CBOM
-    AES-GCM            ok       central.py:134, central.py:138, demo.py:58, demo.py:81, embedding.py:79, embedding.py:90, pqcore.py:169, pqcore.py:206
+    AES-GCM            ok       central.py:215, central.py:219, demo.py:58, demo.py:81, embedding.py:79, embedding.py:90, keystore.py:42, keystore.py:50, pqcore.py:169, pqcore.py:206
     HKDF               ok       pqcore.py:181
     ML-DSA-65          ok       pqcore.py:42
     ML-DSA-87          ok       pqcore.py:43
-    ML-KEM-1024        ok       pqcore.py:48
-    ML-KEM-768         ok       pqcore.py:47
+    ML-KEM-1024        ok       pqcore.py:48, web/forensics.js:266
+    ML-KEM-768         ok       pqcore.py:47, web/forensics.js:268
     SHA-1              broken   renewal.py:47
-    SHA-256            ok       central.py:142, demo.py:61, merkle.py:27, pqcore.py:181, renewal.py:48, testmark.py:28
-    SHA-384            ok       accusation.py:94, accusation.py:117, accusation.py:123, anchor.py:46, anchor.py:50, central.py:476, central.py:526, embedding.py:52, embedding.py:69, merkle.py:31, receipts.py:80, renewal.py:49
+    SHA-256            ok       agent.py:140, central.py:223, central.py:1222, demo.py:61, device.py:282, device.py:287, merkle.py:27, network.py:30, pqcore.py:181, renewal.py:48, testmark.py:28
+    SHA-384            ok       accusation.py:94, accusation.py:117, accusation.py:123, anchor.py:46, anchor.py:50, central.py:444, central.py:775, central.py:993, central.py:1019, embedding.py:52, embedding.py:69, evidence.py:103, mail.py:236, merkle.py:31, opening.py:38, privacy.py:120, receipts.py:81, renewal.py:49, workspaces.py:242
+    SHA3-256           ok       renewal.py:50
+    SHA3-384           ok       renewal.py:51
     SLH-DSA-SHA2-128s  ok       pqcore.py:52
     SLH-DSA-SHA2-192s  ok       pqcore.py:53
     SLH-DSA-SHA2-256s  ok       pqcore.py:54, pqcore.py:56
+    scrypt             ok       keystore.py:37, mail.py:135
     SHA-512            ok       used inside another scheme in this list
-    SHA3-256           ok       used inside another scheme in this list
     SHA3-512           ok       used inside another scheme in this list
     SHAKE-128          ok       used inside another scheme in this list
     SHAKE-256          ok       used inside another scheme in this list

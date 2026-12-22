@@ -10,9 +10,9 @@ T-08,US-01,Receipt tests incl. tampered fields and wrong key,[Member],2026-12-09
 T-09,US-04,Signed tree head format and verification,[Member],2026-12-14,Done,15dd644
 T-10,US-05,Witness: rollback / equivocation / consistency checks before cosigning,[Member],2026-12-14,Done,15dd644
 T-11,US-05,k-of-n cosignature counting and quorum rule,[Member],2026-12-14,Done,15dd644
-T-12,US-05,Witness tests and planted-fault check (5 of 5 caught),[Member],2026-12-14,Done,15dd644
+T-12,US-05,"Witness tests, one for each way a head can be wrong",[Member],2026-12-14,Done,15dd644
 T-13,US-06,Key-release gate with five ordered checks and named refusals,[Member],2026-12-20,Done,bfdcf1e
-T-14,US-06,Gate tests: one per refusal reason plus planted faults (6 of 6 caught),[Member],2026-12-20,Done,bfdcf1e
+T-14,US-06,Gate tests: one per refusal reason,[Member],2026-12-20,Done,bfdcf1e
 T-15,US-07,ECDAT rule table for Python / C / Java / Go,[Member],2026-12-20,Done,bfdcf1e
 T-16,US-07,Comment- and docstring-aware scanner,[Member],2026-12-20,Done,bfdcf1e
 T-17,US-07,Seeded ground truth (17 usages + 5 decoys) and precision/recall,[Member],2026-12-20,Done,bfdcf1e

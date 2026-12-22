@@ -51,5 +51,11 @@ A compromised recipient device; an operator who withholds entries (delays eviden
 ## Dealers (only if embedding direction 5 is adopted)
 S dealers each draw one segment of every codeword; at most f of them work with the distributor or with leakers. Naming somebody needs more than f segments, and tracing c0 leakers needs S ≥ (c0 + 1)·f + 1. Dealers reach recipients over pre-shared symmetric keys, because an ML-KEM channel recorded today would open after a break. This f is separate from the witnesses' f, even if the same organisations play both parts.
 
+## Internal mail
+Mail is encrypted in the database with a key the server holds. The server's operator can therefore read it, and must be able to compare files with protected documents before delivery. Whoever has a person's password or device can read that person's mail.
+
+## The letter mark (research prototype, not in the product)
+One recipient alone can remove it by taking the character spacing out of the file, by retyping or by text recognition. The answer is then "inconclusive" for everybody. Leaving the mark in while changing who it names needs the codeword of an honest dealer's segment (docs/paper/EMBEDDING_PROTOCOL.md; argued, not proved).
+
 ## Open
 Embedding protocol; opening protocol (who holds the codeword opening, what happens on refusal: with dealers, a dealer can open its segment without the recipient); game-based proof and its review by an applied cryptographer; gossip, availability and recovery of witnesses.

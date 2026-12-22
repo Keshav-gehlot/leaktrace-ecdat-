@@ -221,7 +221,40 @@ Open http://127.0.0.1:8750/ (or run `leaktrace start` instead of section 1) and 
 - "Privacy notice" (admin) sets who is responsible and how long data is kept; a person sees the notice at sign-in,
   and "See my data" and requests under their files; "Requests" (admin) shows what is due;
 - "Evidence renewal" (admin): enter a date for each algorithm, then renew the receipts that end within the margin.
-  LeakTrace suggests no dates. Pins held outside the server are not collected yet.
+  The end dates of NIST IR 8547 can be taken over with one button; whether they fit your organisation is your decision.
+
+## 6a. LeakTrace mail
+Give two people a token each (section 2b) and use the second person's token here:
+```bash
+export LEAKTRACE_TOKEN=...                                   # a person's token, not the admin's
+leaktrace mail --server $S --people                          # the address book
+leaktrace mail --server $S --to alice@leaktrace.internal --subject "Figures" --text "Here they are" --file figures.csv
+leaktrace mail --server $S                                   # the inbox; --read ID --save FOLDER gets the files
+```
+Expected: a protected document sent to somebody whose role does not include it is refused with the reason, and the try is on
+the sender's timeline. Saving a protected file makes a signed receipt. Addresses work only inside this server.
+
+## 6b. The four workspaces
+Sign in as administrator or with a `soc` person's token: **Evidence Timeline**, **Attribution Graph**, **Cryptographic
+Inventory**, **Audit Workspace**.
+- New events are "Pending" until the witnesses signed (`leaktrace cosign`, section 2a), then "Verified".
+- Click an event, a node or an algorithm: the panel names the log entry it comes from and links to what belongs to it.
+- **Audit Workspace**, **Checks**, **Check the whole log**: tests every record; the result is itself an entry in the log.
+- To see a failure, change a value in a *copy* of the database with any SQLite program and start a server on the copy.
+
+## 6c. ECDAT on programs and images
+```bash
+python -m ecdat PROGRAM_OR_FOLDER -o cbom.json               # .exe, .dll, ELF, .jar, .apk, certificates, source code
+docker save IMAGE -o image.tar && python -m ecdat image.tar  # a container image
+```
+"contains" means the algorithm's code or tables are inside, not that the program uses it.
+
+## 6d. The letter mark (research prototype, not in the product)
+```bash
+python scripts/lettermark_experiment.py --runs 4             # about 15 seconds; needs numpy, pillow, opencv-python-headless
+```
+Made-up text and simulated recipients: two leakers who mix their copies are named, a copy without its character spacing
+names nobody. It is a test result, never a finding about a person.
 
 ## 7. Renewal, anchoring and the inventory
 ```bash

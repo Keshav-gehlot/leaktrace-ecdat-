@@ -149,7 +149,7 @@ Status: **candidate claim, not a proven novelty.** Nothing below was read in ful
 
 **Secondary (part B, new):** *inventory-driven, dependency-aware evidence renewal.* Part A assumes that the timeline (the commitment existed before the leak) is re-anchored **before** the release-time signature scheme breaks (§2, step 3; W3). Today that is a scheduling assumption nobody enforces. Part B makes it a checked property:
 - every evidence record (receipt, signed tree head, cosignature, wrapped key) records which algorithms it depends on, as CycloneDX CBOM component references produced by ECDAT;
-- each algorithm carries a deadline (the deck uses the NIST IR 8547 transition dates; to be checked against the final IR 8547 text before the paper cites them);
+- each algorithm carries a deadline (the end dates of the final NIST IR 8547, October 2026, doi 10.6028/NIST.IR.8547, are in `src/ecdat/nist.py` since 22 Dec 2026);
 - a renewal planner re-anchors **only** the records that depend on an at-risk algorithm, under hash-based SLH-DSA, keeping the previous record hash (RFC 4998-style chain), before that algorithm's deadline minus a margin.
 
 **Measurable property (deadline soundness, working name):** for every record e and every algorithm a that e depends on, e has a renewal under algorithms not in the at-risk set, logged before deadline(a) − margin. Measured against scheduled whole-archive renewal (RFC 4998 practice): records renewed, signatures computed, verification cost, and the number of records left uncovered at each deadline (target 0).
