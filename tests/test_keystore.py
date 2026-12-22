@@ -68,7 +68,8 @@ def test_protect_keys_keeps_the_same_server_identity(tmp_path, monkeypatch, caps
         central_from_folder(db, keys)                    # says what to do, does not start with new keys
     assert main(["protect-keys", "--keys", str(keys)]) == 0
     assert "distributor, log, master" in capsys.readouterr().out
-    assert files(keys) == ["distributor.seed.enc", "log.seed.enc", "master.seed.enc"]
+    assert {"distributor.seed.enc", "log.seed.enc", "master.seed.enc"} <= set(files(keys))
+    assert all(f.endswith(".enc") for f in files(keys))              # no plain key left, whatever keys exist
     c = central_from_folder(db, keys)
     assert c.trust() == trust and seed(keys, "master") == master
     c.db.conn.close()

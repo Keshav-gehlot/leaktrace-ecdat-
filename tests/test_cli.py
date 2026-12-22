@@ -146,8 +146,8 @@ def test_server_showing_a_second_history_is_caught_and_the_evidence_kept(flow, t
     assert main(["cosign", "--server", url, "--keys", "wkeys", "--name", "w1"]) == 0
     srv, other = serve(tmp_path, "fork.db")                      # same log key, different events, same size
     try:
-        for i in range(size):
-            _http(other, ADMIN, "POST", "/accounts", {"name": f"Someone {i}"})
+        while (n := _http(other, "", "GET", "/log")["size"]) < size:
+            _http(other, ADMIN, "POST", "/accounts", {"name": f"Someone {n}"})
         assert main(["cosign", "--server", other, "--keys", "wkeys", "--name", "w1"]) == 1
     finally:
         srv.shutdown()
