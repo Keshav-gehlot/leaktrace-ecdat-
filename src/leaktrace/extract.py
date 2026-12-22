@@ -9,7 +9,8 @@ workbook, the same rows in Access and a CSV export give nearly the same text. le
 tabs to recognise rows whose columns were moved or removed. A PDF has no cells: there a wide gap in
 a line counts as one. Old PowerPoint files (.ppt) give each cell as a line of its own.
 
-Not read, and reported as `Unreadable`: password-protected files, .xlsb and archives. Pictures and
+Not read, and reported as `Unreadable`: password-protected files, .xlsb and archives. `inside` opens
+the mails and zip archives that somebody hands in, so each file in them is read. Pictures and
 scanned PDFs are read only with `ocr=True` and Tesseract installed (ocr.py); a scanned PDF gives no
 text otherwise.
 
@@ -63,6 +64,95 @@ def text_of(data: bytes, limit: int = LIMIT, ocr: bool = False) -> str:
         raise Unreadable(f'the Python package {e.name} is missing: run pip install -e "."') from e
     except Exception as e:   # parsers for hostile input: whatever they raise, the file was not read
         raise Unreadable(f"damaged or unsupported file ({type(e).__name__})") from e
+
+
+FILES = 100                   # opened out of one mail or archive
+
+
+def inside(data: bytes, depth: int = 3) -> list[bytes | Unreadable]:
+    """What a mail (.eml, .msg) or zip archive carries, mails and archives within it included; [data] for
+    any other file. A part that cannot be opened stands as the reason. Only for a file that somebody
+    handed in: neither the device app nor the public scan opens mails or archives."""
+    left = UNPACKED
+
+    def one(data: bytes, depth: int) -> Iterator[bytes | Unreadable]:
+        nonlocal left
+        opener = _opener(data)
+        if opener is None:
+            yield data
+            return
+        if depth == 0:
+            yield Unreadable("too many mails or archives inside each other")
+            return
+        try:
+            for part in opener(data, lambda: left):
+                if isinstance(part, bytes):
+                    left -= len(part)
+                    if left < 0:
+                        yield Unreadable("too large once unpacked")
+                        return
+                    yield from one(part, depth - 1)
+                else:
+                    yield part
+        except Exception as e:   # hostile input again: what came before still counts
+            yield Unreadable(f"damaged mail or archive ({type(e).__name__})")
+
+    out = list(itertools.islice(one(data, depth), FILES + 1))
+    return out if len(out) <= FILES else [*out[:FILES], Unreadable(f"more than {FILES} files inside")]
+
+
+def _opener(data: bytes):
+    if data[:4] == b"PK\x03\x04":
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                names = set(z.namelist())
+        except Exception:  # noqa: BLE001 (text_of says what is wrong with it)
+            return None
+        return None if names & {"[Content_Types].xml", "content.xml", "mimetype"} else _members
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return _msg if "__properties_version1.0".encode("utf-16-le") in data else None
+    head = data[:65536].replace(b"\r\n", b"\n").partition(b"\n\n")[0]
+    fields = {m.lower() for m in re.findall(rb"^([A-Za-z][A-Za-z0-9-]*):", head, re.M)}
+    if re.match(rb"[A-Za-z][A-Za-z0-9-]*:", head) and b"from" in fields and fields & {b"mime-version", b"message-id", b"received"}:
+        return _mail
+    return None
+
+
+def _members(data: bytes, left) -> Iterator[bytes | Unreadable]:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for i in z.infolist():
+            if i.flag_bits & 1:
+                yield Unreadable("password-protected")
+            elif not i.is_dir():
+                with z.open(i) as f:
+                    yield f.read(left() + 1)
+
+
+def _mail(data: bytes, left) -> Iterator[bytes]:
+    import email
+    for part in email.message_from_bytes(data).walk():
+        body = None if part.is_multipart() else part.get_payload(decode=True)
+        if body and part.get_content_maintype() == "text" and not part.get_filename():
+            try:
+                body = body.decode(part.get_content_charset("utf-8"), "replace").encode()
+            except LookupError:                  # a character set that does not exist
+                pass
+        if body:
+            yield body
+
+
+def _msg(data: bytes, left) -> Iterator[bytes]:
+    import olefile
+    with olefile.OleFileIO(io.BytesIO(data)) as ole:
+        paths = ole.listdir()
+        for path in paths:
+            if path[-1] == "__substg1.0_37010102" and path[-2:-1] and path[-2].startswith("__attach"):
+                yield ole.openstream(path).read(left() + 1)
+            elif path[-1] == "__substg1.0_1000001F":
+                yield ole.openstream(path).read(left() + 1).decode("utf-16-le", "replace").encode()
+            elif path[-1] == "__substg1.0_1000001E" or (       # the HTML body only where there is no plain one
+                    path[-1] == "__substg1.0_10130102" and not any(p[:-1] == path[:-1] and p[-1][:16] == "__substg1.0_1000" for p in paths)):
+                yield ole.openstream(path).read(left() + 1)
 
 
 def is_plain(data: bytes) -> bool:

@@ -265,9 +265,9 @@ def test_office_files_through_the_server(server):
 def test_a_file_that_cannot_be_checked_is_shared_and_the_admin_is_told(server):
     c, url = server
     alice = c.create_account("Alice", "finance")
-    archive = make_zip({"notes.txt": "x"})
+    archive = b"Rar!\x1a\x07\x01\0" + bytes(50)
     code, got = call(url, "/documents", ADMIN, "POST", {"doc_id": "P", "title": "P", "roles": ["finance"],
-                                                        "filename": "p.zip", "content_b64": b64(archive)})
+                                                        "filename": "p.rar", "content_b64": b64(archive)})
     assert code == 200 and got["fingerprinted"] is False and "no reader" in got["note"]
     assert c.fetch_file(alice, "P", "s")[2] == archive
     code, got = call(url, "/findings/reported", ADMIN, "POST", {"content_b64": b64(archive), "source": "mail"})

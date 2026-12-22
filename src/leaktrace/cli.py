@@ -175,6 +175,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("notice", help="read the privacy notice, answer it, or withdraw")
     p.add_argument("--server", required=True)
     p.add_argument("--answer", choices=["agreed", "declined", "withdrawn"])
+    p = sub.add_parser("report", help="hand in copies seen elsewhere: files, saved mails, zip archives, or a folder of them "
+                                      "such as a mail or Drive DLP export")
+    p.add_argument("--server", required=True)
+    p.add_argument("--source", required=True, help="where they were seen")
+    p.add_argument("paths", nargs="+", type=Path)
     p = sub.add_parser("scan", help="LeakWatch public scan")
     p.add_argument("--server", required=True)
     p.add_argument("--urls", required=True)
@@ -290,6 +295,23 @@ def _run(a) -> int:
         if a.answer:
             _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", "/notice/answer", {"version": n["version"], "answer": a.answer})
         print("Your answer: " + (a.answer or n["answer"] or "none yet; add --answer agreed or --answer declined"))
+    elif a.cmd == "report":
+        token = os.environ.get("LEAKTRACE_TOKEN") or _token("LEAKTRACE_ADMIN_TOKEN")
+        files = [f for p in a.paths for f in (sorted(p.rglob("*")) if p.is_dir() else [p]) if not f.is_dir()]
+        matched = failed = 0
+        for f in files:
+            try:
+                got = _http(a.server, token, "POST", "/findings/reported",
+                            {"content_b64": base64.b64encode(f.read_bytes()).decode(), "source": a.source})
+            except (OSError, ValueError) as e:      # one bad file must not stop the rest; the server's refusal is one too
+                print(f"{f}: NOT handed in ({e})", file=sys.stderr)
+                failed += 1
+                continue
+            matched += bool(got["matches"])
+            print(f"{f}: {'matches ' + (', '.join(got.get('doc_ids', [])) or 'a protected document') if got['matches'] else 'no match'}"
+                  + (f"; {got['unreadable']}" if "unreadable" in got else ""))
+        print(json.dumps({"files": len(files), "matched": matched, "not_handed_in": failed}))
+        return 1 if failed else 0
     elif a.cmd == "scan":
         from .leakwatch import http_fetch, scan_to_server
         token = _token("LEAKTRACE_ADMIN_TOKEN")

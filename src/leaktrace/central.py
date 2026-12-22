@@ -117,8 +117,8 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import evidence, privacy, testmark
-from .extract import Unreadable, is_plain, text_of
+from . import alerts, evidence, privacy, testmark
+from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .leakwatch import Index
 from .merkle import MerkleLog, verify_inclusion
@@ -281,6 +281,8 @@ class Central:
         self.master_key = master_key   # 32 bytes; wraps each file's own AES-256-GCM key
         self.renewer = renewer         # SLH-DSA; signs evidence renewals (evidence.py)
         self.lock = threading.Lock()
+        self.alert = None              # called with (kind, document, log index) for each new finding: alerts.webhook
+        self._to_alert: list[tuple[str, str, int]] = []
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
         self._refuse_personal_data_in_log()
@@ -328,7 +330,10 @@ class Central:
     def _event(self, kind: str, detail: dict, account_id=None, device_id=None, doc_id=None) -> int:
         salt = secrets.token_bytes(32)
         entry = self._entry(salt, kind, int(self.clock()), account_id, device_id, doc_id, detail)
-        return self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt)
+        index = self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt)
+        if self.alert and kind in alerts.WHERE:
+            self._to_alert.append((kind, doc_id, index))
+        return index
 
     @staticmethod
     def _entry(salt: bytes, kind: str, at: int, account_id, device_id, doc_id, detail: dict) -> bytes:
@@ -340,6 +345,7 @@ class Central:
         with self.lock:
             self.db.begin()
             size = self.log.size
+            self._to_alert.clear()
             try:
                 out = fn()
             except Exception:
@@ -348,6 +354,8 @@ class Central:
                     self.log = self._load_log()
                 raise
             self.db.q("COMMIT")
+            for a in self._to_alert:        # only what is really stored
+                self.alert(*a)
             return out
 
     def verify_log(self) -> bool:
@@ -854,22 +862,36 @@ class Central:
         """A copy somebody saw and handed in (US-21). It goes through the same match as the
         crawler; only its hash is kept. A match is an unattributed finding: the reporter is
         named in the detail, never as the account the finding is about. Returns the documents it
-        matches and, when the file could not be read, why."""
-        why, hits = "", []
-        try:
-            hits = Index.load(self.prints()).match(text_of(content, ocr=True))
-        except Unreadable as e:
-            why = str(e)
+        matches and, when some of it could not be read, why. The files in a mail or archive are
+        compared one by one."""
+        best: dict[str, tuple[float, str]] = {}      # document: (how closely, hash of the file that matched)
+        failed, parts, end = [], inside(content), time.monotonic() + 120
+        index = Index.load(self.prints())
+        for part in parts:
+            try:
+                if isinstance(part, Unreadable):
+                    raise part
+                if time.monotonic() > end:           # photos take seconds each
+                    raise Unreadable("reading it all took too long")
+                for m in index.match(text_of(part, ocr=True)):
+                    best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, hashlib.sha384(part).hexdigest()))
+            except Unreadable as e:
+                failed.append(str(e))
+        why = ", ".join(dict.fromkeys(failed))
+        if failed and len(parts) > 1:
+            why = f"{len(failed)} of the {len(parts)} parts of this file were not read ({why})"
+        hits = sorted(best.items(), key=lambda b: -b[1][0])
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
 
         def go():
             self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}
                         | ({"unreadable": why} if why else {}), account_id=reporter)
-            for m in hits:
-                self._event("finding.reported", {"sha384": sha, "containment": round(m.containment, 3), "source": source,
-                                                 "seen_at": int(self.clock()), "reported_by": reporter}, doc_id=m.doc_id)
+            for doc_id, (close, part_sha) in hits:
+                self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
+                                                 "seen_at": int(self.clock()), "reported_by": reporter}
+                            | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
         self._tx(go)
-        return [m.doc_id for m in hits], why
+        return [doc_id for doc_id, _ in hits], why
 
     def verify_receipt(self, r: Receipt, k: int) -> list[dict]:
         """Every check on a receipt, by name, so a person sees which one failed."""
@@ -1313,11 +1335,14 @@ def central_from_folder(db: str, keys: Path) -> Central:
     import os
 
     from .pqcore import MLDSASigner, SLHDSASigner
-    return Central(db, distributor=MLDSASigner(seed=_seed(keys, "distributor")),
-                   log_signer=MLDSASigner(seed=_seed(keys, "log")),
-                   testmark_key=os.environ.get("LEAKTRACE_TESTMARK_KEY", "").encode() or None,
-                   master_key=_seed(keys, "master"),
-                   renewer=SLHDSASigner(seeds=(_seed(keys, "renewal-1"), _seed(keys, "renewal-2"), _seed(keys, "renewal-3"))))
+    central = Central(db, distributor=MLDSASigner(seed=_seed(keys, "distributor")),
+                      log_signer=MLDSASigner(seed=_seed(keys, "log")),
+                      testmark_key=os.environ.get("LEAKTRACE_TESTMARK_KEY", "").encode() or None,
+                      master_key=_seed(keys, "master"),
+                      renewer=SLHDSASigner(seeds=(_seed(keys, "renewal-1"), _seed(keys, "renewal-2"), _seed(keys, "renewal-3"))))
+    if url := os.environ.get("LEAKTRACE_ALERT_URL", ""):
+        central.alert = alerts.webhook(url)
+    return central
 
 
 def keep_to_times(central: Central, every: float = 86400) -> None:
