@@ -278,7 +278,7 @@ def placed(o, at, turn=0.0, mat=None):
 def picture(objects: dict, path: Path, draft: bool) -> None:
     for o in objects.values():
         o.hide_render = True
-    look = {"entry_out": tinted("#3f8df5", .42), "entry_find": tinted("#ff7a3d", .42), "entry_rest": tinted("#cfd8d2", .5), "ring": tinted("#19c98a", .25, .5)}
+    look = {"entry_out": tinted("#aebab6", .5), "entry_find": tinted("#a57a62", .42), "entry_rest": tinted("#6b7f83", .5), "ring": tinted("#3f918a", .3, .5)}
     kinds = ["entry_rest", "entry_out", "entry_out", "entry_rest", "entry_out", "entry_find", "entry_out", "entry_out", "entry_rest", "entry_out"]
     n = 47
     for i in range(n):

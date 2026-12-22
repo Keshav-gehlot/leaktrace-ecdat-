@@ -173,7 +173,8 @@ def test_a_real_compiler_and_a_real_library(tmp_path):
     if built.returncode:
         pytest.skip("this compiler does not build for Linux")
     got = {(f.path, f.algorithm, f.how) for f in scan(tmp_path) if f.how != "source"}
-    if (tmp_path / "a").read_bytes()[:4] == b"\x7fELF":
+    made = tmp_path / "a"                                                         # Windows writes a.exe instead
+    if made.exists() and made.read_bytes()[:4] == b"\x7fELF":
         assert got == {("a", "SHA-512", "calls"), ("a", "MD5", "calls"), ("libx.so", "SHA-512", "contains"),
                        ("lib.o", "SHA-512", "contains"), ("lib.a!lib.o", "SHA-512", "contains")}
 

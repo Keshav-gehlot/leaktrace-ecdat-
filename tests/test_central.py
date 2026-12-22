@@ -470,3 +470,38 @@ def test_database_with_old_sha256_key_ids_is_refused_with_a_reason(tmp_path, tab
         c.db.q("UPDATE events SET detail=? WHERE idx=?", (json.dumps({**d, "receipt": {**d["receipt"], "key_id": short}}), idx))
     with pytest.raises(CentralError, match="SHA-384"):
         open_central(path)
+
+
+def test_many_requests_at_once(dbpath):
+    """Requests share one database connection: none may disturb another or read half a transaction."""
+    from concurrent.futures import ThreadPoolExecutor
+    central = open_central(dbpath)
+    central.set_policy(POLICY)
+    one = central.create_account("One", "finance")
+    token = central.issue_user_token(one)
+    central.answer_notice(one, None, central.notice(one, None)["version"], "agreed")
+    central.register_document("D", "Title", "some words to be read", ["finance"])
+    srv = make_server(central, ADMIN, port=0, k=1)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    asks = [ask for i in range(12) for ask in (("/log", None, "GET", None), ("/files", token, "GET", None), ("/forensics/records", ADMIN, "GET", None), ("/accounts", ADMIN, "POST", {"name": f"N{i}", "role": "sales"}),
+            ("/forensics/state", ADMIN, "GET", None), ("/log/head", None, "GET", None))]
+    try:
+        with ThreadPoolExecutor(12) as pool:
+            got = list(pool.map(lambda a: call(url, *a), asks))
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert [g[0] for g in got] == [200] * len(asks)
+    assert all(not r["missing"] and not r["holes"] for a, (_, r) in zip(asks, got) if a[0] == "/forensics/records")
+    assert len(central.db.q("SELECT id FROM accounts")) == 13 and central.verify_log()
+    central.db.conn.close()                                 # the database file is gone from under the server
+    if not central.db.pg:
+        srv = make_server(central, ADMIN, port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            status, said = call(f"http://127.0.0.1:{srv.server_address[1]}", "/documents", ADMIN, "GET", None)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        assert status == 500 and "fault" in said["error"]

@@ -31,6 +31,9 @@ Files may be of any type; the ones LeakWatch can recognise again are listed in e
 HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
     GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
+    GET  /forensics/records[?before=N] | /records/<n> | /documents | /graph[?doc=|person=] | /crypto | /cbom | /audit
+                                for the administrator and role "soc": every record with the result of its check (workspaces.py)
+    POST /forensics/check       every check over the whole log; the result is an entry in the log itself
     POST /accounts              {"name", "role", "address"?}  -> {"account_id"}; the address is made from the name if not given
     POST /accounts/<id>/address {"address"}                a person's address in LeakTrace's own mail (mail.py)
     GET  /mail-domain, POST /mail-domain {"domain"}        what the addresses end in
@@ -125,6 +128,7 @@ import sqlite3
 import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -132,7 +136,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, evidence, mail, pins, privacy, testmark
+from . import alerts, evidence, mail, pins, privacy, testmark, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -282,7 +286,9 @@ def db_name(path: str | Path) -> str:
 # --- database: SQLite or PostgreSQL behind the same calls -------------------------
 class _DB:
     def __init__(self, path: str | Path) -> None:
-        self.path, self.in_tx, self.mend = str(path), False, threading.Lock()
+        # one connection for all requests: a call has it alone, and a transaction keeps it to its end,
+        # so nobody reads work that is only half stored
+        self.path, self.in_tx, self.mine = str(path), False, threading.RLock()
         self.pg = self.path.startswith(("postgresql://", "postgres://"))
         if self.pg:
             import psycopg  # optional dependency: pip install -e ".[postgres]"
@@ -309,30 +315,38 @@ class _DB:
             raise DatabaseGone(f"{db_name(self.path)} cannot be reached ({type(e).__name__})") from None
 
     def q(self, sql: str, params: tuple = ()) -> list[tuple]:
+        with self.mine:
+            return self._q(sql, params)
+
+    def _q(self, sql: str, params: tuple) -> list[tuple]:
         if not self.pg:
             cur = self.conn.execute(sql, params)
             return cur.fetchall() if cur.description else []
-        conn, sql = self.conn, sql.replace("?", "%s")
+        sql = sql.replace("?", "%s")
         try:
-            cur = conn.execute(sql, params)
+            cur = self.conn.execute(sql, params)
         except self.gone as e:      # hosted databases close connections that were idle for some minutes
             # anything but a first read may have been stored, so it is not repeated
-            if not conn.closed or self.in_tx or not sql.startswith(("SELECT", "BEGIN")):
+            if not self.conn.closed or self.in_tx or not sql.startswith(("SELECT", "BEGIN")):
                 raise DatabaseGone(f"the database did not answer ({type(e).__name__}); try again") from None
-            with self.mend:
-                if self.conn is conn:       # not yet replaced by another thread
-                    self._connect()
+            self._connect()
             cur = self.conn.execute(sql, params)
         return cur.fetchall() if cur.description else []
 
     def insert(self, sql: str, params: tuple) -> int:
         if self.pg:
             return self.q(sql + " RETURNING id", params)[0][0]
-        return self.conn.execute(sql, params).lastrowid
+        with self.mine:
+            return self.conn.execute(sql, params).lastrowid
 
     def begin(self) -> None:
         # One writer at a time: the log index must match the events row order.
-        self.q("BEGIN" if self.pg else "BEGIN IMMEDIATE")
+        self.mine.acquire()
+        try:
+            self.q("BEGIN" if self.pg else "BEGIN IMMEDIATE")
+        except BaseException:
+            self.mine.release()
+            raise
         self.in_tx = True
         if self.pg:
             self.q("LOCK TABLE events IN EXCLUSIVE MODE")
@@ -340,14 +354,18 @@ class _DB:
     def commit(self) -> None:
         self.q("COMMIT")
         self.in_tx = False
+        self.mine.release()
 
     def rollback(self) -> None:
+        if not self.in_tx:
+            return
         try:
-            if self.in_tx:
-                self.q("ROLLBACK")
+            self.q("ROLLBACK")
         except DatabaseGone:        # the database did it when the connection broke
             pass
-        self.in_tx = False
+        finally:
+            self.in_tx = False
+            self.mine.release()
 
 
 class Central:
@@ -1159,7 +1177,7 @@ class Central:
 
     def witnessed_head(self, k: int) -> tuple[SignedTreeHead, list[Cosignature]]:
         """Largest head that k registered witnesses cosigned."""
-        for (ts,) in self.db.q("SELECT tree_size FROM heads ORDER BY tree_size DESC"):
+        for (ts,) in self.db.q("SELECT tree_size FROM cosignatures GROUP BY tree_size HAVING COUNT(*) >= ? ORDER BY tree_size DESC", (k,)):
             sth, cos = self._stored_head(ts), self.cosignatures(ts)
             if verify_witnessed(sth, self.log_signer.public_key(), cos, self.witness_keys(), k):
                 return sth, cos
@@ -1294,6 +1312,10 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 b = self._body()
                 mail.set_password(central, user, str(b.get("new", "")), str(b.get("old", "")), self._token())
                 return {"saved": True}
+            if parts[:1] == ["forensics"]:
+                if not admin and not (user and central.is_soc(user)):
+                    return (403 if user or dev else 401), {"error": "administrator and SOC team only"}
+                return workspaces.route(central, k, None if admin else user, method, parts[1:], qs)
             if user and parts and parts[0] == "soc":
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
@@ -1439,6 +1461,9 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return self._send(403, {"error": str(e)})
             except (CentralError, ValueError, KeyError, TypeError) as e:
                 return self._send(400, {"error": str(e)})
+            except Exception:       # a fault of the server: say so, and leave the details in its own window
+                traceback.print_exc()
+                return self._send(500, {"error": "the server had a fault; its window says more"})
             if isinstance(out, tuple):
                 return self._send(*out)
             self._send(200, out)

@@ -291,7 +291,7 @@ def test_the_3d_page_loads_scripts_from_this_server_only(tmp_path):
         for path, kind in (("/", "text/html"), ("/3d", "text/html"), ("/three/three.module.min.js", "text/javascript"), ("/three/three.core.min.js", "text/javascript"),
                            ("/three/OrbitControls.js", "text/javascript"), ("/three/loaders/GLTFLoader.js", "text/javascript"), ("/web/anime.umd.min.js", "text/javascript"),
                            ("/web/look.js", "text/javascript"), ("/web/look.css", "text/css"), ("/web/log.glb", "model/gltf-binary"), ("/web/log.webp", "image/webp"),
-                           ("/web/instrument-sans.woff2", "font/woff2")):
+                           ("/web/geist.woff2", "font/woff2")):
             with urllib.request.urlopen(url + path) as r:
                 assert r.headers["Content-Type"].startswith(kind)
                 page[path], csp = r.read(), r.headers["Content-Security-Policy"]
