@@ -1,0 +1,49 @@
+plugins {
+    id("com.android.application")
+    id("com.chaquo.python")
+}
+
+// The app runs the same Python files as the desktop agent; only these are packed.
+val shared = layout.buildDirectory.dir("shared").get().asFile
+copy {
+    from("../../src/leaktrace") {
+        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "privacy.py")
+    }
+    into(File(shared, "leaktrace"))
+}
+
+android {
+    namespace = "org.leaktrace.agent"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "org.leaktrace.agent"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.1"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    buildTypes {
+        // Signed with the build machine's debug key: good for installing by hand, not for a store.
+        release { signingConfig = signingConfigs.getByName("debug") }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // Google Play restricts all-files access; this app is installed by the organisation, not from Play.
+    lint { disable += "ScopedStorage" }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"        // the device link needs TLS with pre-shared keys (network.py)
+        pip {
+            install("pypdf>=6")
+            install("olefile>=0.47")
+            install("xlrd>=2.0.2")
+            install("access-parser==0.0.6")
+        }
+    }
+    sourceSets { getByName("main") { srcDir(shared) } }
+}

@@ -1,0 +1,147 @@
+"""Drive the desktop agent the way a person does, against a real `leaktrace start` server.
+
+    python scripts/desktop_e2e.py OUT [--agent PROGRAM] [--server PROGRAM]
+
+Types the enrolment code and presses the buttons with real key presses, saves a screenshot of
+every step in OUT, and asks the server what it received. Without --agent/--server the source is
+run. Linux needs xdotool and ImageMagick (and Xvfb without a screen), Windows PowerShell only.
+Everything happens in throw-away folders. On Windows the sign-in entry of the current user is
+written and removed again, so do not run it where the real app is installed.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+TITLE = "LeakTrace Agent"
+TEXT = " ".join(f"clause {i} the supplier shall deliver item {i * 7} before week {i % 50}" for i in range(120))
+
+
+def ps(script: str) -> None:
+    subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, timeout=60)
+
+
+def keys(*names: str, text: str = "") -> None:
+    """Send key presses (Tab, Return) or type text into the agent's window."""
+    if os.name == "nt":
+        send = text or "".join({"Tab": "{TAB}", "Return": "{ENTER}"}[n] for n in names)
+        ps(f"$w = New-Object -ComObject WScript.Shell; if (-not $w.AppActivate('{TITLE}')) {{ throw 'no window' }}; "
+           f"Start-Sleep -Milliseconds 400; $w.SendKeys('{send}')")
+        return
+    win = subprocess.run(["xdotool", "search", "--name", f"^{TITLE}$"], check=True, capture_output=True, text=True).stdout.split()[-1]
+    subprocess.run(["xdotool", "windowfocus", "--sync", win], check=True)
+    subprocess.run(["xdotool", "type", "--delay", "4", text] if text else ["xdotool", "key", "--delay", "80", *names], check=True)
+
+
+def shot(path: Path) -> None:
+    if os.name == "nt":
+        ps("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+           "$i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); "
+           f"$i.Save('{path}')")
+    else:
+        subprocess.run(["import", "-window", "root", str(path)], check=True)
+
+
+def wait(what: str, test, seconds: float = 60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        got = test()
+        if got:
+            print("PASS", what, flush=True)
+            return got
+        time.sleep(0.5)
+    raise SystemExit(f"FAIL {what}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--agent", type=Path)
+    ap.add_argument("--server", type=Path)
+    ap.add_argument("--plain", action="store_true", help="enrol over http on 127.0.0.1 (for a Python older than 3.13)")
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp())
+    me = tmp / "me"
+    for d in ("Downloads", "Documents"):
+        (me / d).mkdir(parents=True)
+    env = os.environ | {"HOME": str(me), "USERPROFILE": str(me), "LOCALAPPDATA": str(me / "local"),
+                        "XDG_CONFIG_HOME": str(me / "cfg"), "PYTHONUNBUFFERED": "1"}
+    server = [str(a.server.resolve())] if a.server else [sys.executable, "-m", "leaktrace"]
+    agent = [str(a.agent.resolve())] if a.agent else [sys.executable, "-m", "leaktrace.device_app"]
+    srv = subprocess.Popen([*server, "start", "--no-browser", "--home", str(tmp / "server"), "--port", "0", "--device-port", "0"],
+                           stdout=subprocess.PIPE, text=True, env=os.environ | {"PYTHONUNBUFFERED": "1"})
+    app = None
+    try:
+        url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
+        admin = srv.stdout.readline().split(": ", 1)[1].strip()
+
+        def api(path, body=None):
+            req = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Authorization": f"Bearer {admin}"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read())
+        api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
+        alice = api("/accounts", {"name": "Alice"})["account_id"]
+        api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
+        (me / "Downloads" / "copy of contract.txt").write_text("Fwd: see below\n" + TEXT, encoding="utf-8")
+        (me / "Documents" / "shopping.txt").write_text("milk bread eggs " * 30, encoding="utf-8")
+        got = api("/devices", {"account_id": alice, "label": "test laptop"})
+        code = got.get("code", "")
+        if a.plain:
+            import base64
+            code = base64.urlsafe_b64encode(json.dumps({"u": [url], "t": got["token"]}).encode()).decode().rstrip("=")
+
+        def events(kind):
+            return [e["detail"] for e in api(f"/accounts/{alice}/timeline") if e["kind"] == kind]
+        app = subprocess.Popen(agent, env=env)
+        time.sleep(8 if a.agent else 3)
+        shot(a.out / "1-code.png")
+        keys(text=code)
+        keys("Return")
+        time.sleep(4)
+        shot(a.out / "2-notice.png")
+        if events("finding.device") or events("notice.answered"):
+            raise SystemExit("FAIL something was recorded before the person agreed")
+        print("PASS nothing is recorded while the notice is on the screen", flush=True)
+        keys("Tab", "Return")                       # from "I do not agree" to "I am 18 or older and I agree"
+        wait("the server has the agreement", lambda: [d for d in events("notice.answered") if d["answer"] == "agreed"])
+        time.sleep(2)
+        keys("Return")                              # "Check now": also on battery
+        found = wait("the background process reports the copy", lambda: events("finding.device"), 90)
+        if [f["path"] for f in found] != ["Downloads/copy of contract.txt"]:
+            raise SystemExit(f"FAIL wrong findings: {found}")
+        time.sleep(3)
+        shot(a.out / "3-running.png")
+        app.terminate()                             # closing the window must not stop the checks
+        app.wait(20)
+        (me / "Documents" / "second copy.txt").write_text(TEXT + " end", encoding="utf-8")
+        (me / "local" / "LeakTraceAgent" if os.name == "nt" else me / ".local/share/LeakTraceAgent").joinpath("check-now").touch()
+        wait("checks go on without the window", lambda: len(events("finding.device")) == 2, 90)
+        app = subprocess.Popen(agent, env=env)
+        time.sleep(8 if a.agent else 3)
+        keys("Tab", "Tab", "Tab", "Return")         # "Stop and withdraw"
+        wait("the server has the withdrawal", lambda: [d for d in events("notice.answered") if d["answer"] == "withdrawn"])
+        time.sleep(3)
+        shot(a.out / "4-stopped.png")
+        (me / "Downloads" / "third copy.txt").write_text(TEXT + " more", encoding="utf-8")
+        time.sleep(8)
+        if len(events("finding.device")) != 2:
+            raise SystemExit("FAIL something was recorded after the withdrawal")
+        print("PASS nothing is recorded after the withdrawal\nALL PASS", flush=True)
+    except BaseException:
+        shot(a.out / "failed.png")
+        raise
+    finally:
+        for p in (app, srv):
+            if p:
+                p.terminate()
+
+
+if __name__ == "__main__":
+    main()

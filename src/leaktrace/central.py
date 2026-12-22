@@ -32,8 +32,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
     GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
     POST /accounts              {"name", "role"}           -> {"account_id"}
-    POST /devices               {"account_id", "label"}    -> {"device_id", "token", "code"?} (shown once; the code
-                                is what the person pastes into the app)
+    POST /devices               {"account_id", "label"}    -> {"device_id", "token", "code"?, "qr"?} (shown once; the code
+                                is what the person pastes into the app, "qr" the same as rows of 0 and 1)
     POST /devices/<id>/revoke
     POST /documents             {"doc_id", "title", "text" | "content_b64" + "filename", "roles": [...]}
                                 -> {"registered", "fingerprinted", "note"}; note says why LeakWatch cannot find copies of it
@@ -107,6 +107,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import privacy, testmark
@@ -1081,7 +1082,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             if method == "POST" and parts == ["devices"]:
                 did, tok = central.enrol_device(int(b.get("account_id", 0)), str(b.get("label", "")))
                 code = central.enrolment_code(did, tok)
-                return {"device_id": did, "token": tok} | ({"code": code} if code else {})
+                if not code:
+                    return {"device_id": did, "token": tok}
+                code = "leaktrace:" + code
+                rows = ["".join("1" if x else "0" for x in row) for row in segno.make(code, error="l").matrix]
+                return {"device_id": did, "token": tok, "code": code, "qr": rows}
             if method == "POST" and parts == ["privacy", "policy"]:
                 return {"warnings": central.set_policy(b)}
             if method == "POST" and len(parts) == 3 and parts[:2] == ["privacy", "requests"]:

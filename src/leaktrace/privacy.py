@@ -76,7 +76,7 @@ def notice(p: dict) -> dict:
             "a restart. The check happens on the device. Files that do not match stay there and are not reported.",
             "When you open a protected document through LeakTrace, that is recorded."]),
         ("What is recorded", [
-            "Your name, your role and the name you give this device.",
+            "Your name, your role and the name given to this device.",
             "Each protected document you open or are refused, and when.",
             "For each matching file: its name and folder, a fingerprint (hash) of the file, which protected document it "
             "matches and how closely, and when it was found.",

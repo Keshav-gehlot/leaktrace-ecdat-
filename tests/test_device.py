@@ -77,7 +77,7 @@ def test_withdrawing_stops_everything_at_once_even_offline(net):
     c, alice, code, app, down = net
     app.agree(app.enrol(code)["version"])
     good = app.cfg["urls"]
-    app._save(urls=["https://127.0.0.1:9"], url="")
+    app._save(urls=["https://127.0.0.1:9"])
     (down / "new.txt").write_text("Fwd: " + synthetic_doc(1))
     assert app.check([down], **FAST)["state"] == "offline"
     assert app.stop() is False                                            # the server could not be told yet
@@ -207,3 +207,78 @@ def test_start_opens_both_listeners_and_the_code_works(tmp_path):
     finally:
         p.terminate()
         p.wait(10)
+
+
+def test_the_background_process_never_undoes_a_withdrawal(net):
+    """The window and the background process are two processes with their own copy of the settings."""
+    _, _, code, window, _ = net
+    window.agree(window.enrol(code)["version"])
+    background = Device(window.home)
+    assert background.agreed
+    window.stop()
+    background._save(unsent="")
+    assert not background.agreed and not Device(window.home).agreed
+
+
+def test_a_cycle_with_a_time_limit_is_continued_by_the_next(net):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    assert app.check([down], limit=0, **FAST)["last"]["read"] == 0
+    assert app.check([down], **FAST)["last"]["read"] == 2 and len(found(c, alice)) == 1
+
+
+# --- desktop app: what surrounds the window (the window itself is driven in scripts/desktop_e2e.py) ---
+def test_background_process_runs_once_and_ends_after_withdrawal(net, monkeypatch):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    monkeypatch.setattr(desk, "TICK", 0.01)
+    monkeypatch.setattr(desk, "lowest_priority", lambda: None)
+    monkeypatch.setattr(desk, "on_battery", lambda: True)
+    monkeypatch.setattr(desk, "default_roots", lambda: [down])
+    t = threading.Thread(target=desk.background, args=(app.home,))
+    t.start()
+    try:
+        for _ in range(500):
+            if app.status().get("state") == "waiting for mains power":
+                break
+            t.join(0.01)
+        assert found(c, alice) == []                                      # on battery nothing is read
+        assert desk.background(app.home) == 0                             # a second one leaves at once
+        (app.home / "check-now").touch()                                  # the person asked: battery or not
+        for _ in range(500):
+            if found(c, alice):
+                break
+            t.join(0.01)
+        assert len(found(c, alice)) == 1
+    finally:
+        Device(app.home).stop()
+        t.join(10)
+    assert not t.is_alive()
+
+
+def test_sign_in_entry_is_added_and_removed(tmp_path, monkeypatch):
+    import leaktrace.device_app as desk
+    cmd = ["C:\\My Programs\\LeakTrace-Agent.exe" if sys.platform == "win32" else "/opt/my apps/LeakTrace-Agent", "--background"]
+    if sys.platform == "win32":
+        import winreg
+
+        def entry():
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+                try:
+                    return winreg.QueryValueEx(k, "LeakTrace Agent")[0]
+                except FileNotFoundError:
+                    return ""
+        if entry():
+            pytest.skip("the real app is installed here")
+    else:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+
+        def entry():
+            return "".join(p.read_text() for p in tmp_path.rglob("*leaktrace*agent*") if p.is_file())
+    desk.autostart(True, cmd)
+    assert cmd[0] in entry() and "--background" in entry()
+    desk.autostart(False, cmd)
+    desk.autostart(False, cmd)
+    assert entry() == ""

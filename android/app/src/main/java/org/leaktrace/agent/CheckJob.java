@@ -1,0 +1,81 @@
+package org.leaktrace.agent;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The background check: about once an hour, also after a restart, and when the person presses "Check now". */
+public class CheckJob extends JobService {
+    static final int HOURLY = 1, NOW = 2;
+    private static final int ACTIVE = 1, NEW_NOTICE = 2;
+    private static final Object ONE_AT_A_TIME = new Object();
+
+    static void start(Context c) {
+        ComponentName me = new ComponentName(c, CheckJob.class);
+        c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(HOURLY, me)
+                .setPeriodic(60 * 60 * 1000L).setPersisted(true)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).build());
+        note(c, ACTIVE, "LeakTrace is active", "It checks Download and Documents for copies of protected documents.", true);
+    }
+
+    static void now(Context c) {
+        c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(NOW, new ComponentName(c, CheckJob.class))
+                .setMinimumLatency(0).setOverrideDeadline(0).build());
+    }
+
+    static void stop(Context c) {
+        c.getSystemService(JobScheduler.class).cancelAll();
+        c.getSystemService(NotificationManager.class).cancelAll();
+    }
+
+    @Override
+    public boolean onStartJob(JobParameters p) {
+        new Thread(() -> {
+            synchronized (ONE_AT_A_TIME) {
+                String state = "";
+                try {
+                    JSONObject arg = new JSONObject().put("roots", Core.folders(this)).put("now", p.getJobId() == NOW);
+                    JSONObject got = Core.call(this, "check", arg.toString());
+                    if (got.getBoolean("ok")) state = got.getJSONObject("value").optString("state");
+                } catch (JSONException e) {
+                    throw new IllegalStateException(e);
+                }
+                if (state.equals("notice changed")) {
+                    stop(this);
+                    note(this, NEW_NOTICE, "The privacy notice has changed", "LeakTrace checks nothing until you have read it. Tap to read.", false);
+                } else if (state.equals("stopped") || state.equals("removed by the organisation")) {
+                    stop(this);
+                } else {
+                    note(this, ACTIVE, "LeakTrace is active", "It checks Download and Documents for copies of protected documents.", true);
+                }
+            }
+            jobFinished(p, false);
+        }, "leaktrace-check").start();
+        return true;
+    }
+
+    @Override
+    public boolean onStopJob(JobParameters p) {
+        return false;       // the next hourly run goes on where this one ended
+    }
+
+    private static void note(Context c, int id, String title, String text, boolean standing) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        m.createNotificationChannel(new NotificationChannel("state", "LeakTrace state",
+                standing ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        m.notify(id, new Notification.Builder(c, "state").setSmallIcon(R.drawable.note).setContentTitle(title)
+                .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open).setOngoing(standing).setAutoCancel(!standing).build());
+    }
+}

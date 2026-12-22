@@ -1,0 +1,167 @@
+"""Drive the Android app on an emulator or phone the way a person does, against a real `leaktrace start`.
+
+    python scripts/android_e2e.py APP.apk OUT
+
+Needs adb with one connected emulator (10.0.2.2 is this computer as the emulator sees it) and
+Python 3.13. Types the code, answers the notice, gives the file permission in the system's own
+settings, checks what the server received, restarts the device, and withdraws. Screenshots go to OUT.
+"""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from desktop_e2e import TEXT, wait
+
+APP = "org.leaktrace.agent"
+
+
+def adb(*args: str, check: bool = True) -> str:
+    return subprocess.run(["adb", *args], check=check, capture_output=True, text=True, timeout=300).stdout
+
+
+def nodes() -> list[ET.Element]:
+    for _ in range(5):
+        out = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False)
+        if "<hierarchy" in out:
+            return list(ET.fromstring(out[out.index("<?xml"):out.rindex(">") + 1]).iter("node"))
+        time.sleep(1)
+    return []
+
+
+def find(label: str = "", cls: str = ""):
+    for n in nodes():
+        if (not label or label.lower() in n.get("text", "").lower()) and n.get("class", "").endswith(cls):
+            return n
+    return None
+
+
+def tap(label: str = "", cls: str = "", scroll: bool = True) -> None:
+    for i in range(12):
+        n = find(label, cls)
+        if n is not None:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(1.5)
+            return
+        if scroll and i > 2:
+            adb("shell", "input", "swipe", "300", "900", "300", "500")
+        time.sleep(1)
+    raise SystemExit(f"FAIL no {label or cls!r} on the screen: {[n.get('text') for n in nodes() if n.get('text')]}")
+
+
+def shot(path: Path) -> None:
+    with path.open("wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=False, timeout=60)
+
+
+def push(name: str, text: str, folder: str = "Download") -> None:
+    p = Path(tempfile.mkdtemp()) / "f.txt"
+    p.write_text(text, encoding="utf-8")
+    adb("push", str(p), f"/sdcard/{folder}/{name}")
+
+
+def booted() -> bool:
+    return adb("shell", "getprop", "sys.boot_completed", check=False).strip() == "1"
+
+
+def main(apk: str, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    srv = subprocess.Popen([sys.executable, "-u", "-m", "leaktrace", "start", "--no-browser", "--home", tempfile.mkdtemp(), "--port", "0",
+                            "--device-port", "0", "--address", "10.0.2.2"], stdout=subprocess.PIPE, text=True)
+    try:
+        url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
+        admin = srv.stdout.readline().split(": ", 1)[1].strip()
+
+        def api(path, body=None):
+            req = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Authorization": f"Bearer {admin}"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read())
+        api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
+        alice = api("/accounts", {"name": "Alice"})["account_id"]
+        api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
+        code = api("/devices", {"account_id": alice, "label": "test phone"})["code"]
+
+        def events(kind):
+            return [e["detail"] for e in api(f"/accounts/{alice}/timeline") if e["kind"] == kind]
+
+        def answers():
+            return [d["answer"] for d in events("notice.answered")]
+        push("copy.txt", "Fwd: see below\n" + TEXT)
+        push("shopping.txt", "milk bread eggs " * 30)
+        adb("install", "-r", apk)
+        adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+        tap(cls="EditText")
+        adb("shell", "input", "text", code)
+        shot(out / "1-code.png")
+        tap("Continue", "Button")
+        wait("the notice pops up", lambda: find("I do not agree") is not None, 60)
+        shot(out / "2-notice.png")
+        adb("shell", "input", "keyevent", "BACK")
+        time.sleep(1)
+        if find("I do not agree") is None or answers() or events("finding.device"):
+            raise SystemExit("FAIL the notice can be skipped, or something was recorded before the answer")
+        print("PASS the notice cannot be skipped and nothing is recorded meanwhile", flush=True)
+        tap("I am 18 or older and I agree")
+        wait("the server has the agreement", lambda: answers() == ["agreed"])
+        if find("Allow", "Button") is not None and find("Allow access to files") is None:
+            tap("Allow", "Button", scroll=False)            # Android's own question about notifications
+        tap("Allow access to files", "Button")
+        shot(out / "3-permission.png")
+        tap(cls="Switch")
+        adb("shell", "input", "keyevent", "BACK")
+        wait("the app says it is active", lambda: find("LeakTrace is active") is not None)
+        tap("Check now", "Button")
+        found = wait("the phone reports the copy", lambda: events("finding.device"), 120)
+        if [f["path"] for f in found] != ["Download/copy.txt"]:
+            raise SystemExit(f"FAIL wrong findings: {found}")
+        time.sleep(4)
+        shot(out / "4-active.png")
+
+        def background(what: str, count: int) -> None:
+            def ran() -> bool:
+                adb("shell", "cmd", "jobscheduler", "run", "-f", APP, "1", check=False)
+                time.sleep(5)
+                return len(events("finding.device")) == count
+            wait(what, ran, 180)
+        adb("shell", "input", "keyevent", "HOME")
+        push("second.txt", TEXT + " end", "Documents")
+        background("the background job reports a copy with the app closed", 2)
+        adb("reboot")
+        time.sleep(20)
+        adb("wait-for-device")
+        wait("the phone has restarted", booted, 240)
+        time.sleep(25)
+        push("third.txt", TEXT + " third")
+        background("the background job is still there after a restart, without opening the app", 3)
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        time.sleep(2)
+        shot(out / "5-notification.png")
+        adb("shell", "cmd", "statusbar", "collapse")
+        adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+        tap("Stop and withdraw", "Button")
+        wait("the server has the withdrawal", lambda: answers()[-1] == "withdrawn")
+        wait("the app says it is not running", lambda: find("LeakTrace is not running") is not None)
+        shot(out / "6-stopped.png")
+        push("fourth.txt", TEXT + " fourth")
+        answer = subprocess.run(["adb", "shell", "cmd", "jobscheduler", "run", "-f", APP, "1"], capture_output=True, text=True, timeout=60)
+        time.sleep(8)
+        if len(events("finding.device")) != 3 or "Could not find job" not in answer.stdout + answer.stderr:
+            raise SystemExit(f"FAIL still active after the withdrawal: {answer.stdout}{answer.stderr}")
+        print("PASS the job is gone and nothing is recorded after the withdrawal\nALL PASS", flush=True)
+    except BaseException:
+        shot(out / "failed.png")
+        (out / "logcat.txt").write_text(adb("logcat", "-d", "-t", "3000", check=False), encoding="utf-8")
+        raise
+    finally:
+        srv.terminate()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], Path(sys.argv[2]))

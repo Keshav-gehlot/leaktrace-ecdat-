@@ -30,7 +30,7 @@ from .agent import Agent
 from .leakwatch import Index
 from .network import client_context
 
-DEFAULT_DIRS = ["Downloads", "Documents", "Desktop", "Dropbox", "OneDrive", "Google Drive"]
+DEFAULT_DIRS = ["Downloads", "Documents", "Desktop", "Dropbox", "OneDrive*", "Google Drive"]     # * as in "OneDrive - Company"
 
 
 class Refused(Exception):
@@ -44,7 +44,7 @@ class Refused(Exception):
 def read_code(code: str) -> dict:
     """The enrolment code an administrator hands out: server addresses, device name, link key, token."""
     try:
-        raw = "".join(code.split())
+        raw = "".join(code.split()).removeprefix("leaktrace:")
         d = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
         out = {"urls": [str(u).rstrip("/") for u in d["u"]], "token": str(d["t"]), "id": str(d.get("i", "")),
                "key": str(d.get("k", ""))}
@@ -83,7 +83,8 @@ def request(url: str, enrolment: dict, method: str, path: str, body: dict | None
 
 
 class Device:
-    """State in one folder: device.json (enrolment and answer), checked.json, queue.jsonl, status.json."""
+    """State in one folder: device.json (enrolment and answer), notice.json, address.json, status.json,
+    checked.json, queue.jsonl."""
 
     def __init__(self, home: str | Path) -> None:
         self.home = Path(home)
@@ -105,7 +106,7 @@ class Device:
         os.replace(tmp, self.home / name)
 
     def _save(self, **changes) -> None:
-        self.cfg |= changes
+        self.cfg = self._read("device.json") | changes      # the other process may have written since: keep its answer
         self._write("device.json", self.cfg)
 
     @property
@@ -121,15 +122,15 @@ class Device:
     def call(self, method: str, path: str, body: dict | None = None) -> dict:
         """Ask the server, at the address that worked last time first."""
         last: Exception = OSError("this device is not enrolled")
-        urls = self.cfg.get("urls", [])
-        for u in sorted(urls, key=lambda x: x != self.cfg.get("url")):
+        best = self._read("address.json").get("url")
+        for u in sorted(self.cfg.get("urls", []), key=lambda x: x != best):
             try:
                 out = request(u, self.cfg, method, path, body)
             except OSError as e:
                 last = e
                 continue
-            if u != self.cfg.get("url"):
-                self._save(url=u)
+            if u != best:
+                self._write("address.json", {"url": u})
             return out
         raise OSError(f"cannot reach the LeakTrace server ({last})")
 
@@ -137,8 +138,8 @@ class Device:
     def enrol(self, code: str) -> dict:
         """Take the code and fetch the notice; nothing is checked yet."""
         self.cfg = read_code(code) | {"agreed": ""}
-        notice = self.notice()
-        self._save()
+        notice = self.notice()          # a code that leads nowhere is not kept
+        self._write("device.json", self.cfg)
         return notice
 
     def notice(self) -> dict:
@@ -158,7 +159,7 @@ class Device:
         self._save(agreed="", unsent=answer)
         for name in ("queue.jsonl", "checked.json"):
             (self.home / name).unlink(missing_ok=True)
-        self._status(state="stopped")
+        self.note(state="stopped")
         return self._tell_stopped()
 
     def _tell_stopped(self) -> bool:
@@ -178,7 +179,8 @@ class Device:
         self.call("POST", "/me/requests", {"kind": kind, "text": text})
 
     # --- the background cycle ---
-    def _status(self, **now) -> dict:
+    def note(self, **now) -> dict:
+        """What the window shows about the background process."""
         s = self._read("status.json") | {"at": int(time.time())} | now
         self._write("status.json", s)
         return s
@@ -187,23 +189,24 @@ class Device:
         return self._read("status.json")
 
     def check(self, roots: list[str | Path], power: Callable[[], bool | None] | None = None,
-              sleep: Callable[[float], None] = time.sleep) -> dict:
-        """One background cycle. Files already checked against the same documents are not read again."""
+              sleep: Callable[[float], None] = time.sleep, limit: float = float("inf")) -> dict:
+        """One background cycle. Files already checked against the same documents are not read again, so a
+        cycle that ends after `limit` seconds is continued by the next one."""
         if not self.agreed:
             self._tell_stopped()
-            return self._status(state="stopped")
+            return self.note(state="stopped")
         try:
             prints = self.call("GET", "/prints")
         except Refused as e:
             if e.needs_notice:          # the organisation changed the notice: ask again, check nothing meanwhile
                 self._save(agreed="")
-                return self._status(state="notice changed")
+                return self.note(state="notice changed")
             if e.status == 401:
                 self._save(agreed="")
-                return self._status(state="removed by the organisation")
-            return self._status(state=f"server refused: {e}")
+                return self.note(state="removed by the organisation")
+            return self.note(state=f"server refused: {e}")
         except OSError as e:
-            return self._status(state="offline", why=str(e))
+            return self.note(state="offline", why=str(e))
         digest = hashlib.sha256(json.dumps(prints, sort_keys=True).encode()).hexdigest()
         old = self._read("checked.json")
         sent = set(old.get("sent", []))
@@ -221,8 +224,9 @@ class Device:
             sent.add(key)
             return True
 
+        end = time.monotonic() + limit
         agent = Agent(Index.load(prints), self.home / "queue.jsonl", [Path(r) for r in roots], sleep=sleep, upload=upload,
-                      go_on=lambda: self.agreed,
+                      go_on=lambda: self.agreed and time.monotonic() < end,
                       seen={k: tuple(v) for k, v in old.get("seen", {}).items()} if old.get("prints") == digest else {})
         if power is not None:
             agent.power = power
@@ -230,13 +234,13 @@ class Device:
         if not self.agreed:              # withdrawn while this cycle ran
             for name in ("queue.jsonl", "checked.json"):
                 (self.home / name).unlink(missing_ok=True)
-            return self._status(state="stopped")
+            return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
         total = self.status().get("found", 0) + stats["findings"]
-        return self._status(state="waiting for mains power" if stats.get("skipped_battery") else "running",
+        return self.note(state="waiting for mains power" if stats.get("skipped_battery") else "running",
                             last=stats, found=total, why="")
 
 
 def default_roots(home: Path | None = None) -> list[Path]:
     home = home or Path.home()
-    return [home / d for d in DEFAULT_DIRS if (home / d).is_dir()]
+    return [p for d in DEFAULT_DIRS for p in sorted(home.glob(d)) if p.is_dir()]

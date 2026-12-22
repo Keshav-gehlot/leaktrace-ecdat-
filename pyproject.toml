@@ -9,7 +9,7 @@ description = "LeakTrace + ECDAT research prototype: verifiable document-release
 requires-python = ">=3.10"
 # ML-DSA and ML-KEM (FIPS 203/204) from cryptography, checked on 50.0.1 and 51.0.1;
 # SLH-DSA (FIPS 205) from slh-dsa, pinned: one maintainer, LGPL-3.0, checked against NIST ACVP vectors
-dependencies = ["cryptography>=50", "slh-dsa==0.2.5", "pypdf>=6", "olefile>=0.47", "xlrd>=2.0.2", "access-parser==0.0.6"]
+dependencies = ["cryptography>=50", "slh-dsa==0.2.5", "pypdf>=6", "olefile>=0.47", "xlrd>=2.0.2", "access-parser==0.0.6", "segno>=1.6"]
 
 [project.scripts]
 leaktrace = "leaktrace.cli:main"

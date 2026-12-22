@@ -9,3 +9,8 @@ release/
 *.db
 leaktrace-keys/
 leaktrace-witness/
+.gradle/
+android/local.properties
+*.apk
+*.keystore
+shots/

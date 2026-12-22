@@ -1,0 +1,79 @@
+# Builds the programs people run and checks each one the way a person uses it.
+name: Build apps
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, name: Windows}
+          - {os: ubuntu-22.04, name: Linux}
+          - {os: macos-latest, name: macOS}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -e ".[dev]" "pyinstaller>=6.22"
+      - run: python scripts/build_apps.py
+      - name: The built server passes its own end-to-end check
+        shell: bash
+        run: ./release/leaktrace smoke
+      - name: A person uses the built agent (Windows)
+        if: runner.os == 'Windows'
+        run: python scripts/desktop_e2e.py shots --agent release/LeakTrace-Agent.exe --server release/leaktrace.exe
+      - name: A person uses the built agent (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb xdotool imagemagick
+          xvfb-run -a -s "-screen 0 900x700x24" python scripts/desktop_e2e.py shots --agent release/LeakTrace-Agent --server release/leaktrace
+      - name: Pack the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          python -m pytest -q
+          cd release && rm -rf LeakTrace-Agent && zip -qry LeakTrace-Agent-macOS.zip LeakTrace-Agent.app && rm -rf LeakTrace-Agent.app
+      - uses: actions/upload-artifact@v4
+        with: {name: "LeakTrace-${{ matrix.name }}", path: release/, if-no-files-found: error}
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'macOS'
+        with: {name: "screenshots-${{ matrix.name }}", path: shots/, if-no-files-found: ignore}
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.14.3"}
+      - run: gradle -p android --no-daemon assembleRelease
+      - run: mkdir -p release && cp android/app/build/outputs/apk/release/app-release.apk release/LeakTrace-Agent.apk
+      - uses: actions/upload-artifact@v4
+        with: {name: LeakTrace-Android, path: release/, if-no-files-found: error}
+      - run: pip install -e .
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: A person uses the app on an emulated phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: python scripts/android_e2e.py release/LeakTrace-Agent.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: screenshots-Android, path: shots/, if-no-files-found: ignore}
