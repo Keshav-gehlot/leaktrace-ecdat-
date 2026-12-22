@@ -84,12 +84,18 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/anchor.py` | hash chain over tree heads + pins from before a break (W3); backdated re-signed records refused |
 | `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; codeword must match what the recipient signed; computed bound on naming an innocent; segments from several dealers |
 | `leaktrace/embedding.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5): not adopted, not reviewed, no watermark |
-| `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`; no OCR. Used by the server, the agent and the public scan |
+| `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`. Used by the server, the agent and the public scan; saved mails (.eml, .msg) and zips are opened only when somebody hands them in |
+| `leaktrace/ocr.py` | text in PNG, JPEG and scanned PDFs through the Tesseract program, if installed; server and public scan only, never on people's devices |
 | `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams) and, for tables, pairs of values in one row in any order; public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
+| `leaktrace/device.py`, `device_app.py`, `network.py` | the device app around the agent: enrolment code, notice first, background process, stop and withdraw; window for Windows, Linux and macOS; TLS 1.3 with a key per device (needs Python 3.13) |
+| `android/` | the Android app (Chaquopy, same Python code; hourly job; Download and Documents only) |
+| `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
+| `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
+| `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) for a new finding, without personal data |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
 | `leaktrace/console.html` | web console served at `/` by central.py (admin, person, SOC, receipt check) |
-| `leaktrace/cli.py` | `leaktrace` command; `leaktrace start` = server + console in one step; `scripts/build_windows.ps1` builds release/leaktrace.exe |
+| `leaktrace/cli.py` | `leaktrace` command; `leaktrace start` = server + console in one step; `keys` and `open --keys` = opens signed by the person; `report` hands in files; `scripts/build_apps.py` builds the programs, `.github/workflows/build.yml` builds and drives them on Windows, Linux, macOS and an Android emulator |
 | `leaktrace/testmark.py` | TEST-ONLY per-person invisible mark |
 | `leaktrace/demo.py` | Review 1 demo: release → log → witnesses → key release, 9 refused attacks, ECDAT self-scan |
 | `ecdat/` | source scanner (Python, C/C++, Java, Go), seeded ground truth, signed CycloneDX 1.6 CBOM |
@@ -98,17 +104,18 @@ Central server roles: **admin** (env `LEAKTRACE_ADMIN_TOKEN`) manages accounts, 
 documents, roles; **person tokens** open files their role allows (every open a signed receipt,
 every refusal logged); **role `soc`** gets `/soc/*` routes (alerts, timelines,
 identify, integrity; read-only except adding case notes), every SOC lookup logged on the analyst's own timeline; **device tokens**
-for agents. API list: docstring at the top of `central.py`.
+for agents. API list: docstring at the top of `central.py`. People and devices get 403 `needs_notice`
+until they agreed to the current privacy notice; a policy change is a new version and asks again.
 
 ## 6. How to run and test
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (367 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (462 on 22 Dec 2026)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
-First-time setup and PowerShell/scheduled-task steps: WINDOWS.md. Full manual walkthrough
+Built programs (exe, apk) without Python: docs/INSTALL.md. First-time setup and PowerShell/scheduled-task steps: WINDOWS.md. Full manual walkthrough
 (server, people, sharing, SOC, agent, public scan, test-only identify): TESTING.md.
 CI (.github/workflows/ci.yml): Python 3.10/3.12/3.13/3.14 on Linux, Windows, and the central
 tests on PostgreSQL 16. Push to main only when CI is green.
@@ -125,15 +132,15 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   such shifts, slides and small tables hold few of them: `scripts/format_capacity.py`); design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
-- **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal
-  records and anchor pins stored by the central server and witnesses; real NIST IR 8547
-  deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
-- **Product:** OCR for scans and screenshots; Android work-profile agent; key store instead of seed files; key request and
-  inventory screens in the console; mail/Drive DLP adapter (US-21).
+- **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); anchor pins
+  collected from outside the server; real NIST IR 8547 deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
+- **Product:** programs signed by a known publisher; key store instead of seed files; key request screen in the
+  console; whole mailboxes and live mail/Drive connections (would need a new notice); notice in Indian
+  languages and a lawyer's review of it; the app tried on real phones and a real Mac.
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".
 - **Blocked on Keshav:** faculty acceptance; an applied cryptographer to review the
-  non-frameability proof; Android build + test phone for the mobile agent.
+  non-frameability proof; a real phone to try the Android app on.
 
 ## 8. Rules
 - Never commit secrets, keys, `.env`, `leaktrace-keys/`, `*.db`, raw/private data.
