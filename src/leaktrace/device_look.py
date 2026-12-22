@@ -1,5 +1,5 @@
-"""The look and the motion of the desktop app: colours for light and dark, rounded buttons and fields,
-the drawn seal, and one animation loop with easing curves from pytweening.
+"""The look and the motion of the desktop app: colours for dark (the normal look) and light, rounded buttons
+and fields, the drawn mark and seal, and one animation loop with easing curves from pytweening.
 
 Tk draws hard, stepped curves on Windows and Linux. Corners and the seal are therefore small pictures
 whose edge pixels are mixed here. Every button works with Tab, Return and Space. When a person has
@@ -16,13 +16,13 @@ import time
 import tkinter as tk
 from tkinter import font, ttk
 
-import darkdetect
 import pytweening
 
-LIGHT = {"bg": "#f1f4ef", "card": "#ffffff", "lift": "#f6f8f4", "press": "#e7ece4", "ink": "#0e1913", "soft": "#506058", "line": "#dce3d9", "edge": "#87958c",
-         "accent": "#08704d", "on": "#ffffff", "tint": "#e0f2e9", "bad": "#b0241b"}
-DARK = {"bg": "#0a0e0c", "card": "#111714", "lift": "#18201c", "press": "#212b26", "ink": "#e9f1ec", "soft": "#9aaba1", "line": "#2b3731", "edge": "#5f7067",
-        "accent": "#3ddc97", "on": "#04160d", "tint": "#12291f", "bad": "#ff9486"}
+# Obsidian Evidence, as in web/look.css. fill carries white text, accent and copper are for signs and outlines.
+DARK = {"bg": "#101719", "card": "#192326", "lift": "#243236", "press": "#344448", "ink": "#f0f1eb", "soft": "#b6c0bd", "line": "#2b3a3e", "edge": "#64736f",
+        "fill": "#397c78", "over": "#2f6b67", "on": "#ffffff", "accent": "#55a69b", "tint": "#1e3536", "copper": "#c18b65", "bad": "#c66f70"}
+LIGHT = {"bg": "#eceee8", "card": "#ffffff", "lift": "#f4f5f1", "press": "#e0e4dd", "ink": "#101719", "soft": "#43524f", "line": "#d3d9d1", "edge": "#7a8985",
+         "fill": "#397c78", "over": "#2b6662", "on": "#ffffff", "accent": "#2b6661", "tint": "#dcebe7", "copper": "#8a5333", "bad": "#a24446"}
 TICK, BAR = ((.31, .52), (.45, .66), (.70, .37)), ((.34, .5), (.66, .5))
 
 
@@ -71,16 +71,16 @@ def seal_map(size: int, glyph) -> list[tuple[float, float, float, float]]:
 class Look:
     """Colours, fonts and the animation loop of one window."""
 
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, light: bool = False) -> None:
         self.root, self.calm = root, wants_calm()
         self.scale = max(1.0, root.winfo_fpixels("1i") / 96) if os.name == "nt" else 1.0
-        self.dark = bool(darkdetect.isDark())
-        self.c = DARK if self.dark else LIGHT
+        self.c = LIGHT if light else DARK
         have = set(font.families(root))
         face = next((f for f in ("Segoe UI Variable Text", "Segoe UI", "SF Pro Text", ".AppleSystemUIFont", "Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans") if f in have), font.nametofont("TkDefaultFont").actual("family"))
         head = next((f for f in ("Segoe UI Variable Display", "SF Pro Display") if f in have), face)
+        fixed = next((f for f in ("Cascadia Mono", "Consolas", "SF Mono", "Menlo", "JetBrains Mono", "DejaVu Sans Mono", "Ubuntu Mono") if f in have), font.nametofont("TkFixedFont").actual("family"))
         n = 13 if sys.platform == "darwin" else 10
-        self.text, self.bold, self.small, self.big = (face, n), (face, n, "bold"), (face, n - 1), (head, round(n * 1.8), "bold")
+        self.text, self.bold, self.small, self.big, self.data = (face, n), (face, n, "bold"), (face, n - 1), (head, round(n * 1.7), "bold"), (fixed, n)
         self.corners: dict = {}
         self.maps: dict = {}
         self.style()
@@ -108,11 +108,36 @@ class Look:
             root.option_add(f"*TCombobox*Listbox.{k}", v)
         if os.name == "nt":                                         # a dark title bar for a dark window
             root.update_idletasks()
-            on = ctypes.c_int(self.dark)
+            on = ctypes.c_int(self.c is DARK)
             try:
                 ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(ctypes.windll.user32.GetParent(root.winfo_id())), 20, ctypes.byref(on), 4)
             except (OSError, AttributeError):
                 pass
+
+    def repaint(self, light: bool) -> None:
+        """Change between dark and light in place: the open page and what was typed in it stay."""
+        old, self.c = self.c, LIGHT if light else DARK
+        # surfaces and text apart: the background of one look is the text colour of the other
+        under, words = ({old[k]: self.c[k] for k in ks} for ks in (("bg", "card", "lift", "press"), ("ink", "soft", "accent", "bad")))
+        self.style()
+
+        def go(w) -> None:
+            for o, new in (("background", under), ("foreground", words), ("insertbackground", words)):
+                try:
+                    w[o] = new.get(str(w[o]), w[o])
+                except tk.TclError:                                 # ttk widgets take theirs from style()
+                    pass
+            if isinstance(w, ttk.Treeview):
+                w.tag_configure("over", background=self.c["lift"])
+            if isinstance(w, ttk.Combobox):                         # its list was coloured when it was made
+                self.root.tk.call(str(self.root.tk.call("ttk::combobox::PopdownWindow", w)) + ".f.l", "configure", "-background", self.c["card"], "-foreground", self.c["ink"],
+                                  "-selectbackground", self.c["tint"], "-selectforeground", self.c["ink"])
+            if hasattr(w, "paint"):
+                w.paint()
+            for x in w.winfo_children():
+                go(x)
+        for x in self.root.winfo_children():                        # the window itself is coloured by style()
+            go(x)
 
     # --- motion ---
     def run(self, ms: float, step, ease=pytweening.easeOutQuint, then=None, wait: float = 0) -> None:
@@ -178,22 +203,64 @@ class Look:
         flat = [shades[int(15 * max(a if (b - turn) % 1 <= ring else 0, c if d <= mark else 0))] for a, b, c, d in px]
         image.put(" ".join("{" + " ".join(flat[i:i + size]) + "}" for i in range(0, size * size, size)))
 
+    def mark(self, image: tk.PhotoImage, back: str, ring: float = 1) -> None:
+        """LeakTrace's own mark: a piece of evidence in copper inside its sealed ring."""
+        size, rows = image.width(), []
+        px = self.maps.setdefault((size, BAR), None) or seal_map(size, BAR)
+        self.maps[size, BAR] = px
+        for y in range(size):
+            row = []
+            for x in range(size):
+                u, v, (a, b, *_) = (x + .5) / size - .5, (y + .5) / size - .5, px[y * size + x]
+                paper = min(1.0, max(0.0, .5 - max(abs(u) - .15, abs(v) - .1875, (u - v - .2625) / math.sqrt(2)) * size))      # one corner is cut off
+                row.append(mix(mix(back, self.c["accent"], a if b <= ring else 0), self.c["copper"], paper))
+            rows.append("{" + " ".join(row) + "}")
+        image.put(" ".join(rows))
+
+
+class Seal(tk.Label):
+    """The large seal of a page: it draws itself, then breathes slowly while LeakTrace runs."""
+
+    def __init__(self, look: Look, parent, on: bool) -> None:
+        n = look.px(60)
+        self.look, self.on, self.image = look, on, tk.PhotoImage(master=parent, width=n, height=n)
+        super().__init__(parent, image=self.image, bg=parent["bg"], bd=0)
+        look.run(850, lambda t: self.draw(min(1, t * 1.6), max(0, t * 2.2 - 1.2) or -1), ease=pytweening.easeInOutCubic, then=self.breathe)
+
+    def draw(self, ring: float = 1, sign: float = 1, faint: float = 0) -> None:
+        if self.winfo_exists():
+            c = self.look.c
+            self.look.seal(self.image, TICK if self.on else BAR, mix(c["accent" if self.on else "edge"], c["bg"], faint), c["bg"], ring, sign)
+
+    paint = draw
+
+    def breathe(self) -> None:
+        if self.winfo_exists() and self.on and not self.look.calm:
+            self.look.run(1800, lambda t: self.draw(faint=.38 * (1 - abs(2 * t - 1))), ease=pytweening.easeInOutSine, then=lambda: self.look.root.after(1400, self.breathe))
+
 
 class Button(tk.Canvas):
     """kind: "main", "quiet" or "danger"."""
 
     def __init__(self, look: Look, parent, text: str, command, kind: str = "quiet") -> None:
-        c = look.c
         super().__init__(parent, height=look.px(40), bg=parent["bg"], highlightthickness=0, bd=0, takefocus=1, cursor="hand2")
-        self.look, self.command, self.on, self.busy, self.lit, self.down, self.back, self.here = look, command, True, False, 0.0, False, parent["bg"], False
-        self.fill, self.over, self.ink, self.edge = {"main": (c["accent"], mix(c["accent"], c["on"], .16), c["on"], c["accent"]), "quiet": (c["card"], c["press"], c["ink"], c["edge"]),
-                                                     "danger": (c["card"], mix(c["card"], c["bad"], .12), c["bad"], c["edge"])}[kind]
+        self.look, self.command, self.kind, self.on, self.busy, self.lit, self.down, self.here = look, command, kind, True, False, 0.0, False, False
+        self.colours()
         self.label = self.create_text(0, 0, font=look.bold, fill=self.ink)
         self.wheel = None
         self.set(text=text)
         for e, f in (("<Enter>", lambda _: self.light(1)), ("<Leave>", lambda _: self.light(0)), ("<ButtonPress-1>", lambda _: self.press(True)), ("<ButtonRelease-1>", self.release),
                      ("<Return>", lambda _: self.key()), ("<space>", lambda _: self.key()), ("<FocusIn>", lambda _: self.focused(True)), ("<FocusOut>", lambda _: self.focused(False)), ("<Configure>", lambda _: self.draw())):
             self.bind(e, f)
+
+    def colours(self) -> None:
+        c, self.back = self.look.c, self["bg"]
+        self.fill, self.over, self.ink, self.edge = {"main": (c["fill"], c["over"], c["on"], c["fill"]), "quiet": (c["card"], c["press"], c["ink"], c["edge"]),
+                                                     "danger": (c["card"], mix(c["card"], c["bad"], .12), c["bad"], c["edge"])}[self.kind]
+
+    def paint(self) -> None:
+        self.colours()
+        self.draw()
 
     def set(self, text: str | None = None, on: bool | None = None, busy: bool | None = None) -> None:
         if text is not None:
@@ -224,12 +291,11 @@ class Button(tk.Canvas):
         if w < 4:
             return
         fill = mix(self.fill, self.over, self.lit) if self.on else mix(self.fill, self.back, .55)
+        self.delete("ring")
         if self.here:                                               # a second outline around the button
-            look.box(self, w, h, look.px(11), self.back, look.c["accent"], self.back)
+            look.box(self, w, h, look.px(9), self.back, look.c["accent"], self.back)
             self.itemconfig("box", tags="ring")
-        else:
-            self.delete("ring")
-        look.box(self, w, h, look.px(9), fill, self.edge if self.on else look.c["line"], self.back, look.px(3) + (1 if self.down else 0))
+        look.box(self, w, h, look.px(6), fill, self.edge if self.on else look.c["line"], self.back, look.px(3) + (1 if self.down else 0))
         self.tag_lower("ring")
         self.itemconfig(self.label, fill=fill if self.busy else self.ink if self.on else look.c["soft"])
         self.coords(self.label, w / 2, h / 2 + (1 if self.down else 0))
@@ -276,8 +342,8 @@ class Card(tk.Canvas):
 
     def __init__(self, look: Look, parent, pad: int = 12, field: bool = False) -> None:
         super().__init__(parent, bg=parent["bg"], highlightthickness=0, bd=0, takefocus=0)
-        self.look, self.pad, self.back, self.edge = look, look.px(pad), parent["bg"], look.c["edge" if field else "line"]
-        self.now, self.field, self.item = self.edge, field, None
+        self.look, self.pad, self.field, self.item = look, look.px(pad), field, None
+        self.now = self.edge
         self.bind("<Configure>", lambda _: self.draw())
 
     def put(self, w: tk.Widget, grow: bool = False) -> tk.Widget:
@@ -293,6 +359,14 @@ class Card(tk.Canvas):
             w.bind("<FocusOut>", lambda _: self.glow(self.edge), add=True)
         return w
 
+    @property
+    def edge(self) -> str:
+        return self.look.c["edge" if self.field else "line"]
+
+    def paint(self) -> None:
+        self.now = self.edge
+        self.draw()
+
     def glow(self, to: str) -> None:
         start = self.now
 
@@ -305,7 +379,7 @@ class Card(tk.Canvas):
         w, h = self.winfo_width(), self.winfo_height()
         if w < 30 or h < 24:
             return
-        self.look.box(self, w, h, self.look.px(11), self.look.c["card"], self.now, self.back)
+        self.look.box(self, w, h, self.look.px(8), self.look.c["card"], self.now, self["bg"])
         if self.item:
             self.itemconfig(self.item, width=w - 2 * self.pad, **({} if self.grow else {"height": h - 2 * self.pad}))
 
@@ -315,7 +389,10 @@ class Progress(tk.Canvas):
 
     def __init__(self, look: Look, parent) -> None:
         super().__init__(parent, height=look.px(3), bg=look.c["press"], highlightthickness=0, bd=0, takefocus=0)
-        self.bar, self.at = self.create_rectangle(0, 0, 0, 9, fill=look.c["accent"], width=0), 0.0
+        self.look, self.bar, self.at = look, self.create_rectangle(0, 0, 0, 9, fill=look.c["accent"], width=0), 0.0
+
+    def paint(self) -> None:
+        self.itemconfig(self.bar, fill=self.look.c["accent"])
 
     def set(self, part: float) -> None:
         self.at = part

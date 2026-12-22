@@ -92,7 +92,7 @@ public class CheckJob extends JobService {
         m.createNotificationChannel(new NotificationChannel("state", "LeakTrace state",
                 standing ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        m.notify(id, new Notification.Builder(c, "state").setSmallIcon(R.drawable.note).setContentTitle(title)
+        m.notify(id, new Notification.Builder(c, "state").setSmallIcon(R.drawable.note).setColor(c.getColor(R.color.fill)).setContentTitle(title)
                 .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open).setOngoing(standing).setAutoCancel(!standing).build());
     }

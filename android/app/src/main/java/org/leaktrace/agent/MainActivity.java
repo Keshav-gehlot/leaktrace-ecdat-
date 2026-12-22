@@ -3,7 +3,9 @@ package org.leaktrace.agent;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -15,12 +17,20 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.format.DateUtils;
 import android.text.format.Formatter;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -31,7 +41,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -45,7 +57,10 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::refresh;
+    private Ui ui;
     private LinearLayout page;
+    private ScrollView scroll;
+    private int parts;              // views on this page so far: they come in one after the other
     private TextView message;
     private AlertDialog dialog;
     private String shown = "";
@@ -54,14 +69,60 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        ui = new Ui(this);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        page.setPadding(pad, pad, pad, pad);
-        ScrollView scroll = new ScrollView(this);
+        page.setPadding(ui.px(20), ui.px(4), ui.px(20), ui.px(28));
+        scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
         scroll.addView(page);
-        setContentView(scroll);
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.addView(head());
+        all.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(all);
         clean();
+    }
+
+    /** Dark is the normal look. A light one can be chosen, whatever the phone's own setting is. */
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Configuration c = new Configuration();
+        c.fontScale = 0;                    // not decided here: the person's own text size stays
+        c.uiMode = light(base) ? Configuration.UI_MODE_NIGHT_NO : Configuration.UI_MODE_NIGHT_YES;
+        applyOverrideConfiguration(c);
+    }
+
+    private static boolean light(Context c) {
+        return c.getSharedPreferences("look", MODE_PRIVATE).getBoolean("light", false);
+    }
+
+    private View head() {
+        LinearLayout h = new LinearLayout(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setPadding(ui.px(20), ui.px(8), ui.px(8), ui.px(4));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.mark);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        h.addView(mark);
+        TextView name = ui.dress(new TextView(this), 15.5f, R.color.ink, 600);
+        name.setText("LeakTrace");
+        name.setPadding(ui.px(10), 0, 0, 0);
+        h.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        boolean light = light(this);
+        ImageButton turn = new ImageButton(this, null, android.R.attr.borderlessButtonStyle);
+        turn.setImageResource(light ? R.drawable.dark : R.drawable.light);
+        turn.setContentDescription(light ? "Dark colours" : "Light colours");
+        turn.setMinimumWidth(ui.px(48));
+        turn.setMinimumHeight(ui.px(48));
+        turn.setOnClickListener(v -> {
+            if (shown.startsWith("mail")) { say("Go back from the mail first."); return; }      // a page made anew would lose what was written
+            getSharedPreferences("look", MODE_PRIVATE).edit().putBoolean("light", !light).apply();
+            recreate();
+        });
+        h.addView(turn);
+        return h;
     }
 
     @Override
@@ -91,9 +152,9 @@ public class MainActivity extends Activity {
                 if (isDestroyed()) return;
                 try {
                     if (got.getBoolean("ok")) then.run(got.opt("value"));
-                    else say(got.optString("error"));
+                    else wrong(got.optString("error"));
                 } catch (JSONException e) {
-                    say(e.toString());
+                    wrong(e.toString());
                 }
             });
         });
@@ -120,36 +181,60 @@ public class MainActivity extends Activity {
         if (shown.equals(name)) return false;
         shown = name;
         page.removeAllViews();
-        text(title).setTextSize(22);
+        parts = 0;
+        scroll.scrollTo(0, 0);
+        TextView t = ui.dress(new TextView(this), 25, R.color.ink, 600);
+        t.setText(title);
+        Ui.heading(t);
+        add(t, 10);
         return true;
     }
 
+    private void add(View v, int above) {
+        page.addView(v, ui.wide(above));
+        ui.enter(v, parts++);
+    }
+
     private TextView text(String s) {
-        TextView t = new TextView(this);
+        TextView t = ui.dress(new TextView(this), 15, R.color.soft, 400);
         t.setText(s);
-        t.setTextSize(16);
-        t.setPadding(0, 0, 0, 24);
-        page.addView(t);
+        add(t, 8);
         return t;
     }
 
-    private Button button(String label, Runnable onClick) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
+    private Button button(CharSequence label, Runnable onClick) { return button(label, false, onClick); }
+
+    /** first: the one step a page is there for. */
+    private Button button(CharSequence label, boolean first, Runnable onClick) {
+        Button b = ui.button(label, first);
         b.setOnClickListener(v -> {
             // on a small screen the keyboard would cover the message that follows
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(), 0);
             say("");
             onClick.run();
         });
-        page.addView(b);
+        add(b, 8);
         return b;
     }
 
-    private void say(String s) {
+    /** The line that says what is going on, or what went wrong. */
+    private TextView line() {
+        TextView t = text("");
+        t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        t.setCompoundDrawablePadding(ui.px(8));
+        return t;
+    }
+
+    private void say(String s) { say(s, false); }
+
+    private void wrong(String s) { say(s, true); }
+
+    private void say(String s, boolean wrong) {
         if (message == null) return;
         message.setText(s);
+        message.setTextColor(getColor(wrong ? R.color.bad : R.color.soft));
+        message.setCompoundDrawablesRelativeWithIntrinsicBounds(wrong && !s.isEmpty() ? R.drawable.wrong : 0, 0, 0, 0);
+        if (wrong) ui.shake(message);
         if (!s.isEmpty()) message.post(() -> message.requestRectangleOnScreen(new Rect(0, 0, message.getWidth(), message.getHeight())));
     }
 
@@ -157,51 +242,61 @@ public class MainActivity extends Activity {
         if (!begin("code", "Connect this phone")) return;
         text("Paste the enrolment code your administrator gave you. You will read the terms and privacy notice next. "
                 + "Nothing is checked or recorded before you agree to it.");
-        EditText code = new EditText(this);
-        code.setHint("Enrolment code");
+        EditText code = ui.field("Enrolment code");
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        ui.data(code);                      // after the input type, which sets a typeface of its own
         code.setMaxLines(5);
-        page.addView(code);
-        button("Continue", () -> {
+        add(code, 14);
+        button("Continue", true, () -> {
             say("Connecting…");
             ask("enrol", code.getText().toString(), v -> { say(""); newCode = false; showNotice((JSONObject) v); });
         });
-        message = text("");
+        message = line();
     }
 
     /** The pop-up: it stays until one of the two answers is pressed. */
     private void showNotice(JSONObject n) throws JSONException {
         if (dialog != null && dialog.isShowing()) return;
         String version = n.getString("version");
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        TextView body = new TextView(this);
-        body.setText(n.getString("text"));
-        body.setTextSize(16);
-        body.setPadding(pad, pad / 2, pad, pad / 2);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(body);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        dialog = new AlertDialog.Builder(this).setTitle(n.getString("title")).setView(box).setCancelable(false).create();
+        box.setPadding(ui.px(20), ui.px(18), ui.px(20), ui.px(16));
+        TextView title = ui.dress(new TextView(this), 20, R.color.ink, 600);
+        title.setText(n.getString("title"));
+        Ui.heading(title);
+        box.addView(title);
+        View far = new View(this);                      // how much of the notice has been read
+        far.setBackgroundColor(getColor(R.color.accent));
+        far.setPivotX(0);
+        far.setScaleX(0);
+        LinearLayout.LayoutParams thin = ui.wide(12);
+        thin.height = ui.px(2);
+        box.addView(far, thin);
+        TextView body = ui.dress(new TextView(this), 15, R.color.soft, 400);
+        body.setText(n.getString("text"));
+        body.setPadding(0, ui.px(12), 0, ui.px(12));
+        ScrollView words = new ScrollView(this);
+        words.addView(body);
+        words.setOnScrollChangeListener((v, x, y, ox, oy) -> far.setScaleX(Math.min(1, (float) y / Math.max(1, body.getHeight() - words.getHeight()))));
+        box.addView(words, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        dialog = new AlertDialog.Builder(this).setView(box).setCancelable(false).create();
         answer(box, n.getString("decline"), () -> stop("declined"));
         answer(box, n.getString("agree"), () -> ask("agree", version, v -> {
             CheckJob.start(this);
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
             refresh();
         }));
+        ui.enter(box, 0);
         dialog.show();
     }
 
     /** Both answers look the same and are always whole: a dialog's own buttons are cut off on a narrow screen. */
     private void answer(LinearLayout box, String label, Runnable then) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
+        Button b = ui.button(label, false);
         b.setSingleLine(true);
         b.setOnClickListener(v -> { dialog.dismiss(); then.run(); });
-        box.addView(b);
+        box.addView(b, ui.wide(8));
     }
 
     private void stop(String answer) {
@@ -217,19 +312,20 @@ public class MainActivity extends Activity {
     private void showStopped() {
         CheckJob.stop(this);
         if (!begin("stopped", "LeakTrace is not running")) return;
+        seal(false);
         text("Nothing on this phone is checked or recorded. You can uninstall the app now.");
         text("What was recorded before is kept for the time in the notice, unless you ask for it to be erased.");
         button("Read the notice again", () -> ask("notice", "", v -> showNotice((JSONObject) v)));
         mine();
         button("Use another code", () -> { newCode = true; refresh(); });
-        message = text("");
+        message = line();
     }
 
     private void showPermission() {
         if (!begin("permission", "One more step")) return;
         text("Android asks separately before an app may read files in Download and Documents. The permission is called "
                 + "\"All files access\". LeakTrace opens only those two folders.");
-        button("Allow access to files", () -> {
+        button("Allow access to files", true, () -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
             } else {
@@ -237,33 +333,46 @@ public class MainActivity extends Activity {
             }
         });
         button("Stop and withdraw", () -> stop("withdrawn"));
-        message = text("");
+        message = line();
     }
 
-    private TextView state;
+    private final Map<String, TextView> facts = new HashMap<>();
+
+    private void seal(boolean on) {
+        LinearLayout.LayoutParams p = ui.wide(12);
+        p.width = p.height = ui.px(60);
+        page.addView(new Ui.Seal(this, on), p);
+    }
 
     private void showStatus(JSONObject s) {
         if (begin("status", "LeakTrace is active")) {
-            text("For: " + s.optString("for") + "\nFolders: Download, Documents");
-            state = text("");
+            seal(true);
+            LinearLayout card = ui.card();
+            facts.clear();
+            for (String f : new String[] {"For", "Folders", "State", "Last check", "Files read last time", "Matching files reported"}) facts.put(f, ui.fact(card, f));
+            for (String f : new String[] {"Last check", "Files read last time", "Matching files reported"}) ui.data(facts.get(f));
+            facts.get("For").setText(s.optString("for"));
+            facts.get("Folders").setText("Download, Documents");
+            add(card, 16);
             String notice = s.optString("notice");
-            mail = button("Mail", () -> showMail("inbox", null));
+            mail = button("Mail", true, () -> showMail("inbox", null));
             button("Check now", () -> { CheckJob.now(this); say("A check was asked for. The state above changes when it ends."); });
             button("Read the notice", () -> read("Terms and privacy notice", notice));
             mine();
             button("Stop and withdraw", () -> stop("withdrawn"));
-            message = text("");
+            message = line();
             CheckJob.start(this);
         }
         JSONObject now = s.optJSONObject("status"), last = now == null ? null : now.optJSONObject("last");
         long at = now == null ? 0 : now.optLong("at");
-        state.setText("State: " + (now == null ? "" : now.optString("state", "waiting for the first check"))
-                + "\nLast check: " + (at == 0 ? "not yet" : DateUtils.formatDateTime(this, at * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME))
-                + "\nFiles read in the last check: " + (last == null ? 0 : last.optInt("read"))
-                + "\nMatching files reported so far: " + (now == null ? 0 : now.optInt("found"))
-                + (now != null && !now.optString("why").isEmpty() ? "\n" + now.optString("why") : ""));
+        String state = now == null ? "" : now.optString("state", "waiting for the first check"), why = now == null ? "" : now.optString("why");
+        ui.change(facts.get("State"), (state.isEmpty() ? "" : Character.toUpperCase(state.charAt(0)) + state.substring(1)) + (why.isEmpty() ? "" : ". " + why));
+        ui.change(facts.get("Last check"), at == 0 ? "not yet" : DateUtils.formatDateTime(this, at * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
+        ui.change(facts.get("Files read last time"), String.valueOf(last == null ? 0 : last.optInt("read")));
+        ui.change(facts.get("Matching files reported"), String.valueOf(now == null ? 0 : now.optInt("found")));
         int unread = now == null ? 0 : now.optInt("unread");
-        mail.setText(unread == 0 ? "Mail" : "Mail (" + unread + " new)");
+        String label = unread == 0 ? "Mail" : "Mail (" + unread + " new)";
+        if (!label.contentEquals(mail.getText())) mail.setText(label);
         main.postDelayed(tick, 2000);
     }
 
@@ -313,9 +422,10 @@ public class MainActivity extends Activity {
         box = which;
         boolean inbox = which.equals("inbox");
         mailPage("list", inbox ? "Inbox" : "Sent");
-        button("Write a message", () -> write("", ""));
+        button("Write a message", true, () -> write("", ""));
         button(inbox ? "Show sent messages" : "Show inbox", () -> showMail(inbox ? "sent" : "inbox", null));
-        message = text("Fetching…");
+        message = line();
+        say("Fetching…");
         CheckJob.mailSeen(this);
         String here = shown;
         ask("mail", which + (before == null ? "" : "&before=" + before), v -> {
@@ -327,9 +437,13 @@ public class MainActivity extends Activity {
                 JSONObject m = all.getJSONObject(i);
                 String who = inbox ? m.getJSONObject("from").getString("name") : people(m.getJSONArray("to"), false);
                 int files = m.getJSONArray("files").length();
-                Button b = button((m.getBoolean("unread") ? "New: " : "") + subject(m) + "\n" + who + ", " + when(this, m)
-                        + (files == 0 ? "" : ", " + files + (files == 1 ? " file" : " files")), () -> open(m.optInt("id")));
-                b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                SpannableStringBuilder row = new SpannableStringBuilder(m.getBoolean("unread") ? "New: " : "");
+                row.setSpan(new ForegroundColorSpan(getColor(R.color.glow)), 0, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int second = row.append(subject(m)).append("\n").length();
+                row.append(who).append(", ").append(when(this, m)).append(files == 0 ? "" : ", " + files + (files == 1 ? " file" : " files"));
+                row.setSpan(new ForegroundColorSpan(getColor(R.color.soft)), second, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                row.setSpan(new RelativeSizeSpan(.88f), second, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                button(row, () -> open(m.optInt("id"))).setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             }
             if (all.length() == 100) button("Older messages", () -> showMail(which, all.optJSONObject(99).optLong("id")));
             button("Back", this::home);
@@ -352,7 +466,9 @@ public class MainActivity extends Activity {
             JSONObject m = (JSONObject) v, from = m.getJSONObject("from");
             mailPage("message", subject(m));
             text("From: " + people(new JSONArray().put(from), true) + "\nTo: " + people(m.getJSONArray("to"), true) + "\nSent: " + when(this, m));
-            text(m.getString("text")).setTextIsSelectable(true);
+            TextView words = text(m.getString("text"));
+            words.setTextColor(getColor(R.color.ink));
+            words.setTextIsSelectable(true);
             JSONArray files = m.getJSONArray("files");
             for (int i = 0; i < files.length(); i++) {
                 JSONObject f = files.getJSONObject(i);
@@ -360,9 +476,9 @@ public class MainActivity extends Activity {
                 if (f.getBoolean("protected")) text("Holds a protected document. Saving it is recorded like opening the document.");
                 if (!f.getString("note").isEmpty()) text("Not checked for protected documents: " + f.getString("note") + ".");
             }
-            message = text("");
+            message = line();
             String re = m.getString("subject");
-            button("Reply", () -> write(from.optString("address"), re.toLowerCase().startsWith("re:") ? re : "Re: " + re));
+            button("Reply", true, () -> write(from.optString("address"), re.toLowerCase().startsWith("re:") ? re : "Re: " + re));
             button("Delete", () -> new AlertDialog.Builder(this).setMessage("Delete this message from your mail?").setNegativeButton("Keep", null)
                     .setPositiveButton("Delete", (d, w) -> ask("mail_delete", String.valueOf(id), x -> showMail(box, null))).show());
             button("Back", () -> showMail(box, null));
@@ -395,9 +511,9 @@ public class MainActivity extends Activity {
             files.setText(s);
         };
         button("Remove the files", () -> { clean(); listAttached.run(); });
-        message = text("");
+        message = line();
         Button[] send = new Button[1];
-        send[0] = button("Send", () -> {
+        send[0] = button("Send", true, () -> {
             try {
                 JSONArray paths = new JSONArray();
                 for (File f : attached) paths.put(f.getPath());
@@ -410,7 +526,7 @@ public class MainActivity extends Activity {
                     main.post(() -> {
                         if (isDestroyed()) return;
                         send[0].setEnabled(true);
-                        if (!got.optBoolean("ok")) { say(got.optString("error")); return; }     // what was written stays
+                        if (!got.optBoolean("ok")) { wrong(got.optString("error")); return; }     // what was written stays
                         clean();
                         showMail("sent", null);
                     });
@@ -423,11 +539,10 @@ public class MainActivity extends Activity {
     }
 
     private EditText field(String hint, String value, int type) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
+        EditText e = ui.field(hint);
         e.setInputType(type);
         e.setText(value);
-        page.addView(e);
+        add(e, 8);
         return e;
     }
 
@@ -522,7 +637,13 @@ public class MainActivity extends Activity {
     }
 
     private void read(String title, String body) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("Close", null)
+        TextView words = ui.dress(new TextView(this), 14.5f, R.color.soft, 400);
+        words.setText(body);
+        words.setTextIsSelectable(true);
+        words.setPadding(ui.px(24), ui.px(12), ui.px(24), ui.px(12));
+        ScrollView long_ = new ScrollView(this);
+        long_.addView(words);
+        new AlertDialog.Builder(this).setTitle(title).setView(long_).setPositiveButton("Close", null)
                 .setNeutralButton("Share a copy", (d, w) -> startActivity(Intent.createChooser(
                         new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body), title))).show();
     }

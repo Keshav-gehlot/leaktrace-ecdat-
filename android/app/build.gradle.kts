@@ -7,7 +7,8 @@ plugins {
 val shared = layout.buildDirectory.dir("shared").get().asFile
 copy {
     from("../../src/leaktrace") {
-        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py")
+        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py",
+                "web/LICENSES.txt")          // of the fonts and icons in res/
     }
     into(File(shared, "leaktrace"))
 }
@@ -33,6 +34,10 @@ android {
     }
     // Google Play restricts all-files access; this app is installed by the organisation, not from Play.
     lint { disable += "ScopedStorage" }
+}
+
+dependencies {
+    implementation("androidx.dynamicanimation:dynamicanimation:1.1.0")      // springs for touch and pages (Ui.java)
 }
 
 chaquopy {

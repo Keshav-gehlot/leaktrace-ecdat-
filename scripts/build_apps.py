@@ -19,9 +19,10 @@ SRC = ROOT / "src" / "leaktrace"
 
 
 def build(name: str, entry: Path, *options: str) -> None:
+    icon = ROOT / "scripts" / ("icon.icns" if sys.platform == "darwin" else "icon.ico")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name, "--distpath", str(ROOT / "release"),
                     "--workpath", str(ROOT / "build" / "pyinstaller"), "--specpath", str(ROOT / "build" / "pyinstaller"),
-                    "--paths", str(ROOT / "src"), *options, str(entry)], check=True)
+                    "--paths", str(ROOT / "src"), "--icon", str(icon), *options, str(entry)], check=True)
 
 
 def main() -> None:

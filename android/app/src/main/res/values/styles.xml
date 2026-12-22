@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="App" parent="android:Theme.Material.Light">
-        <item name="android:colorPrimary">#0b6b4b</item>
-        <item name="android:colorPrimaryDark">#084f37</item>
-        <item name="android:colorAccent">#0b6b4b</item>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/fill</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:textColorHighlight">@color/ripple</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:alertDialogTheme">@style/Pop</item>
+    </style>
+    <style name="Pop" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/glow</item>
+        <item name="android:windowBackground">@drawable/pop</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorAlertDialogListItem">@color/ink</item>
+        <item name="android:fontFamily">@font/geist</item>
     </style>
 </resources>

@@ -139,8 +139,8 @@ class Window:
         self.dev = Device(home)
         self.root = tk.Tk()
         self.root.title("LeakTrace Agent")
-        self.look = look.Look(self.root)
-        self.c, px = self.look.c, self.look.px
+        self.look = look.Look(self.root, light=(home / "light").exists())
+        px = self.look.px
         self.root.geometry(f"{px(780)}x{px(610)}")
         self.root.minsize(px(700), px(540))
         self.turn = 0                   # counts the pages shown, so a late answer does not replace a newer page
@@ -150,7 +150,12 @@ class Window:
         self.mark = tk.PhotoImage(master=self.root, width=px(26), height=px(26))
         tk.Label(bar, image=self.mark, bg=self.c["bg"], bd=0).pack(side="left")
         tk.Label(bar, text="LeakTrace", font=self.look.bold, bg=self.c["bg"], fg=self.c["ink"]).pack(side="left", padx=px(9))
-        self.look.run(700, lambda t: self.look.seal(self.mark, look.BAR, self.c["accent"], self.c["bg"], t, t))
+        self.look.run(700, lambda t: self.look.mark(self.mark, self.c["bg"], t))
+        self.icon = tk.PhotoImage(master=self.root, width=64, height=64)
+        self.look.mark(self.icon, look.DARK["bg"])
+        self.root.iconphoto(True, self.icon)
+        self.other = look.Button(self.look, bar, "Dark colours" if self.c is look.LIGHT else "Light colours", self.turn_light)
+        self.other.pack(side="right")
         self.stage = tk.Frame(self.root, bg=self.c["bg"])
         self.stage.pack(fill="both", expand=True, padx=px(28), pady=(px(12), px(22)))
         self.page = tk.Frame(self.stage, bg=self.c["bg"])
@@ -163,6 +168,17 @@ class Window:
             self.ask_again()
         else:
             self.show_code()
+
+    @property
+    def c(self) -> dict:
+        return self.look.c
+
+    def turn_light(self) -> None:
+        light = self.c is self.kit.DARK
+        (self.dev.home / "light").touch() if light else (self.dev.home / "light").unlink(missing_ok=True)
+        self.look.repaint(light)
+        self.look.mark(self.mark, self.c["bg"])
+        self.other.set(text="Dark colours" if light else "Light colours")
 
     # one worker thread per request, so the window never freezes; results come back through a queue
     def work(self, job, then) -> None:
@@ -233,7 +249,7 @@ class Window:
         card = self.kit.Card(self.look, self.page, 6)
         box = card.put(self.tk.Frame(card, bg=self.c["card"]))
         t = self.tk.Text(box, wrap="word", height=8, width=40, relief="flat", bd=0, highlightthickness=0, padx=self.look.px(12), pady=self.look.px(8), font=self.look.text, bg=self.c["card"],
-                         fg=self.c["ink"], insertbackground=self.c["accent"], selectbackground=self.c["accent"], selectforeground=self.c["on"], spacing1=self.look.px(2), spacing3=self.look.px(3))
+                         fg=self.c["ink"], insertbackground=self.c["accent"], selectbackground=self.c["fill"], selectforeground=self.c["on"], spacing1=self.look.px(2), spacing3=self.look.px(3))
         bar = self.ttk.Scrollbar(box, command=t.yview)
 
         def moved(a, b):
@@ -248,23 +264,8 @@ class Window:
         card.words = t
         return card
 
-    def seal(self, on: bool):
-        """The large seal of a page: it draws itself, then breathes slowly while LeakTrace runs."""
-        n, colour, glyph = self.look.px(64), self.c["accent" if on else "edge"], self.kit.TICK if on else self.kit.BAR
-        image = self.tk.PhotoImage(master=self.root, width=n, height=n)
-        w = self.tk.Label(self.page, image=image, bg=self.c["bg"], bd=0)
-        w.image = image
-        w.pack(anchor="w", pady=(0, self.look.px(10)))
-
-        def breathe():
-            if w.winfo_exists() and on and not self.look.calm:
-                self.look.run(1800, lambda t: self.look.seal(image, glyph, self.kit.mix(colour, self.c["bg"], .38 * (1 - abs(2 * t - 1))), self.c["bg"]) if w.winfo_exists() else None,
-                              ease=self.ease.easeInOutSine, then=lambda: self.root.after(1400, breathe))
-        self.look.run(850, lambda t: self.look.seal(image, glyph, colour, self.c["bg"], min(1, t * 1.6), max(0, t * 2.2 - 1.2) or -1), ease=self.ease.easeInOutCubic, then=breathe)
-
-    @property
-    def ease(self):
-        return self.kit.pytweening
+    def seal(self, on: bool) -> None:
+        self.kit.Seal(self.look, self.page, on).pack(anchor="w", pady=(0, self.look.px(10)))
 
     # --- pages ---
     def show_code(self, error: str = "") -> None:
@@ -272,8 +273,8 @@ class Window:
         self.line("Paste the enrolment code your administrator gave you. You will read the terms and privacy notice "
                   "next. Nothing is checked or recorded before you agree to it.", soft=True)
         card = self.kit.Card(self.look, self.page, 10, field=True)
-        entry = card.put(self.tk.Text(card, height=6, width=40, wrap="char", relief="flat", bd=0, highlightthickness=0, font=("TkFixedFont", self.look.small[1]), bg=self.c["card"], fg=self.c["ink"],
-                                      insertbackground=self.c["accent"], selectbackground=self.c["accent"], selectforeground=self.c["on"]), grow=True)
+        entry = card.put(self.tk.Text(card, height=6, width=40, wrap="char", relief="flat", bd=0, highlightthickness=0, font=self.look.data, bg=self.c["card"], fg=self.c["ink"],
+                                      insertbackground=self.c["accent"], selectbackground=self.c["fill"], selectforeground=self.c["on"]), grow=True)
         card.pack(fill="x", pady=self.look.px(10))
         entry.focus_set()
         note = self.line(error, bad=True)
@@ -351,7 +352,7 @@ class Window:
         facts = {}
         for i, name in enumerate(("For", "Folders", "State", "Last contact or check", "Files read last time", "Matching files reported")):
             self.tk.Label(grid, text=name, font=self.look.text, bg=self.c["card"], fg=self.c["soft"], anchor="w").grid(row=i, column=0, sticky="nw", padx=(0, self.look.px(24)), pady=self.look.px(4))
-            facts[name] = self.tk.Label(grid, font=self.look.text, bg=self.c["card"], fg=self.c["ink"], anchor="w", justify="left", wraplength=self.look.px(430))
+            facts[name] = self.tk.Label(grid, font=self.look.data if i > 2 else self.look.text, bg=self.c["card"], fg=self.c["ink"], anchor="w", justify="left", wraplength=self.look.px(430))
             facts[name].grid(row=i, column=1, sticky="nw", pady=self.look.px(4))
         facts["For"].config(text=org)
         facts["Folders"].config(text=", ".join(p.name for p in default_roots()) or "none found")
@@ -399,7 +400,7 @@ class Window:
         self.tk.Label(row, text=label, width=9, anchor="w", font=self.look.text, bg=self.c["bg"], fg=self.c["soft"]).pack(side="left")
         card = self.kit.Card(self.look, row, 9, field=True)
         entry = card.put(self.tk.Entry(card, relief="flat", bd=0, highlightthickness=0, font=self.look.text, bg=self.c["card"], fg=self.c["ink"], insertbackground=self.c["accent"],
-                                       selectbackground=self.c["accent"], selectforeground=self.c["on"]), grow=True)
+                                       selectbackground=self.c["fill"], selectforeground=self.c["on"]), grow=True)
         entry.insert(0, value)
         card.pack(side="left", fill="x", expand=True)
         return entry
@@ -410,7 +411,7 @@ class Window:
         card = self.kit.Card(self.look, self.page, 8)
         frame = card.put(self.tk.Frame(card, bg=self.c["card"]))
         rows = self.ttk.Treeview(frame, columns=("who", "subject", "files", "at"), show="headings", height=6, selectmode="browse")
-        for c, title, width in (("who", "From" if box == "inbox" else "To", 150), ("subject", "Subject", 260), ("files", "Files", 50), ("at", "Time", 160)):
+        for c, title, width in (("who", "From" if box == "inbox" else "To", 150), ("subject", "Subject", 260), ("files", "Files", 50), ("at", "Time", 175)):
             rows.heading(c, text=title, anchor="w")
             rows.column(c, width=self.look.px(width), stretch=c == "subject")
         rows.tag_configure("new", font=self.look.bold)
@@ -520,7 +521,7 @@ class Window:
         box = self.text("")
         body = box.words
         body.config(state="normal")
-        box.edge = box.now = self.c["edge"]
+        box.field, box.now = True, self.c["edge"]
         body.bind("<FocusIn>", lambda _: box.glow(self.c["accent"]), add=True)
         body.bind("<FocusOut>", lambda _: box.glow(box.edge), add=True)
         body.bind("<Tab>", lambda e: (send.focus_set(), "break")[1])

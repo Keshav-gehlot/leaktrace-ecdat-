@@ -159,6 +159,15 @@ def main(apk: str, out: Path) -> None:
             raise SystemExit(f"FAIL wrong findings: {found}")
         time.sleep(4)
         shot(out / "4-active.png")
+        for sign, picture in (("Light colours", "4-light.png"), ("Dark colours", "4-dark.png")):        # an icon: it has a description, no text
+            n = next((n for n in nodes() if n.get("content-desc") == sign), None)
+            if n is None:
+                raise SystemExit(f"FAIL no button for {sign!r}")
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(3)
+            wait(f"the app goes on after the change to {sign.lower()}", lambda: find("LeakTrace is active") is not None, 30)
+            shot(out / picture)
 
         tap("Mail (1 new)", "Button")
         wait("the message is in the inbox", lambda: find("New: Figures", "Button") is not None, 30)

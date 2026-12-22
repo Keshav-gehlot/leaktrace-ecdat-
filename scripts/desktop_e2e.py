@@ -153,7 +153,12 @@ def main() -> None:
             raise SystemExit(f"FAIL wrong findings: {found}")
         time.sleep(3)
         shot(a.out / "3-running.png")
-        keys("shift+Tab", "Return")                 # back to "Mail"
+        keys("shift+Tab", "shift+Tab", "Return")    # past "Mail" to "Light colours"
+        time.sleep(1.5)
+        shot(a.out / "3-light.png")
+        keys("Return")                              # "Dark colours"
+        time.sleep(1)
+        keys("Tab", "Return")                       # "Mail"
         time.sleep(3)
         shot(a.out / "3a-inbox.png")
         keys("Return")                              # the newest message is chosen already
