@@ -75,16 +75,22 @@ def notice(p: dict) -> dict:
             "On a computer, it checks files in Downloads, Documents, Desktop and cloud folders; on an Android phone, only in "
             "Download and Documents. It does so in the background, also after a restart. The check happens on the device. "
             "Files that do not match stay there and are not reported.",
-            "When you open a protected document through LeakTrace, that is recorded."]),
+            "When you open a protected document through LeakTrace, that is recorded.",
+            f"It has its own mail. Your address there works only between people of {org}. Before a message is delivered, the "
+            "server compares its text and files with the protected documents, and does not deliver it if somebody it is "
+            "addressed to may not open one of them."]),
         ("What is recorded", [
             "Your name, your role and the name given to this device.",
             "Each protected document you open or are refused, and when. An administrator can also record that you were given "
             "one; that does not depend on your answer here.",
             "For each matching file: its name and folder, a fingerprint (hash) of the file, which protected document it "
             "matches and how closely, and when it was found.",
+            "Mail in LeakTrace: your address, which others with an address can see together with your name; the messages and files "
+            "you send or receive, stored encrypted; who sent them to whom and when; a fingerprint (hash) of each file; which "
+            "messages you have read and which files you saved; and messages that were not delivered.",
             "When this device was last in contact, your answer to this notice, and requests you make."]),
         ("What is not recorded", [
-            "The contents of your files, messages, mail, calls, contacts, photos, location, browsing, passwords or typing."]),
+            "Outside LeakTrace's own mail: the contents of your files, messages, mail, calls, contacts, photos, location, browsing, passwords or typing."]),
         ("Legal ground", grounds),
         ("Your choice", [
             "You can say no. Then nothing is recorded from this device and you cannot open protected documents with "
@@ -92,11 +98,14 @@ def notice(p: dict) -> dict:
             "You can stop at any time with one click in the same app. What was recorded before stays lawful, and you can "
             "ask for it to be erased."]),
         ("Who sees it", [f"Administrators and the security team of {org}.",
+                         "A message in LeakTrace's mail: in the program, only its sender and the people it is addressed to. Whoever "
+                         "runs the server computer could technically read it too.",
                          f"Others: {p['recipients'] or 'nobody'}.",
                          f"Sent to other countries: {p['transfers'] or 'no'}."]),
         ("How long it is kept", [
-            f"Findings, device and request records: {p['keep_days']} days. Who received which document: "
+            f"Findings, device, mail and request records: {p['keep_days']} days. Who received which document: "
             f"{p['evidence_days']} days.",
+            f"Messages and their files: {p['keep_days']} days, or until everybody who has them deletes them.",
             "After that the details are erased, or, if an open investigation needs them, when it ends. The tamper-evident "
             "log keeps only a number that no longer leads to you."]),
         ("How it is used", [

@@ -31,7 +31,9 @@ Files may be of any type; the ones LeakWatch can recognise again are listed in e
 HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
     GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
-    POST /accounts              {"name", "role"}           -> {"account_id"}
+    POST /accounts              {"name", "role", "address"?}  -> {"account_id"}; the address is made from the name if not given
+    POST /accounts/<id>/address {"address"}                a person's address in LeakTrace's own mail (mail.py)
+    GET  /mail-domain, POST /mail-domain {"domain"}        what the addresses end in
     POST /devices               {"account_id", "label"}    -> {"device_id", "token", "code"?, "qr"?} (shown once; the code
                                 is what the person pastes into the app, "qr" the same as rows of 0 and 1)
     POST /devices/<id>/revoke
@@ -40,7 +42,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /documents/<id>/roles  {"roles": [...]}        who may open it (matched against account roles)
     POST /accounts/<id>/role    {"role"}
     POST /accounts/<id>/token   -> {"token"} a person's own sign-in key (shown once)
-    POST /accounts/<id>/revoke  revoke that person's sign-in keys
+    POST /accounts/<id>/revoke  revoke that person's sign-in keys and password
     POST /releases              {"doc_id", "account_id", "session_id", "text"?}
                                 -> {"log_index", "receipt", "marked_text"? (test-only mark)}
     GET  /releases/<log_index>/request   receipt + witnessed head + cosignatures + inclusion proof
@@ -71,6 +73,15 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
                                 only for documents its person may open or was given
   device token:
     POST /findings              {"doc_id", "sha384", "path", "containment", "seen_at"}
+  person or device token, LeakTrace's own mail (mail.py; nobody else, not the administrator either, can read a message here):
+    GET  /mail?box=inbox|sent&before=<id>   -> {"address", "unread", "messages"}; GET /mail/unread -> {"unread"}
+    GET  /mail/people           the address book
+    POST /mail                  {"to": [addresses], "subject", "text", "files": [{"name", "content_b64"}]}  -> {"id"}; 403 when it
+                                holds a protected document that somebody it is addressed to may not open
+    GET  /mail/<id>             -> the message, and marks it as read
+    GET  /mail/<id>/files/<n>   -> {"filename", "content_b64", "receipts"}; signed receipts for protected documents in it
+    POST /mail/<id>/delete      out of one's own mail
+  person token: POST /me/password {"new", "old"?}, POST /logout
   person or device token (these work before the notice is agreed to, and after withdrawing):
     GET  /notice                the terms and privacy notice, and this token's current answer to it
     POST /notice/answer         {"version", "answer": "agreed" | "declined" | "withdrawn"}
@@ -90,6 +101,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   anyone (witnesses check signatures, not tokens):
     GET  /                      web console (a static page; it asks for a token)
     POST /verify                {"receipt"}  each check on a receipt, by name
+    POST /login                 {"address", "password"} -> {"token", "ends"}: a person token for 12 hours
   any valid token:
     GET  /whoami                {"kind": "admin" | "soc" | "person" | "device"}
     GET  /log                   {"size", "root"}
@@ -118,7 +130,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, evidence, pins, privacy, testmark
+from . import alerts, evidence, mail, pins, privacy, testmark
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .leakwatch import Index
@@ -161,6 +173,16 @@ CREATE TABLE IF NOT EXISTS document_roles(doc_id TEXT NOT NULL REFERENCES docume
   PRIMARY KEY (doc_id, role));
 CREATE TABLE IF NOT EXISTS files(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), filename TEXT NOT NULL,
   wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
+CREATE TABLE IF NOT EXISTS mailboxes(account_id INTEGER PRIMARY KEY REFERENCES accounts(id), address TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS logins(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS mails(id BIGINT PRIMARY KEY, sender INTEGER NOT NULL REFERENCES accounts(id), at BIGINT NOT NULL,
+  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL, in_sent INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS mail_to(mail BIGINT NOT NULL REFERENCES mails(id), account_id INTEGER NOT NULL REFERENCES accounts(id),
+  read_at BIGINT, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mail, account_id));
+CREATE INDEX IF NOT EXISTS mail_to_account ON mail_to(account_id);
+CREATE TABLE IF NOT EXISTS mail_files(mail BIGINT NOT NULL REFERENCES mails(id), n INTEGER NOT NULL, size BIGINT NOT NULL,
+  sha384 TEXT NOT NULL, doc_ids TEXT NOT NULL, note TEXT NOT NULL, ciphertext {blob} NOT NULL, PRIMARY KEY (mail, n));
 CREATE TABLE IF NOT EXISTS witnesses(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL,
   public_key TEXT NOT NULL, label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS heads(tree_size BIGINT PRIMARY KEY, sth TEXT NOT NULL);
@@ -265,6 +287,7 @@ class _DB:
         else:
             self.conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
             self.conn.execute("PRAGMA foreign_keys = ON")
+            self.conn.execute("PRAGMA secure_delete = ON")      # what is erased is overwritten in the file too
             self.integrity = (sqlite3.IntegrityError,)
             self.conn.executescript(_TABLES.format(pk="INTEGER PRIMARY KEY", blob="BLOB"))
 
@@ -337,9 +360,11 @@ class Central:
         self.services: list[str] = []  # other companies this server gives personal data or document IDs to
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
+        self.tries: dict[str, tuple[int, float]] = {}   # address: wrong passwords so far, and when the next try may be (mail.py)
         self._refuse_personal_data_in_log()
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
+        mail.give_missing(self)
 
     def _refuse_personal_data_in_log(self) -> None:
         """Until 22 Dec 2026 log entries held names and file paths in the clear, which can never be erased."""
@@ -438,7 +463,7 @@ class Central:
             return erased <= named
 
     # --- accounts and devices ---
-    def create_account(self, name: str, role: str = "") -> int:
+    def create_account(self, name: str, role: str = "", address: str = "") -> int:
         if not name.strip():
             raise CentralError("name required")
 
@@ -448,7 +473,7 @@ class Central:
                                      (name, role, int(self.clock())))
             except self.db.integrity as e:
                 raise CentralError("account exists") from e
-            self._event("account.created", {"name": name, "role": role}, account_id=aid)
+            self._event("account.created", {"name": name, "role": role, "address": mail.give(self, aid, name, address)}, account_id=aid)
             return aid
         return self._tx(go)
 
@@ -558,12 +583,13 @@ class Central:
         def go():
             self._account(account_id)
             self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
+            mail.lock_out(self, account_id)
             self._event("user.tokens_revoked", {}, account_id=account_id)
         self._tx(go)
 
     def user_for_token(self, token: str) -> int | None:
         row = self.db.q("SELECT account_id FROM user_tokens WHERE token_hash=? AND revoked=0", (_token_hash(token),))
-        return row[0][0] if row else None
+        return row[0][0] if row else mail.account_for(self, token)
 
     def _allowed(self, account_id: int, doc_id: str) -> bool:
         return bool(self.db.q("SELECT 1 FROM accounts a JOIN document_roles r ON r.role = a.role "
@@ -663,7 +689,8 @@ class Central:
             raise CentralError("no such document")
 
     def accounts(self) -> list[dict]:
-        return [{"account_id": i, "name": n, "role": r} for i, n, r in
+        where = mail.addresses(self)
+        return [{"account_id": i, "name": n, "role": r, "address": where.get(i, "")} for i, n, r in
                 self.db.q("SELECT id, name, role FROM accounts ORDER BY id")]
 
     def documents(self) -> list[dict]:
@@ -807,7 +834,7 @@ class Central:
         return {"name": name, "role": role, "created_at": made,
                 "devices": [{k: d[k] for k in ("device_id", "label", "revoked", "last_seen", "answer")}
                             for d in self.devices() if d["account_id"] == account_id],
-                "events": self.timeline(account_id),
+                "events": self.timeline(account_id), "mail": mail.mine(self, account_id),
                 "not_included": "notes the security team wrote about an open case; ask the contact in the notice"}
 
     def privacy_request(self, account_id: int, kind: str, text: str = "") -> int:
@@ -859,7 +886,12 @@ class Central:
 
     def purge(self) -> int:
         """Erase what is past its keeping time; the server runs this at start and once a day."""
-        return self._tx(lambda: self._wipe(self._expired(), "keeping time over"))
+        def go():
+            p = self.policy()
+            if p:
+                mail.expire(self, p["keep_days"])
+            return self._wipe(self._expired(), "keeping time over")
+        return self._tx(go)
 
     def erase_account(self, account_id: int, now: bool = False) -> dict:
         """Forget a person: name, role, sign-in keys and devices at once, and the events that are past
@@ -870,7 +902,8 @@ class Central:
             rows = self._expired(account_id)
             if now:
                 rows = [i for i, a, d in self.db.q("SELECT idx, account_id, detail FROM events WHERE erased=0 ORDER BY idx")
-                        if a == account_id or json.loads(d).get("reported_by") == account_id]
+                        if a == account_id or self._names(json.loads(d), account_id)]
+            mail.forget(self, account_id, now)
             self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
             self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
             self.db.q("UPDATE devices SET revoked=1, label='erased', last_seen=NULL WHERE account_id=?", (account_id,))
@@ -879,11 +912,16 @@ class Central:
                 self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
             # the events that hold the name itself go in every case
             named = [i for (i,) in self.db.q("SELECT idx FROM events WHERE account_id=? AND erased=0 AND kind IN "
-                                             "('account.created', 'device.enrolled') ORDER BY idx", (account_id,))]
+                                             "('account.created', 'account.address', 'device.enrolled') ORDER BY idx", (account_id,))]
             erased = self._wipe(sorted({*rows, *named}), "erasure of a person")
             left = self.db.q("SELECT COUNT(*) FROM events WHERE account_id=? AND erased=0", (account_id,))[0][0]
             return {"erased": erased, "left_until_their_keeping_time": left}
         return self._tx(go)
+
+    @staticmethod
+    def _names(detail: dict, account_id: int) -> bool:
+        """Whether an event about somebody else points to this person: they handed a copy in, or were to get a refused mail."""
+        return detail.get("reported_by") == account_id or (isinstance(detail.get("to"), list) and account_id in detail["to"])
 
     # --- findings ---
     @staticmethod
@@ -924,10 +962,27 @@ class Central:
         """A copy somebody saw and handed in (US-21). It goes through the same match as the
         crawler; only its hash is kept. A match is an unattributed finding: the reporter is
         named in the detail, never as the account the finding is about. Returns the documents it
-        matches and, when some of it could not be read, why. The files in a mail or archive are
-        compared one by one."""
-        best: dict[str, tuple[float, str]] = {}      # document: (how closely, hash of the file that matched)
-        failed, parts, end = [], inside(content), time.monotonic() + 120
+        matches and, when some of it could not be read, why."""
+        best, why = self.compare(content, time.monotonic() + 120)
+        hits = sorted(best.items(), key=lambda b: -b[1][0])
+        sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
+
+        def go():
+            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}
+                        | ({"unreadable": why} if why else {}), account_id=reporter)
+            for doc_id, (close, part_sha) in hits:
+                self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
+                                                 "seen_at": int(self.clock()), "reported_by": reporter}
+                            | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
+        self._tx(go)
+        return [doc_id for doc_id, _ in hits], why
+
+    def compare(self, content: bytes, end: float) -> tuple[dict[str, tuple[float, str]], str]:
+        """Protected documents in a file somebody gave the server, each with how closely it matches and the
+        hash of the part that did, and why some of it could not be read. The files in a mail or archive
+        are compared one by one, until time.monotonic() passes `end`."""
+        best: dict[str, tuple[float, str]] = {}
+        failed, parts = [], inside(content)
         index = Index.load(self.prints())
         for part in parts:
             try:
@@ -942,18 +997,7 @@ class Central:
         why = ", ".join(dict.fromkeys(failed))
         if failed and len(parts) > 1:
             why = f"{len(failed)} of the {len(parts)} parts of this file were not read ({why})"
-        hits = sorted(best.items(), key=lambda b: -b[1][0])
-        sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
-
-        def go():
-            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}
-                        | ({"unreadable": why} if why else {}), account_id=reporter)
-            for doc_id, (close, part_sha) in hits:
-                self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
-                                                 "seen_at": int(self.clock()), "reported_by": reporter}
-                            | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
-        self._tx(go)
-        return [doc_id for doc_id, _ in hits], why
+        return best, why
 
     def verify_receipt(self, r: Receipt, k: int) -> list[dict]:
         """Every check on a receipt, by name, so a person sees which one failed."""
@@ -980,7 +1024,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("finding.device", "finding.public", "finding.reported", "finding.identified", "access.denied")
+    ALERT_KINDS = ("finding.device", "finding.public", "finding.reported", "finding.identified", "access.denied", "mail.blocked")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
@@ -1209,6 +1253,9 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if not isinstance(r, dict):
                     raise CentralError("receipt must be a JSON object")
                 return {"checks": central.verify_receipt(receipt_from(r), k)}
+            if method == "POST" and parts == ["login"]:
+                b = self._body()
+                return mail.login(central, str(b.get("address", "")), str(b.get("password", "")))
             admin = self._admin()
             dev = None if admin else central.device_for_token(self._token())
             user = None if admin or dev else central.user_for_token(self._token())
@@ -1221,6 +1268,9 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if method == "POST" and parts == ["notice", "answer"]:
                     b = self._body()
                     return {"log_index": central.answer_notice(*me, str(b.get("version", "")), str(b.get("answer", "")))}
+                if user and method == "POST" and parts == ["logout"]:
+                    mail.logout(central, self._token())
+                    return {"signed_out": True}
                 if method == "GET" and parts == ["me", "data"]:
                     return central.my_data(me[0])
                 if method == "POST" and parts == ["me", "requests"]:
@@ -1229,6 +1279,12 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if not central.notice_ok(*me):
                     self._body(MAX_UPLOAD)   # read what was sent, so the client gets this answer and not a reset
                     return 403, {"error": "read and answer the privacy notice first", "needs_notice": True}
+            if (dev or user) and parts[:1] == ["mail"]:
+                return mail.route(central, *me, method, parts[1:], qs, lambda: self._body(MAX_UPLOAD))
+            if user and method == "POST" and parts == ["me", "password"]:
+                b = self._body()
+                mail.set_password(central, user, str(b.get("new", "")), str(b.get("old", "")), self._token())
+                return {"saved": True}
             if user and parts and parts[0] == "soc":
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
@@ -1253,10 +1309,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             if user and method == "GET" and parts == ["files"]:
                 return central.files_for(user)
             if user and method == "GET" and len(parts) == 2 and parts[0] == "files":
-                try:
-                    r, name, content = central.fetch_file(user, parts[1], qs.get("session", [secrets.token_hex(8)])[0])
-                except AccessDenied as e:
-                    return 403, {"error": str(e)}
+                r, name, content = central.fetch_file(user, parts[1], qs.get("session", [secrets.token_hex(8)])[0])
                 return {"filename": name, "content_b64": base64.b64encode(content).decode(),
                         "receipt": receipt_json(r),
                         "mark": "test-only, not evidence" if central.marks(content) else None}
@@ -1266,10 +1319,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                                                      bytes.fromhex(b["kem_key"]), bytes.fromhex(b["signature"]))}
             if user and method == "POST" and len(parts) == 2 and parts[0] == "files":
                 b = self._body()
-                try:
-                    r, name, sealed = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
-                except AccessDenied as e:
-                    return 403, {"error": str(e)}
+                r, name, sealed = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
                 return {"filename": name, "receipt": receipt_json(r), "sealed": sealed}
             if (user or admin) and method == "POST" and parts == ["findings", "reported"]:
                 b = self._body(MAX_UPLOAD)
@@ -1286,6 +1336,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return 401, {"error": "unauthorised"}
             if method == "GET" and parts == ["accounts"]:
                 return central.accounts()
+            if method == "GET" and parts == ["mail-domain"]:
+                return {"domain": mail.domain(central)}
             if method == "GET" and parts == ["documents"]:
                 return central.documents()
             if method == "GET" and parts == ["devices"]:
@@ -1302,7 +1354,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             upload = parts in (["documents"], ["identify"], ["evidence", "policy"])
             b = self._body(MAX_UPLOAD if upload else MAX_BODY) if method == "POST" else {}
             if method == "POST" and parts == ["accounts"]:
-                return {"account_id": central.create_account(str(b.get("name", "")), str(b.get("role", "")))}
+                return {"account_id": central.create_account(str(b.get("name", "")), str(b.get("role", "")), str(b.get("address", "")))}
+            if method == "POST" and len(parts) == 3 and parts[0] == "accounts" and parts[2] == "address":
+                return {"address": mail.set_address(central, int(parts[1]), str(b.get("address", "")))}
+            if method == "POST" and parts == ["mail-domain"]:
+                return {"domain": mail.set_domain(central, str(b.get("domain", "")))}
             if method == "POST" and parts == ["devices"]:
                 did, tok = central.enrol_device(int(b.get("account_id", 0)), str(b.get("label", "")))
                 code = central.enrolment_code(did, tok)
@@ -1370,6 +1426,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 out = self._route(method)
             except DatabaseGone as e:
                 return self._send(503, {"error": str(e)})
+            except PermissionError as e:
+                return self._send(403, {"error": str(e)})
             except (CentralError, ValueError, KeyError, TypeError) as e:
                 return self._send(400, {"error": str(e)})
             if isinstance(out, tuple):

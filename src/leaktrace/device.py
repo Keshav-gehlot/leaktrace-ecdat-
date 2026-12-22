@@ -20,6 +20,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import ssl
 import time
 from collections.abc import Callable
@@ -30,6 +31,7 @@ from .agent import Agent
 from .leakwatch import Index
 from .network import client_context
 
+MAX_MAIL = 23 * 1024 * 1024      # bytes of files in one message; the server takes 32 MB with base64 around it
 DEFAULT_DIRS = ["Downloads", "Documents", "Desktop", "Dropbox", "OneDrive*", "Google Drive"]     # * as in "OneDrive - Company"
 
 
@@ -56,6 +58,20 @@ def read_code(code: str) -> dict:
     if not ok or not out["token"]:
         raise ValueError("That enrolment code names no secure server address.")
     return out | {"urls": ok}
+
+
+def safe_name(name: str) -> str:
+    """A file name from somebody else, fit to be saved: no folders, no characters that hide the real
+    ending, none that Windows refuses."""
+    name = "".join(x for x in str(name).replace("\\", "/").rsplit("/", 1)[-1] if x.isprintable() and x not in '<>:"|?*').strip(" .")
+    stem, dot, end = name.rpartition(".")
+    if not dot or len(end) > 20:
+        stem, dot, end = name, "", ""
+    while len(stem.encode()) > 180:
+        stem = stem[:-1]
+    if re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", stem.split(".")[0].strip()):
+        stem = "_" + stem
+    return stem + dot + end or "file"
 
 
 def request(url: str, enrolment: dict, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
@@ -121,13 +137,13 @@ class Device:
         self.cfg = self._read("device.json")
         return self.enrolled and bool(self.cfg.get("agreed"))
 
-    def call(self, method: str, path: str, body: dict | None = None) -> dict:
+    def call(self, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
         """Ask the server, at the address that worked last time first."""
         last: Exception = OSError("this device is not enrolled")
         best = self._read("address.json").get("url")
         for u in sorted(self.cfg.get("urls", []), key=lambda x: x != best):
             try:
-                out = request(u, self.cfg, method, path, body)
+                out = request(u, self.cfg, method, path, body, timeout)
             except OSError as e:
                 last = e
                 continue
@@ -179,6 +195,31 @@ class Device:
 
     def ask(self, kind: str, text: str = "") -> None:
         self.call("POST", "/me/requests", {"kind": kind, "text": text})
+
+    # --- LeakTrace's own mail (mail.py on the server) ---
+    def mail(self, box: str = "inbox", before: int | None = None) -> dict:
+        return self.call("GET", f"/mail?box={box}" + (f"&before={before}" if before is not None else ""))
+
+    def people(self) -> list[dict]:
+        return self.call("GET", "/mail/people")["people"]
+
+    def send_mail(self, to: list[str], subject: str, text: str, files: list[Path]) -> int:
+        """Sent once, to one address of the server: a second try could deliver it twice."""
+        if sum(f.stat().st_size for f in files) > MAX_MAIL:
+            raise ValueError("The files are too large together: at most 23 MB per message.")
+        self.call("GET", "/mail/unread")        # finds the address that works now
+        return self.call("POST", "/mail", {"to": to, "subject": subject, "text": text, "files": [
+            {"name": f.name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for f in files]}, timeout=240)["id"]
+
+    def read_mail(self, mail: int) -> dict:
+        return self.call("GET", f"/mail/{int(mail)}")
+
+    def mail_file(self, mail: int, n: int) -> tuple[str, bytes]:
+        got = self.call("GET", f"/mail/{int(mail)}/files/{int(n)}", timeout=240)
+        return safe_name(got["filename"]), base64.b64decode(got["content_b64"])
+
+    def delete_mail(self, mail: int) -> None:
+        self.call("POST", f"/mail/{int(mail)}/delete", {})
 
     # --- the background cycle ---
     def note(self, **now) -> dict:
@@ -242,7 +283,11 @@ class Device:
                 (self.home / name).unlink(missing_ok=True)
             return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
-        return self.note(state="waiting for mains power" if stats.get("skipped_battery") else "running",
+        try:
+            unread = self.call("GET", "/mail/unread")["unread"]
+        except (OSError, Refused):      # it is only a number in the window; the next cycle asks again
+            unread = self.status().get("unread", 0)
+        return self.note(unread=unread, state="waiting for mains power" if stats.get("skipped_battery") else "running",
                          last=stats, why="")
 
 

@@ -24,12 +24,16 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from urllib.parse import urlsplit
 
-WHERE = {"finding.device": "on a device", "finding.public": "on a public page", "finding.reported": "in a file that was handed in"}
+WHERE = {"finding.device": "on a device", "finding.public": "on a public page", "finding.reported": "in a file that was handed in",
+         "mail.blocked": "in LeakTrace's own mail"}
 RESEND = "https://api.resend.com/emails"
 Alert = Callable[[str, str, int], None]
 
 
 def message(kind: str, doc_id: str, index: int) -> str:
+    if kind == "mail.blocked":
+        return (f"LeakTrace: a message with a possible copy of protected document {doc_id} was not delivered, because somebody it was "
+                f"addressed to may not open it (alert {index}). Please check it in the console. This can be a mistake.")
     return (f"LeakTrace: a possible copy of protected document {doc_id} was found {WHERE[kind]} (alert {index}). "
             "Please check it in the console. A match is a lead, not proof of a leak.")
 
