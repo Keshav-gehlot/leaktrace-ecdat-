@@ -22,6 +22,7 @@ import json
 import os
 import re
 import ssl
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -125,13 +126,22 @@ class Device:
             return {}
 
     def _write(self, name: str, data: dict) -> None:
-        tmp = self.home / (name + ".new")
+        # the window and the background process write too, so each has a temporary file of its own
+        tmp = self.home / f"{name}.{os.getpid()}-{threading.get_ident()}.new"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)     # it holds the token: owner only
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f)
             f.flush()
             os.fsync(f.fileno())         # or a power cut can leave an empty file, and with it a device that forgot its code
-        os.replace(tmp, self.home / name)
+        for i in range(20):
+            try:
+                os.replace(tmp, self.home / name)
+                return
+            except PermissionError:         # Windows, while the other one is reading it
+                if i == 19:
+                    tmp.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.05)
 
     def _save(self, **changes) -> None:
         self.cfg = self._read("device.json") | changes      # the other process may have written since: keep its answer

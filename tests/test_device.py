@@ -311,3 +311,21 @@ def test_sign_in_entry_is_added_and_removed(tmp_path, monkeypatch):
     desk.autostart(False, cmd)
     desk.autostart(False, cmd)
     assert entry() == ""
+
+
+def test_two_writers_of_one_state_file_do_not_disturb_each_other(tmp_path):
+    """The window and the background process keep their state in the same folder."""
+    import threading
+    failed = []
+
+    def write(who):
+        try:
+            for i in range(150):
+                Device(tmp_path)._write("status.json", {"who": who, "i": i})
+        except OSError as e:
+            failed.append(e)
+    both = [threading.Thread(target=write, args=(w,)) for w in ("window", "background")]
+    [t.start() for t in both]
+    [t.join() for t in both]
+    assert failed == [] and Device(tmp_path)._read("status.json")["i"] == 149
+    assert [p.name for p in tmp_path.iterdir()] == ["status.json"]
