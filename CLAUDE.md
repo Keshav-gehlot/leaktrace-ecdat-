@@ -119,7 +119,8 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)
 - **Research (blocks the watermark):** choose the client-side embedding protocol (direction 5 is written and prototyped; it needs
-  thousands of readable blocks per document, so measure capacity first); design the
+  about 1,000 to 6,000 readable blocks per document; simulated pages carry enough with
+  letter shifts, real photos are not measured yet: `scripts/page_capacity.py`); design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal

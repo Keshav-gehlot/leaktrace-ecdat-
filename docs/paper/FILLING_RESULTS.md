@@ -8,8 +8,9 @@ Every number the paper will quote, the script that produces it, and its status. 
 | Integration run: inventory → affected evidence → renewal → check | `scripts/integration_experiment.py --records 200` | `docs/paper/generated/integration_synthetic.md` | synthetic (illustrative deadline, simulated key compromise); shows the parts work together, not a paper result |
 | Record-only planner against the inventory planner, one component at risk at a time | `scripts/planner_baselines.py --records 200` | `docs/paper/generated/planner_baselines_synthetic.md` | synthetic (illustrative deadline); the two tie for every algorithm a receipt names |
 | Leakers caught, by code length, coalition size and flipped symbols, with wrong accusations capped at 1e-6 | `scripts/accusation_experiment.py --runs 200` | `docs/paper/generated/accusation_synthetic.md` | synthetic symbols; no document, watermark or decoder |
+| Two-version positions per text page, misread rate per simulated capture, pages needed | `scripts/page_capacity.py` (needs numpy, pillow, opencv-python-headless) | `docs/paper/generated/page_capacity_synthetic.md` | synthetic captures; real photos not measured, visibility not judged, removal not measured |
 | ECDAT precision / recall on the seeded set | `ecdat.cbom.precision_recall` via the test suite | test output | synthetic regression floor, not an accuracy claim |
 | Test counts, planted faults | `scripts/review1_testcases.py`, mutation runs recorded in AUTOPILOT.md | `docs/review1/test_cases.md` | measured |
 | Upper bound on naming an innocent recipient | `accusation.false_accusation_bound` | computed from the committed parameters | proven bound (standard argument, not reviewed outside the project), not a measurement |
-| Attribution accuracy on real documents, watermark capacity and robustness | not built | — | not measured |
+| Attribution accuracy on real documents, watermark capacity and robustness on real devices | not built (reader for real photos: `scripts/page_capacity.py read`) | — | not measured |
 | ECDAT vs IBM CBOMkit | not built | — | not measured |
