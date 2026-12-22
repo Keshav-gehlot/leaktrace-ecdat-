@@ -52,6 +52,9 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   every refusal is logged on the person's timeline):
     GET  /files                 files this person's role may open
     GET  /files/<doc_id>        -> {"filename", "content_b64", "receipt"}; 403 if the role may not
+    POST /me/keys               {"alg", "public_key", "kem_alg", "kem_key", "signature"}  enrol one's own public keys
+    POST /files/<doc_id>        {"session_id", "issued_at", "ack"}  the same open, signed by the person too; the copy
+                                comes back encrypted to their own delivery key (`leaktrace open --keys`)
     POST /findings/reported     {"text" | "content_b64", "source"}  report a copy seen elsewhere (admin token too)
                                 -> {"matches", "unreadable"?}
   SOC analyst token (a person token whose account role is "soc"; cannot manage
@@ -116,10 +119,13 @@ from .gate import ReleaseRequest
 from .leakwatch import Index
 from .merkle import MerkleLog, verify_inclusion
 from .network import link_key
-from .receipts import KEY_ID_LEN, Receipt, issue, key_id, verify_signature
+from .pqcore import KEM, wrap
+from .receipts import (KEY_ID_LEN, VERIFIERS, Acknowledgement, Receipt, ReceiptError, issue, key_id, verify_acknowledged,
+                       verify_signature)
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
 TAG = b"leaktrace/central/event/v2"
+MAX_SKEW = 300   # seconds a person's clock may differ when they sign for a release
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 CONSOLE = Path(__file__).with_name("console.html")
@@ -130,6 +136,9 @@ CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
 CREATE TABLE IF NOT EXISTS devices(id {pk}, account_id INTEGER NOT NULL REFERENCES accounts(id),
   label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, enrolled_at BIGINT NOT NULL,
   revoked INTEGER NOT NULL DEFAULT 0, last_seen BIGINT);
+CREATE TABLE IF NOT EXISTS recipient_keys(
+  key_id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), alg TEXT NOT NULL, public_key {blob} NOT NULL,
+  kem_alg TEXT NOT NULL, kem_key {blob} NOT NULL, added_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notice_answers(who TEXT PRIMARY KEY, version TEXT NOT NULL, answer TEXT NOT NULL, at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents(doc_id TEXT PRIMARY KEY, title TEXT NOT NULL,
@@ -192,14 +201,35 @@ def cosig_from(d: dict) -> Cosignature:
     return Cosignature(str(d["alg"]), bytes.fromhex(d["key_id"]), bytes.fromhex(d["signature"]))
 
 
+_ACK_BYTES = ("key_id", "delivery_key_id", "mark_commitment", "signature")
+
+
+def ack_json(a: Acknowledgement) -> dict:
+    return {"alg": a.alg} | {f: getattr(a, f).hex() for f in _ACK_BYTES}
+
+
+def ack_from(d: dict) -> Acknowledgement:
+    return Acknowledgement(str(d["alg"]), *(bytes.fromhex(d[f]) for f in _ACK_BYTES))
+
+
 def receipt_json(r: Receipt) -> dict:
     return {"document_id": r.document_id.decode(), "session_id": r.session_id.decode(), "issued_at": r.issued_at,
-            "log_index": r.log_index, "alg": r.alg, "key_id": r.key_id.hex(), "signature": r.signature.hex()}
+            "log_index": r.log_index, "alg": r.alg, "key_id": r.key_id.hex(), "signature": r.signature.hex()} | (
+            {"ack": ack_json(r.ack)} if r.ack else {})
 
 
 def receipt_from(d: dict) -> Receipt:
     return Receipt(d["document_id"].encode(), d["session_id"].encode(), int(d["issued_at"]), int(d["log_index"]),
-                   d["alg"], bytes.fromhex(d["key_id"]), bytes.fromhex(d["signature"]))
+                   d["alg"], bytes.fromhex(d["key_id"]), bytes.fromhex(d["signature"]),
+                   ack_from(d["ack"]) if d.get("ack") else None)
+
+
+ENROL_TAG = b"leaktrace/enrol-keys/v1"
+
+
+def enrol_message(alg: str, public_key: bytes, kem_alg: str, kem_key: bytes) -> bytes:
+    """What a person signs to show the two keys are theirs: the signing key and the delivery key."""
+    return ENROL_TAG + b"".join(len(x).to_bytes(4, "big") + x for x in (alg.encode(), public_key, kem_alg.encode(), kem_key))
 
 
 # --- database: SQLite or PostgreSQL behind the same five calls --------------------
@@ -274,8 +304,8 @@ class Central:
 
     def _load_log(self) -> MerkleLog:
         log = MerkleLog()
-        for (entry,) in self.db.q("SELECT entry FROM events ORDER BY idx"):
-            log.append(bytes(entry))
+        for kind, entry, gone in self.db.q("SELECT kind, entry, erased FROM events ORDER BY idx"):
+            (log.append_leaf if gone and kind == "document.released" else log.append)(bytes(entry))
         return log
 
     # --- the one write path: every change is an event in the DB and the log ---
@@ -325,10 +355,12 @@ class Central:
             for idx, at, kind, a, d, doc, det, entry, salt, gone in self.db.q(
                     "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased FROM events"):
                 detail = json.loads(det)
-                if kind == "document.released":     # the entry is the signed receipt; only the link to a person can go
+                if gone:
+                    pass
+                elif kind == "document.released":     # the entry is the signed receipt itself
                     if receipt_from(detail["receipt"]).entry() != bytes(entry):
                         return False
-                elif not gone and (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail) != bytes(entry)):
+                elif (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail) != bytes(entry)):
                     return False
                 if gone:
                     erased.add(idx)
@@ -477,6 +509,66 @@ class Central:
     def fetch_file(self, account_id: int, doc_id: str, session_id: str) -> tuple[Receipt, str, bytes]:
         """Role check, then a signed release receipt, then the person's copy (with the
         test-only mark in text files when that key is set). A refusal is logged too."""
+        filename, content = self._stored(account_id, doc_id, session_id)
+        r = self.record_release(doc_id, account_id, session_id)
+        if self.marks(content):
+            content = testmark.embed(content.decode("utf-8"), self.testmark_key, doc_id, account_id).encode()
+        return r, filename, content
+
+    def enrol_keys(self, account_id: int, alg: str, public_key: bytes, kem_alg: str, kem_key: bytes, signature: bytes) -> str:
+        """Take a person's own public keys; the private ones never leave their computer.
+
+        Whoever runs this server could enrol a key of their own under somebody's name. A receipt is
+        evidence about a person only as far as this enrolment was witnessed outside the server:
+        compare the key ID with the person (receipts.py)."""
+        if alg not in VERIFIERS or kem_alg not in KEM or len(kem_key) != KEM[kem_alg][2]:
+            raise CentralError("unknown key type")
+        if not VERIFIERS[alg](public_key, enrol_message(alg, public_key, kem_alg, kem_key), signature):
+            raise CentralError("the signature over the keys does not verify")
+        kid = key_id(alg, public_key).hex()
+
+        def go():
+            self._account(account_id)
+            if self.db.q("SELECT 1 FROM recipient_keys WHERE key_id=?", (kid,)):
+                raise CentralError("this key is already enrolled")
+            self.db.q("INSERT INTO recipient_keys VALUES (?,?,?,?,?,?,?)",
+                      (kid, account_id, alg, public_key, kem_alg, kem_key, int(self.clock())))
+            self._event("keys.enrolled", {"key_id": kid, "delivery_key_id": key_id(kem_alg, kem_key).hex()}, account_id=account_id)
+        self._tx(go)
+        return kid
+
+    def recipient_keys(self, account_id: int | None = None) -> dict[bytes, tuple[str, bytes]]:
+        """Enrolled signing keys, as gate.KeyReleaseGate and accusation.judge take them."""
+        where, args = (" WHERE account_id=?", (account_id,)) if account_id is not None else ("", ())
+        return {bytes.fromhex(k): (alg, bytes(pk)) for k, alg, pk in
+                self.db.q("SELECT key_id, alg, public_key FROM recipient_keys" + where, args)}
+
+    def fetch_signed(self, account_id: int, doc_id: str, session_id: str, issued_at: int,
+                     ack: Acknowledgement) -> tuple[Receipt, str, dict]:
+        """Like fetch_file, for a person with their own keys: their signature over this very release is
+        inside the receipt, and the copy comes back encrypted to the delivery key they named."""
+        row = self.db.q("SELECT public_key, kem_alg, kem_key FROM recipient_keys WHERE key_id=? AND account_id=?",
+                        (ack.key_id.hex(), account_id))
+        if not row:
+            raise CentralError("that signing key is not enrolled for you")
+        if abs(issued_at - int(self.clock())) > MAX_SKEW:
+            raise CentralError("your computer's clock differs too much from the server's")
+        public_key, kem_alg, kem_key = bytes(row[0][0]), row[0][1], bytes(row[0][2])
+        if ack.delivery_key_id != key_id(kem_alg, kem_key):
+            raise CentralError("the acknowledgement names another delivery key")
+        filename, content = self._stored(account_id, doc_id, session_id)
+        try:
+            r = self.record_release(doc_id, account_id, session_id, issued_at, ack, public_key)
+        except ReceiptError as e:
+            raise CentralError(str(e)) from e
+        key = secrets.token_bytes(32)
+        w = wrap(kem_key, key, r.body(), kem_alg)
+        return r, filename, {"alg": w.alg, "kem_ciphertext": w.kem_ciphertext.hex(), "nonce": w.nonce.hex(),
+                             "ciphertext": w.ciphertext.hex(),
+                             "content_b64": base64.b64encode(_seal(key, content, r.body())).decode()}
+
+    def _stored(self, account_id: int, doc_id: str, session_id: str) -> tuple[str, bytes]:
+        """The stored file, if this person's role may open it; a refusal is logged."""
         self._account(account_id)
         self._document(doc_id)
         if not self._allowed(account_id, doc_id):
@@ -487,11 +579,7 @@ class Central:
         if not row or not self.master_key:
             raise CentralError("no stored file for this document")
         filename, wrapped, sealed = row[0][0], bytes(row[0][1]), bytes(row[0][2])
-        content = _open(_open(self.master_key, wrapped, doc_id.encode()), sealed, doc_id.encode())
-        r = self.record_release(doc_id, account_id, session_id)
-        if self.marks(content):
-            content = testmark.embed(content.decode("utf-8"), self.testmark_key, doc_id, account_id).encode()
-        return r, filename, content
+        return filename, _open(_open(self.master_key, wrapped, doc_id.encode()), sealed, doc_id.encode())
 
     def marks(self, content: bytes) -> bool:
         """Whether an opened copy carries the test-only mark: plain UTF-8 text only. Adding
@@ -526,7 +614,8 @@ class Central:
         return {d: p if self._allowed(account_id, d) or account_id in self.recipients(d) else [x for x in p if x >= 0]
                 for d, p in found.items()}
 
-    def record_release(self, doc_id: str, account_id: int, session_id: str) -> Receipt:
+    def record_release(self, doc_id: str, account_id: int, session_id: str, issued_at: int | None = None,
+                       ack: Acknowledgement | None = None, recipient_key: bytes = b"") -> Receipt:
         """Issue the signed receipt into the central log, under the person's account."""
         if self.distributor is None:
             raise CentralError("server has no distributor signing key")
@@ -534,7 +623,11 @@ class Central:
         def go():
             self._document(doc_id)
             self._account(account_id)
-            r = issue(self.log, self.distributor, doc_id.encode(), session_id.encode(), int(self.clock()))
+            if ack and any(json.loads(d)["session_id"] == session_id for (d,) in self.db.q(
+                    "SELECT detail FROM events WHERE kind='document.released' AND account_id=? AND doc_id=?", (account_id, doc_id))):
+                raise CentralError("this session was already used")     # one signature, one release
+            r = issue(self.log, self.distributor, doc_id.encode(), session_id.encode(),
+                      int(self.clock()) if issued_at is None else issued_at, ack, recipient_key)
             self._append("document.released", r.entry(), {"session_id": session_id, "receipt": receipt_json(r)},
                          account_id=account_id, doc_id=doc_id, appended=True)
             return r
@@ -663,10 +756,12 @@ class Central:
 
     def _wipe(self, rows: list[int], why: str) -> int:
         """Remove details, salt and the link to a person; the log entries stay and say nothing any more."""
-        kept = {i for (i,) in self.db.q("SELECT idx FROM events WHERE kind='document.released'")}
         for i in rows:
-            self.db.q("UPDATE events SET account_id=NULL, device_id=NULL, erased=1" +
-                      ("" if i in kept else ", detail='{}', salt=NULL, doc_id=NULL") + " WHERE idx=?", (i,))
+            self.db.q("UPDATE events SET account_id=NULL, device_id=NULL, doc_id=NULL, detail='{}', salt=NULL, erased=1 "
+                      "WHERE idx=?", (i,))
+            # a receipt is logged as it is; its leaf hash (over an unpredictable signature) is enough to rebuild the log
+            for (entry,) in self.db.q("SELECT entry FROM events WHERE idx=? AND kind='document.released'", (i,)):
+                self.db.q("UPDATE events SET entry=? WHERE idx=?", (self.log.leaf_hash(bytes(entry)), i))
         if rows:
             self._event("privacy.erased", {"entries": rows, "why": why})
         return len(rows)
@@ -702,6 +797,7 @@ class Central:
             self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
             self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
             self.db.q("UPDATE devices SET revoked=1, label='erased', last_seen=NULL WHERE account_id=?", (account_id,))
+            self.db.q("DELETE FROM recipient_keys WHERE account_id=?", (account_id,))
             for who in [self._who(account_id, None), *(self._who(account_id, d) for d in devices)]:
                 self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
             # the events that hold the name itself go in every case
@@ -781,6 +877,8 @@ class Central:
         except CentralError:
             size = 0
         checks.append((f"covered by a head that {k} witness(es) cosigned", logged and r.log_index < size))
+        # without the person's own signature a receipt says only what this server claims
+        checks.append(("the person signed for it with an enrolled key", verify_acknowledged(r, self.recipient_keys())))
         return [{"check": name, "ok": bool(ok)} for name, ok in checks]
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
@@ -1051,6 +1149,17 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return {"filename": name, "content_b64": base64.b64encode(content).decode(),
                         "receipt": receipt_json(r),
                         "mark": "test-only, not evidence" if central.marks(content) else None}
+            if user and method == "POST" and parts == ["me", "keys"]:
+                b = self._body()
+                return {"key_id": central.enrol_keys(user, str(b["alg"]), bytes.fromhex(b["public_key"]), str(b["kem_alg"]),
+                                                     bytes.fromhex(b["kem_key"]), bytes.fromhex(b["signature"]))}
+            if user and method == "POST" and len(parts) == 2 and parts[0] == "files":
+                b = self._body()
+                try:
+                    r, name, sealed = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
+                except AccessDenied as e:
+                    return 403, {"error": str(e)}
+                return {"filename": name, "receipt": receipt_json(r), "sealed": sealed}
             if (user or admin) and method == "POST" and parts == ["findings", "reported"]:
                 b = self._body(MAX_UPLOAD)
                 found = self._found(b)

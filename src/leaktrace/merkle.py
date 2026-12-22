@@ -72,7 +72,11 @@ class MerkleLog:
     # --- log operations ------------------------------------------------------
     def append(self, entry: bytes) -> int:
         """Append an entry; returns its index. Entries can never be changed or removed."""
-        self._leaves.append(self.leaf_hash(entry))
+        return self.append_leaf(self.leaf_hash(entry))
+
+    def append_leaf(self, leaf: bytes) -> int:
+        """Rebuild a log from storage where an entry's bytes were erased and only its leaf hash was kept."""
+        self._leaves.append(leaf)
         return len(self._leaves) - 1
 
     @property

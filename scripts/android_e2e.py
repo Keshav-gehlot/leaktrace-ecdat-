@@ -157,7 +157,12 @@ def main(apk: str, out: Path) -> None:
         print("PASS the job is gone and nothing is recorded after the withdrawal\nALL PASS", flush=True)
     except BaseException:
         shot(out / "failed.png")
-        (out / "logcat.txt").write_text(adb("logcat", "-d", "-t", "3000", check=False), encoding="utf-8")
+        log = adb("logcat", "-d", "-t", "3000", check=False)
+        (out / "logcat.txt").write_text(log, encoding="utf-8")
+        # also into the build log, which is easier to reach than the screenshots
+        print("On the screen:", [(n.get("class", "").rsplit(".", 1)[-1], n.get("bounds"), n.get("text")[:300])
+                                 for n in nodes() if n.get("text")], flush=True)
+        print("\n".join([x for x in log.splitlines() if re.search(r"leaktrace|python|AndroidRuntime|chaquo", x, re.I)][-60:]), flush=True)
         raise
     finally:
         srv.terminate()

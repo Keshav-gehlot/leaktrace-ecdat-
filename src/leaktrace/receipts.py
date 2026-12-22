@@ -10,9 +10,10 @@ it names the document, session, time, distributor, the key the document will be 
 and a commitment to the recipient's mark. A receipt that carries one (encoding v2) is evidence
 that the holder of that key accepted that copy. A receipt without one (encoding v1, still valid
 and byte-for-byte unchanged) records a release and must not be used to accuse anybody:
-``gate.release_wrapped`` and ``accusation.judge`` refuse it. The central server issues v1
-receipts, because its users sign in with a token and hold no signing key; the server signing for
-them would be exactly the framing this is meant to rule out.
+``gate.release_wrapped`` and ``accusation.judge`` refuse it. The central server issues v2 to
+people who enrolled their own keys (``leaktrace keys``, then ``leaktrace open --keys``) and v1 to
+everybody else: a browser holds no signing key, and the server signing for people would be
+exactly the framing this is meant to rule out.
 
 Limits: an acknowledgement points at a key, not at a person, and is worth as much as the
 enrolment that ties the two together, which must be outside the distributor's control. It does

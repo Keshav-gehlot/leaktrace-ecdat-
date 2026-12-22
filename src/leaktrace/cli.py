@@ -8,12 +8,15 @@
     leaktrace cosign  --server URL --keys DIR --name w1 [--register]
     leaktrace request --server URL --index N --out request.json
     leaktrace verify  --trust trust.json --request request.json --k K
-    leaktrace open    --server URL --doc D --out FILE   a person opens a file their role allows
+    leaktrace notice  --server URL [--answer agreed]    a person reads and answers the privacy notice
+    leaktrace keys    --server URL --keys DIR           a person makes and enrols their own keys
+    leaktrace open    --server URL --doc D --out FILE [--keys DIR]   a person opens a file their role allows;
+                                                        with --keys their own signature goes into the receipt
     leaktrace scan    --server URL --urls urls.txt      LeakWatch public scan
 
 Tokens come from the environment, never from flags (flags end up in shell history):
 LEAKTRACE_ADMIN_TOKEN for release, request, cosign --register and scan; LEAKTRACE_TOKEN (a
-person's own key) for open. `verify` needs no server and no token: it checks a release with
+person's own sign-in token) for notice, keys and open. `verify` needs no server and no token: it checks a release with
 the keys pinned by `trust`, so a server that later swaps its keys cannot pass it.
 """
 
@@ -23,6 +26,7 @@ import argparse
 import base64
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.error
@@ -160,10 +164,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--trust", default="trust.json")
     p.add_argument("--request", default="request.json")
     p.add_argument("--k", type=int, required=True, help="witness cosignatures required")
+    p = sub.add_parser("keys", help="make your own signing and delivery keys on this computer and enrol them")
+    p.add_argument("--server", required=True)
+    p.add_argument("--keys", default="leaktrace-mykeys", help="folder for your private keys; keep it, share it with nobody")
     p = sub.add_parser("open", help="open a file your role allows (signed, logged release)")
     p.add_argument("--server", required=True)
     p.add_argument("--doc", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--keys", help="sign for this release with your own keys (leaktrace keys); the copy comes encrypted to them")
     p = sub.add_parser("notice", help="read the privacy notice, answer it, or withdraw")
     p.add_argument("--server", required=True)
     p.add_argument("--answer", choices=["agreed", "declined", "withdrawn"])
@@ -184,6 +192,39 @@ def main(argv: list[str] | None = None) -> int:
     except WitnessError as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 1
+
+
+def _my_keys(folder: Path, make: bool = False):
+    """A person's own keys: ML-DSA to sign for releases, ML-KEM to receive the copies."""
+    from .pqcore import MLDSASigner, Recipient
+    if not make and not folder.is_dir():
+        raise SystemExit(f"no keys in {folder}; make them with: leaktrace keys --keys {folder}")
+    return MLDSASigner(seed=_seed(folder, "sign")), Recipient(seed=_seed(folder, "receive-1") + _seed(folder, "receive-2"))
+
+
+def _open_plain(a) -> tuple[dict, bytes]:
+    got = _http(a.server, _token("LEAKTRACE_TOKEN"), "GET", f"/files/{a.doc}")
+    return got, base64.b64decode(got["content_b64"])
+
+
+def _open_signed(a) -> tuple[dict, bytes]:
+    """Sign for exactly this release, check the receipt that comes back, decrypt the copy."""
+    from .central import _open, ack_json, receipt_from
+    from .pqcore import WrappedKey
+    from .receipts import acknowledge, key_id, verify_signature
+    signer, box = _my_keys(Path(a.keys))
+    trust = _http(a.server, "", "GET", "/trust")["distributor"]
+    session, now = secrets.token_hex(16), int(time.time())
+    ack = acknowledge(signer, a.doc.encode(), session.encode(), now, key_id(trust["alg"], bytes.fromhex(trust["public_key"])),
+                      box.alg, box.public_key())
+    got = _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", f"/files/{a.doc}",
+                {"session_id": session, "issued_at": now, "ack": ack_json(ack)})
+    r, w = receipt_from(got["receipt"]), got["sealed"]
+    if (r.document_id, r.session_id, r.issued_at, r.ack) != (a.doc.encode(), session.encode(), now, ack) \
+            or not verify_signature(r, bytes.fromhex(trust["public_key"])):
+        raise SystemExit("REFUSED: the receipt is not for the release you signed")
+    key = box.unwrap(WrappedKey(w["alg"], *(bytes.fromhex(w[f]) for f in ("kem_ciphertext", "nonce", "ciphertext"))), r.body())
+    return got, _open(key, base64.b64decode(w["content_b64"]), r.body())
 
 
 def _run(a) -> int:
@@ -225,9 +266,21 @@ def _run(a) -> int:
                      json.loads(Path(a.request).read_text(encoding="utf-8")), a.k)
         print("VALID: receipt signed, head witnessed, release included in the log" if why is None else f"INVALID: {why}")
         return 0 if why is None else 1
+    elif a.cmd == "keys":
+        from .central import enrol_message
+        from .receipts import key_id
+        signer, box = _my_keys(Path(a.keys), make=True)
+        keys = (signer.alg, signer.public_key(), box.alg, box.public_key())
+        kid = _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", "/me/keys", {
+            "alg": keys[0], "public_key": keys[1].hex(), "kem_alg": keys[2], "kem_key": keys[3].hex(),
+            "signature": signer.sign(enrol_message(*keys)).hex()})["key_id"]
+        if kid != key_id(*keys[:2]).hex():
+            print("REFUSED: the server enrolled a different key", file=sys.stderr)
+            return 1
+        print(f"enrolled. Your key ID, to compare with your administrator in person:\n{kid}")
     elif a.cmd == "open":
-        got = _http(a.server, _token("LEAKTRACE_TOKEN"), "GET", f"/files/{a.doc}")
-        Path(a.out).write_bytes(base64.b64decode(got["content_b64"]))
+        got, content = _open_signed(a) if a.keys else _open_plain(a)
+        Path(a.out).write_bytes(content)
         _write(a.out + ".receipt.json", got["receipt"])
         print(f"wrote {a.out} (receipt at log index {got['receipt']['log_index']})")
     elif a.cmd == "notice":
