@@ -26,15 +26,19 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      mongodb:
+        image: mongo:8
+        ports: ["27017:27017"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev,postgres]"
-      - run: pytest -q tests/test_central.py tests/test_signed_open.py tests/test_evidence.py
+      - run: pip install -e ".[dev,postgres,mongodb]"
+      - run: pytest -q tests/test_central.py tests/test_signed_open.py tests/test_evidence.py tests/test_services.py
         env:
           LEAKTRACE_TEST_PG: postgresql://postgres@localhost:5432/postgres
+          LEAKTRACE_TEST_MONGO: mongodb://localhost:27017
   windows:
     runs-on: windows-latest
     steps:

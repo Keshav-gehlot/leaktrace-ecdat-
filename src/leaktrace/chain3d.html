@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeakTrace log in 3D</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f6,#131715);--card:light-dark(#fff,#1b211e);--ink:light-dark(#17211c,#e6ece8);--soft:light-dark(#55635b,#9dada4);
+--line:light-dark(#d5dcd8,#323c36);--accent:light-dark(#0b6b4b,#5fcf9f);--out:light-dark(#257de0,#338ced);--find:light-dark(#f47230,#e76624);--ring:light-dark(#00b894,#00a888);--rest:light-dark(#b4beb8,#56635c)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}a{color:var(--accent)}header a{margin-left:auto}
+#legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0;padding:10px 24px;list-style:none;font-size:14px}
+#legend li{display:flex;gap:8px;align-items:center}#legend i{width:12px;height:12px;border-radius:2px;flex:none}#legend i.r{border-radius:50%;background:none!important;border:3px solid}
+#stage{position:relative;flex:1 1 auto;height:62vh;min-height:340px}canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-3px}
+#tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 9px;font-size:13px;max-width:240px}
+.name{position:absolute;transform:translate(-50%,-100%);font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none}
+#msg{padding:24px;margin:0}details{padding:12px 24px 24px;border-top:1px solid var(--line)}summary{cursor:pointer}
+table{border-collapse:collapse;margin-top:10px}th,td{text-align:left;padding:5px 20px 5px 0;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--soft)}
+</style>
+<script type="importmap">{"imports": {"three": "/three/three.module.min.js"}}</script>
+</head>
+<body>
+<header><h1>The log in 3D</h1><span id="sum"></span><a href="/">Back to the console</a></header>
+<ul id="legend"></ul>
+<div id="stage"><canvas id="c" tabindex="0" role="img" aria-label="Log entries as a rising spiral of blocks. The table below holds the same data."></canvas><div id="tip" hidden></div></div>
+<p id="msg" hidden></p>
+<details><summary>The same as a table</summary><div id="rows"></div></details>
+<script type="module">
+const $ = id => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
+const css = n => { const e = el("i"); e.style.color = `var(${n})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+const fail = text => { $("stage").hidden = true; $("msg").hidden = false; $("msg").textContent = text; };
+const WORDS = {"document.released": "document handed over", "document.registered": "document added", "account.created": "person added", "device.enrolled": "device added",
+  "device.revoked": "device removed", "finding.device": "copy found on a device", "finding.public": "copy found on a public page", "finding.reported": "copy handed in",
+  "access.denied": "access refused", "evidence.renewed": "evidence renewed", "evidence.policy": "algorithm dates set", "privacy.policy": "privacy notice set",
+  "privacy.answer": "answer to the privacy notice", "privacy.erased": "personal data erased", "witness.added": "witness added", "soc.viewed": "looked at by the security team", "soc.case": "case note"};
+const word = k => WORDS[k] || k.replace(/[._]/g, " ");
+const day = t => new Date(t * 1000).toLocaleString();
+
+const token = sessionStorage.getItem("lt-token") || "";
+const answer = token && await fetch("/chain", {headers: {Authorization: "Bearer " + token}});
+if (!answer || !answer.ok) fail("Sign in to the console as administrator first, then open this page from there.");
+else {
+  const d = await answer.json(), kinds = d.kinds, renewed = new Set(d.renewed);
+  $("sum").textContent = d.size + " entries" + (d.start ? ", the newest " + kinds.length + " shown" : "");
+  const group = k => k === "document.released" ? "--out" : k.startsWith("finding.") ? "--find" : "--rest";
+  const signed = d.heads.filter(h => h.witnesses >= d.k).length;
+  const legend = [["--out", "Document handed over"], ["--find", "Copy found"], ["--rest", "Anything else"], ["--ring", "Ring: log signed by enough witnesses", 1], ["--rest", "Ring: signed by this server only", 1]];
+  $("legend").append(...legend.map(([c, text, ring]) => { const li = el("li"), i = el("i"); i.style.background = i.style.borderColor = `var(${c})`; if (ring) i.className = "r"; li.append(i, text); return li; }));
+  if (renewed.size) $("legend").append(el("li", "Frame around a block: evidence renewed"));
+  if (d.stores.length) $("legend").append(el("li", "Pillar beside the log: held outside this server"));
+  const table = (heads, rows) => { const t = el("table"), h = t.createTHead().insertRow(), b = t.createTBody(); heads.forEach(x => h.append(el("th", x)));
+    rows.forEach(r => { const tr = b.insertRow(); r.forEach(x => tr.insertCell().textContent = x); }); return t; };
+  $("rows").append(table(["Signed at entry", "Time", "Witnesses", "Held outside by"], d.heads.map(h => [h.size, day(h.at), h.witnesses + " of " + d.k + " needed", h.held.join(", ") || "nobody"])),
+    table(["Entry", "What", "Renewed"], kinds.map((k, i) => [d.start + i, word(k), renewed.has(d.start + i) ? "yes" : ""])));
+  if (!kinds.length) fail("The log is empty. Add a person or a document in the console first.");
+  else try { await draw(d, kinds, renewed, group); } catch (e) { fail("This browser cannot show 3D here. The table below holds the same data."); console.error(e); }
+}
+
+async function draw(d, kinds, renewed, group) {
+  const THREE = await import("three"), {OrbitControls} = await import("/three/OrbitControls.js");
+  const canvas = $("c"), stage = $("stage"), renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .1, 500), controls = new OrbitControls(camera, canvas);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 2.4)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 14, 9); scene.add(sun);
+  const TURN = 14, R = 3, RISE = .95, n = kinds.length, col = v => new THREE.Color(css(v));
+  const at = i => { const a = i / TURN * 2 * Math.PI; return new THREE.Vector3(R * Math.cos(a), i / TURN * RISE, R * Math.sin(a)); };
+  const box = new THREE.BoxGeometry(.72, .6, 1.02), blocks = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({roughness: .65}), n), m = new THREE.Object3D();
+  const colours = Object.fromEntries(["--out", "--find", "--rest", "--ring", "--soft"].map(v => [v, col(v)]));
+  kinds.forEach((k, i) => {
+    m.position.copy(at(i)); m.rotation.y = -i / TURN * 2 * Math.PI; m.updateMatrix(); blocks.setMatrixAt(i, m.matrix); blocks.setColorAt(i, colours[group(k)]);
+    if (renewed.has(d.start + i)) { const f = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.9, .78, 1.2)), new THREE.LineBasicMaterial({color: col("--ink")})); f.position.copy(m.position); f.rotation.copy(m.rotation); scene.add(f); }
+  });
+  scene.add(blocks);
+  const top = at(n - 1).y, rings = [], names = [];
+  const shown = d.heads.filter((h, i) => h.held.length || i >= d.heads.length - 60);
+  for (const h of shown) {
+    const enough = h.witnesses >= d.k, ring = new THREE.Mesh(new THREE.TorusGeometry(R + 1.05, enough ? .06 : .03, 10, 96), new THREE.MeshStandardMaterial({color: colours[enough ? "--ring" : "--rest"], roughness: .5}));
+    ring.rotation.x = Math.PI / 2; ring.position.y = at(h.size - d.start - 1).y + .02; ring.userData = h; scene.add(ring); rings.push(ring);
+  }
+  const tori = [...rings];
+  d.stores.forEach((store, s) => {
+    const x = (s % 2 ? -1 : 1) * (R + 4.6), z = s > 1 ? 4 : 0, held = tori.filter(r => r.userData.held.includes(store));
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, top + 1.4, 12), new THREE.MeshStandardMaterial({color: colours["--soft"]})); pillar.position.set(x, top / 2, z); scene.add(pillar);
+    for (const r of held) {
+      const y = r.position.y, knot = new THREE.Mesh(new THREE.SphereGeometry(.2, 20, 14), new THREE.MeshStandardMaterial({color: colours["--ring"]})); knot.position.set(x, y, z); knot.userData = r.userData; rings.push(knot);
+      scene.add(knot, new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.sign(x) * (R + 1.05), y, 0), knot.position]), new THREE.LineBasicMaterial({color: colours["--ring"]})));
+    }
+    const label = el("span", store + (held.length ? "" : ": nothing held yet")); label.className = "name"; stage.append(label); names.push([label, new THREE.Vector3(x, top + 1, z)]);
+  });
+  const span = Math.max(top + 3, d.stores.length ? 13 : 9);
+  controls.target.set(0, top / 2, 0); controls.enableDamping = true; controls.maxDistance = span * 4;
+  controls.autoRotate = !matchMedia("(prefers-reduced-motion: reduce)").matches; controls.autoRotateSpeed = .6;
+  controls.addEventListener("start", () => controls.autoRotate = false);
+  const size = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  size(); new ResizeObserver(size).observe(stage);
+  const far = Math.max(span * 1.25, (d.stores.length ? 10 : 6) / (.384 * camera.aspect));      // .384: half the view's height at distance 1 camera.position.set(far * .55, top / 2 + far * .5, far * .85);
+  const ray = new THREE.Raycaster(), p = new THREE.Vector2(), tip = $("tip");
+  canvas.addEventListener("pointermove", e => {
+    const b = canvas.getBoundingClientRect(); p.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2); ray.setFromCamera(p, camera);
+    const hit = ray.intersectObjects([blocks, ...rings])[0]; tip.hidden = !hit; if (!hit) return;
+    const h = hit.object.userData, i = d.start + (hit.instanceId ?? 0);
+    tip.textContent = hit.object === blocks ? "Entry " + i + ": " + word(kinds[i - d.start]) + (renewed.has(i) ? ", renewed" : "")
+      : h.size + " entries signed " + day(h.at) + ", " + h.witnesses + " of " + d.k + " witnesses needed" + (h.held.length ? ", held by " + h.held.join(" and ") : "");
+    tip.style.left = Math.min(e.clientX - b.left + 14, b.width - 250) + "px"; tip.style.top = e.clientY - b.top + 14 + "px";
+  });
+  canvas.addEventListener("pointerleave", () => tip.hidden = true);
+  canvas.addEventListener("keydown", e => {
+    const v = camera.position.clone().sub(controls.target), a = {ArrowLeft: -.15, ArrowRight: .15}[e.key], z = {"+": .9, "-": 1.1}[e.key]; if (!a && !z) return;
+    controls.autoRotate = false; if (a) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); if (z) v.multiplyScalar(z); camera.position.copy(controls.target).add(v); e.preventDefault();
+  });
+  const v = new THREE.Vector3();
+  renderer.setAnimationLoop(() => {
+    controls.update(); renderer.render(scene, camera);
+    for (const [label, pos] of names) { v.copy(pos).project(camera); label.hidden = v.z > 1; label.style.left = (v.x + 1) / 2 * stage.clientWidth + "px"; label.style.top = (1 - v.y) / 2 * stage.clientHeight + "px"; }
+  });
+  document.body.dataset.ready = "yes";
+}
+</script>
+</body>
+</html>

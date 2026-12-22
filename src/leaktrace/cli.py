@@ -72,6 +72,44 @@ def verify(trust: dict, request: dict, k: int) -> str | None:
     return None
 
 
+SERVICES = """# Optional services for this LeakTrace server. Take the # away from a line and fill it in, then start again.
+# These values work like passwords: do not share this file. docs/SERVICES.md explains each one.
+
+# Database at Neon or any other PostgreSQL, instead of the file next to this one:
+#LEAKTRACE_DB=postgresql://USER:PASSWORD@HOST/neondb?sslmode=require
+
+# Alert mails through Resend:
+#LEAKTRACE_RESEND_KEY=
+#LEAKTRACE_ALERT_MAIL_TO=
+#LEAKTRACE_ALERT_MAIL_FROM=
+
+# Alerts to a chat webhook:
+#LEAKTRACE_ALERT_URL=
+
+# Proof outside this server of what the log looked like, at Cloudflare D1 (ACCOUNT_ID/DATABASE_ID) and MongoDB:
+#LEAKTRACE_CLOUDFLARE_D1=
+#LEAKTRACE_CLOUDFLARE_TOKEN=
+#LEAKTRACE_MONGODB=
+"""
+
+
+def services(file: Path) -> None:
+    """Read NAME=VALUE lines into the environment; what is set there already wins. Makes the file if it is missing."""
+    if not file.exists():
+        fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(SERVICES)
+        return
+    known = {line[1:].split("=")[0] for line in SERVICES.splitlines() if line.startswith("#LEAKTRACE_")}
+    for n, line in enumerate(file.read_text(encoding="utf-8-sig").splitlines(), 1):
+        name, eq, value = line.partition("=")
+        if line.strip() and not line.lstrip().startswith("#"):
+            if not eq or name.strip() not in known:
+                raise ValueError(f"line {n} is not one of the settings in this file")     # never the line itself: it may hold a password
+            if value.strip():
+                os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
 def start(argv: list[str]) -> int:
     """One-step use: makes the admin token once, serves the console on 127.0.0.1 only and opens it,
     and lets enrolled laptops and phones connect over the local network."""
@@ -79,7 +117,7 @@ def start(argv: list[str]) -> int:
     import webbrowser
 
     from . import network
-    from .central import CentralError, central_from_folder, keep_to_times, make_server
+    from .central import CentralError, DatabaseGone, central_from_folder, db_name, keep_to_times, make_server
     default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "LeakTrace"
     ap = argparse.ArgumentParser(prog="leaktrace start", description=start.__doc__)
     ap.add_argument("--home", type=Path, default=default, help="folder for keys and database (default: %(default)s)")
@@ -90,13 +128,22 @@ def start(argv: list[str]) -> int:
     ap.add_argument("--no-devices", action="store_true", help="do not listen on the network")
     ap.add_argument("--address", action="append", default=[], help="another address devices can use for this computer")
     a = ap.parse_args(argv)
-    a.home.mkdir(parents=True, exist_ok=True)
+    a.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        services(a.home / "services.txt")
+    except ValueError as e:
+        print(f"{a.home / 'services.txt'}: {e}", file=sys.stderr)
+        return 1
+    db = os.environ.get("LEAKTRACE_DB") or str(a.home / "leaktrace.db")
     keys = a.home / "leaktrace-keys"
     token = _seed(keys, "admin").hex()
     try:
-        central = central_from_folder(str(a.home / "leaktrace.db"), keys)
+        central = central_from_folder(db, keys)
     except CentralError as e:
-        print(f"Cannot open {a.home / 'leaktrace.db'}: {e}.\nMove that file away, then start again.", file=sys.stderr)
+        print(f"Cannot open {db_name(db)}: {e}.\nMove that file away, then start again.", file=sys.stderr)
+        return 1
+    except (DatabaseGone, ValueError) as e:
+        print(f"Cannot start: {e}. Check {a.home / 'services.txt'}.", file=sys.stderr)
         return 1
     srv = make_server(central, token, "127.0.0.1", a.port, a.k)
     where = "off (--no-devices)" if a.no_devices else "off: this Python is older than 3.13; use the built program"
@@ -112,7 +159,7 @@ def start(argv: list[str]) -> int:
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
           f"Devices connect to: {where}\n"
-          f"Keys and database: {a.home}\nPress Ctrl+C to stop.", flush=True)
+          f"Database: {db_name(db)}\nKeys and settings: {a.home}\nPress Ctrl+C to stop.", flush=True)
     if not a.no_browser:
         webbrowser.open(url)
     try:

@@ -26,7 +26,7 @@ textarea{font:13px Consolas,ui-monospace,monospace;color:inherit;background:var(
 #added{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}#added>div{flex:1 1 260px}canvas{image-rendering:pixelated;background:#fff}
 dialog{max-width:680px;width:calc(100% - 32px);max-height:calc(100% - 32px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:20px}dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog h3{font-size:14px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}dialog form{margin-top:18px;position:sticky;bottom:-20px;background:var(--card);padding:12px 0}
-.soft{color:var(--soft)}
+.soft{color:var(--soft)}a{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -60,6 +60,9 @@ dialog h3{font-size:14px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}
     <form id="dates"><div id="algs" class="scroll" style="flex:1 1 100%"></div><label>Same date for every empty row<input type="date" name="fill"></label>
     <label>Another inventory (CycloneDX file from ECDAT)<input type="file" name="cbom" accept=".json"></label><button>Save dates</button></form>
     <form id="renew" style="margin-top:12px"><label>Renew what ends within (days)<input name="margin" type="number" min="0" max="36500" value="365" required></label><button>Renew</button></form></section>
+  <section data-for="admin" class="wide"><h2>Proof outside this server</h2>
+    <p class="soft">Another company's store keeps a hash of the log. If somebody rewrites the log here, it no longer fits.</p>
+    <dl id="outside" style="margin-top:12px"></dl><p><a href="/3d">See the log in 3D</a></p></section>
   <section data-for="admin" class="wide"><h2>Privacy requests</h2><div id="requests" class="scroll"></div></section>
   <section data-for="admin"><h2>Release a document</h2>
     <form id="release"><label>Document<select name="doc" required></select></label><label>To<select name="acc" required></select></label><button>Release</button></form>
@@ -174,6 +177,9 @@ async function showEvidence(given) {
   list($("evidence"), [["Receipts", s.receipts], ...(s.configured ? [["Renewed so far", s.renewed], ["Can no longer be trusted", s.lapsed.length],
     ...Object.entries(s.trusted_until).map(([d, n]) => ["Trusted until " + d, n])] : [["State", "no dates given yet"]])]);
   $("renew").hidden = !s.configured;
+  if (s.outside) list($("outside"), s.outside.length ? s.outside.flatMap(o => [[o.store, el("span", !o.fits ? "This log does not fit what is held there. It was changed or rolled back." : o.pins ? "Fits this log" : "Nothing held yet", o.fits ? "ok" : "bad")],
+    ...(o.pins ? [["Held", o.pins + (o.pins === 1 ? " time" : " times") + ", first " + when(o.first) + ", last " + when(o.last)]] : []),
+    ...(o.trouble ? [["Last try failed", o.trouble]] : [])]) : [["State", "not set up (services.txt in the LeakTrace folder)"]]);
 }
 function showCode(got) {
   const c = el("canvas"), n = got.qr.length, q = 4, size = n + 2 * q, x = c.getContext("2d"), t = el("textarea"), left = el("div"), right = el("div");

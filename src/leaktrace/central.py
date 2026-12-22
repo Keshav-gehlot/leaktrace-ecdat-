@@ -82,8 +82,9 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /privacy/requests/<log_index>  {"reply"}   close one with an answer the person can read
     POST /accounts/<id>/erase   {"now"?}  erase a person: what is past its keeping time (with now: everything)
     GET  /devices               devices with their notice answer and last contact
-  admin token, evidence renewal (evidence.py):
-    GET  /evidence              ECDAT's inventory, the date of each algorithm, and until when the receipts hold
+  admin token, evidence renewal (evidence.py) and pins outside the server (pins.py):
+    GET  /evidence              ECDAT's inventory, the date of each algorithm, until when the receipts hold, outside pins
+    GET  /chain?last=N          kinds of the newest entries, signed heads, who holds them: data of the 3D view at /3d
     POST /evidence/policy       {"dates": {"ML-DSA-87": "YYYY-MM-DD", ...}, "cbom"?}  the administrator's dates
     POST /evidence/renew        {"margin_days"}  re-anchor the receipts that end within the margin, and only those
   anyone (witnesses check signatures, not tokens):
@@ -117,7 +118,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, evidence, privacy, testmark
+from . import alerts, evidence, pins, privacy, testmark
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .leakwatch import Index
@@ -133,6 +134,8 @@ MAX_SKEW = 300   # seconds a person's clock may differ when they sign for a rele
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 CONSOLE = Path(__file__).with_name("console.html")
+VIEW = CONSOLE.with_name("chain3d.html")
+THREE = {f"/three/{f}": CONSOLE.with_name("three") / f for f in ("three.module.min.js", "three.core.min.js", "OrbitControls.js")}
 
 _TABLES = """
 CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
@@ -237,14 +240,25 @@ def enrol_message(alg: str, public_key: bytes, kem_alg: str, kem_key: bytes) -> 
     return ENROL_TAG + b"".join(len(x).to_bytes(4, "big") + x for x in (alg.encode(), public_key, kem_alg.encode(), kem_key))
 
 
-# --- database: SQLite or PostgreSQL behind the same five calls --------------------
+class DatabaseGone(ConnectionError):
+    """The database cannot be reached right now. Nothing was stored; the client can try again."""
+
+
+def db_name(path: str | Path) -> str:
+    """The database for people to read: never the user or password in a postgresql:// address."""
+    u = urlsplit(str(path))
+    return f"PostgreSQL at {u.hostname or 'this computer'}" if u.scheme in ("postgresql", "postgres") else str(path)
+
+
+# --- database: SQLite or PostgreSQL behind the same calls -------------------------
 class _DB:
     def __init__(self, path: str | Path) -> None:
-        self.pg = str(path).startswith(("postgresql://", "postgres://"))
+        self.path, self.in_tx, self.mend = str(path), False, threading.Lock()
+        self.pg = self.path.startswith(("postgresql://", "postgres://"))
         if self.pg:
             import psycopg  # optional dependency: pip install -e ".[postgres]"
-            self.conn = psycopg.connect(str(path), autocommit=True)
-            self.integrity = (psycopg.IntegrityError,)
+            self.gone, self.integrity = psycopg.OperationalError, (psycopg.IntegrityError,)
+            self._connect()
             ddl = _TABLES.format(pk="SERIAL PRIMARY KEY", blob="BYTEA")
             for stmt in filter(str.strip, ddl.split(";")):
                 self.conn.execute(stmt)
@@ -254,10 +268,31 @@ class _DB:
             self.integrity = (sqlite3.IntegrityError,)
             self.conn.executescript(_TABLES.format(pk="INTEGER PRIMARY KEY", blob="BLOB"))
 
+    def _connect(self) -> None:
+        import psycopg
+        host = urlsplit(self.path).hostname
+        # a database on another computer is only spoken to encrypted, unless its address says otherwise
+        tls = {} if host in (None, "localhost", "127.0.0.1", "::1") or "sslmode=" in self.path else {"sslmode": "require"}
+        try:        # no prepared statements: a connection pooler in between may not know them
+            self.conn = psycopg.connect(self.path, autocommit=True, prepare_threshold=None, connect_timeout=15, **tls)
+        except self.gone as e:      # its text can repeat the address
+            raise DatabaseGone(f"{db_name(self.path)} cannot be reached ({type(e).__name__})") from None
+
     def q(self, sql: str, params: tuple = ()) -> list[tuple]:
-        if self.pg:
-            sql = sql.replace("?", "%s")
-        cur = self.conn.execute(sql, params)
+        if not self.pg:
+            cur = self.conn.execute(sql, params)
+            return cur.fetchall() if cur.description else []
+        conn, sql = self.conn, sql.replace("?", "%s")
+        try:
+            cur = conn.execute(sql, params)
+        except self.gone as e:      # hosted databases close connections that were idle for some minutes
+            # anything but a first read may have been stored, so it is not repeated
+            if not conn.closed or self.in_tx or not sql.startswith(("SELECT", "BEGIN")):
+                raise DatabaseGone(f"the database did not answer ({type(e).__name__}); try again") from None
+            with self.mend:
+                if self.conn is conn:       # not yet replaced by another thread
+                    self._connect()
+            cur = self.conn.execute(sql, params)
         return cur.fetchall() if cur.description else []
 
     def insert(self, sql: str, params: tuple) -> int:
@@ -268,8 +303,21 @@ class _DB:
     def begin(self) -> None:
         # One writer at a time: the log index must match the events row order.
         self.q("BEGIN" if self.pg else "BEGIN IMMEDIATE")
+        self.in_tx = True
         if self.pg:
             self.q("LOCK TABLE events IN EXCLUSIVE MODE")
+
+    def commit(self) -> None:
+        self.q("COMMIT")
+        self.in_tx = False
+
+    def rollback(self) -> None:
+        try:
+            if self.in_tx:
+                self.q("ROLLBACK")
+        except DatabaseGone:        # the database did it when the connection broke
+            pass
+        self.in_tx = False
 
 
 class Central:
@@ -283,6 +331,10 @@ class Central:
         self.lock = threading.Lock()
         self.alert = None              # called with (kind, document, log index) for each new finding: alerts.webhook
         self._to_alert: list[tuple[str, str, int]] = []
+        self.stores: list = []         # where the log's hash chain is pinned outside this server (pins.py)
+        self.pins: dict[str, list] = {}         # store: the pins it held when last asked
+        self.pin_trouble: dict[str, str] = {}
+        self.services: list[str] = []  # other companies this server gives personal data or document IDs to
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
         self._refuse_personal_data_in_log()
@@ -343,17 +395,20 @@ class Central:
 
     def _tx(self, fn):
         with self.lock:
-            self.db.begin()
             size = self.log.size
             self._to_alert.clear()
             try:
+                self.db.begin()
+                if self.db.pg and self.db.q("SELECT COALESCE(MAX(idx), -1) FROM events")[0][0] != size - 1:
+                    self.log = self._load_log()     # another server wrote to the same database
+                    size = self.log.size
                 out = fn()
+                self.db.commit()
             except Exception:
-                self.db.q("ROLLBACK")
+                self.db.rollback()
                 if self.log.size != size:
                     self.log = self._load_log()
                 raise
-            self.db.q("COMMIT")
             for a in self._to_alert:        # only what is really stored
                 self.alert(*a)
             return out
@@ -686,7 +741,14 @@ class Central:
             self.db.q("INSERT INTO settings VALUES ('privacy', ?)", (json.dumps(p),))
             self._event("privacy.policy", {"policy": p, "version": privacy.notice(p)["version"]})
         self._tx(go)
-        return privacy.warnings(p)
+        return self.warnings(p)
+
+    def warnings(self, p: dict) -> list[str]:
+        named = p["recipients"].lower()
+        return privacy.warnings(p) + [
+            f"{s} is set up on this server, but the notice does not name it under \"Others who see the data\". Add it, "
+            "and say under \"Sent to other countries\" where it keeps the data."
+            for s in self.services if s.split(" (")[0].lower() not in named]
 
     def policy(self) -> dict | None:
         row = self.db.q("SELECT value FROM settings WHERE name='privacy'")
@@ -911,6 +973,9 @@ class Central:
         dated = evidence.check_receipt(self, r)
         if dated is not None:
             checks.append(("its algorithms are still trusted, or it was renewed in time", dated[0]))
+        outside = pins.check_receipt(self, r)
+        if outside is not None:
+            checks.append((outside[1], outside[0]))
         return [{"check": name, "ok": bool(ok)} for name, ok in checks]
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
@@ -964,6 +1029,19 @@ class Central:
     def soc_identify(self, analyst: int, doc_id: str, found: str | bytes) -> list[int]:
         self._soc_view(analyst, "identify", doc_id)
         return self.identify(doc_id, found)
+
+    def chain(self, k: int, last: int = 400) -> dict:
+        """The newest entries as kinds only, the signed heads over them and who holds them: for the 3D view."""
+        start = max(0, self.log.size - max(1, min(last, 2000)))
+        heads = []
+        for n, (size, at) in enumerate(self.db.q("SELECT h.tree_size, h.sth FROM heads h ORDER BY h.tree_size"), 1):
+            if size > start:
+                heads.append({"size": size, "at": json.loads(at)["timestamp"], "held": [s for s, ps in self.pins.items() if any(p.length == n for p in ps)],
+                              "witnesses": self.db.q("SELECT COUNT(*) FROM cosignatures WHERE tree_size=?", (size,))[0][0]})
+        return {"size": self.log.size, "start": start, "k": k, "heads": heads,
+                "kinds": [x for (x,) in self.db.q("SELECT kind FROM events WHERE idx >= ? ORDER BY idx", (start,))],
+                "renewed": [x for (x,) in self.db.q("SELECT DISTINCT idx FROM renewals WHERE idx >= ? ORDER BY idx", (start,))],
+                "stores": [s.name for s in self.stores]}
 
     def soc_integrity(self, analyst: int) -> dict:
         self._soc_view(analyst, "integrity")
@@ -1066,12 +1144,13 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self.end_headers()
             self.wfile.write(data)
 
-        def _page(self) -> None:
-            data = CONSOLE.read_bytes()
+        def _page(self, file: Path) -> None:
+            data = file.read_bytes()
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", f"text/{'html' if file.suffix == '.html' else 'javascript'}; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
+            own = "'self' " if file is VIEW else ""       # only the 3D view loads scripts, and only from here
+            self.send_header("Content-Security-Policy", f"default-src 'none'; script-src {own}'unsafe-inline'; "
                              "style-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
                              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -1213,9 +1292,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return central.devices()
             if method == "GET" and parts == ["privacy", "policy"]:
                 p = central.policy()
-                return {"policy": p, "warnings": privacy.warnings(p) if p else [], "notice": privacy.notice(p) if p else None}
+                return {"policy": p, "warnings": central.warnings(p) if p else [], "notice": privacy.notice(p) if p else None}
             if method == "GET" and parts == ["evidence"]:
-                return evidence.status(central)
+                return evidence.status(central) | {"outside": pins.report(central)}
+            if method == "GET" and parts == ["chain"]:
+                return central.chain(k, int(qs.get("last", ["400"])[0]))
             if method == "GET" and parts == ["privacy", "requests"]:
                 return central.privacy_requests()
             upload = parts in (["documents"], ["identify"], ["evidence", "policy"])
@@ -1287,6 +1368,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
         def _handle(self, method: str) -> None:
             try:
                 out = self._route(method)
+            except DatabaseGone as e:
+                return self._send(503, {"error": str(e)})
             except (CentralError, ValueError, KeyError, TypeError) as e:
                 return self._send(400, {"error": str(e)})
             if isinstance(out, tuple):
@@ -1294,8 +1377,9 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self._send(200, out)
 
         def do_GET(self):
-            if urlsplit(self.path).path == "/" and admin_token is not None:
-                return self._page()
+            page = ({"/": CONSOLE, "/3d": VIEW} | THREE).get(urlsplit(self.path).path)
+            if page and admin_token is not None:
+                return self._page(page)
             self._handle("GET")
 
         def do_POST(self):
@@ -1340,13 +1424,20 @@ def central_from_folder(db: str, keys: Path) -> Central:
                       testmark_key=os.environ.get("LEAKTRACE_TESTMARK_KEY", "").encode() or None,
                       master_key=_seed(keys, "master"),
                       renewer=SLHDSASigner(seeds=(_seed(keys, "renewal-1"), _seed(keys, "renewal-2"), _seed(keys, "renewal-3"))))
-    if url := os.environ.get("LEAKTRACE_ALERT_URL", ""):
-        central.alert = alerts.webhook(url)
+    central.alert = alerts.from_env(os.environ)
+    central.stores = pins.from_env(os.environ)
+    host = urlsplit(db).hostname if central.db.pg else None
+    if host and host not in ("localhost", "127.0.0.1", "::1"):
+        central.services.append(("Neon" if host.endswith(".neon.tech") else host) + " (stores the whole database)")
+    if os.environ.get("LEAKTRACE_RESEND_KEY"):
+        central.services.append("Resend (sends the alert mails)")
     return central
 
 
 def keep_to_times(central: Central, every: float = 86400) -> None:
-    """Erase what is past its keeping time now and once a day."""
+    """Erase what is past its keeping time now and once a day, and pin the log outside once an hour."""
+    pins.keep(central)
+
     def loop():
         while True:
             try:
@@ -1362,7 +1453,8 @@ def main(argv: list[str] | None = None) -> None:
     import os
 
     ap = argparse.ArgumentParser(description="LeakTrace central server")
-    ap.add_argument("--db", default="leaktrace.db", help="SQLite file or postgresql:// URL")
+    ap.add_argument("--db", default=os.environ.get("LEAKTRACE_DB") or "leaktrace.db",
+                    help="SQLite file or postgresql:// URL; better in LEAKTRACE_DB, because other programs can read arguments")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8750)
     ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
@@ -1375,7 +1467,7 @@ def main(argv: list[str] | None = None) -> None:
     central.device_urls = a.public_url
     keep_to_times(central)
     srv = make_server(central, token, a.host, a.port, a.k)
-    print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {a.db})")
+    print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {db_name(a.db)})")
     srv.serve_forever()
 
 
