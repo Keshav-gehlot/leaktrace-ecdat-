@@ -33,7 +33,10 @@ def keys(*names: str, text: str = "", title: str = TITLE) -> None:
     """Send key presses (Tab, Return) or type text into the agent's window, or into a dialog of it."""
     if os.name == "nt":
         send = text or "".join({"Tab": "{TAB}", "shift+Tab": "+{TAB}", "Return": "{ENTER}"}[n] for n in names)
-        ps(f"$w = New-Object -ComObject WScript.Shell; if (-not $w.AppActivate('{title}')) {{ throw 'no window' }}; "
+        # a file dialog can take many seconds the first time Windows shows one
+        ps(f"$w = New-Object -ComObject WScript.Shell; $n = 0; while (-not $w.AppActivate('{title}')) {{ $n++; if ($n -gt 80) {{ "
+           "Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String | Write-Host; "
+           f"throw 'no window called {title}' }}; Start-Sleep -Milliseconds 500 }}; "
            f"Start-Sleep -Milliseconds 400; $w.SendKeys('{send}')")
         return
     win = subprocess.run(["xdotool", "search", "--name", f"^{title}$"], check=True, capture_output=True, text=True).stdout.split()[-1]
