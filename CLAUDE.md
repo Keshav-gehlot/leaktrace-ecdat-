@@ -84,6 +84,7 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/anchor.py` | hash chain over tree heads + pins from before a break (W3); backdated re-signed records refused |
 | `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; codeword must match what the recipient signed; computed bound on naming an innocent; segments from several dealers |
 | `leaktrace/embedding.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5): not adopted, not reviewed, no watermark |
+| `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`; no OCR. Used by the server, the agent and the public scan |
 | `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams), public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
@@ -103,7 +104,7 @@ for agents. API list: docstring at the top of `central.py`.
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (318 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (367 on 22 Dec 2026)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -120,13 +121,15 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)
 - **Research (blocks the watermark):** choose the client-side embedding protocol (direction 5 is written and prototyped; it needs
   about 1,000 to 6,000 readable blocks per document; simulated pages carry enough with
-  letter shifts, real photos are not measured yet: `scripts/page_capacity.py`); design the
+  letter shifts, real photos are not measured yet: `scripts/page_capacity.py`; Word and PowerPoint files keep
+  such shifts, slides and small tables hold few of them: `scripts/format_capacity.py`); design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal
   records and anchor pins stored by the central server and witnesses; real NIST IR 8547
   deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
-- **Product:** Android work-profile agent; key store instead of seed files; key request and
+- **Product:** recognise a table copy whose columns were removed or moved (extract.py + leakwatch.py; 0.42 and 0.22
+  on the test table, 0.5 needed); OCR for scans and screenshots; Android work-profile agent; key store instead of seed files; key request and
   inventory screens in the console; mail/Drive DLP adapter (US-21).
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".

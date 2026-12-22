@@ -4,7 +4,7 @@ Runs on organisation-managed laptops/desktops (or a work profile), only after
 employees have been told (docs/paper/LEGAL_NOTES.md section 2.1). It looks for
 copies of protected documents appearing where they leave the organisation:
 cloud-sync folders (Dropbox, OneDrive, Google Drive upload whatever lands
-there), Downloads and Desktop. It does NOT read network traffic, chats or mail,
+there), Downloads and Desktop, in PDF, Office, Access and text files (extract.py). It does NOT read network traffic, chats or mail,
 and it cannot see a file uploaded through a browser or an encrypted app.
 
 Light on the device by design:
@@ -12,7 +12,7 @@ Light on the device by design:
 - each cycle reads only files whose size or modification time changed;
 - skips the cycle on battery (configurable), runs at the lowest CPU priority,
   and sleeps between files so it uses at most `duty` of one core;
-- reads at most `max_bytes` of a file and ignores files over `max_size`;
+- ignores files over `max_size` and judges a file by its first `max_chars` characters of text;
 - writes to disk only when it has a finding (no state file churn, so no
   extra SSD wear); findings hold the file's hash, not its content.
 
@@ -29,23 +29,20 @@ import argparse
 import html
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
 import time
 import urllib.request
-import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .extract import TYPES, Unreadable, text_of
 from .leakwatch import Index
 from .merkle import DEFAULT_HASHER
 
-TEXT_TYPES = {".txt", ".md", ".html", ".htm", ".csv", ".eml", ".json", ".xml", ".rtf"}
 DEFAULT_DIRS = ["Downloads", "Desktop", "Dropbox", "OneDrive", "Google Drive"]
-OFFICE_TYPES = {".docx"}   # ponytail: DOCX via stdlib zipfile; PDF needs a parser dependency, add when asked
 
 
 def pmset_on_battery(out: str) -> bool | None:
@@ -55,14 +52,6 @@ def pmset_on_battery(out: str) -> bool | None:
     if "'AC Power'" in out:
         return False
     return None
-
-
-def docx_text(path: Path, max_bytes: int) -> str:
-    """Visible text of a .docx (word/document.xml), reading at most max_bytes of XML."""
-    with zipfile.ZipFile(path) as z, z.open("word/document.xml") as f:
-        xml = f.read(max_bytes).decode("utf-8", "ignore")
-    xml = re.sub(r"</w:p>|<w:tab/>|<w:br/>", " ", xml)
-    return html.unescape(re.sub(r"<[^>]+>", "", xml))
 
 
 def on_battery() -> bool | None:
@@ -110,8 +99,8 @@ class Agent:
     outbox: Path
     roots: list[Path]
     duty: float = 0.05                 # fraction of one core while scanning
-    max_size: int = 5 * 1024 * 1024
-    max_bytes: int = 512 * 1024
+    max_size: int = 24 * 1024 * 1024    # the largest file the central server registers
+    max_chars: int = 512 * 1024
     run_on_battery: bool = False
     power: Callable[[], bool | None] = on_battery
     sleep: Callable[[float], None] = time.sleep
@@ -126,11 +115,11 @@ class Agent:
             for dirpath, dirnames, filenames in os.walk(root):
                 dirnames[:] = [d for d in dirnames if not d.startswith(".")]
                 for name in filenames:
-                    if Path(name).suffix.lower() in TEXT_TYPES | OFFICE_TYPES:
+                    if Path(name).suffix.lower() in TYPES:
                         yield Path(dirpath, name)
 
     def scan_once(self) -> dict[str, int]:
-        stats = {"read": 0, "skipped": 0, "findings": 0}
+        stats = {"read": 0, "skipped": 0, "unreadable": 0, "findings": 0}
         if self.power() and not self.run_on_battery:
             stats["skipped_battery"] = 1
             return stats
@@ -149,10 +138,12 @@ class Agent:
             start = self.clock()
             try:
                 with path.open("rb") as f:
-                    data = f.read(self.max_bytes)
-                text = (docx_text(path, self.max_bytes) if path.suffix.lower() in OFFICE_TYPES
-                        else data.decode("utf-8", "ignore"))
-            except (OSError, KeyError, zipfile.BadZipFile):   # unreadable, or not really a .docx
+                    data = f.read(self.max_size)
+                text = text_of(data, self.max_chars)
+            except OSError:
+                continue
+            except Unreadable:   # password-protected, damaged or an unknown format: counted, not judged
+                stats["unreadable"] += 1
                 continue
             stats["read"] += 1
             for m in self.index.match(text):

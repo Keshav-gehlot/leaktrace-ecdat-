@@ -20,6 +20,8 @@ a TEST-ONLY server-side mark so the flow can be tried; it is not evidence.
 Database: SQLite file by default, PostgreSQL when the path is a
 `postgresql://` URL (needs `pip install -e ".[postgres]"`).
 
+Files may be of any type; the ones LeakWatch can recognise again are listed in extract.py.
+
 HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
     GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
@@ -27,6 +29,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /devices               {"account_id", "label"}    -> {"device_id", "token"} (token shown once)
     POST /devices/<id>/revoke
     POST /documents             {"doc_id", "title", "text" | "content_b64" + "filename", "roles": [...]}
+                                -> {"registered", "fingerprinted", "note"}; note says why LeakWatch cannot find copies of it
     POST /documents/<id>/roles  {"roles": [...]}        who may open it (matched against account roles)
     POST /accounts/<id>/role    {"role"}
     POST /accounts/<id>/token   -> {"token"} a person's own sign-in key (shown once)
@@ -36,13 +39,14 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     GET  /releases/<log_index>/request   receipt + witnessed head + cosignatures + inclusion proof
     POST /witnesses             {"alg", "public_key", "label"}
     POST /findings/public       {"doc_id", "source", "sha384", "containment", "seen_at"}
-    POST /identify              {"doc_id", "text"}  -> {"accounts", "method": "test-only mark"}
+    POST /identify              {"doc_id", "text" | "content_b64"}  -> {"accounts", "method": "test-only mark"}
     GET  /accounts/<id>/timeline
   person token (role-based file sharing; every open is a signed, logged release,
   every refusal is logged on the person's timeline):
     GET  /files                 files this person's role may open
     GET  /files/<doc_id>        -> {"filename", "content_b64", "receipt"}; 403 if the role may not
     POST /findings/reported     {"text" | "content_b64", "source"}  report a copy seen elsewhere (admin token too)
+                                -> {"matches", "unreadable"?}
   SOC analyst token (a person token whose account role is "soc"; cannot manage
   accounts, roles, documents or files, and only adds case notes, never changes
   or removes anything; every lookup is logged on the analyst's own timeline):
@@ -50,7 +54,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /soc/cases/<log_index>  {"status": "open" | "investigating" | "closed", "note"}  case note on one alert
     GET  /soc/accounts
     GET  /soc/accounts/<id>/timeline
-    POST /soc/identify          {"doc_id", "text"}
+    POST /soc/identify          {"doc_id", "text" | "content_b64"}
     GET  /soc/integrity         log check, size, root, latest signed head and its cosignatures
   admin or device token:
     GET  /prints                fingerprints only, never document text
@@ -86,6 +90,7 @@ from urllib.parse import parse_qs, urlsplit
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import testmark
+from .extract import Unreadable, is_plain, text_of
 from .gate import ReleaseRequest
 from .leakwatch import Index
 from .merkle import MerkleLog, verify_inclusion
@@ -94,6 +99,7 @@ from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witness
 
 TAG = b"leaktrace/central/event/v1"
 MAX_BODY = 4 * 1024 * 1024
+MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 CONSOLE = Path(__file__).with_name("console.html")
 
 _TABLES = """
@@ -314,16 +320,18 @@ class Central:
 
     # --- documents and releases ---
     def register_document(self, doc_id: str, title: str, text: str = "", roles: list[str] | tuple = (),
-                          content: bytes | None = None, filename: str = "") -> None:
+                          content: bytes | None = None, filename: str = "") -> str:
         """Register a document: fingerprints for LeakWatch (from its text) and, when the
-        server has a master key, the file itself encrypted at rest for role-based sharing."""
+        server has a master key, the file itself encrypted at rest for role-based sharing.
+        Returns why LeakWatch cannot recognise copies of it, or "" when it can."""
         if content is None:
             content = text.encode()
+        note = ""
         if not text:
             try:
-                text = content.decode("utf-8")
-            except UnicodeDecodeError:
-                text = ""   # binary file: shared and logged, but LeakWatch cannot fingerprint it
+                text = text_of(content)
+            except Unreadable as e:   # still shared and logged
+                note = str(e)
         ix = Index()
         try:
             ix.register(doc_id, text)
@@ -331,7 +339,7 @@ class Central:
         except ValueError:
             if not content:
                 raise
-            prints = []
+            prints, note = [], note or "it has too little text"
         roles = sorted({str(x).strip() for x in roles if str(x).strip()})
 
         def go():
@@ -350,6 +358,7 @@ class Central:
             self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)},
                         doc_id=doc_id)
         self._tx(go)
+        return note
 
     # --- role-based sharing ---
     def set_roles(self, doc_id: str, roles: list[str]) -> None:
@@ -417,12 +426,17 @@ class Central:
         filename, wrapped, sealed = row[0][0], bytes(row[0][1]), bytes(row[0][2])
         content = _open(_open(self.master_key, wrapped, doc_id.encode()), sealed, doc_id.encode())
         r = self.record_release(doc_id, account_id, session_id)
-        if self.testmark_key:
-            try:
-                content = testmark.embed(content.decode("utf-8"), self.testmark_key, doc_id, account_id).encode()
-            except UnicodeDecodeError:
-                pass   # binary files carry no mark
+        if self.marks(content):
+            content = testmark.embed(content.decode("utf-8"), self.testmark_key, doc_id, account_id).encode()
         return r, filename, content
+
+    def marks(self, content: bytes) -> bool:
+        """Whether an opened copy carries the test-only mark: plain UTF-8 text only. Adding
+        characters inside a PDF, RTF or Office file would damage it."""
+        try:
+            return bool(self.testmark_key) and is_plain(content) and bool(content.decode("utf-8"))
+        except UnicodeDecodeError:
+            return False
 
     def _document(self, doc_id: str) -> None:
         if not self.db.q("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)):
@@ -467,13 +481,14 @@ class Central:
         return [a for (a,) in self.db.q("SELECT DISTINCT account_id FROM events WHERE kind='document.released' "
                                         "AND doc_id=? ORDER BY account_id", (doc_id,))]
 
-    def identify(self, doc_id: str, text: str) -> list[int]:
+    def identify(self, doc_id: str, found: str | bytes) -> list[int]:
         """TEST-ONLY: accounts whose server-side mark is in the leaked text; logged on their timelines."""
         if not self.testmark_key:
             raise CentralError("server has no test-only mark key")
         self._document(doc_id)
+        text = found if isinstance(found, str) else text_of(found)
         hits = testmark.identify(text, self.testmark_key, doc_id, self.recipients(doc_id))
-        digest = hashlib.sha384(text.encode()).hexdigest()
+        digest = hashlib.sha384(found.encode() if isinstance(found, str) else found).hexdigest()
 
         def go():
             for a in hits:
@@ -517,21 +532,26 @@ class Central:
         return [{"log_index": i, "at": at, "kind": k, "device_id": d, "doc_id": doc, "detail": json.loads(det)}
                 for i, at, k, d, doc, det in rows]
 
-    def reported_copy(self, reporter: int | None, content: bytes, source: str) -> list[str]:
+    def reported_copy(self, reporter: int | None, content: bytes, source: str) -> tuple[list[str], str]:
         """A copy somebody saw and handed in (US-21). It goes through the same match as the
         crawler; only its hash is kept. A match is an unattributed finding: the reporter is
-        named in the detail, never as the account the finding is about."""
-        text = content.decode("utf-8", "ignore")
-        hits = Index.load(self.prints()).match(text)
+        named in the detail, never as the account the finding is about. Returns the documents it
+        matches and, when the file could not be read, why."""
+        why, hits = "", []
+        try:
+            hits = Index.load(self.prints()).match(text_of(content))
+        except Unreadable as e:
+            why = str(e)
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
 
         def go():
-            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}, account_id=reporter)
+            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}
+                        | ({"unreadable": why} if why else {}), account_id=reporter)
             for m in hits:
                 self._event("finding.reported", {"sha384": sha, "containment": round(m.containment, 3), "source": source,
                                                  "seen_at": int(self.clock()), "reported_by": reporter}, doc_id=m.doc_id)
         self._tx(go)
-        return [m.doc_id for m in hits]
+        return [m.doc_id for m in hits], why
 
     def verify_receipt(self, r: Receipt, k: int) -> list[dict]:
         """Every check on a receipt, by name, so a person sees which one failed."""
@@ -596,9 +616,9 @@ class Central:
         self._soc_view(analyst, "timeline", account_id)
         return self.timeline(account_id)
 
-    def soc_identify(self, analyst: int, doc_id: str, text: str) -> list[int]:
+    def soc_identify(self, analyst: int, doc_id: str, found: str | bytes) -> list[int]:
         self._soc_view(analyst, "identify", doc_id)
-        return self.identify(doc_id, text)
+        return self.identify(doc_id, found)
 
     def soc_integrity(self, analyst: int) -> dict:
         self._soc_view(analyst, "integrity")
@@ -720,9 +740,9 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
         def _admin(self) -> bool:
             return hmac.compare_digest(self._token().encode(), admin_token.encode())
 
-        def _body(self) -> dict:
+        def _body(self, limit: int = MAX_BODY) -> dict:
             n = int(self.headers.get("Content-Length", "0"))
-            if n > MAX_BODY:
+            if n > limit:
                 raise CentralError("body too large")
             try:
                 obj = json.loads(self.rfile.read(n) or b"{}")
@@ -731,6 +751,10 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             if not isinstance(obj, dict):
                 raise CentralError("body must be a JSON object")
             return obj
+
+        @staticmethod
+        def _found(b: dict) -> str | bytes:
+            return base64.b64decode(b["content_b64"]) if "content_b64" in b else str(b.get("text", ""))
 
         def _route(self, method: str):
             u = urlsplit(self.path)
@@ -775,8 +799,8 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 if method == "GET" and len(parts) == 4 and parts[1] == "accounts" and parts[3] == "timeline":
                     return central.soc_timeline(user, int(parts[2]))
                 if method == "POST" and parts == ["soc", "identify"]:
-                    b = self._body()
-                    return {"accounts": central.soc_identify(user, str(b.get("doc_id", "")), str(b.get("text", ""))),
+                    b = self._body(MAX_UPLOAD)
+                    return {"accounts": central.soc_identify(user, str(b.get("doc_id", "")), self._found(b)),
                             "method": "test-only mark, not evidence"}
                 if method == "POST" and len(parts) == 3 and parts[1] == "cases":
                     b = self._body()
@@ -795,13 +819,14 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                     return 403, {"error": str(e)}
                 return {"filename": name, "content_b64": base64.b64encode(content).decode(),
                         "receipt": receipt_json(r),
-                        "mark": "test-only, not evidence" if central.testmark_key else None}
+                        "mark": "test-only, not evidence" if central.marks(content) else None}
             if (user or admin) and method == "POST" and parts == ["findings", "reported"]:
-                b = self._body()
-                content = base64.b64decode(b["content_b64"]) if "content_b64" in b else str(b.get("text", "")).encode()
-                hits = central.reported_copy(user, content, str(b.get("source", "")))
+                b = self._body(MAX_UPLOAD)
+                found = self._found(b)
+                hits, why = central.reported_copy(user, found.encode() if isinstance(found, str) else found,
+                                                  str(b.get("source", "")))
                 # a person learns that their report matched, not which protected document it was
-                return {"matches": len(hits)} | ({"doc_ids": hits} if admin else {})
+                return {"matches": len(hits)} | ({"doc_ids": hits} if admin else {}) | ({"unreadable": why} if why else {})
             if (dev or admin) and method == "GET" and parts == ["prints"]:
                 return central.prints()
             if dev and method == "POST" and parts == ["findings"]:
@@ -812,7 +837,8 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 return central.accounts()
             if method == "GET" and parts == ["documents"]:
                 return central.documents()
-            b = self._body() if method == "POST" else {}
+            upload = parts in (["documents"], ["identify"])
+            b = self._body(MAX_UPLOAD if upload else MAX_BODY) if method == "POST" else {}
             if method == "POST" and parts == ["accounts"]:
                 return {"account_id": central.create_account(str(b.get("name", "")), str(b.get("role", "")))}
             if method == "POST" and parts == ["devices"]:
@@ -823,9 +849,9 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 return {"revoked": True}
             if method == "POST" and parts == ["documents"]:
                 content = base64.b64decode(b["content_b64"]) if "content_b64" in b else None
-                central.register_document(str(b.get("doc_id", "")), str(b.get("title", "")), str(b.get("text", "")),
-                                          list(b.get("roles", [])), content, str(b.get("filename", "")))
-                return {"registered": True}
+                note = central.register_document(str(b.get("doc_id", "")), str(b.get("title", "")), str(b.get("text", "")),
+                                                 list(b.get("roles", [])), content, str(b.get("filename", "")))
+                return {"registered": True, "fingerprinted": not note, "note": note}
             if method == "POST" and len(parts) == 3 and parts[0] == "documents" and parts[2] == "roles":
                 central.set_roles(parts[1], list(b.get("roles", [])))
                 return {"roles": sorted(set(b.get("roles", [])))}
@@ -856,7 +882,7 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             if method == "POST" and parts == ["findings", "public"]:
                 return {"log_index": central.public_finding(b)}
             if method == "POST" and parts == ["identify"]:
-                return {"accounts": central.identify(str(b.get("doc_id", "")), str(b.get("text", ""))),
+                return {"accounts": central.identify(str(b.get("doc_id", "")), self._found(b)),
                         "method": "test-only mark, not evidence"}
             if method == "GET" and len(parts) == 3 and parts[0] == "accounts" and parts[2] == "timeline":
                 return central.timeline(int(parts[1]))

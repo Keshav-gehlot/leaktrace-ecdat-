@@ -39,6 +39,7 @@ private keys: do not share or commit it. Then `leaktrace cosign --server http://
 
 If you moved the project folder and see `No module named 'leaktrace'`, the virtual environment still points
 at the old place: run `python -m pip install -e ".[dev]"` again.
+Run it again after `git pull` too when `pyproject.toml` changed (22 Dec 2026: four packages for PDF, Office and Access files).
 
 ## Build leaktrace.exe (no Python needed to run it)
 ```powershell

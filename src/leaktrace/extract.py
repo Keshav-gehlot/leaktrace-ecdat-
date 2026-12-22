@@ -1,0 +1,443 @@
+"""Visible text of the files people share, so that a copy can be recognised in any of them.
+
+Reads PDF, Word (.docx, .doc), PowerPoint (.pptx, .ppt), Excel (.xlsx, .xls), Access (.accdb,
+.mdb), OpenDocument (.odt, .ods, .odp), RTF, HTML and plain text (CSV, JSON, Markdown and so on).
+The type comes from the file's content, never its name: a copy may have been renamed.
+
+Tables are read row by row, with plain numbers and dates as 2026-12-22, so a workbook, the same rows
+in Access and a CSV export give nearly the same text. An export that writes dates or numbers another
+way, or sorts or drops columns, matches less well.
+
+Not read, and reported as `Unreadable`: password-protected files, .xlsb, archives, pictures. A
+scanned PDF gives no text, because there is no OCR here.
+
+The input may be hostile. XML is split into tags in one pass, so no entity is expanded and the time
+grows with the size of the file; what a zip may unpack to and the text returned are both capped; any
+failure in a parser becomes `Unreadable`. Nothing is written to disk.
+"""
+
+from __future__ import annotations
+
+import functools
+import html
+import io
+import itertools
+import logging
+import re
+import struct
+import zipfile
+from collections.abc import Iterable, Iterator
+from datetime import datetime, timedelta
+
+LIMIT = 2 * 1024 * 1024    # characters of text returned, about 700 pages
+UNPACKED = 64 * 1024 * 1024   # bytes read out of one zip
+TYPES = {".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".eml", ".html", ".htm", ".rtf", ".pdf",
+         ".docx", ".docm", ".dotx", ".doc", ".dot", ".pptx", ".pptm", ".ppsx", ".ppt", ".pps",
+         ".xlsx", ".xlsm", ".xls", ".odt", ".ods", ".odp", ".accdb", ".mdb"}   # names worth opening
+
+
+class Unreadable(ValueError):
+    """The text of this file cannot be read; the message says why."""
+
+
+def text_of(data: bytes, limit: int = LIMIT) -> str:
+    try:
+        reader = _reader(data)
+        return _join(reader(data, limit), limit)
+    except Unreadable:
+        raise
+    except ImportError as e:
+        raise Unreadable(f'the Python package {e.name} is missing: run pip install -e "."') from e
+    except Exception as e:   # parsers for hostile input: whatever they raise, the file was not read
+        raise Unreadable(f"damaged or unsupported file ({type(e).__name__})") from e
+
+
+def is_plain(data: bytes) -> bool:
+    """True for text that has no format of its own, so characters can be added to it safely."""
+    try:
+        return _reader(data) is _text
+    except Unreadable:
+        return False
+
+
+def _reader(data: bytes):
+    head = data[:1024]
+    if data[:4] == b"PK\x03\x04":
+        return _zip
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return _ole
+    if data[4:19] in (b"Standard Jet DB", b"Standard ACE DB"):
+        return _access
+    if b"%PDF-" in head:
+        return _pdf
+    if head.lstrip()[:5] == b"{\\rtf":
+        return _rtf
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return lambda d, n: [d.decode("utf-16", "ignore")]
+    if b"\0" in data[:8192]:
+        raise Unreadable("no reader for this file type")
+    if re.search(rb"<!doctype html|<html[\s>]", head, re.I):
+        return _html
+    return _text
+
+
+def _join(parts: Iterable[str], limit: int) -> str:
+    out, size = [], 0
+    for p in parts:
+        out.append(p)
+        size += len(p) + 1
+        if size >= limit:
+            break
+    return "\n".join(out)[:limit]
+
+
+def _plain(data: bytes) -> str:
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        if e.start >= len(data) - 3:             # cut off in the middle of a character
+            return data[:e.start].decode("utf-8-sig")
+        return data.decode("cp1252", "ignore")   # what Excel and Notepad on Windows write by default
+
+
+def _text(data: bytes, limit: int) -> Iterator[str]:
+    yield _plain(data)
+
+
+_TAG = re.compile(r"<([^<>]*)>|([^<]+)")
+
+
+def _tags(xml: str) -> Iterator[tuple[str, str]]:
+    """("name", attributes), ("/name", "") and ("", text), without namespace prefixes; <x/> gives both tags."""
+    for m in _TAG.finditer(xml):
+        if m[2] is not None:
+            yield "", m[2]
+            continue
+        name, rest = (*m[1].rstrip("/").split(None, 1), "", "")[:2]
+        if name[:1] == "/":
+            yield "/" + name[1:].rpartition(":")[2], ""
+        else:
+            name = name.rpartition(":")[2]
+            yield name, rest
+            if m[1].endswith("/"):
+                yield "/" + name, ""
+
+
+def _html(data: bytes, limit: int) -> Iterator[str]:
+    first, *others = _plain(data).split("<!--")
+    hidden = False
+    for name, text in _tags(first + "".join(x.partition("-->")[2] for x in others)):
+        if name.lower() in ("script", "style"):
+            hidden = True
+        elif name.lower() in ("/script", "/style"):
+            hidden = False
+        elif not name and not hidden:
+            yield html.unescape(text)
+
+
+def _number(v: str | float) -> str:
+    """1234.0 -> 1234, and at most 15 digits, as Excel shows and exports them."""
+    try:
+        return f"{float(v):.15g}"
+    except ValueError:
+        return _day(v)
+
+
+def _day(v) -> str:
+    return str(v).replace("T00:00:00", "").removesuffix(" 00:00:00")
+
+
+def _date(serial: str | float) -> str:
+    """An Excel date (days since 30 December 1899) as 2026-12-22, with the time if it has one."""
+    try:
+        days = float(serial)
+        when = str(datetime(1899, 12, 30) + timedelta(seconds=round(days * 86400)))
+    except (ValueError, OverflowError):
+        return _number(serial)
+    return when[11:] if 0 < days < 1 else _day(when)
+
+
+# --- zip containers: Office since 2007, OpenDocument ---
+
+def _runs(xml: str, end: str = "/p") -> Iterator[str]:
+    """The text in <t> elements, in one piece for each `end` tag."""
+    out, inside, ruby = [], False, False
+    for name, value in _tags(xml):
+        if not name:
+            if inside and not ruby:
+                out.append(html.unescape(value))
+        elif name in ("t", "/t"):
+            inside = name == "t"
+        elif name in ("rPh", "/rPh"):            # how to pronounce the text beside it
+            ruby = name == "rPh"
+        elif name == end:
+            yield "".join(out)
+            out = []
+        elif name in ("tab", "br", "cr", "/p"):
+            out.append(" ")
+    if out:
+        yield "".join(out)
+
+
+def _date_styles(xml: str) -> set[int]:
+    """Numbers of the cell styles that show a date or a time; Excel marks a date in no other way."""
+    dates, styles, inside = {*range(14, 23), *range(27, 37), *range(45, 48), *range(50, 59)}, [], False
+    for name, value in _tags(xml):
+        number = re.search(r'\bnumFmtId="(\d+)"', value)
+        if name == "numFmt" and number and (code := re.search(r'\bformatCode="([^"]*)"', value)):
+            if re.search("[dmyhs]", re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", html.unescape(code[1])), re.I):
+                dates.add(int(number[1]))
+        elif name in ("cellXfs", "/cellXfs"):
+            inside = name == "cellXfs"
+        elif name == "xf" and inside:
+            styles.append(int(number[1]) if number else 0)
+    return {i for i, n in enumerate(styles) if n in dates}
+
+
+def _sheet(xml: str, strings: list[str], dates: set[int], first_day: int) -> Iterator[str]:
+    kind, inside, cell, is_date = "n", False, "", False
+    for name, value in _tags(xml):
+        if not name:
+            if inside:
+                cell += value
+        elif name == "c":
+            found = re.search(r"""\bt=["'](\w+)""", value)
+            style = re.search(r"""\bs=["'](\d+)""", value)
+            kind, cell, is_date = found[1] if found else "n", "", bool(style) and int(style[1]) in dates
+        elif name in ("v", "t", "/v", "/t"):
+            inside = name in ("v", "t")
+        elif name == "/c" and cell:
+            if kind == "s":
+                yield strings[int(cell)] if int(cell) < len(strings) else ""
+            elif kind == "n":
+                yield _date(float(cell) + first_day) if is_date else _number(cell)
+            else:
+                yield html.unescape(cell)
+
+
+def _open_document(xml: str) -> Iterator[str]:
+    out, body, skip = [], False, False
+    for name, value in _tags(xml):
+        if name == "body":
+            body = True
+        elif not body:
+            continue
+        elif not name:
+            if not skip:
+                out.append(html.unescape(value))
+        elif name == "table-cell":
+            if found := re.search(r'\boffice:(?:date-)?value="([^"]*)"', value):
+                skip = True                      # the number or date itself, not the way it is shown
+                yield _number(found[1])
+        elif name in ("/p", "/h", "/table-cell"):
+            yield "".join(out)
+            out, skip = [], skip and name != "/table-cell"
+        elif name in ("tab", "s", "line-break"):
+            out.append(" ")
+
+
+def _zip(data: bytes, limit: int) -> Iterator[str]:
+    left = UNPACKED
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = z.namelist()
+
+        def parts(pattern: str) -> list[str]:
+            found = [n for n in names if re.fullmatch(pattern, n, re.I)]
+            return sorted(found, key=lambda n: [int(x) for x in re.findall(r"\d+", n)])
+
+        def xml(name: str) -> str:
+            nonlocal left
+            with z.open(name) as f:
+                raw = f.read(left)
+            left -= len(raw)
+            return raw.decode("utf-8", "ignore")
+
+        if texts := parts(r"word/document\d*\.xml"):        # Word on the web writes document2.xml
+            for n in texts + parts(r"word/(footnotes|endnotes|diagrams/data)\d*\.xml"):
+                yield from _runs(xml(n))
+        elif slides := parts(r"ppt/slides/slide\d+\.xml"):
+            for n in slides + parts(r"ppt/(notesSlides/notesSlide|diagrams/data)\d+\.xml"):
+                yield from _runs(xml(n))
+        elif sheets := parts(r"xl/worksheets/sheet\d*\.xml"):
+            strings = [s for n in parts(r"xl/sharedStrings\.xml") for s in _runs(xml(n), "/si")]
+            dates = {i for n in parts(r"xl/styles\.xml") for i in _date_styles(xml(n))}
+            since_1904 = any(re.search(r'\bdate1904="(1|true)"', xml(n)) for n in parts(r"xl/workbook\.xml"))
+            for n in sheets:
+                yield from _sheet(xml(n), strings, dates, 1462 if since_1904 else 0)
+            for n in parts(r"xl/drawings/drawing\d+\.xml"):
+                yield from _runs(xml(n))
+        elif "content.xml" in names:
+            if "META-INF/manifest.xml" in names and "encryption-data" in xml("META-INF/manifest.xml"):
+                raise Unreadable("password-protected")
+            yield from _open_document(xml("content.xml"))
+        else:
+            raise Unreadable("no reader for this file type")
+
+
+# --- Office 97-2003 ---
+
+def _ole(data: bytes, limit: int) -> Iterator[str]:
+    import olefile
+    with olefile.OleFileIO(io.BytesIO(data)) as ole:
+        has = ole.exists
+        if has("EncryptedPackage"):
+            raise Unreadable("password-protected")
+        if has("WordDocument"):
+            yield _doc(ole, limit)
+        elif has("Workbook") or has("Book"):
+            yield from _xls(data)
+        elif has("PowerPoint Document"):
+            if has("PP97_DUALSTORAGE/PowerPoint Document"):   # saved for PowerPoint 95 and 97 at once
+                yield from _ppt(ole.openstream("PP97_DUALSTORAGE/PowerPoint Document").read())
+                return
+            if has("Text_Content"):
+                raise Unreadable("saved by PowerPoint 95 or older")
+            if has("EncryptedSummary") or (has("Current User") and ole.openstream("Current User").read(16)[12:16] == b"\xdf\xc4\xd1\xf3"):
+                raise Unreadable("password-protected")
+            yield from _ppt(ole.openstream("PowerPoint Document").read())
+        else:
+            raise Unreadable("no reader for this file type")
+
+
+def _doc(ole, limit: int) -> str:
+    """Text of a Word 97-2003 file through its piece table ([MS-DOC] 2.4.1), or of a plain Word 6/95 one."""
+    main = ole.openstream("WordDocument").read()
+    version, flags = struct.unpack_from("<H", main, 2)[0], struct.unpack_from("<H", main, 10)[0]
+    if flags & 0x0100:
+        raise Unreadable("password-protected")
+    if version < 193:
+        start, end = struct.unpack_from("<II", main, 0x18)
+        text = main[start:end].decode("cp1252", "ignore")
+    else:
+        table = ole.openstream("1Table" if flags & 0x0200 else "0Table").read()
+        at, size = struct.unpack_from("<II", main, 0x01A2)
+        clx, i = table[at:at + size], 0
+        while clx[i] == 1:                          # formatting blocks before the piece table
+            i += 3 + struct.unpack_from("<H", clx, i + 1)[0]
+        n = (struct.unpack_from("<I", clx, i + 1)[0] - 4) // 12
+        ends, pieces, out, size = struct.unpack_from(f"<{n + 1}I", clx, i + 5), i + 5 + 4 * (n + 1), [], 0
+        for k in range(n):
+            fc, count = struct.unpack_from("<I", clx, pieces + 8 * k + 2)[0], ends[k + 1] - ends[k]
+            if fc & 0x40000000:
+                start = (fc & 0x3FFFFFFF) // 2
+                out.append(main[start:start + count].decode("cp1252", "replace"))
+            else:
+                out.append(main[fc:fc + 2 * count].decode("utf-16-le", "replace"))
+            size += len(out[-1])
+            if size >= limit:
+                break
+        text = "".join(out)
+    text = re.sub("\x13[^\x13\x14\x15]*\x14?", "", text)      # field codes; their results stay
+    return re.sub("[\x00-\x08\x0b-\x1f]", " ", text)
+
+
+def _ppt(stream: bytes) -> Iterator[str]:
+    """Text atoms of a PowerPoint 97-2003 file ([MS-PPT] 2.9), without the slide masters."""
+    todo = [(0, len(stream))]
+    while todo:
+        i, end = todo.pop()
+        if i + 8 > end:
+            continue
+        version, kind, size = struct.unpack_from("<HHI", stream, i)
+        body, stop = i + 8, min(i + 8 + size, end)
+        todo.append((stop, end))
+        if version & 0xF == 0xF:
+            if kind != 0x03F8:
+                todo.append((body, stop))
+        elif kind == 0x0FA0:
+            yield stream[body:stop].decode("utf-16-le", "ignore")
+        elif kind == 0x0FA8:
+            yield stream[body:stop].decode("latin-1")
+
+
+def _xls(data: bytes) -> Iterator[str]:
+    import xlrd
+    try:
+        book = xlrd.open_workbook(file_contents=data, logfile=io.StringIO(), on_demand=True, ragged_rows=True)
+    except xlrd.XLRDError as e:
+        raise Unreadable("password-protected" if "encrypted" in str(e).lower() else f"damaged workbook ({e})") from e
+    shown = {xlrd.XL_CELL_NUMBER: _number, xlrd.XL_CELL_DATE: lambda v: _date(v + 1462 * book.datemode)}
+    for sheet in book.sheets():
+        for row in range(sheet.nrows):
+            yield " ".join(shown.get(c.ctype, str)(c.value) for c in sheet.row(row) if c.ctype != xlrd.XL_CELL_ERROR)
+
+
+# --- the rest ---
+
+@functools.lru_cache(maxsize=1)
+def _access_library():
+    """access-parser with two changes: it reads bytes, so no copy of the file goes to disk, and a
+    value it cannot convert is left out instead of losing its whole table."""
+    from access_parser import access_parser as library
+    logging.getLogger("access_parser").setLevel(logging.CRITICAL)
+    convert = library.parse_type
+
+    def value(*args, **kwargs):
+        try:
+            return convert(*args, **kwargs)
+        except (ValueError, OverflowError):
+            return None
+    library.read_db_file, library.parse_type = (lambda content: content), value
+    return library
+
+
+def _access(data: bytes, limit: int) -> Iterator[str]:
+    # Access 2010 and later: same pages as 2007, but the library takes an unknown version for Access 97
+    data = data[:20] + bytes([min(data[20], 3), 0, 0, 0]) + data[24:]
+    db = _access_library().AccessParser(data)
+    for name in db.catalog:
+        if name.startswith(("MSys", "~", "f_")):
+            continue
+        if not (table := db.get_table(name)):
+            continue
+        rows = table.parse()
+        columns = [rows.get(c.col_name_str, ()) for _, c in sorted(table.columns.items())]
+        for row in itertools.zip_longest(*columns):
+            yield " ".join(_number(v) if isinstance(v, float) else _day(v) for v in row
+                           if v is not None and not isinstance(v, bytes))
+
+
+def _pdf(data: bytes, limit: int) -> Iterator[str]:
+    import pypdf
+    logging.getLogger("pypdf").setLevel(logging.CRITICAL)
+    pdf = pypdf.PdfReader(io.BytesIO(data))
+    if pdf.is_encrypted and not pdf.decrypt(""):
+        raise Unreadable("password-protected")
+    for p in pdf.pages:
+        yield p.extract_text()
+
+
+_RTF = re.compile(r"\\([a-z]{1,32})(-?\d{1,10})? ?|\\'([0-9a-f]{2})|\\([^a-z])|([{}])|[\r\n]+|([^\\{}\r\n]+)", re.I)
+_RTF_SKIP = {"fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "themedata", "listtable", "generator"}
+
+
+def _rtf(data: bytes, limit: int) -> Iterator[str]:
+    skip, stack, out, fallback, drop = False, [], [], 1, 0
+    for m in _RTF.finditer(data.decode("latin-1")):
+        word, number, hexed, symbol, brace, text = m.groups()
+        if brace == "{":
+            stack.append((skip, fallback))
+        elif brace == "}":
+            skip, fallback = stack.pop() if stack else (False, 1)
+        elif symbol == "*" or word in _RTF_SKIP:
+            skip = True
+        elif skip:
+            pass
+        elif word == "uc":
+            fallback = int(number or 1)
+        elif word == "u" and number:
+            out.append(chr(int(number) % 65536))
+            drop = fallback                         # the characters after \u repeat it for old readers
+        elif word in ("par", "line", "tab", "cell", "row", "page", "sect"):
+            out.append(" ")
+        elif hexed:
+            if drop:
+                drop -= 1
+            else:
+                out.append(bytes.fromhex(hexed).decode("cp1252", "ignore"))
+        elif symbol in ("\\", "{", "}"):
+            out.append(symbol)
+        elif text:
+            out.append(text[drop:])
+            drop = max(0, drop - len(text))
+    yield "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "ignore")

@@ -43,6 +43,7 @@ code{font-family:Consolas,ui-monospace,monospace;font-size:13px;overflow-wrap:an
   <section data-for="admin"><h2>Add a document</h2>
     <form id="adddoc"><label>ID<input name="docid" required></label><label>Title<input name="title" required></label>
     <label>Roles that may open it<input name="roles" placeholder="finance, board"></label><label>File<input type="file" name="f" required></label><button>Add document</button></form>
+    <p class="soft">Copies are recognised in PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, up to 24 MB.</p>
     <div id="docs" class="scroll"></div></section>
   <section data-for="admin" class="wide"><h2>People</h2>
     <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><button>Add person</button></form>
@@ -50,7 +51,7 @@ code{font-family:Consolas,ui-monospace,monospace;font-size:13px;overflow-wrap:an
 
   <section data-for="person soc"><h2>Files you may open</h2><div id="files" class="scroll"></div></section>
   <section data-for="person soc admin"><h2>Report a copy</h2>
-    <form id="report"><label>Text file you found<input type="file" name="f" required></label><label>Where you saw it<input name="source" required></label><button>Report copy</button></form>
+    <form id="report"><label>File you found<input type="file" name="f" required></label><label>Where you saw it<input name="source" required></label><button>Report copy</button></form>
     <p class="soft">Only the file's hash is kept, not the file.</p></section>
   <section data-for="soc"><h2>Log integrity</h2><dl id="integrity"></dl></section>
   <section data-for="soc" class="wide"><h2>Alerts</h2><p class="soft">An alert is evidence to weigh, not proof that a person leaked a file.</p><div id="alerts" class="scroll"></div></section>
@@ -171,13 +172,13 @@ on("release", async f => {
   $("released").replaceChildren(p); await showLog();
 });
 on("adddoc", async (f, form) => {
-  await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
-  form.reset(); await showAdmin(); await showLog(); say("Document added.");
+  const got = await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
+  form.reset(); await showAdmin(); await showLog(); say(got.fingerprinted ? "Document added." : "Document added, but copies of it cannot be recognised: " + got.note + ".");
 });
 on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
 on("report", async (f, form) => {
   const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
-  form.reset(); say(got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");
+  form.reset(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");
 });
 run(async () => { if (token) await signIn(token); else await refresh(); });
 </script>

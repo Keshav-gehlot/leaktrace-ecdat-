@@ -121,7 +121,24 @@ export LEAKTRACE_DEVICE_TOKEN=<token>
 mkdir -p ~/OneDrive && cp bob_copy.txt ~/OneDrive/notes.txt
 python -m leaktrace.agent --server http://127.0.0.1:8750 --outbox queue.jsonl --root ~/OneDrive --once --run-on-battery
 ```
-Expected: `{"read": 1, ..., "findings": 1}`. Word files (`.docx`) are read too (text only).
+Expected: `{"read": 1, ..., "findings": 1}`. The agent reads PDF, Word, PowerPoint, Excel, Access,
+OpenDocument, RTF, HTML and text files, whatever their name says; `unreadable` counts the ones it could not
+open (password-protected, damaged, `.xlsb`). Try it: register a Word file in the console, save it as PDF into
+the watched folder, and run the command again.
+
+What is recognised, and what is not:
+
+| Copy | Recognised? |
+|---|---|
+| Same content saved in another of these formats | yes, including the old `.doc`, `.ppt`, `.xls` and `.mdb` |
+| Table with dates or numbers written another way (29/03/2026, 1,234.50) | weaker: 0.56 to 0.62 on the test table, 0.5 is needed |
+| Table with columns removed or moved | **no**: 0.42 and 0.22 on the test table |
+| Scanned pages, photos, screenshots, text drawn as shapes, numbers inside charts | no, there is no OCR |
+| Password-protected files, archives, `.xlsb`, PowerPoint 95 and older | no; the console and the log say why |
+| Word 95 files in a non-Western alphabet | no, and there is no warning |
+
+The test-only mark goes into plain text files only. Office and PDF files are handed out byte for byte, so
+opening one is logged but a copy of it cannot be tied to a person.
 
 Run it as a low-priority background service (Linux systemd user unit / macOS launchd agent).
 The token goes in its own owner-only file, never in the unit; use absolute paths:

@@ -14,7 +14,7 @@ What it does:
   (share of the suspect's fingerprints found in a registered document).
 - finding_entry() / record_finding(): domain-separated log entry with the
   copy's hash, where it was found and when.
-- crawl(): fetch PUBLIC https pages only, honour robots.txt, refuse URLs that
+- crawl(): fetch PUBLIC https pages and files (PDF, Office and so on, see extract.py) only, honour robots.txt, refuse URLs that
   carry credentials. The fetcher is injected; this module opens no sockets.
 
 Not covered (see docs/paper/LEGAL_NOTES.md section 2.1): end-to-end encrypted
@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
+from .extract import Unreadable, text_of
 from .merkle import DEFAULT_HASHER, Hasher, MerkleLog
 
 TAG = b"leaktrace/leakwatch/finding/v1"
@@ -130,7 +131,16 @@ def record_finding(log: MerkleLog, doc_id: str, artefact: bytes, source: str,
     return log.append(finding_entry(doc_id, artefact, source, seen_at, log._h))
 
 
-Fetch = Callable[[str], tuple[int, str]]
+Fetch = Callable[[str], tuple[int, bytes | str]]
+
+
+def _read(body: bytes | str) -> tuple[bytes, str]:
+    """What was fetched, and its text; no text if it is a picture, an archive or protected."""
+    raw = body.encode() if isinstance(body, str) else body
+    try:
+        return raw, text_of(raw)
+    except Unreadable:
+        return raw, ""
 
 
 def _allowed_url(url: str) -> bool:
@@ -139,8 +149,8 @@ def _allowed_url(url: str) -> bool:
     return u.scheme == "https" and bool(u.hostname) and u.username is None and u.password is None
 
 
-def crawl(urls: Iterable[str], fetch: Fetch) -> Iterator[tuple[str, str]]:
-    """Yield (url, text) for each public https page that robots.txt allows and
+def crawl(urls: Iterable[str], fetch: Fetch) -> Iterator[tuple[str, bytes | str]]:
+    """Yield (url, body) for each public https page that robots.txt allows and
     that answers 200. Refused or failed URLs are skipped silently."""
     robots: dict[str, RobotFileParser] = {}
     for url in urls:
@@ -152,7 +162,7 @@ def crawl(urls: Iterable[str], fetch: Fetch) -> Iterator[tuple[str, str]]:
             rp = RobotFileParser()
             status, body = fetch(origin + "/robots.txt")
             if status == 200:
-                rp.parse(body.splitlines())
+                rp.parse(_read(body)[1].splitlines())
             elif status in (401, 403):
                 rp.disallow_all = True  # same rule as the stdlib: access-controlled site, stay out
             else:
@@ -160,33 +170,34 @@ def crawl(urls: Iterable[str], fetch: Fetch) -> Iterator[tuple[str, str]]:
             robots[origin] = rp
         if not robots[origin].can_fetch(USER_AGENT, url):
             continue
-        status, text = fetch(url)
+        status, body = fetch(url)
         if status == 200:
-            yield url, text
+            yield url, body
 
 
 def scan(index: Index, urls: Iterable[str], fetch: Fetch, log: MerkleLog,
          seen_at: int) -> list[tuple[str, Match, int]]:
     """Crawl, match and log every hit. Returns (url, match, log index)."""
     found = []
-    for url, text in crawl(urls, fetch):
+    for url, body in crawl(urls, fetch):
+        raw, text = _read(body)
         for m in index.match(text):
-            found.append((url, m, record_finding(log, m.doc_id, text.encode(), url, seen_at)))
+            found.append((url, m, record_finding(log, m.doc_id, raw, url, seen_at)))
     return found
 
 
-def http_fetch(url: str, timeout: float = 20, max_bytes: int = 2 * 1024 * 1024) -> tuple[int, str]:
-    """Real fetcher for crawl(): GET with our user agent, size-capped; (0, "") on network errors."""
+def http_fetch(url: str, timeout: float = 20, max_bytes: int = 24 * 1024 * 1024) -> tuple[int, bytes]:
+    """Real fetcher for crawl(): GET with our user agent, size-capped; (0, b"") on network errors."""
     import urllib.error
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (https only, checked by crawl)
-            return r.status, r.read(max_bytes).decode("utf-8", "ignore")
+            return r.status, r.read(max_bytes)
     except urllib.error.HTTPError as e:
-        return e.code, ""
+        return e.code, b""
     except (urllib.error.URLError, OSError, ValueError):
-        return 0, ""
+        return 0, b""
 
 
 def scan_to_server(urls: Iterable[str], fetch: Fetch, http, now: int) -> list[dict]:
@@ -194,9 +205,10 @@ def scan_to_server(urls: Iterable[str], fetch: Fetch, http, now: int) -> list[di
     each copy found sent to POST /findings/public. `http(method, path, body)` -> JSON."""
     index = Index.load(http("GET", "/prints", None))
     sent = []
-    for url, text in crawl(urls, fetch):
+    for url, body in crawl(urls, fetch):
+        raw, text = _read(body)
         for m in index.match(text):
-            f = {"doc_id": m.doc_id, "source": url, "sha384": DEFAULT_HASHER(text.encode()).hex(),
+            f = {"doc_id": m.doc_id, "source": url, "sha384": DEFAULT_HASHER(raw).hex(),
                  "containment": round(m.containment, 3), "seen_at": now}
             http("POST", "/findings/public", f)
             sent.append(f)

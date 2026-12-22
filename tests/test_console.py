@@ -109,7 +109,7 @@ def test_reports_and_case_notes_survive_a_restart(dbpath):  # noqa: F811
     c = open_central(dbpath)
     sam = c.create_account("Sam", "soc")
     c.register_document("DOC-A", "t", synthetic_doc(1))
-    assert c.reported_copy(None, synthetic_doc(1).encode(), "mail") == ["DOC-A"]
+    assert c.reported_copy(None, synthetic_doc(1).encode(), "mail") == (["DOC-A"], "")
     at = c.soc_alerts(sam)[0]["log_index"]
     c.soc_case(sam, at, "closed", "done")
     assert open_central(dbpath).soc_alerts(sam)[0]["status"] == "closed"

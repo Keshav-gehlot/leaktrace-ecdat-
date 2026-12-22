@@ -1,6 +1,6 @@
 # Sprint 1 retrospective: LeakTrace + ECDAT
 
-**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 318 of 318 passing (29 of them for the evidence-renewal planner and its SLH-DSA signatures, started early from Sprint 3).
+**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 367 of 367 passing (29 of them for the evidence-renewal planner and its SLH-DSA signatures, started early from Sprint 3).
 
 > Fill the team discussion below in your own words at the retrospective meeting; the items here are what the repository and run logs show.
 
