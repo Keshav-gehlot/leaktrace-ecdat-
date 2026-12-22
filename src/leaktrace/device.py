@@ -209,6 +209,8 @@ class Device:
             return self.note(state=f"server refused: {e}")
         except OSError as e:
             return self.note(state="offline", why=str(e))
+        if not any(Path(r).is_dir() for r in roots):       # never say "running" while nothing can be checked
+            return self.note(state="no folder can be read")
         digest = hashlib.sha256(json.dumps(prints, sort_keys=True).encode()).hexdigest()
         old = self._read("checked.json")
         sent = set(old.get("sent", []))

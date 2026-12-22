@@ -142,14 +142,16 @@ class Agent:
                 stats["skipped"] += 1
                 self.seen[key] = sig
                 continue
-            self.seen[key] = sig
             start = self.clock()
             try:
                 with path.open("rb") as f:
                     data = f.read(self.max_size)
-                text = text_of(data, self.max_chars)
-            except OSError:
+            except OSError:      # in use by another program, or not allowed right now: try again next time
+                stats["locked"] = stats.get("locked", 0) + 1
                 continue
+            self.seen[key] = sig
+            try:
+                text = text_of(data, self.max_chars)
             except Unreadable:   # password-protected, damaged or an unknown format: counted, not judged
                 stats["unreadable"] += 1
                 continue

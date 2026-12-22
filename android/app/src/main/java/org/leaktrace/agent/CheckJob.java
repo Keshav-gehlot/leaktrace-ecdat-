@@ -17,10 +17,11 @@ import org.json.JSONObject;
 /** The background check: about once an hour, also after a restart, and when the person presses "Check now". */
 public class CheckJob extends JobService {
     static final int HOURLY = 1, NOW = 2;
-    private static final int ACTIVE = 1, NEW_NOTICE = 2;
+    private static final int ACTIVE = 1, NEW_NOTICE = 2, NO_ACCESS = 3;
     private static final Object ONE_AT_A_TIME = new Object();
 
     static void start(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(NO_ACCESS);
         ComponentName me = new ComponentName(c, CheckJob.class);
         c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(HOURLY, me)
                 .setPeriodic(60 * 60 * 1000L).setPersisted(true)
@@ -55,6 +56,8 @@ public class CheckJob extends JobService {
                     note(this, NEW_NOTICE, "The privacy notice has changed", "LeakTrace checks nothing until you have read it. Tap to read.", false);
                 } else if (state.equals("stopped") || state.equals("removed by the organisation")) {
                     stop(this);
+                } else if (!Core.mayReadFiles(this)) {      // taken away, or lost when the phone went off
+                    note(this, NO_ACCESS, "LeakTrace cannot read any file", "It may no longer read Download and Documents. Tap to allow it again.", false);
                 } else {
                     note(this, ACTIVE, "LeakTrace is active", "It checks Download and Documents for copies of protected documents.", true);
                 }

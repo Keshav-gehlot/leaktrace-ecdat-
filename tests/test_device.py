@@ -95,6 +95,13 @@ def test_a_device_switched_off_during_a_check_reports_nothing_twice_and_misses_n
     assert not (app.home / "queue.jsonl").exists()
 
 
+def test_the_app_never_says_running_when_no_folder_can_be_read(net):
+    _, _, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    assert app.check([], **FAST)["state"] == app.check([down / "gone"], **FAST)["state"] == "no folder can be read"
+    assert app.check([down], **FAST)["state"] == "running"
+
+
 def test_withdrawing_stops_everything_at_once_even_offline(net):
     c, alice, code, app, down = net
     app.agree(app.enrol(code)["version"])

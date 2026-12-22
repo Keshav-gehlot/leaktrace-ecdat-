@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from test_leakwatch import synthetic_doc
@@ -48,6 +49,22 @@ def test_changed_file_is_read_again(setup):
     agent.scan_once()
     p.write_text(synthetic_doc(1) + " edited")
     assert agent.scan_once()["read"] == 1
+
+
+def test_a_file_in_use_is_read_the_next_time(setup, monkeypatch):
+    agent, root, _ = setup
+    (root / "open.txt").write_text(synthetic_doc(1))
+    real, busy = Path.open, [True]
+
+    def opened(self, *a, **k):
+        if self.name == "open.txt" and busy:
+            raise PermissionError(13, "in use by another program")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "open", opened)
+    s = agent.scan_once()
+    assert s["locked"] == 1 and s["read"] == 0 and not findings(agent)
+    busy.clear()
+    assert agent.scan_once()["findings"] == 1
 
 
 def test_skips_cycle_on_battery(setup):

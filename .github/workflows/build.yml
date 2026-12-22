@@ -58,7 +58,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: "8.14.3"}
       - run: pip wheel --no-deps access-parser==0.0.6 -w android/wheels
-      - run: gradle -p android --no-daemon assembleRelease
+      # a second try, because a plugin download that fails once would lose the whole build
+      - run: gradle -p android --no-daemon assembleRelease || (sleep 60 && gradle -p android --no-daemon --refresh-dependencies assembleRelease)
       - run: mkdir -p release && cp android/app/build/outputs/apk/release/app-release.apk release/LeakTrace-Agent.apk
       - run: pip install -e .
       - name: Let the emulator use hardware acceleration
@@ -90,12 +91,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {path: got}
       - run: |
-          cd got && for d in *; do (cd "$d" && zip -qr "../$d.zip" .); done && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+          # builds of older commits can finish later; they must not replace newer programs
+          [ "$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha)" = "$SHA" ] || { echo "a newer commit exists: nothing published"; exit 0; }
+          cd got && for d in *; do (cd "$d" && zip -qr "../$d.zip" .); done && { sha256sum *.zip; echo "# built from commit $SHA"; } > SHA256SUMS.txt && cat SHA256SUMS.txt
           gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --prerelease --title "LeakTrace test build" --notes ""
           gh release edit test-build --draft --notes-file ../docs/INSTALL.md
           gh release upload test-build --clobber *.zip SHA256SUMS.txt

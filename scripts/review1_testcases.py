@@ -320,6 +320,8 @@ CASES = {
     # --- device apps ---
     "test_nothing_is_checked_until_the_notice_is_agreed_to": ("US-31", "AC2", "App connected, notice not answered", "No file is opened"),
     "test_a_restart_reads_nothing_twice_and_a_new_document_is_picked_up": ("US-31", "AC3", "App restarted; new document registered", "Unchanged files skipped; then checked against the new document"),
+    "test_a_file_in_use_is_read_the_next_time": ("US-31", "AC3", "File open in another program during a check", "Read and reported at the next check"),
+    "test_the_app_never_says_running_when_no_folder_can_be_read": ("US-31", "AC3", "Folder permission missing", "The app says that no folder can be read"),
     "test_a_device_switched_off_during_a_check_reports_nothing_twice_and_misses_nothing": ("US-31", "AC3", "Device switched off just after a finding was sent, with half a line in its queue", "Each file reported once"),
     "test_withdrawing_stops_everything_at_once_even_offline": ("US-31", "AC4", "Stop and withdraw without a connection", "Checks end at once; server told later"),
     "test_withdrawing_in_the_middle_of_a_cycle_ends_it": ("US-31", "AC4", "Withdrawal while files are being checked", "No further file is opened"),

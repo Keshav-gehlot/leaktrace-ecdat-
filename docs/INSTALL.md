@@ -43,7 +43,7 @@ Do not move or delete the exe while it is active; if you moved it, open it once.
 4. Tap **Allow access to files** and turn on **Allow access to manage all files**. LeakTrace opens
    only Download and Documents.
 5. It checks about once an hour, also after a restart, while the battery is not low. A note in the
-   notification area shows that it is active.
+   notification area shows that it is active, and another one tells you if it lost its file access.
 6. To stop: open the app, **Stop and withdraw**, then uninstall it.
 
 A newer test build has a different signature: uninstall the old one first.

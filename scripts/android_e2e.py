@@ -87,6 +87,10 @@ def push(name: str, text: str, folder: str = "Download") -> None:
     raise SystemExit(f"FAIL cannot copy {name} to the phone: {got.stdout}{got.stderr}")
 
 
+def access() -> str:
+    return adb("shell", "appops", "get", APP, "MANAGE_EXTERNAL_STORAGE", check=False).strip().replace("\n", "; ")
+
+
 def booted() -> bool:
     return adb("shell", "getprop", "sys.boot_completed", check=False).strip() == "1"
 
@@ -163,17 +167,21 @@ def main(apk: str, out: Path) -> None:
             try:
                 wait(what, ran, 180)
             except BaseException:
-                print("Android said:", said[:1], said[-1:], "- found:", [f["path"] for f in events("finding.device")], flush=True)
-                print(adb("shell", "dumpsys", "jobscheduler", APP, check=False)[:6000], flush=True)
+                print("Android said:", said[:1], said[-1:], "- found:", [f["path"] for f in events("finding.device")],
+                      "- file access:", access(), "- the server knows:", api("/devices"), flush=True)
+                adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", check=False)
+                time.sleep(6)
                 raise
         adb("shell", "input", "keyevent", "HOME")
         push("second.txt", TEXT + " end", "Documents")
         background("the background job reports a copy with the app closed", 2)
-        adb("reboot")
+        print("file access before the restart:", access(), flush=True)
+        adb("shell", "svc", "power", "reboot", check=False)     # as with the power button; "adb reboot" is like pulling the battery
         time.sleep(20)
         adb("wait-for-device")
         wait("the phone has restarted", booted, 240)
         time.sleep(25)
+        print("file access after the restart:", access(), flush=True)
         push("third.txt", TEXT + " third")
         background("the background job is still there after a restart, without opening the app", 3)
         adb("shell", "cmd", "statusbar", "expand-notifications")
