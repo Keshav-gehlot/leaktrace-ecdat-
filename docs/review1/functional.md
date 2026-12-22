@@ -36,22 +36,27 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-14 | ECDAT shall write a CycloneDX 1.6 CBOM with one component per algorithm and every occurrence as evidence, and sign it. | US-08 | US-08 AC1–5 | Done |
 | FR-15 | One command shall demonstrate the full flow, nine refused attacks and a self-scan. | US-09 | US-09 AC1–4 | Done |
 | FR-16 | Receipts, tree heads and cosignatures shall use ML-DSA-87; released keys shall be wrapped with ML-KEM-1024 (NIST category 5). | US-10, US-11 | US-10 AC1–3 | Done (20 Dec 2026, 4e377bc) |
-| FR-17 | Log, witness and gate shall persist state and expose an HTTP API. | US-12 | — | Sprint 2 |
-| FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | — | Sprint 2 |
+| FR-17 | Log, witness and gate shall persist state and expose an HTTP API. | US-12 | — | Sprint 2; log and witnesses done early (`central.py`, `leaktrace cosign`), the gate keeps no record of releases |
+| FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | — | Sprint 2; releases and receipt check done early, key request screen open |
 | FR-19 | ECDAT shall scan binaries and container images. | US-15 | — | Sprint 3 |
 | FR-20 | Each recipient copy shall carry a receipt-bound fingerprint with a decoder that can answer "inconclusive". | US-16 | — | Sprint 3 |
+| FR-21 | Nothing a person or device does shall be recorded before that person agreed to the current notice; withdrawing shall be as easy and stop it at once. | US-30 | US-30 AC1–3 | Done early (22 Dec 2026) |
+| FR-22 | A person shall see, export, correct and have erased what is recorded about them, and the log shall still verify afterwards. | US-30 | US-30 AC4–5 | Done early |
+| FR-23 | An app for Windows, Linux, macOS and Android shall check agreed folders in the background, also after a restart, and report matching files only. | US-31 | US-31 AC1–4 | Prototype; built and driven in CI, macOS window not driven |
+| FR-24 | A copy handed in as a file, photo, saved mail or zip shall be matched, and the security team told without personal data in the message. | US-21, US-28 | US-21 AC1–2; US-28 AC6 | Done early; photos need Tesseract on the server |
+| FR-25 | Receipts shall be renewed before the administrator's date for any algorithm they depend on. | US-17 | US-17 AC1–2 | Prototype on the server; dates are the administrator's |
 
 ## 4. Non-functional requirements
 
 | ID | Requirement | Stories | How it is checked | Status |
 |---|---|---|---|---|
-| NFR-01 Security | No key is released without a logged, witnessed receipt; every check can fail on its own. | US-06 | One test per refusal; 6 of 6 planted bugs caught | Met |
+| NFR-01 Security | No key is released without a logged, witnessed receipt; every check can fail on its own. | US-06 | One test per refusal | Met |
 | NFR-02 Integrity | Any edit to a receipt, tree head or CBOM is detected. | US-01, US-04, US-08 | Tamper tests | Met |
 | NFR-03 Standards | Merkle proofs follow RFC 9162; CBOM validates against CycloneDX 1.6. | US-02, US-08 | RFC vector tests; schema validation test with a failing control | Met |
 | NFR-04 Crypto-agility | Signature algorithm swappable without changing receipts, witnesses or gate. | US-10 | `Signer` interface and `VERIFIERS` table | Met: Ed25519 swapped for ML-DSA (65, then 87) without changing receipts, witnesses or gate |
 | NFR-05 Post-quantum readiness | No quantum-vulnerable algorithm in LeakTrace's own CBOM. | US-10 | ECDAT self-scan | Met: self-scan finds no quantum-vulnerable algorithm (20 Dec 2026) |
 | NFR-06 Determinism | Same input gives the same CBOM (serial number derived from content). | US-08 | Determinism test | Met |
 | NFR-07 Performance | Proof size and verification grow with log(n). | US-02 | By construction (RFC 9162); measurement in Sprint 2 | Design met; not measured |
-| NFR-08 Reproducibility | One command builds, tests and demonstrates; CI on Python 3.10, 3.12, 3.13. | US-09 | GitHub Actions | Met |
-| NFR-09 Privacy | No real personal data; document and session IDs are opaque bytes. Whether IDs may appear in the clear in a public log is open. | US-01 | Synthetic data only | Open question |
+| NFR-08 Reproducibility | One command builds, tests and demonstrates; CI on Python 3.10, 3.12, 3.13, 3.14. | US-09 | GitHub Actions | Met |
+| NFR-09 Privacy | The log holds only salted hashes of what concerns a person, so details can be erased; tests use synthetic data only. | US-01, US-30 | US-30 tests; `docs/PRIVACY.md` | Met in the prototype; the notice text has had no legal review |
 | NFR-10 Sustainability | Carbon use measured with CodeCarbon (offline, India grid). | — | `carbon/emissions.csv` | Set up; baseline due at Review 2 |

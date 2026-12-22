@@ -1,6 +1,8 @@
 # How Keshav tests it
 
-Everything runs on one laptop. Use three terminals. Python 3.10+.
+To try the built programs (exe, apk) without Python, use docs/INSTALL.md instead of this page.
+
+Everything here runs on one laptop. Use three terminals. Python 3.10+.
 
 ## 0. Install and run the automatic tests
 ```bash
@@ -31,6 +33,10 @@ import random; r=random.Random(1); print(" ".join("".join(r.choice(["ka","ri","t
 PY
 python -c "import json;print(json.dumps({'doc_id':'DOC-A','title':'Q4 budget','text':open('doc.txt').read()}))" > doc.json
 curl -s -H "$H" -d @doc.json $S/documents
+```
+Nobody is recorded before the privacy notice exists and they agreed to it (docs/PRIVACY.md):
+```bash
+curl -s -H "$H" -d '{"organisation":"Example Org","contact":"privacy@example.org"}' $S/privacy/policy
 ```
 Release one copy per person (with `text`, each copy carries the test-only mark):
 ```bash
@@ -80,7 +86,19 @@ leaktrace trust --server http://127.0.0.1:9999 --out trust.json            # ano
 A person opens a file their role allows (every open is a signed, logged release):
 ```bash
 export LEAKTRACE_TOKEN=$(curl -s -X POST -H "Authorization: Bearer $LEAKTRACE_ADMIN_TOKEN" $S/accounts/1/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")
-leaktrace open --server $S --doc DOC-A --out alice.txt                     # alice.txt + alice.txt.receipt.json
+leaktrace open --server $S --doc DOC-F --out alice.txt                     # REFUSED: the privacy notice has to be answered first
+leaktrace notice --server $S                                               # read it
+leaktrace notice --server $S --answer agreed                               # or: declined, withdrawn
+leaktrace open --server $S --doc DOC-F --out alice.txt                     # alice.txt + alice.txt.receipt.json
+leaktrace keys --server $S --keys alicekeys                                # her own signing and delivery keys, enrolled once
+leaktrace open --server $S --doc DOC-F --out alice.txt --keys alicekeys    # signed by her too; the copy comes encrypted
+```
+Only the last form is evidence about Alice. Compare the key ID it prints with her in person once: the server
+could otherwise enrol a key of its own under her name. (DOC-F is made in section 2b; do that first.)
+
+Hand in copies seen elsewhere, one file or a whole export folder:
+```bash
+leaktrace report --server $S --source "mail DLP export" exports/           # .eml, .msg, .zip and every readable file type
 ```
 LeakWatch public scan: `leaktrace scan --server $S --urls urls.txt` (one https URL per line).
 `verify` needs no server: it checks the receipt signature, the k-of-n witnessed head, the index
@@ -94,6 +112,7 @@ python -c "import json;print(json.dumps({'doc_id':'DOC-F','title':'Finance plan'
 curl -s -H "$H" -d @fin.json $S/documents
 TA=$(curl -s -H "$H" -X POST $S/accounts/1/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")   # Alice, finance
 TB=$(curl -s -H "$H" -X POST $S/accounts/2/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")   # Bob, no role
+LEAKTRACE_TOKEN=$TA leaktrace notice --server $S --answer agreed; LEAKTRACE_TOKEN=$TB leaktrace notice --server $S --answer agreed
 curl -s -H "Authorization: Bearer $TA" $S/files                    # lists DOC-F
 curl -s -H "Authorization: Bearer $TA" $S/files/DOC-F | head -c 200; echo   # 200, file + signed receipt
 curl -s -H "Authorization: Bearer $TB" $S/files/DOC-F               # 403: your role may not open this document
@@ -106,6 +125,7 @@ Bob's timeline now shows the refusal, the role change and anything he opens.
 ```bash
 SAM=$(curl -s -H "$H" -d '{"name":"Sam","role":"soc"}' $S/accounts | python -c "import json,sys;print(json.load(sys.stdin)['account_id'])")
 TS=$(curl -s -H "$H" -X POST $S/accounts/$SAM/token | python -c "import json,sys;print(json.load(sys.stdin)['token'])")
+LEAKTRACE_TOKEN=$TS leaktrace notice --server $S --answer agreed
 curl -s -H "Authorization: Bearer $TS" $S/soc/alerts | python -m json.tool     # Bob's refused access, findings
 curl -s -H "Authorization: Bearer $TS" $S/soc/accounts/2/timeline | python -m json.tool
 curl -s -H "Authorization: Bearer $TS" $S/soc/integrity                        # {"log_ok": true, ...}
@@ -113,11 +133,14 @@ curl -s -H "Authorization: Bearer $TS" -d '{"name":"Eve"}' $S/accounts          
 curl -s -H "$H" $S/soc/alerts                                                  # 403: admin key is not a SOC key
 curl -s -H "$H" $S/accounts/$SAM/timeline | python -m json.tool                # Sam's own lookups are logged
 ```
+Alerts can also be sent to a chat or incident webhook: set `LEAKTRACE_ALERT_URL=https://...` before starting the
+server. The message names the document ID and the alert number, never a person, file or place.
 
 ## 3. Device agent on a "laptop" (terminal 3)
 ```bash
 curl -s -H "$H" -d '{"account_id":2,"label":"bob-laptop"}' $S/devices     # copy "token"
 export LEAKTRACE_DEVICE_TOKEN=<token>
+LEAKTRACE_TOKEN=$LEAKTRACE_DEVICE_TOKEN leaktrace notice --server http://127.0.0.1:8750 --answer agreed
 mkdir -p ~/OneDrive && cp bob_copy.txt ~/OneDrive/notes.txt
 python -m leaktrace.agent --server http://127.0.0.1:8750 --outbox queue.jsonl --root ~/OneDrive --once --run-on-battery
 ```
@@ -135,8 +158,10 @@ What is recognised, and what is not:
 | Table with dates or numbers written another way (29/03/2026, 1,234.50) | weaker: 0.67 on the test table |
 | One column of a table alone | no |
 | Table in an old PowerPoint file (`.ppt`) with columns changed | no: the file does not say which cells share a row |
-| Scanned pages, photos, screenshots, text drawn as shapes, numbers inside charts | no, there is no OCR |
-| Password-protected files, archives, `.xlsb`, PowerPoint 95 and older | no; the console and the log say why |
+| Photos, screenshots (PNG, JPEG) and scanned PDFs | only when handed in on the server or found by the public scan, and only with Tesseract installed there; on the test page 0.99, blurred and tilted 0.85, at 60 dots per inch 0.69. Never on people's devices |
+| HEIC and WebP pictures, text drawn as shapes, numbers inside charts | no |
+| Files in a saved mail (`.eml`, `.msg`) or a zip | only when handed in; the device app and the public scan do not open them |
+| Password-protected files, other archives, `.xlsb`, PowerPoint 95 and older | no; the console and the log say why |
 | Word 95 files in a non-Western alphabet | no, and there is no warning |
 
 A match is a lead, not proof. A different table can match too when only common columns are left: customer and
@@ -178,7 +203,11 @@ Open http://127.0.0.1:8750/ (or run `leaktrace start` instead of section 1) and 
 - add a person and a document, release it, save the receipt;
 - upload that receipt under "Verify a receipt": signature and log pass, the witness line passes after `leaktrace cosign`;
 - "New token" for a person, sign out, sign in with it: only the files of that role are listed; report a copy;
-- sign in with a `soc` person's token: the report and refusals are alerts; add a case note.
+- sign in with a `soc` person's token: the report and refusals are alerts; add a case note;
+- "Privacy notice" (admin) sets who is responsible and how long data is kept; a person sees the notice at sign-in,
+  and "See my data" and requests under their files; "Requests" (admin) shows what is due;
+- "Evidence renewal" (admin): enter a date for each algorithm, then renew the receipts that end within the margin.
+  LeakTrace suggests no dates. Pins held outside the server are not collected yet.
 
 ## 7. Renewal, anchoring and the inventory
 ```bash

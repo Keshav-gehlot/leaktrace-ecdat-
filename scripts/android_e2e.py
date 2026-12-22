@@ -144,10 +144,16 @@ def main(apk: str, out: Path) -> None:
 
         def background(what: str, count: int) -> None:
             def ran() -> bool:
-                adb("shell", "cmd", "jobscheduler", "run", "-f", APP, "1", check=False)
+                said.append(adb("shell", "cmd", "jobscheduler", "run", "-f", APP, "1", check=False).strip())
                 time.sleep(5)
                 return len(events("finding.device")) == count
-            wait(what, ran, 180)
+            said: list[str] = []
+            try:
+                wait(what, ran, 180)
+            except BaseException:
+                print("Android said:", said[:1], said[-1:], "- found:", [f["path"] for f in events("finding.device")], flush=True)
+                print(adb("shell", "dumpsys", "jobscheduler", APP, check=False)[:6000], flush=True)
+                raise
         adb("shell", "input", "keyevent", "HOME")
         push("second.txt", TEXT + " end", "Documents")
         background("the background job reports a copy with the app closed", 2)

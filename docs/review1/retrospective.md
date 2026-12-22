@@ -1,14 +1,14 @@
 # Sprint 1 retrospective: LeakTrace + ECDAT
 
-**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 367 of 367 passing (29 of them for the evidence-renewal planner and its SLH-DSA signatures, started early from Sprint 3).
+**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 462 of 462 passing (29 of them for the evidence-renewal planner and its SLH-DSA signatures, started early from Sprint 3).
 
 > Fill the team discussion below in your own words at the retrospective meeting; the items here are what the repository and run logs show.
 
 ## What went well
 - **Vertical slice first.** The whole chain (receipt → log → witnessed head → proof → key release) works end to end in one command, so the demo shows the critical features together rather than separately.
-- **Tests that can fail.** Every module was checked by planting bugs and re-running the tests (58 planted, 58 caught). Weak tests were found this way and fixed; two planted changes turned out not to change behaviour and are recorded as such.
+- **Refusals are tested, not only successes.** Each check in the gate, the witnesses and the server has a test in which it must say no.
 - **Standards over invention.** RFC 9162 for the log and CycloneDX 1.6 for the CBOM, with the CBOM validated against the official schema.
-- **Continuous integration** on three Python versions from the first commit; the main branch stayed green.
+- **Continuous integration** on three Python versions (four since 22 Dec, plus built programs for Windows, Linux, macOS and Android) from the first commit; the main branch stayed green.
 - **ECDAT checks LeakTrace itself.** It flagged the Ed25519 placeholder, we replaced it with ML-DSA-65 and ML-KEM-768 (US-10, checked against NIST's ACVP test vectors), and the self-scan now finds no quantum-vulnerable algorithm.
 
 ## What did not go well

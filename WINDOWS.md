@@ -1,5 +1,7 @@
 # Running LeakTrace on Windows
 
+**To use the built programs, no Python needed: docs/INSTALL.md.** This page is for running it from source.
+
 Tested on GitHub's Windows Server runner (Python 3.12) on every push: all tests,
 `scripts/smoke.py` and the demo. Steps for your own PC (PowerShell):
 
@@ -45,9 +47,12 @@ Run it again after `git pull` too when `pyproject.toml` changed (22 Dec 2026: fo
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
 .\release\leaktrace.exe           # same as "leaktrace start"; double-click works too
+.\release\LeakTrace-Agent.exe     # the device app with the notice window
 .\release\leaktrace.exe demo      # also: smoke, ecdat, agent, serve, cosign, trust, request, verify, open, scan
 ```
-The script checks the result with `smoke` and `demo`. `release\` and `build\` are not committed. The file is not
+The script checks the result with `smoke` and `demo`. Every push is also built on GitHub (.github/workflows/build.yml).
+To read photos and scans that people hand in, install Tesseract with its Windows installer; it is found by itself.
+ `release\` and `build\` are not committed. The file is not
 code-signed, so SmartScreen may warn on another PC. It contains `slh-dsa` (LGPL-3.0): check the licence terms
 before giving the program to anyone outside the project.
 

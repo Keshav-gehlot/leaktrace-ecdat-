@@ -103,6 +103,8 @@ class Device:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)     # it holds the token: owner only
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f)
+            f.flush()
+            os.fsync(f.fileno())         # or a power cut can leave an empty file, and with it a device that forgot its code
         os.replace(tmp, self.home / name)
 
     def _save(self, **changes) -> None:
@@ -221,7 +223,8 @@ class Device:
                 if e.status == 400:      # the document is gone: sending it again will not help
                     return True
                 raise OSError(str(e)) from e
-            sent.add(key)
+            sent.add(key)                # kept at once: the device may be switched off before this cycle ends
+            self._write("checked.json", {"prints": old.get("prints"), "seen": old.get("seen", {}), "sent": sorted(sent)})
             return True
 
         end = time.monotonic() + limit

@@ -180,10 +180,15 @@ class Agent:
         """Send findings that waited in the outbox while the server was unreachable."""
         if not self.upload or not self.outbox.exists():
             return
-        pending = [json.loads(x) for x in self.outbox.read_text().splitlines() if x.strip()]
+        pending = []
+        for line in self.outbox.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                pending.append(json.loads(line))
+            except ValueError:       # half a line: switched off while writing; its file is read again
+                continue
         left = [r for r in pending if not self._try(r)]
         if left:
-            self.outbox.write_text("".join(json.dumps(r) + "\n" for r in left))
+            self.outbox.write_text("".join(json.dumps(r) + "\n" for r in left), encoding="utf-8")
         else:
             self.outbox.unlink()
 

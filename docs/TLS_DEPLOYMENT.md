@@ -1,22 +1,24 @@
 # Putting the central server behind TLS
 
-The server speaks plain HTTP and listens on 127.0.0.1. Tokens and files must never cross a network that way, so a reverse proxy on the same machine ends TLS. The agent and the `leaktrace` command refuse a server URL that is neither https nor `http://127.0.0.1`.
+`leaktrace start` (and the exe) needs none of this: devices on the local network connect to port 8751 over TLS 1.3 with a key of their own, carried in the enrolment code. That 256-bit key goes into the session keys, so traffic recorded today stays closed to somebody who later breaks only the key exchange. The steps below are for a server that people reach over the internet.
+
+`leaktrace serve` speaks plain HTTP and listens on 127.0.0.1. Tokens and files must never cross a network that way, so a reverse proxy on the same machine ends TLS. The agent and the `leaktrace` command refuse a server URL that is neither https nor `http://127.0.0.1`.
 
 **Not tested here:** these steps are written from the design, not from a deployment. Try them on a test host first. The project is a laboratory prototype (TRL 3).
 
 1. Run the server, reachable from this machine only:
    ```bash
    export LEAKTRACE_ADMIN_TOKEN=<long random token>
-   leaktrace serve --db leaktrace.db --keys leaktrace-keys --k 2
+   leaktrace serve --db leaktrace.db --keys leaktrace-keys --k 2 --public-url https://leaktrace.example.org
    ```
-   Keep `--host` at its default. Do not set `LEAKTRACE_TESTMARK_KEY` outside tests.
+   `--public-url` is the address put into the enrolment codes for devices. Keep `--host` at its default. Do not set `LEAKTRACE_TESTMARK_KEY` outside tests.
 2. Put a proxy in front, for example Caddy, which gets and renews the certificate itself (`Caddyfile`):
    ```
    leaktrace.example.org {
        reverse_proxy 127.0.0.1:8750
    }
    ```
-   With another proxy: TLS 1.2 or newer, pass the `Authorization` header on, allow 4 MB bodies, and do not log that header.
+   With another proxy: TLS 1.2 or newer, pass the `Authorization` header on, allow 32 MB bodies, and do not log that header.
 3. Open only port 443 (and 80 for the certificate check) in the firewall.
 4. Check from another machine: `https://leaktrace.example.org/log` answers, port 8750 does not.
 5. Witnesses run elsewhere, under other administrators: `leaktrace cosign --server https://leaktrace.example.org --keys wkeys --name w1`. Witnesses on the server's own machine add no protection.

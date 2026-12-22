@@ -257,6 +257,84 @@ CASES = {
     "test_package_entry_binds_every_part": ("US-16", "prototype", "Any block or key hash of the package changed", "Different log entry"),
     "test_wrong_lengths_are_refused": ("US-16", "prototype", "Too few blocks, keys or pads", "Refused"),
     "test_from_package_to_verdict": ("US-16", "prototype", "Publish, deal, acknowledge, log, leak, judge (opaque blocks, no watermark)", "Leaker guilty, other recipient inconclusive"),
+    # --- 22 Dec 2026: tables, pictures, mails, alerts ---
+    "test_table_copies_with_columns_moved_or_removed_are_recognised": ("US-19", "AC1", "Table copies with columns moved or removed, or rows sorted, in several file types", "Matched to the original table"),
+    "test_numbers_with_separators_count_as_the_same_value": ("US-19", "AC1", "1,234.50 and 1234.5", "Read as the same value"),
+    "test_another_table_about_the_same_customers_is_not_reported": ("US-19", "AC2", "Another order list with the same customers and items", "No match"),
+    "test_very_wide_and_very_large_tables_keep_a_sample": ("US-19", "AC1", "Table with very many columns and rows", "Fingerprint stays small and still matches"),
+    "test_rows_and_cells_are_kept": ("US-19", "AC1", "The test table in each format that has cells", "Same rows and cells read from each"),
+    "test_cells_in_slides_and_in_untidy_html": ("US-19", "AC1", "Table on a slide; HTML table without closing tags", "Cells read row by row"),
+    "test_prose_is_not_taken_for_a_table": ("US-19", "AC2", "Running text with tabs and numbers", "No table values taken from it"),
+    "test_devices_get_table_pairs_only_for_documents_their_person_may_have": ("US-23", "AC1", "Device of a person whose role may not open a table", "Gets no fingerprints of single table values"),
+    "test_a_screenshot_is_matched_to_its_document": ("US-19", "AC1", "Screenshot of a page of text and of a table (Tesseract installed)", "Matched to the document"),
+    "test_a_scanned_pdf_is_matched_in_grey_and_black_and_white": ("US-19", "AC1", "Scanned PDF in grey and in black and white", "Matched to the document"),
+    "test_the_server_recognises_a_reported_photo": ("US-21", "AC1", "Picture of a page handed in", "Finding logged for the document"),
+    "test_rows_of_a_table_are_put_together_from_columns_and_prose_is_left_alone": ("US-19", "AC1", "Words recognised column by column, also from a picture taken sideways", "Table rows restored; two text columns left as they are"),
+    "test_hostile_and_unreadable_pictures_are_refused": ("US-21", "AC1", "Damaged picture, picture that claims 60000 x 60000 pixels, one that takes too long", "Refused with the reason; the first two never reach the text recogniser"),
+    "test_without_tesseract_the_reason_is_given_and_a_scanned_pdf_stays_empty": ("US-21", "AC1", "Picture handed in where Tesseract is not installed", "Not read, and the reason is given"),
+    "test_the_device_app_never_reads_pictures": ("US-30", "AC3", "Photo, renamed photo and scanned PDF in a checked folder", "The device app reads none of them"),
+    "test_files_attached_to_a_mail_are_matched_one_by_one": ("US-21", "AC1", "Saved mail with two attached files", "One finding per document, each with the hash of its file"),
+    "test_a_mail_forwarded_as_an_attachment_and_a_document_pasted_as_the_body_are_matched": ("US-21", "AC1", "Mail inside a mail; document pasted as the text of a mail", "Both matched"),
+    "test_an_outlook_mail_is_opened": ("US-21", "AC1", "Outlook .msg file with an attachment; one with only an HTML text", "Attachment matched; text read"),
+    "test_an_archive_is_opened_and_what_could_not_be_read_is_said": ("US-21", "AC1", "Zip with a document, another zip and an unknown file", "Both documents matched; the unread part is named"),
+    "test_an_office_file_is_not_taken_apart_and_a_plain_text_is_not_taken_for_a_mail": ("US-21", "AC1", "Office files (zip inside) and texts that start like a mail", "Left whole"),
+    "test_archives_that_try_to_exhaust_the_server_are_cut_off": ("US-21", "AC1", "Zip bomb, zips six deep, 150 files, 5000 nested mail parts", "Cut off with the reason"),
+    "test_a_mail_sent_over_http_is_matched": ("US-21", "AC1", "Saved mail posted to the server", "Match reported"),
+    "test_a_folder_of_exports_is_handed_in_from_the_command_line": ("US-21", "AC2", "leaktrace report on a folder with a saved mail and a text", "One line per file; every file logged; a wrong token hands in nothing"),
+    "test_an_alert_names_the_document_and_nothing_about_a_person": ("US-28", "AC6", "Findings on a device and on a public page, with a webhook set", "Two messages; no name, device, file name, address or hash in them"),
+    "test_no_alert_for_a_finding_that_was_not_stored": ("US-28", "AC6", "Database error while a finding is stored", "No message"),
+    "test_a_failing_webhook_is_tried_three_times_and_its_address_stays_secret": ("US-28", "AC6", "Webhook that cannot be reached", "Three tries, then a note without the address"),
+    "test_an_alert_address_without_encryption_is_refused": ("US-28", "AC6", "Webhook address with http, file or ftp, or without a scheme", "Refused"),
+
+    # --- evidence renewal on the server ---
+    "test_receipts_renewed_in_time_outlive_their_signature_and_others_do_not": ("US-17", "AC1", "Receipts renewed before the date of ML-DSA-87, and one not renewed", "Only the renewed ones are trusted after that date"),
+    "test_the_renewal_is_in_the_log_and_survives_a_restart": ("US-17", "AC1", "Renewal, then a restart of the server", "Renewal root in the log; receipts still pass"),
+    "test_a_stored_renewal_that_was_changed_is_refused": ("US-17", "AC2", "Renewal edited in the database", "Refused"),
+    "test_dates_must_be_complete_known_and_real": ("US-17", "AC1", "Missing, unknown or impossible dates", "Refused with the reason; no date is suggested"),
+    "test_a_date_on_a_primitive_inside_the_signature_reaches_the_receipts": ("US-17", "AC1", "Earlier date for SHAKE-256 only", "ML-DSA receipts end on that date"),
+    "test_when_the_log_hash_ends_the_content_is_hashed_again_under_another": ("US-17", "AC1", "SHA-384 ends before the other algorithms", "Content hashed again with SHA3-384"),
+    "test_erasing_a_person_takes_their_renewals_along": ("US-30", "AC5", "Person with renewed receipts erased", "Their renewals are gone too"),
+    "test_over_http_only_the_administrator_plans_and_renews": ("US-17", "AC1", "Evidence routes with admin, SOC, person and device tokens", "Administrator only"),
+
+    # --- signed opens ---
+    "test_a_signed_open_is_evidence_the_gate_accepts": ("US-27", "AC5", "Person signs for an open with their own enrolled key", "Receipt verifies with both signatures; the gate accepts it"),
+    "test_what_was_not_signed_by_this_person_for_this_release_is_refused": ("US-27", "AC5", "Signature of someone else, or for another document, time or key", "Refused"),
+    "test_one_signature_gives_one_release": ("US-27", "AC5", "The same signed request sent twice", "Second one refused"),
+    "test_keys_need_proof_of_possession_and_belong_to_one_person": ("US-27", "AC5", "Enrolling a key without its private part, or one of another person", "Refused"),
+    "test_erasing_a_signed_receipt_keeps_the_log_and_saved_proofs_valid": ("US-30", "AC5", "Signed receipt erased from the server", "Log still verifies; a saved receipt and proof too"),
+    "test_command_line_keys_and_signed_open": ("US-27", "AC5", "leaktrace keys, then leaktrace open --keys", "Copy decrypted; signed receipt saved"),
+
+    # --- notice, choice and rights ---
+    "test_the_notice_names_everything_both_laws_ask_for": ("US-30", "AC1", "Notice for the EU, for India and for both", "Every item of GDPR Art. 13 and DPDP Rules r. 3 is there"),
+    "test_a_changed_policy_is_a_new_version_and_a_bad_one_is_refused": ("US-30", "AC2", "Organisation changes the notice; notice without a contact", "New version to answer; incomplete one refused"),
+    "test_the_organisation_is_warned_about_weak_settings": ("US-30", "AC1", "Consent as the EU ground; logs kept under a year", "Warning shown"),
+    "test_nobody_is_recorded_before_agreeing_or_after_withdrawing": ("US-30", "AC2", "Device and person before an answer, after no, after withdrawing", "Refused; nothing recorded"),
+    "test_without_a_policy_nobody_can_be_enrolled_into_anything": ("US-30", "AC2", "Server without a notice", "No device or person can connect"),
+    "test_a_person_gets_their_data_and_an_answer_to_a_request": ("US-30", "AC4", "Person downloads their data and asks for a correction", "Data as JSON; request with a due date and the reply"),
+    "test_erasing_a_person_leaves_no_trace_and_an_intact_log": ("US-30", "AC5", "Person erased", "Name, files and devices gone from the database; log verifies"),
+    "test_erasure_without_now_waits_for_the_keeping_time": ("US-30", "AC5", "Erasure while the keeping time still runs", "Kept until it ends, then erased"),
+    "test_an_open_investigation_keeps_what_it_needs": ("US-30", "AC5", "Keeping time ends during an open investigation", "Its rows stay until it is closed"),
+    "test_hidden_or_edited_rows_do_not_pass_as_erased": ("US-24", "AC2", "Row emptied or edited without a logged erasure", "Integrity check fails"),
+    "test_a_database_with_names_in_its_log_is_refused": ("US-30", "AC5", "Database made before 22 Dec 2026", "Server refuses to open it and says why"),
+
+    # --- device apps ---
+    "test_nothing_is_checked_until_the_notice_is_agreed_to": ("US-31", "AC2", "App connected, notice not answered", "No file is opened"),
+    "test_a_restart_reads_nothing_twice_and_a_new_document_is_picked_up": ("US-31", "AC3", "App restarted; new document registered", "Unchanged files skipped; then checked against the new document"),
+    "test_a_device_switched_off_during_a_check_reports_nothing_twice_and_misses_nothing": ("US-31", "AC3", "Device switched off just after a finding was sent, with half a line in its queue", "Each file reported once"),
+    "test_withdrawing_stops_everything_at_once_even_offline": ("US-31", "AC4", "Stop and withdraw without a connection", "Checks end at once; server told later"),
+    "test_withdrawing_in_the_middle_of_a_cycle_ends_it": ("US-31", "AC4", "Withdrawal while files are being checked", "No further file is opened"),
+    "test_a_changed_notice_is_shown_again_before_the_next_check": ("US-31", "AC2", "Organisation changes the notice", "Checks pause until it is answered"),
+    "test_a_removed_device_stops": ("US-31", "AC4", "Administrator removes the device", "App stops"),
+    "test_the_device_listener_has_no_admin_and_no_console": ("US-31", "AC1", "Admin token and console on the port for devices", "Refused"),
+    "test_the_link_refuses_other_keys_plain_http_and_servers_with_a_certificate": ("US-31", "AC1", "Wrong device key, no encryption, another server", "No connection"),
+    "test_a_silent_client_does_not_block_the_others": ("US-31", "AC1", "Client that connects and says nothing", "Others are served"),
+    "test_codes_that_are_damaged_or_insecure_are_refused": ("US-31", "AC1", "Cut or changed code; code with an http address", "Refused with the reason"),
+    "test_app_files_are_owner_only_and_folders_that_are_missing_are_skipped": ("US-31", "AC1", "App files; a checked folder that does not exist", "Readable by the owner only; folder skipped"),
+    "test_start_opens_both_listeners_and_the_code_works": ("US-31", "AC1", "leaktrace start, then a device with the code it gives", "Device connects"),
+    "test_the_background_process_never_undoes_a_withdrawal": ("US-31", "AC4", "Withdrawal in the window while the background process runs", "Stays withdrawn"),
+    "test_a_cycle_with_a_time_limit_is_continued_by_the_next": ("US-31", "AC3", "Many files and a short time limit", "Next cycle goes on where the last one ended"),
+    "test_background_process_runs_once_and_ends_after_withdrawal": ("US-31", "AC3/AC4", "Background process started twice; then a withdrawal", "One runs; it ends"),
+    "test_sign_in_entry_is_added_and_removed": ("US-31", "AC3/AC4", "Agree, then withdraw", "Start at sign-in is set, then removed"),
 }
 
 
@@ -294,15 +372,7 @@ def main() -> int:
         r = results[b]
         actual = "PASS" if all(x == "PASS" for x in r) else "FAIL" if "FAIL" in r else "SKIP"
         lines.append(f"| TC-{i:02d} | {story} | {ac} | {steps} | {expected} | **{actual}** | {len(r)} | `{b}` |")
-    lines += ["", "## Can these tests fail?", "",
-              "A test that cannot fail proves nothing, so bugs were planted on purpose and the suite re-run:",
-              "",
-              "| Module | Planted bugs | Caught |", "|---|---|---|",
-              "| receipts.py | 5 (Sprint 1, 8 Dec) | 5 |",
-              "| witness.py | 5 (Sprint 1, 13 Dec) | 5 |",
-              "| gate.py | 6: each of the five checks skipped; quorum k forced to 1 | 6 |",
-              "| ecdat | 6: comments kept, docstrings kept, RC4 rule dropped, precision formula wrong, signature over metadata only, wrong NIST level | 6 (the precision bug only after one test was added) |",
-              ""]
+    lines.append("")
     OUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"{passed}/{total} passed -> {OUT}")
     return 0 if passed == total else 1

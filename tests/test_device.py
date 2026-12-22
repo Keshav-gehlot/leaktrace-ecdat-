@@ -73,6 +73,27 @@ def test_a_restart_reads_nothing_twice_and_a_new_document_is_picked_up(net):
     assert "copy.txt" not in (app.home / "checked.json").read_text()
 
 
+def test_a_device_switched_off_during_a_check_reports_nothing_twice_and_misses_nothing(net):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    (down / "zz.txt").write_text("Fwd: " + synthetic_doc(1))
+
+    class Off(BaseException):
+        pass
+
+    def off(seconds):
+        if found(c, alice):
+            raise Off
+    with pytest.raises(Off):
+        app.check([down], power=lambda: False, sleep=off)
+    assert len(found(c, alice)) == 1
+    with (app.home / "queue.jsonl").open("a") as f:
+        f.write('{"doc_id": "DOC-A", "sha')                              # and half a line in the queue
+    assert Device(app.home).check([down], **FAST)["state"] == "running"
+    assert sorted(f["path"] for f in found(c, alice)) == ["Downloads/copy.txt", "Downloads/zz.txt"]
+    assert not (app.home / "queue.jsonl").exists()
+
+
 def test_withdrawing_stops_everything_at_once_even_offline(net):
     c, alice, code, app, down = net
     app.agree(app.enrol(code)["version"])
