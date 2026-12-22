@@ -29,7 +29,7 @@ dialog h3{font-size:14px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}
 .soft{color:var(--soft)}a{color:var(--accent)}
 .bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.words{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0}.new{font-weight:700}
 button.link{background:none;border:0;padding:0;color:var(--accent);font-weight:inherit;text-align:left;text-decoration:underline;overflow-wrap:anywhere}
-#compose label{flex:1 1 100%}#compose textarea{font:inherit;min-height:120px}#letter{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}h3{font-size:15px;margin:0 0 8px}
+label.tick{display:flex;align-items:center;gap:6px;align-self:end;padding-bottom:9px}#compose label{flex:1 1 100%}#compose textarea{font:inherit;min-height:120px}#letter{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}h3{font-size:15px;margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -66,9 +66,10 @@ button.link{background:none;border:0;padding:0;color:var(--accent);font-weight:i
     <form id="adddev"><label>Person<select name="acc" required></select></label><label>Device name<input name="label" required placeholder="laptop, phone"></label><button>Add device</button></form>
     <div id="added"></div><div id="devices" class="scroll"></div></section>
   <section data-for="admin" class="wide"><h2>Evidence renewal</h2>
-    <p class="soft">ECDAT lists the algorithms this server is built on. Give the last day you trust each one; LeakTrace suggests no dates. Receipts that end soon are then signed again with a hash-based signature, and only those.</p>
+    <p class="soft">ECDAT lists the algorithms this server is built on. Give the first day on which you no longer trust each one. The date is your decision: NIST has set end dates for older algorithms only, none for the ones LeakTrace uses. Receipts that end soon are then signed again with a hash-based signature, and only those.</p>
     <dl id="evidence"></dl>
-    <form id="dates"><div id="algs" class="scroll" style="flex:1 1 100%"></div><label>Same date for every empty row<input type="date" name="fill"></label>
+    <form id="dates"><div id="algs" class="scroll" style="flex:1 1 100%"></div><label class="tick"><input type="checkbox" name="nist"> Use NIST's end dates in empty rows</label>
+    <label>Date for the other empty rows<input type="date" name="fill"></label>
     <label>Another inventory (CycloneDX file from ECDAT)<input type="file" name="cbom" accept=".json"></label><button>Save dates</button></form>
     <form id="renew" style="margin-top:12px"><label>Renew what ends within (days)<input name="margin" type="number" min="0" max="36500" value="365" required></label><button>Renew</button></form></section>
   <section data-for="admin" class="wide"><h2>Proof outside this server</h2>
@@ -188,8 +189,8 @@ async function showPrivacy() {
 }
 async function showEvidence(given) {
   const s = given || await api("/evidence");
-  table($("algs"), ["Algorithm", "Built on", "Trusted until"], s.algorithms.map(a => {
-    const i = el("input"); i.type = "date"; i.dataset.alg = a.name; i.value = a.date; i.setAttribute("aria-label", "Trusted until: " + a.name); return [a.name, a.built_on.join(", "), i];
+  table($("algs"), ["Algorithm", "Built on", "NIST IR 8547 (October 2026)", "Trusted until"], s.algorithms.map(a => {
+    const i = el("input"); i.type = "date"; i.dataset.alg = a.name; i.value = a.date; i.setAttribute("aria-label", "Trusted until: " + a.name); return [a.name, a.built_on.join(", "), a.nist, i];
   }), "Nothing in the inventory.");
   list($("evidence"), [["Receipts", s.receipts], ...(s.configured ? [["Renewed so far", s.renewed], ["Can no longer be trusted", s.lapsed.length],
     ...Object.entries(s.trusted_until).map(([d, n]) => ["Trusted until " + d, n])] : [["State", "no dates given yet"]])]);
@@ -346,12 +347,11 @@ on("policy", async f => {
 on("adddev", async (f, form) => { const got = await api("/devices", {account_id: +f.acc.value, label: f.label.value.trim()}); form.reset(); await showPrivacy(); await showLog();
   if (got.code) showCode(got); else say("Device added. This server has no address for devices, so there is no code; its token, shown once: " + got.token); });
 on("dates", async f => {
-  const dates = {}, body = {dates};
-  document.querySelectorAll("#algs input").forEach(i => { const d = i.value || f.fill.value; if (d) dates[i.dataset.alg] = d; });
+  const dates = {}, body = {dates, nist: f.nist.checked, otherwise: f.fill.value};
+  document.querySelectorAll("#algs input").forEach(i => { if (i.value) dates[i.dataset.alg] = i.value; });
   if (f.cbom.files[0]) {
     try { body.cbom = JSON.parse(await f.cbom.files[0].text()); } catch { throw new Error("That file is not JSON."); }
     const names = new Set((body.cbom.components || []).filter(c => c.type === "cryptographic-asset").map(c => c.name));
-    for (const n of names) if (!dates[n] && f.fill.value) dates[n] = f.fill.value;
     for (const n of Object.keys(dates)) if (!names.has(n)) delete dates[n];
   }
   await showEvidence(await api("/evidence/policy", body)); f.fill.value = f.cbom.value = ""; await showLog(); say("Dates saved.");

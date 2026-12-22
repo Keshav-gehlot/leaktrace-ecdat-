@@ -1,7 +1,8 @@
 """CycloneDX 1.6 CBOM output, a detached signature over it, and precision/recall.
 
 One component per algorithm found, with every place it was found as an evidence
-occurrence. A scheme built on another primitive (ML-DSA on SHAKE, SLH-DSA on SHA-2) gets a
+occurrence (for compiled files with what gave it away, binary.py), and NIST's end date
+where NIST IR 8547 gives one (nist.py). A scheme built on another primitive (ML-DSA on SHAKE, SLH-DSA on SHA-2) gets a
 ``dependencies`` edge to it, so whoever plans from the CBOM sees what a break of the inner
 primitive reaches even though no record or source line names it. The signature is ML-DSA-87 (pqcore) over the canonical JSON (sorted keys, no
 spaces), stored next to the CBOM; it uses the same Signer interface as LeakTrace receipts.
@@ -15,7 +16,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Iterable
 
-from . import __version__
+from . import __version__, nist
 from .scan import Finding
 
 
@@ -56,9 +57,10 @@ def to_cyclonedx(findings: Iterable[Finding], target: str, timestamp: str | None
             "bom-ref": _ref(alg),
             "name": alg,
             "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": props},
-            "properties": [{"name": "ecdat:quantum", "value": rule.quantum}],
-            "evidence": {"occurrences": [{"location": f.path, "line": f.line}
-                                         for f in sorted(by_alg[alg], key=lambda f: (f.path, f.line))]},
+            "properties": [{"name": "ecdat:quantum", "value": rule.quantum}, {"name": "ecdat:nist-ir-8547", "value": nist.words(alg)}],
+            "evidence": {"occurrences": [{"location": f.path, "line": f.line} if f.how == "source" else
+                                         {"location": f.path, "additionalContext": f"{f.how}: {f.detail}"} | ({"offset": f.offset} if f.offset else {})
+                                         for f in sorted(by_alg[alg], key=lambda f: (f.path, f.line, f.how))]},
         })
     edges = {alg: CONSTITUENTS[alg] for alg in sorted(by_alg) if alg in CONSTITUENTS}
     for alg in sorted({c for parts in edges.values() for c in parts} - set(by_alg)):
@@ -66,7 +68,8 @@ def to_cyclonedx(findings: Iterable[Finding], target: str, timestamp: str | None
             "type": "cryptographic-asset", "bom-ref": _ref(alg), "name": alg,
             "cryptoProperties": {"assetType": "algorithm",
                                  "algorithmProperties": {"primitive": _PRIMITIVE.get(alg, "hash")}},
-            "properties": [{"name": "ecdat:quantum", "value": "ok"}, {"name": "ecdat:source", "value": "constituent"}],
+            "properties": [{"name": "ecdat:quantum", "value": "ok"}, {"name": "ecdat:nist-ir-8547", "value": nist.words(alg)},
+                           {"name": "ecdat:source", "value": "constituent"}],
         })
     dependencies = [{"ref": _ref(a), "dependsOn": [_ref(c) for c in parts]} for a, parts in edges.items()]
     serial = uuid.UUID(bytes=hashlib.sha256(canonical({"t": target, "c": components, "d": dependencies})).digest()[:16], version=5)

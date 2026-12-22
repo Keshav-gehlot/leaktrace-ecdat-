@@ -1,4 +1,7 @@
-"""Scan a source tree for cryptographic algorithm use.
+"""Scan a folder, one file or a container image for cryptographic algorithm use.
+
+Source files are matched here; compiled programs, Java and Android archives, keys and certificates
+go to binary.py, and container images to image.py.
 
 Matching is on the whole file, so a call broken over several lines is one match, reported at
 its first line. Names are resolved within one file only: Python imports and aliases, and in
@@ -16,10 +19,12 @@ import ast
 import io
 import re
 import tokenize
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-from .rules import RULES, Rule
+from .binary import MAX_BYTES as MAX_BINARY, TooLarge, scan_bytes
+from .rules import BY_NAME, RULES, Rule
 
 C_LIKE = {".c", ".h", ".cc", ".cpp", ".hpp", ".java", ".go", ".js", ".ts", ".kt", ".rs"}
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist"}
@@ -29,8 +34,11 @@ MAX_BYTES = 2_000_000   # ponytail: skip very large (likely generated) files
 @dataclass(frozen=True)
 class Finding:
     path: str      # relative to the scanned root, with forward slashes
-    line: int      # 1-based
+    line: int      # 1-based; 0 in a compiled file
     rule: Rule
+    how: str = "source"        # or calls, contains, certificate, key (binary.py)
+    detail: str = ""           # what gave it away in a compiled file
+    offset: int | None = None  # and where, if at one place
 
     @property
     def algorithm(self) -> str:
@@ -154,17 +162,23 @@ def _resolve_constants(text: str) -> str:
                                                   and m.group(2) in values else m.group(2)), text)
 
 
-def scan_file(path: Path, root: Path) -> list[Finding]:
-    if path.stat().st_size > MAX_BYTES:
-        return []
-    src = path.read_text(encoding="utf-8", errors="replace")
+def is_source(name: str) -> bool:
+    return Path(name).suffix in C_LIKE | {".py"}
+
+
+def scan_source(src: str, rel: str) -> list[Finding]:
+    with warnings.catch_warnings():       # what the parser thinks of somebody else's code
+        warnings.simplefilter("ignore")
+        return _scan_source(src, rel)
+
+
+def _scan_source(src: str, rel: str) -> list[Finding]:
     found: dict[tuple[int, str], Finding] = {}
-    rel = path.relative_to(root).as_posix()
 
     def add(line: int, rule: Rule) -> None:
         found.setdefault((line, rule.algorithm), Finding(rel, line, rule))
 
-    python = path.suffix == ".py"
+    python = rel.endswith(".py")
     text = "\n".join(_blank_python(src)) if python else _resolve_constants("\n".join(_blank_c_like(src)))
     calls = _resolved_python_calls(src) if python else []
     for rule in RULES:
@@ -178,11 +192,27 @@ def scan_file(path: Path, root: Path) -> list[Finding]:
     return [found[k] for k in sorted(found)]
 
 
-def scan(root: str | Path) -> list[Finding]:
+def scan_content(data: bytes, rel: str) -> list[Finding]:
+    """One file, source or compiled. Raises ``binary.TooLarge``."""
+    if is_source(rel):
+        return scan_source(data.decode("utf-8", "replace").replace("\r\n", "\n"), rel) if len(data) <= MAX_BYTES else []
+    return [Finding(rel + ("!" + inner if inner else ""), 0, BY_NAME[hit.algorithm], hit.how, hit.detail, hit.offset) for inner, hit in scan_bytes(data, rel)]
+
+
+def scan(root: str | Path, skipped: list[str] | None = None) -> list[Finding]:
+    """Every file under ``root``, or the one file it names. Files too large to read are added to
+    ``skipped``, so that the caller can say what was left out."""
     root = Path(root)
     out: list[Finding] = []
-    for p in sorted(root.rglob("*")):
-        if p.is_file() and not SKIP_DIRS.intersection(p.relative_to(root).parts) \
-                and (p.suffix == ".py" or p.suffix in C_LIKE):
-            out.extend(scan_file(p, root))
+    for p in [root] if root.is_file() else sorted(root.rglob("*")):
+        rel = p.name if p == root else p.relative_to(root).as_posix()
+        if p.is_symlink() or not p.is_file() or SKIP_DIRS.intersection(rel.split("/")):
+            continue
+        try:
+            if p.stat().st_size > MAX_BINARY:
+                raise TooLarge(rel)
+            out.extend(scan_content(p.read_bytes(), rel))
+        except TooLarge:
+            if skipped is not None:
+                skipped.append(rel)
     return out

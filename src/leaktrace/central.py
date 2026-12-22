@@ -96,7 +96,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token, evidence renewal (evidence.py) and pins outside the server (pins.py):
     GET  /evidence              ECDAT's inventory, the date of each algorithm, until when the receipts hold, outside pins
     GET  /chain?last=N          kinds of the newest entries, signed heads, who holds them: data of the 3D view at /3d
-    POST /evidence/policy       {"dates": {"ML-DSA-87": "YYYY-MM-DD", ...}, "cbom"?}  the administrator's dates
+    POST /evidence/policy       {"dates": {"ML-DSA-87": "YYYY-MM-DD", ...}, "cbom"?, "nist"?: true, "otherwise"?: "YYYY-MM-DD"}
+                                the administrator's dates; the last two fill in what "dates" leaves out
     POST /evidence/renew        {"margin_days"}  re-anchor the receipts that end within the margin, and only those
   anyone (witnesses check signatures, not tokens):
     GET  /                      web console (a static page; it asks for a token)
@@ -1369,7 +1370,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 rows = ["".join("1" if x else "0" for x in row) for row in segno.make(code, error="l").matrix]
                 return {"device_id": did, "token": tok, "code": code, "qr": rows}
             if method == "POST" and parts == ["evidence", "policy"]:
-                return evidence.configure(central, b["dates"], b.get("cbom"))
+                return evidence.configure(central, b["dates"], b.get("cbom"), b.get("nist") is True, str(b.get("otherwise", "")))
             if method == "POST" and parts == ["evidence", "renew"]:
                 return evidence.renew(central, int(b["margin_days"]))
             if method == "POST" and parts == ["privacy", "policy"]:

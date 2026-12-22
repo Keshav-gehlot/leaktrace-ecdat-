@@ -100,6 +100,18 @@ def test_dates_must_be_complete_known_and_real(site):
         evidence.renew(c, 1)
 
 
+def test_nist_dates_fill_empty_rows_only_when_asked_and_only_where_there_are_any(site):
+    c, _, _, _ = site
+    cbom = evidence.own_inventory()
+    old = {"type": "cryptographic-asset", "bom-ref": "x/ecdsa", "name": "ECDSA"}
+    cbom = cbom | {"components": cbom["components"] + [old]}
+    rows = {r["name"]: r for r in evidence.configure(c, {"SHA-384": "2050-01-01"}, cbom, nist=True, otherwise="2060-01-01")["algorithms"]}
+    assert (rows["ECDSA"]["date"], rows["SHA-384"]["date"], rows["ML-DSA-87"]["date"]) == ("2036-01-01", "2050-01-01", "2060-01-01")
+    assert rows["ECDSA"]["nist"] == "deprecated after 2030, disallowed after 2035" and rows["ML-DSA-87"]["nist"] == "no end date"
+    with pytest.raises(RenewalError, match="no deadline"):          # NIST has none for what LeakTrace uses: nothing is guessed
+        evidence.configure(c, {}, cbom, nist=True)
+
+
 def test_a_date_on_a_primitive_inside_the_signature_reaches_the_receipts(site):
     c, _, _, _ = site
     assert evidence.configure(c, LATE | {"SHAKE-256": "2032-01-01"})["trusted_until"] == {"2032-01-01": 3}
@@ -107,7 +119,7 @@ def test_a_date_on_a_primitive_inside_the_signature_reaches_the_receipts(site):
 
 def test_when_the_log_hash_ends_the_content_is_hashed_again_under_another(site):
     c, now, _, rs = site
-    evidence.configure(c, LATE | {"SHA-384": "2030-01-01"})
+    evidence.configure(c, {k: v for k, v in LATE.items() if k != "SHA3-384"} | {"SHA-384": "2030-01-01"})
     now[0] = day("2029-06-01")
     with pytest.raises(RenewalError, match="SHA3-384"):
         evidence.renew(c, 365)
@@ -139,7 +151,7 @@ def test_over_http_only_the_administrator_plans_and_renews(site):
         for m, path, body in (("GET", "/evidence", None), ("POST", "/evidence/policy", {"dates": LATE}), ("POST", "/evidence/renew", {"margin_days": 1})):
             assert call(url, path, tok, m, body)[0] in (401, 403, 404)
             assert call(url, path, "", m, body)[0] == 401
-        assert call(url, "/evidence", ADMIN)[1]["algorithms"][0].keys() == {"name", "date", "built_on"}
+        assert call(url, "/evidence", ADMIN)[1]["algorithms"][0].keys() == {"name", "date", "built_on", "nist"}
         for bad in ({}, {"dates": "x"}, {"dates": {"ML-DSA-87": 5}}, {"dates": LATE, "cbom": {"components": 1}}):
             assert call(url, "/evidence/policy", ADMIN, "POST", bad)[0] == 400
         assert call(url, "/evidence/policy", ADMIN, "POST", {"dates": SOON})[1]["configured"] is True

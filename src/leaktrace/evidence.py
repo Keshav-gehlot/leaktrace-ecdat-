@@ -6,13 +6,14 @@ being trustworthy when, and re-anchors only the ones that are due under one SLH-
 
     inventory + dates -> inventory.policy -> renewal.plan_and_renew -> links in the table "renewals"
 
-* The dates always come from the administrator. This module knows none and suggests none: an
-  algorithm without a date makes the plan fail instead of being guessed.
+* The dates are the administrator's decision. NIST's own end dates (ecdat/nist.py) are shown and
+  filled in when asked for; an algorithm left without a date makes the plan fail instead of being
+  guessed. NIST gives none for the algorithms LeakTrace itself uses.
 * The first link of a receipt is never stored. It is computed from the receipt each time, so
   nobody can shorten its list of algorithms in the database.
 * The root of each renewal batch goes into the log as an event, so the witnesses' next
-  cosignature also fixes when the renewal was there. Pins held outside the server (anchor.py)
-  are not collected yet; without them a renewal date is only as good as the witnesses.
+  cosignature also fixes when the renewal was there. Without pins held outside the server
+  (pins.py, optional) a renewal date is only as good as the witnesses.
 * A receipt whose person was erased is gone, and so are its renewals.
 * Renewal keeps a receipt verifiable. It cannot keep an old ciphertext secret.
 """
@@ -25,6 +26,8 @@ import hashlib
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from ecdat.nist import end_date, words
 
 from .inventory import UnmappedAlgorithm, depends_on, evidence_origin, map_record, policy
 from .pqcore import DSA_VERIFIERS
@@ -75,11 +78,16 @@ def configured(central) -> dict | None:
     return json.loads(row[0][0]) if row else None
 
 
-def configure(central, dates: dict[str, str], cbom: dict | None = None) -> dict:
-    """Store the inventory and the dates. Refused if any receipt in the log rests on something the
+def configure(central, dates: dict[str, str], cbom: dict | None = None, nist: bool = False, otherwise: str = "") -> dict:
+    """Store the inventory and the dates. An algorithm without a date gets NIST's end date if ``nist``
+    is set and there is one, else the date ``otherwise``. Refused if any receipt in the log rests on something the
     inventory does not list, or on an algorithm without a date."""
     cbom = cbom or own_inventory()
     try:
+        for c in cbom["components"]:
+            if c.get("type") == "cryptographic-asset" and not dates.get(c["name"]):
+                day = (nist and end_date(c["name"])) or otherwise
+                dates = dates | ({c["name"]: day} if day else {})
         plan = _plan(cbom, dates)
         for r in _receipts(central).values():
             map_record(r, cbom)
@@ -148,7 +156,7 @@ def status(central) -> dict:
 def _algorithms(cbom: dict, dates: dict[str, str]) -> list[dict]:
     inside = {d["ref"]: d.get("dependsOn", []) for d in cbom.get("dependencies", ())}
     name = {c["bom-ref"]: c["name"] for c in cbom["components"]}
-    return [{"name": c["name"], "date": dates.get(c["name"], ""), "built_on": [name.get(r, r) for r in inside.get(c["bom-ref"], ())]}
+    return [{"name": c["name"], "date": dates.get(c["name"], ""), "nist": words(c["name"]), "built_on": [name.get(r, r) for r in inside.get(c["bom-ref"], ())]}
             for c in cbom["components"] if c.get("type") == "cryptographic-asset"]
 
 

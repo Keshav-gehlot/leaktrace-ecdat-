@@ -18,8 +18,8 @@ is not visible from the call.
 ``UNRESOLVED`` marks a call that picks its algorithm at run time. It is reported so that a
 person looks at it: a scanner that stays silent there reads as "no cryptography here".
 
-ponytail: v0 covers Python, C/C++, Java and Go source. Binaries and containers are later
-queue items; add rules here, not code elsewhere.
+These rules cover Python, C/C++, Java and Go source. Compiled programs, keys and certificates are
+read by binary.py, which takes class and level of an algorithm from here (``BY_NAME``).
 """
 
 from __future__ import annotations
@@ -101,6 +101,13 @@ RULES: tuple[Rule, ...] = (
     _r("SHA-512", "hash", "ok", 5,
        r"\bhashlib\.sha512\(", r"\bhashes\.SHA512\(", r"\bEVP_sha512\(", r"\bsha512\.(New|Sum512)\(",
        r"\bSHA512\.new\(", _digest("sha-?512"), _jca_digest("SHA-?512")),
+    _r("SHA-224", "hash", "ok", None,
+       r"\bhashlib\.sha224\(", r"\bhashes\.SHA224\(", r"\bEVP_sha224\(", r"\bsha256\.(New224|Sum224)\(", _digest("sha-?224"), _jca_digest("SHA-?224")),
+    *(_r(f"SHA3-{n}", "hash", "ok", level, rf"\bhashlib\.sha3_{n}\(", rf"\bhashes\.SHA3_{n}\(", rf"\bEVP_sha3_{n}\(", rf"\bsha3\.(New|Sum){n}\(",
+         rf"\bSHA3_{n}\.new\(", _digest(f"sha3[-_]{n}"), _jca(rf"(Hmac)?SHA3-{n}(with\w+)?"))
+      for n, level in ((224, None), (256, 2), (384, 4), (512, 5))),
+    *(_r(f"SHAKE-{n}", "xof", "ok", level, rf"\bhashlib\.shake_{n}\(", rf"\bhashes\.SHAKE{n}\(", rf"\bEVP_shake{n}\(", rf"\bsha3\.(NewSHAKE|SumSHAKE){n}\(",
+         rf"\bSHAKE{n}\.new\(", _digest(f"shake[-_]?{n}")) for n, level in ((128, 2), (256, 5))),
     _r("SHA-1", "hash", "broken", 0,
        r"\bhashlib\.sha1\(", r"\bhashes\.SHA1\(", r"\bEVP_sha1\(", r"\bsha1\.(New|Sum)\(",
        r"\bSHA1(_Init|\.new)?\(", _digest("sha-?1"), _jca_digest("SHA-?1")),
@@ -118,6 +125,10 @@ RULES: tuple[Rule, ...] = (
     _r("PBKDF2", "kdf", "ok", None,
        r"\bhashlib\.pbkdf2_hmac\(", r"\bPBKDF2HMAC\(", r"\bPKCS5_PBKDF2_HMAC\(", r"\bpbkdf2\.Key\(",
        _jca(r"PBKDF2with\w+")),
+    _r("scrypt", "kdf", "ok", None, r"\bhashlib\.scrypt\(", r"\bScrypt\(", r"\bEVP_PBE_scrypt\(", r"\bscrypt\.Key\("),
+    _r("Argon2", "kdf", "ok", None, r"\bArgon2(id|i|d)?\(", r"\bPasswordHasher\(", r"\bargon2(id?|d)_hash_\w+\(", r"\bargon2\.(IDKey|Key)\("),
+    _r("ML-KEM-512", "kem", "ok", 1, r'["\']ML-KEM-512["\']', r"\bOQS_KEM_alg_ml_kem_512\b"),
+    _r("ML-DSA-44", "signature", "ok", 2, r'["\']ML-DSA-44["\']', r"\bOQS_SIG_alg_ml_dsa_44\b", r"\bMLDSA44P(rivate|ublic)Key\b"),
     _r("ML-KEM-768", "kem", "ok", 3, r'["\']ML-KEM-768["\']', r"\bOQS_KEM_alg_ml_kem_768\b", r"\bMLKEM768P(rivate|ublic)Key\b"),
     _r("ML-KEM-1024", "kem", "ok", 5, r'["\']ML-KEM-1024["\']', r"\bOQS_KEM_alg_ml_kem_1024\b", r"\bMLKEM1024P(rivate|ublic)Key\b"),
     _r("ML-DSA-65", "signature", "ok", 3, r'["\']ML-DSA-65["\']', r"\bOQS_SIG_alg_ml_dsa_65\b", r"\bMLDSA65P(rivate|ublic)Key\b"),
@@ -133,3 +144,9 @@ RULES: tuple[Rule, ...] = (
        r'\.getInstance\(\s*(?!["\s])',
        r"""\bhashlib\.new\(\s*(?!["'\s])""", r'\bEVP_get_(digest|cipher)byname\(\s*(?!["\s])'),
 )
+
+# Seen only in compiled code, where the exact variant is not visible.
+_BINARY_ONLY = tuple(Rule(name, primitive, quantum, level, re.compile("(?!)")) for name, primitive, quantum, level in (
+    ("SHA-3", "hash", "ok", None), ("ChaCha20", "stream-cipher", "ok", None), ("ML-KEM", "kem", "ok", None), ("ML-DSA", "signature", "ok", None),
+    *((f"ECC P-{n}", "other", "vulnerable", 0) for n in (256, 384, 521))))
+BY_NAME: dict[str, Rule] = {r.algorithm: r for r in RULES + _BINARY_ONLY}
