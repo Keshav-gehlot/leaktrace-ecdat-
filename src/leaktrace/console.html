@@ -54,6 +54,12 @@ dialog h3{font-size:14px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}
   <section data-for="admin" class="wide"><h2>Devices</h2>
     <form id="adddev"><label>Person<select name="acc" required></select></label><label>Device name<input name="label" required placeholder="laptop, phone"></label><button>Add device</button></form>
     <div id="added"></div><div id="devices" class="scroll"></div></section>
+  <section data-for="admin" class="wide"><h2>Evidence renewal</h2>
+    <p class="soft">ECDAT lists the algorithms this server is built on. Give the last day you trust each one; LeakTrace suggests no dates. Receipts that end soon are then signed again with a hash-based signature, and only those.</p>
+    <dl id="evidence"></dl>
+    <form id="dates"><div id="algs" class="scroll" style="flex:1 1 100%"></div><label>Same date for every empty row<input type="date" name="fill"></label>
+    <label>Another inventory (CycloneDX file from ECDAT)<input type="file" name="cbom" accept=".json"></label><button>Save dates</button></form>
+    <form id="renew" style="margin-top:12px"><label>Renew what ends within (days)<input name="margin" type="number" min="0" max="36500" value="365" required></label><button>Renew</button></form></section>
   <section data-for="admin" class="wide"><h2>Privacy requests</h2><div id="requests" class="scroll"></div></section>
   <section data-for="admin"><h2>Release a document</h2>
     <form id="release"><label>Document<select name="doc" required></select></label><label>To<select name="acc" required></select></label><button>Release</button></form>
@@ -160,6 +166,15 @@ async function showPrivacy() {
     return [when(r.at), when(r.due), r.name, r.kind + (r.text ? ": " + r.text : ""), g];
   }), "No requests. People can send them from the app or their own page here.");
 }
+async function showEvidence(given) {
+  const s = given || await api("/evidence");
+  table($("algs"), ["Algorithm", "Built on", "Trusted until"], s.algorithms.map(a => {
+    const i = el("input"); i.type = "date"; i.dataset.alg = a.name; i.value = a.date; i.setAttribute("aria-label", "Trusted until: " + a.name); return [a.name, a.built_on.join(", "), i];
+  }), "Nothing in the inventory.");
+  list($("evidence"), [["Receipts", s.receipts], ...(s.configured ? [["Renewed so far", s.renewed], ["Can no longer be trusted", s.lapsed.length],
+    ...Object.entries(s.trusted_until).map(([d, n]) => ["Trusted until " + d, n])] : [["State", "no dates given yet"]])]);
+  $("renew").hidden = !s.configured;
+}
 function showCode(got) {
   const c = el("canvas"), n = got.qr.length, q = 4, size = n + 2 * q, x = c.getContext("2d"), t = el("textarea"), left = el("div"), right = el("div");
   c.width = c.height = size; c.style.width = c.style.height = size * 4 + "px"; x.fillStyle = "#fff"; x.fillRect(0, 0, size, size); x.fillStyle = "#000";
@@ -171,7 +186,7 @@ function showCode(got) {
   right.append(c); $("added").replaceChildren(left, right);
 }
 async function showAdmin() {
-  const [people, docs] = await Promise.all([api("/accounts"), api("/documents"), showPrivacy()]);
+  const [people, docs] = await Promise.all([api("/accounts"), api("/documents"), showPrivacy(), showEvidence()]);
   const r = $("release").elements;
   r.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id)));
   for (const s of [r.acc, $("adddev").elements.acc]) s.replaceChildren(...people.filter(p => p.name !== "erased " + p.account_id).map(p => new Option(p.name, p.account_id)));
@@ -248,6 +263,21 @@ on("policy", async f => {
 });
 on("adddev", async (f, form) => { const got = await api("/devices", {account_id: +f.acc.value, label: f.label.value.trim()}); form.reset(); await showPrivacy(); await showLog();
   if (got.code) showCode(got); else say("Device added. This server has no address for devices, so there is no code; its token, shown once: " + got.token); });
+on("dates", async f => {
+  const dates = {}, body = {dates};
+  document.querySelectorAll("#algs input").forEach(i => { const d = i.value || f.fill.value; if (d) dates[i.dataset.alg] = d; });
+  if (f.cbom.files[0]) {
+    try { body.cbom = JSON.parse(await f.cbom.files[0].text()); } catch { throw new Error("That file is not JSON."); }
+    const names = new Set((body.cbom.components || []).filter(c => c.type === "cryptographic-asset").map(c => c.name));
+    for (const n of names) if (!dates[n] && f.fill.value) dates[n] = f.fill.value;
+    for (const n of Object.keys(dates)) if (!names.has(n)) delete dates[n];
+  }
+  await showEvidence(await api("/evidence/policy", body)); f.fill.value = f.cbom.value = ""; await showLog(); say("Dates saved.");
+});
+on("renew", async f => {
+  const got = await api("/evidence/renew", {margin_days: +f.margin.value}); await showEvidence(); await showLog();
+  say(got.renewed + " renewed, " + got.untouched + " not due" + (got.lapsed.length ? ", " + got.lapsed.length + " too late to renew" : "") + ".");
+});
 $("mydata").onclick = () => run(async () => save("my-leaktrace-data.json", JSON.stringify(await api("/me/data"), null, 2), "application/json"));
 $("mynotice").onclick = () => run(async () => readNotice(await api("/notice"), false));
 $("erase").onclick = () => run(async () => { await api("/me/requests", {kind: "erase", text: ""}); say("Your request was sent. The answer appears in your data."); });

@@ -82,6 +82,10 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /privacy/requests/<log_index>  {"reply"}   close one with an answer the person can read
     POST /accounts/<id>/erase   {"now"?}  erase a person: what is past its keeping time (with now: everything)
     GET  /devices               devices with their notice answer and last contact
+  admin token, evidence renewal (evidence.py):
+    GET  /evidence              ECDAT's inventory, the date of each algorithm, and until when the receipts hold
+    POST /evidence/policy       {"dates": {"ML-DSA-87": "YYYY-MM-DD", ...}, "cbom"?}  the administrator's dates
+    POST /evidence/renew        {"margin_days"}  re-anchor the receipts that end within the margin, and only those
   anyone (witnesses check signatures, not tokens):
     GET  /                      web console (a static page; it asks for a token)
     POST /verify                {"receipt"}  each check on a receipt, by name
@@ -113,7 +117,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import privacy, testmark
+from . import evidence, privacy, testmark
 from .extract import Unreadable, is_plain, text_of
 from .gate import ReleaseRequest
 from .leakwatch import Index
@@ -139,6 +143,7 @@ CREATE TABLE IF NOT EXISTS devices(id {pk}, account_id INTEGER NOT NULL REFERENC
 CREATE TABLE IF NOT EXISTS recipient_keys(
   key_id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), alg TEXT NOT NULL, public_key {blob} NOT NULL,
   kem_alg TEXT NOT NULL, kem_key {blob} NOT NULL, added_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS renewals(idx INTEGER NOT NULL, seq INTEGER NOT NULL, link TEXT NOT NULL, PRIMARY KEY(idx, seq));
 CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notice_answers(who TEXT PRIMARY KEY, version TEXT NOT NULL, answer TEXT NOT NULL, at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents(doc_id TEXT PRIMARY KEY, title TEXT NOT NULL,
@@ -269,11 +274,12 @@ class _DB:
 
 class Central:
     def __init__(self, path: str | Path, clock=time.time, distributor=None, log_signer=None,
-                 testmark_key: bytes | None = None, master_key: bytes | None = None) -> None:
+                 testmark_key: bytes | None = None, master_key: bytes | None = None, renewer=None) -> None:
         self.db = _DB(path)
         self.clock = clock
         self.distributor, self.log_signer, self.testmark_key = distributor, log_signer, testmark_key
         self.master_key = master_key   # 32 bytes; wraps each file's own AES-256-GCM key
+        self.renewer = renewer         # SLH-DSA; signs evidence renewals (evidence.py)
         self.lock = threading.Lock()
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
@@ -762,6 +768,7 @@ class Central:
             # a receipt is logged as it is; its leaf hash (over an unpredictable signature) is enough to rebuild the log
             for (entry,) in self.db.q("SELECT entry FROM events WHERE idx=? AND kind='document.released'", (i,)):
                 self.db.q("UPDATE events SET entry=? WHERE idx=?", (self.log.leaf_hash(bytes(entry)), i))
+                self.db.q("DELETE FROM renewals WHERE idx=?", (i,))
         if rows:
             self._event("privacy.erased", {"entries": rows, "why": why})
         return len(rows)
@@ -879,6 +886,9 @@ class Central:
         checks.append((f"covered by a head that {k} witness(es) cosigned", logged and r.log_index < size))
         # without the person's own signature a receipt says only what this server claims
         checks.append(("the person signed for it with an enrolled key", verify_acknowledged(r, self.recipient_keys())))
+        dated = evidence.check_receipt(self, r)
+        if dated is not None:
+            checks.append(("its algorithms are still trusted, or it was renewed in time", dated[0]))
         return [{"check": name, "ok": bool(ok)} for name, ok in checks]
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
@@ -1182,9 +1192,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             if method == "GET" and parts == ["privacy", "policy"]:
                 p = central.policy()
                 return {"policy": p, "warnings": privacy.warnings(p) if p else [], "notice": privacy.notice(p) if p else None}
+            if method == "GET" and parts == ["evidence"]:
+                return evidence.status(central)
             if method == "GET" and parts == ["privacy", "requests"]:
                 return central.privacy_requests()
-            upload = parts in (["documents"], ["identify"])
+            upload = parts in (["documents"], ["identify"], ["evidence", "policy"])
             b = self._body(MAX_UPLOAD if upload else MAX_BODY) if method == "POST" else {}
             if method == "POST" and parts == ["accounts"]:
                 return {"account_id": central.create_account(str(b.get("name", "")), str(b.get("role", "")))}
@@ -1196,6 +1208,10 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 code = "leaktrace:" + code
                 rows = ["".join("1" if x else "0" for x in row) for row in segno.make(code, error="l").matrix]
                 return {"device_id": did, "token": tok, "code": code, "qr": rows}
+            if method == "POST" and parts == ["evidence", "policy"]:
+                return evidence.configure(central, b["dates"], b.get("cbom"))
+            if method == "POST" and parts == ["evidence", "renew"]:
+                return evidence.renew(central, int(b["margin_days"]))
             if method == "POST" and parts == ["privacy", "policy"]:
                 return {"warnings": central.set_policy(b)}
             if method == "POST" and len(parts) == 3 and parts[:2] == ["privacy", "requests"]:
@@ -1296,11 +1312,12 @@ def central_from_folder(db: str, keys: Path) -> Central:
     """The server object with its signing and master keys from a key folder."""
     import os
 
-    from .pqcore import MLDSASigner
+    from .pqcore import MLDSASigner, SLHDSASigner
     return Central(db, distributor=MLDSASigner(seed=_seed(keys, "distributor")),
                    log_signer=MLDSASigner(seed=_seed(keys, "log")),
                    testmark_key=os.environ.get("LEAKTRACE_TESTMARK_KEY", "").encode() or None,
-                   master_key=_seed(keys, "master"))
+                   master_key=_seed(keys, "master"),
+                   renewer=SLHDSASigner(seeds=(_seed(keys, "renewal-1"), _seed(keys, "renewal-2"), _seed(keys, "renewal-3"))))
 
 
 def keep_to_times(central: Central, every: float = 86400) -> None:
