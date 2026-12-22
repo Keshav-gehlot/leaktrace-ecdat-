@@ -42,6 +42,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-20 | Each recipient copy shall carry a receipt-bound fingerprint with a decoder that can answer "inconclusive". | US-16 | — | Sprint 3 |
 | FR-21 | Nothing a person or device does shall be recorded before that person agreed to the current notice; withdrawing shall be as easy and stop it at once. | US-30 | US-30 AC1–3 | Done early (22 Dec 2026) |
 | FR-22 | A person shall see, export, correct and have erased what is recorded about them, and the log shall still verify afterwards. | US-30 | US-30 AC4–5 | Done early |
+| FR-24 | The log's state shall be held by a store outside the server, so that a rewritten or rolled-back log is noticed and a receipt can say since when it existed. | US-32 | US-32 AC1–3 | Prototype; the server has not yet been connected to the hosted accounts |
 | FR-23 | An app for Windows, Linux, macOS and Android shall check agreed folders in the background, also after a restart, and report matching files only. | US-31 | US-31 AC1–4 | Prototype; built and driven in CI, macOS window not driven |
 | FR-24 | A copy handed in as a file, photo, saved mail or zip shall be matched, and the security team told without personal data in the message. | US-21, US-28 | US-21 AC1–2; US-28 AC6 | Done early; photos need Tesseract on the server |
 | FR-25 | Receipts shall be renewed before the administrator's date for any algorithm they depend on. | US-17 | US-17 AC1–2 | Prototype on the server; dates are the administrator's |

@@ -41,7 +41,10 @@ rules out chats and personal mail.
    informed; it is not the legal ground.
 2. **EU: do a data protection impact assessment** before monitoring staff (Art. 35), check national
    employment law (Art. 88), and inform or ask the works council where there is one.
-3. If alerts go to a chat or incident service (`LEAKTRACE_ALERT_URL`), name it as a recipient in the notice. The
+3. If the database is hosted (for example at Neon), that company stores everything in it, names included: sign its data
+   processing agreement (GDPR Art. 28), choose the region, and name it in the notice. The console warns while the notice
+   does not name a hosted database or the mail service. The stores for outside proof get hashes only. If alerts go by mail
+   (Resend) or to a chat or incident service (`LEAKTRACE_ALERT_URL`), name that service as a recipient too. The
    message holds no personal data, but the service learns that a document ID was found.
 4. Keep a record of processing (Art. 30) and name a data protection officer if one is required.
 5. **Report breaches**: EU authority within 72 hours (Art. 33); India's Data Protection Board and

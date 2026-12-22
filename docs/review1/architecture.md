@@ -28,6 +28,7 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | Privacy notice and rights | Notice before recording, withdrawal, own data, erasure that leaves the log intact | Prototype (`privacy.py`, `docs/PRIVACY.md`), started early |
 | Device apps | Background check of agreed folders on Windows, Linux, macOS and Android; TLS 1.3 with a key per device | Prototype (`device.py`, `device_app.py`, `network.py`, `android/`), started early |
 | Reported copies and alerts | Files, photos, saved mails and zips handed in; message to a webhook without personal data | Prototype (`extract.py`, `ocr.py`, `alerts.py`), started early |
+| Proof outside the server | Hash chain of the log given to stores of other companies; optional hosted database and alert mails (`docs/SERVICES.md`); the log in 3D | Prototype (`pins.py`, `chain3d.html`), started early |
 | Binary / container scanning | ECDAT beyond source code | Sprint 3 |
 
 **Trust assumptions (Sprint 1).** The distributor may be malicious at release time (threat model decided 4 Dec 2026). The log operator may try to roll back or fork the log; at least k of the n witnesses are honest, with 2k − n > f for f faulty witnesses. The gate is trusted to hold document keys and releases each key wrapped to the recipient's ML-KEM-1024 key, so only that recipient can open it. Signatures are ML-DSA-87 (FIPS 204) behind a `Signer` interface; ML-DSA-87, ML-KEM-1024 and SLH-DSA-SHA2-256s are the parameter sets the paper reports (NIST category 5, decided 20 Dec 2026).

@@ -56,7 +56,11 @@ role `soc`. A finding means "a matching file was seen", never "this person leake
 In the console, or a whole folder at once: `leaktrace.exe report --server http://127.0.0.1:8750 --source "mail export" FOLDER`
 (set `LEAKTRACE_ADMIN_TOKEN` first). Saved mails (`.eml`, `.msg`) and zips are opened. Photos, screenshots and
 scans are read only if [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed on the server.
-To get a message for every finding, set `LEAKTRACE_ALERT_URL` to a chat webhook before starting the server.
+
+## 6. Optional: online database, alert mails, proof outside the server
+Open `%LOCALAPPDATA%\LeakTrace\services.txt` with Notepad (the first start makes it), fill in the lines you want and start
+the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB and chat webhooks.
+**See the log in 3D** in the console needs no setting.
 
 ## If something does not work
 - **"cannot reach the LeakTrace server"**: the server must be running, on the same network, and

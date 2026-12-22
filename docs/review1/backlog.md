@@ -2,7 +2,7 @@
 
 Source files for MS Planner import: `product_backlog.csv` (one card per story; put acceptance criteria in the card's checklist) and `sprint1_backlog.csv` (one task per row; set the assignee in Planner). Priority uses MoSCoW; estimates are story points (Fibonacci). The Product Owner orders the backlog.
 
-## Product backlog (31 stories)
+## Product backlog (32 stories)
 
 | ID | Epic | User story | Acceptance criteria | Priority | Story points | Sprint | Status |
 |---|---|---|---|---|---|---|---|
@@ -37,6 +37,7 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-29 | E3 Controlled key release | As a tester or investigator, I want one command for the whole flow, so that I can release, verify, request keys and scan without writing scripts. | AC1 leaktrace release, cosign, request, open and scan call the central server with tokens only from the environment<br>AC2 leaktrace trust pins the public keys once and refuses to replace them silently when they change<br>AC3 leaktrace verify checks a release offline against the pinned keys (receipt signature, k-of-n witnessed head, index, inclusion proof) and names the first failed check<br>AC4 a witness run keeps its last cosigned head and refuses a rollback or a second root for the same size<br>AC5 leaktrace start runs the server and console in one step on this machine only, and the other entry points run from the same command. | Must | 5 | 2 | In progress |
 | US-30 | E10 Privacy and device apps | As a person whose device or name is in the system, I want to see the terms and privacy notice before anything is recorded and to stop, see, correct or erase my data, so that my rights under EU and Indian law are kept. | AC1 the notice names everything GDPR Art. 13 and DPDP Rules r. 3 ask for and warns the administrator about weak settings<br>AC2 nothing is recorded before agreement to the current version or after withdrawal<br>AC3 only what the notice lists is recorded; photos are not read on devices<br>AC4 own data as a file; requests with a due date and a reply<br>AC5 erasure removes the person and leaves a log that still verifies. | Must | 8 | 2 | In progress |
 | US-31 | E10 Privacy and device apps | As a security officer, I want an app for Windows, Android, Linux and macOS that people install without Python, so that the background check runs on the devices they use. | AC1 connects with one code over TLS 1.3 with its own key; no admin access on that port<br>AC2 shows the notice first and checks nothing before a yes<br>AC3 checks in the background, also after a restart, without reading a file twice<br>AC4 withdrawing stops it at once, also offline. | Must | 13 | 2 | In progress |
+| US-32 | E8 Central server | As an auditor, I want the state of the log held by a store outside the server, so that a rewritten or rolled-back log is noticed and a receipt can say since when it existed. | AC1 a receipt says since when a store has held it, and a rewritten or restored old log no longer fits<br>AC2 only hashes leave the server; a stored row can be neither changed nor deleted with SQL<br>AC3 settings are off by default, half a setting is refused, and no password reaches a message<br>AC4 the log can be looked at in 3D without names. | Should | 5 | 2 | In progress |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 

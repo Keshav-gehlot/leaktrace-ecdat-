@@ -92,7 +92,9 @@ project is, what is decided, what is built, what is open, and the rules.
 | `android/` | the Android app (Chaquopy, same Python code; hourly job; Download and Documents only) |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
 | `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
-| `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) for a new finding, without personal data |
+| `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) or by mail through Resend for a new finding, without personal data |
+| `leaktrace/pins.py` | pins of the anchor chain at Cloudflare D1 and MongoDB, about hourly; `verify_receipt` and the console use them; all optional services and their settings: docs/SERVICES.md |
+| `leaktrace/chain3d.html`, `three/` | the log in 3D at `/3d` (Three.js r181 from npm, unchanged files) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
 | `leaktrace/console.html` | web console served at `/` by central.py (admin, person, SOC, receipt check) |
 | `leaktrace/cli.py` | `leaktrace` command; `leaktrace start` = server + console in one step; `keys` and `open --keys` = opens signed by the person; `report` hands in files; `scripts/build_apps.py` builds the programs, `.github/workflows/build.yml` builds and drives them on Windows, Linux, macOS and an Android emulator |
@@ -111,7 +113,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (464 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (478 on 22 Dec 2026, 4 more need PostgreSQL and MongoDB)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -132,9 +134,8 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   such shifts, slides and small tables hold few of them: `scripts/format_capacity.py`); design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
-- **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); anchor pins
-  collected from outside the server; real NIST IR 8547 deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
-- **Product:** programs signed by a known publisher; key store instead of seed files; key request screen in the
+- **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); real NIST IR 8547 deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
+- **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; key store instead of seed files; key request screen in the
   console; whole mailboxes and live mail/Drive connections (would need a new notice); notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac.
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
