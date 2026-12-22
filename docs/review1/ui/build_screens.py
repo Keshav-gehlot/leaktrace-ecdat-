@@ -16,7 +16,7 @@ TERM_CSS = """
 body{margin:0;background:#e9e9e9;font-family:Inter,Helvetica,Arial,sans-serif}
 .cap{font-size:15px;color:#222;padding:14px 18px 6px}
 .term{margin:0 18px 18px;background:#14161a;color:#d8dde3;border-radius:8px;padding:16px 18px;
-font:13px/1.45 "DejaVu Sans Mono",Menlo,monospace;white-space:pre}
+font:13px/1.45 "DejaVu Sans Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .term .ok{color:#8fd18f}.term .no{color:#f2a0a0}.term .h{color:#9cc7ff}.term .p{color:#9aa3ad}
 """
 
