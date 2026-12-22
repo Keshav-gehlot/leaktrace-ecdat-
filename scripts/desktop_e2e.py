@@ -29,15 +29,35 @@ def ps(script: str) -> None:
     subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, timeout=60)
 
 
+def windows() -> list[str]:
+    """Titles and kinds of all visible windows (Windows only)."""
+    import ctypes
+    user, out = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def each(w, _):
+        title, kind = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
+        user.GetWindowTextW(ctypes.c_void_p(w), title, 200)
+        user.GetClassNameW(ctypes.c_void_p(w), kind, 200)
+        if user.IsWindowVisible(ctypes.c_void_p(w)) and title.value:
+            out.append(f"{title.value} [{kind.value}]")
+        return True
+    user.EnumWindows(each, None)
+    return out
+
+
 def keys(*names: str, text: str = "", title: str = TITLE) -> None:
     """Send key presses (Tab, Return) or type text into the agent's window, or into a dialog of it."""
     if os.name == "nt":
         send = text or "".join({"Tab": "{TAB}", "shift+Tab": "+{TAB}", "Return": "{ENTER}"}[n] for n in names)
         # a file dialog can take many seconds the first time Windows shows one
-        ps(f"$w = New-Object -ComObject WScript.Shell; $n = 0; while (-not $w.AppActivate('{title}')) {{ $n++; if ($n -gt 80) {{ "
-           "Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String | Write-Host; "
-           f"throw 'no window called {title}' }}; Start-Sleep -Milliseconds 500 }}; "
-           f"Start-Sleep -Milliseconds 400; $w.SendKeys('{send}')")
+        try:
+            ps(f"$w = New-Object -ComObject WScript.Shell; $n = 0; while (-not $w.AppActivate('{title}')) {{ $n++; "
+               f"if ($n -gt 60) {{ throw 'no window called {title}' }}; Start-Sleep -Milliseconds 500 }}; "
+               f"Start-Sleep -Milliseconds 400; $w.SendKeys('{send}')")
+        except subprocess.CalledProcessError:
+            print("windows on the screen:", windows(), flush=True)
+            raise
         return
     win = subprocess.run(["xdotool", "search", "--name", f"^{title}$"], check=True, capture_output=True, text=True).stdout.split()[-1]
     subprocess.run(["xdotool", "windowfocus", "--sync", win], check=True)
@@ -83,7 +103,7 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp())
     me = tmp / "me"
-    for d in ("Downloads", "Documents"):
+    for d in ("Downloads", "Documents", "Desktop", "AppData/Local", "AppData/Roaming"):
         (me / d).mkdir(parents=True)
     env = os.environ | {"HOME": str(me), "USERPROFILE": str(me), "LOCALAPPDATA": str(me / "local"),
                         "XDG_CONFIG_HOME": str(me / "cfg"), "PYTHONUNBUFFERED": "1"}
