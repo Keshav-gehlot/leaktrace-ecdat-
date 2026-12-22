@@ -1,0 +1,114 @@
+"""The terms and privacy notice people see before LeakTrace records anything about them.
+
+One text for the Windows/macOS/Linux app, the Android app and the web console. The organisation
+fills in who it is (`POST /privacy/policy`); the server builds the notice from that and refuses
+devices and people until they have agreed to the current version. A changed policy is a new
+version, so everybody is asked again.
+
+The items follow GDPR Article 13 and, for India, section 5 of the DPDP Act 2023 with rule 3 of
+the DPDP Rules 2025. docs/PRIVACY.md maps each requirement to the code and lists what only the
+organisation can do. This is not legal advice, and nobody qualified has reviewed the text.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+REGIONS = ("eu", "in")
+_TEXT = {"organisation": "", "contact": "", "officer": "", "authority": "", "recipients": "", "transfers": "",
+         "basis_eu": "GDPR Article 6(1)(f): the legitimate interest in keeping its documents confidential",
+         "basis_in": "your consent (Digital Personal Data Protection Act 2023, section 6)"}
+_DAYS = {"keep_days": 365, "evidence_days": 1095}
+ANSWERS = ("agreed", "declined", "withdrawn")
+REQUESTS = ("access", "correct", "erase", "object", "complaint")
+REPLY_DAYS = 30
+
+
+def policy_from(given: dict) -> dict:
+    """The organisation's settings with defaults filled in; ValueError says what is missing or wrong."""
+    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions"}
+    if unknown:
+        raise ValueError(f"unknown privacy settings: {', '.join(sorted(unknown))}")
+    p = {k: str(given.get(k) or default).strip()[:500] for k, default in _TEXT.items()}
+    for k, default in _DAYS.items():
+        p[k] = int(default if given.get(k) in (None, "") else given[k])      # 0 is a wrong answer, not a missing one
+        if not 1 <= p[k] <= 36500:
+            raise ValueError(f"{k} must be between 1 and 36500")
+    p["regions"] = [r for r in REGIONS if r in (given.get("regions") or REGIONS)]
+    if not p["regions"]:
+        raise ValueError("regions must name eu, in or both")
+    if not p["organisation"] or not p["contact"]:
+        raise ValueError("the notice needs the organisation's name and a contact")
+    return p
+
+
+def warnings(p: dict) -> list[str]:
+    """What the organisation should look at before it relies on this notice."""
+    out = []
+    if "in" in p["regions"] and min(p["keep_days"], p["evidence_days"]) < 365:
+        out.append("India: rule 8(3) of the DPDP Rules 2025 asks for at least one year of logs (in force 13 May 2027).")
+    if "eu" in p["regions"]:
+        out.append("EU: do a data protection impact assessment before monitoring staff (GDPR Article 35).")
+        if "consent" in p["basis_eu"].lower():
+            out.append("EU: consent is rarely valid between employer and employee (EDPB Guidelines 05/2020, paragraph 21).")
+    if not p["officer"]:
+        out.append("No data protection officer is named. Check whether you must have one.")
+    return out
+
+
+def notice(p: dict) -> dict:
+    """The notice as plain data; `version` changes with every change of its words."""
+    org, eu, india = p["organisation"], "eu" in p["regions"], "in" in p["regions"]
+    grounds = ([f"In the EU: {p['basis_eu']}."] if eu else []) + ([f"In India: {p['basis_in']}."] if india else [])
+    complain = []
+    if eu:
+        complain.append(f"In the EU you can complain to {p['authority'] or 'the data protection authority of your country'}.")
+    if india:
+        complain.append("In India, raise it with the contact above first; you can then complain to the Data Protection "
+                        "Board of India. You may also name somebody to use your rights for you.")
+    sections = [
+        ("Who is responsible", [f"{org}. Contact: {p['contact']}.",
+                                *([f"Data protection officer: {p['officer']}."] if p["officer"] else [])]),
+        ("What LeakTrace does", [
+            f"It looks for copies of {org}'s protected documents, to find and investigate leaks.",
+            "On a device, it checks files in Downloads, Documents, Desktop and cloud folders in the background, also after "
+            "a restart. The check happens on the device. Files that do not match stay there and are not reported.",
+            "When you open a protected document through LeakTrace, that is recorded."]),
+        ("What is recorded", [
+            "Your name, your role and the name you give this device.",
+            "Each protected document you open or are refused, and when.",
+            "For each matching file: its name and folder, a fingerprint (hash) of the file, which protected document it "
+            "matches and how closely, and when it was found.",
+            "When this device was last in contact, your answer to this notice, and requests you make."]),
+        ("What is not recorded", [
+            "The contents of your files, messages, mail, calls, contacts, photos, location, browsing, passwords or typing."]),
+        ("Legal ground", grounds),
+        ("Your choice", [
+            "You can say no. Then nothing is recorded from this device and you cannot open protected documents with "
+            f"LeakTrace. Ask {p['contact']} for another way to work.",
+            "You can stop at any time with one click in the same app. What was recorded before stays lawful, and you can "
+            "ask for it to be erased."]),
+        ("Who sees it", [f"Administrators and the security team of {org}.",
+                         f"Others: {p['recipients'] or 'nobody'}.",
+                         f"Sent to other countries: {p['transfers'] or 'no'}."]),
+        ("How long it is kept", [
+            f"Findings, device and request records: {p['keep_days']} days. Who received which document: "
+            f"{p['evidence_days']} days.",
+            "After that the details are erased, or, if an open investigation needs them, when it ends. The tamper-evident "
+            "log keeps only a number that no longer leads to you."]),
+        ("How it is used", [
+            "A match is a lead for a person to check. It is not proof that you leaked anything, and nothing about you is "
+            "decided automatically."]),
+        ("Your rights", [
+            "You can see your data, get a copy, have it corrected or erased, and object to its use. Use the buttons in the "
+            f"app or write to the contact. You get an answer within {REPLY_DAYS} days.", *complain]),
+    ]
+    out = {"title": "Terms and privacy notice", "sections": [{"heading": h, "text": t} for h, t in sections],
+           "agree": "I am 18 or older and I agree", "decline": "I do not agree"}
+    return out | {"version": hashlib.sha384(json.dumps(out, sort_keys=True).encode()).hexdigest()[:32]}
+
+
+def as_text(n: dict) -> str:
+    """The notice for a plain text view."""
+    return "\n\n".join(s["heading"].upper() + "\n" + "\n".join("• " + t for t in s["text"]) for s in n["sections"])

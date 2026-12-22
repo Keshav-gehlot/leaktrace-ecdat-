@@ -37,6 +37,10 @@ def doc_text(seed: int) -> str:
     return " ".join("".join(r.choice(["ka", "ri", "to", "men", "sa", "lo", "ver"]) for _ in range(3)) for _ in range(400))
 
 
+def agree(url, token):
+    call(url, "/notice/answer", token, "POST", {"version": call(url, "/notice", token)[1]["version"], "answer": "agreed"})
+
+
 def call(url, path, token="", method="GET", body=None):
     req = urllib.request.Request(url + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {token}"})
@@ -61,6 +65,7 @@ def main(argv: list[str] | None = None) -> None:
         dist, logk, w1 = (MLDSASigner(seed=bytes([i]) * 32) for i in (1, 2, 3))
         central = Central(tmp / "smoke.db", distributor=dist, log_signer=logk,
                           testmark_key=b"smoke-test-only", master_key=bytes(32))
+        central.set_policy({"organisation": "Example Org", "contact": "privacy@example.org"})
         srv = make_server(central, ADMIN)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -77,6 +82,9 @@ def main(argv: list[str] | None = None) -> None:
             ta = admin("POST", f"/accounts/{alice}/token", {})["token"]
             tb = admin("POST", f"/accounts/{bob}/token", {})["token"]
             ts = admin("POST", f"/accounts/{sam}/token", {})["token"]
+            step("nobody gets a file before agreeing to the privacy notice", call(url, "/files/DOC-A", ta)[0] == 403)
+            for t in (ta, tb, ts):
+                agree(url, t)
             code, got = call(url, "/files/DOC-A", ta)
             alice_copy = base64.b64decode(got["content_b64"]).decode("utf-8") if code == 200 else ""
             step("finance user downloads the finance file (signed receipt)", code == 200 and "receipt" in got)
@@ -91,6 +99,7 @@ def main(argv: list[str] | None = None) -> None:
             step("key-release gate accepts Alice's receipt", gate.release(req) == b"k" * 32)
 
             did = admin("POST", "/devices", {"account_id": alice, "label": "alice-laptop"})
+            agree(url, did["token"])
             sync = tmp / "OneDrive"
             sync.mkdir()
             (sync / "notes.txt").write_text(alice_copy, encoding="utf-8")

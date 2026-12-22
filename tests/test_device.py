@@ -1,0 +1,209 @@
+"""The app core that the desktop and Android apps share (device.py), over the real network listener (network.py)."""
+import base64
+import json
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+
+import pytest
+
+from leaktrace import network
+from leaktrace.central import Central, make_server
+from leaktrace.device import Device, Refused, default_roots, read_code, request
+
+from test_central import ADMIN, DIST, LOGK, POLICY, call
+from test_leakwatch import synthetic_doc
+
+pytestmark = pytest.mark.skipif(not network.supported(), reason="the device listener needs Python 3.13")
+FAST = {"power": lambda: False, "sleep": lambda s: None}
+
+
+@pytest.fixture
+def net(tmp_path):
+    """Console listener, device listener, Alice's enrolment code and a Downloads folder with one copy in it."""
+    c = Central(tmp_path / "c.db", distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    c.set_policy(POLICY)
+    c.link_secret = b"s" * 32
+    console, devices = make_server(c, ADMIN), make_server(c, None)
+    network.use_tls(devices, c.link_secret)
+    c.device_urls = [f"https://127.0.0.1:{devices.server_address[1]}"]
+    for s in (console, devices):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    alice = c.create_account("Alice")
+    c.register_document("DOC-A", "Q4", synthetic_doc(1))
+    code = call(f"http://127.0.0.1:{console.server_address[1]}", "/devices", ADMIN, "POST",
+                {"account_id": alice, "label": "laptop"})[1]["code"]
+    down = tmp_path / "Downloads"
+    down.mkdir()
+    (down / "copy.txt").write_text(synthetic_doc(1))
+    (down / "own.txt").write_text(synthetic_doc(50))
+    yield c, alice, code, Device(tmp_path / "app"), down
+    for s in (console, devices):
+        s.shutdown()
+        s.server_close()
+
+
+def found(c, alice):
+    return [e["detail"] for e in c.timeline(alice) if e["kind"] == "finding.device"]
+
+
+def test_nothing_is_checked_until_the_notice_is_agreed_to(net):
+    c, alice, code, app, down = net
+    n = app.enrol(code)
+    assert n["version"] and not app.agreed
+    assert app.check([down], **FAST)["state"] == "stopped" and found(c, alice) == []
+    app.agree(n["version"])
+    assert app.check([down], **FAST)["last"]["findings"] == 1
+    [f] = found(c, alice)
+    assert f["path"] == "Downloads/copy.txt" and str(down.parent) not in json.dumps(f)      # no user folder
+    assert "own.txt" not in json.dumps([e for e in c.timeline(alice)])                      # other files are not reported
+
+
+def test_a_restart_reads_nothing_twice_and_a_new_document_is_picked_up(net):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    app.check([down], **FAST)
+    again = Device(app.home)
+    assert again.check([down], **FAST)["last"]["read"] == 0
+    c.register_document("DOC-B", "own", synthetic_doc(50))
+    assert again.check([down], **FAST)["last"]["read"] == 2
+    assert [f["path"] for f in found(c, alice)] == ["Downloads/copy.txt", "Downloads/own.txt"]        # no doubles
+    assert "copy.txt" not in (app.home / "checked.json").read_text()
+
+
+def test_withdrawing_stops_everything_at_once_even_offline(net):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    good = app.cfg["urls"]
+    app._save(urls=["https://127.0.0.1:9"], url="")
+    (down / "new.txt").write_text("Fwd: " + synthetic_doc(1))
+    assert app.check([down], **FAST)["state"] == "offline"
+    assert app.stop() is False                                            # the server could not be told yet
+    assert not app.agreed and not (app.home / "queue.jsonl").exists() and not (app.home / "checked.json").exists()
+    app._save(urls=good)
+    assert app.check([down], **FAST)["state"] == "stopped"                # tells the server, checks nothing
+    assert app.cfg["unsent"] == "" and found(c, alice) == []
+    assert [e["detail"]["answer"] for e in c.timeline(alice) if e["kind"] == "notice.answered"] == ["agreed", "withdrawn"]
+    assert app.my_data()["name"] == "Alice"                               # rights still work
+    app.ask("erase")
+    assert c.privacy_requests()[0]["kind"] == "erase"
+
+
+def test_withdrawing_in_the_middle_of_a_cycle_ends_it(net):
+    c, alice, code, app, down = net
+    for i in range(5):
+        (down / f"c{i}.txt").write_text(synthetic_doc(1) + str(i))
+    app.agree(app.enrol(code)["version"])
+    out = app.check([down], power=lambda: False, sleep=lambda s: Device(app.home).stop())
+    assert out["state"] == "stopped" and len(found(c, alice)) <= 1
+    assert not (app.home / "checked.json").exists()
+
+
+def test_a_changed_notice_is_shown_again_before_the_next_check(net):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    c.set_policy(POLICY | {"keep_days": 700})
+    assert app.check([down], **FAST)["state"] == "notice changed" and found(c, alice) == []
+    assert app.check([down], **FAST)["state"] == "stopped"
+    app.agree(app.notice()["version"])
+    assert app.check([down], **FAST)["state"] == "running" and len(found(c, alice)) == 1
+
+
+def test_a_removed_device_stops(net):
+    c, _, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    c.revoke_device(1)
+    assert app.check([down], **FAST)["state"] == "removed by the organisation" and not app.agreed
+
+
+def test_the_device_listener_has_no_admin_and_no_console(net):
+    c, _, code, _, _ = net
+    e = read_code(code)
+    for method, path in (("GET", "/accounts"), ("GET", "/devices"), ("GET", "/")):
+        with pytest.raises(Refused) as no:
+            request(c.device_urls[0], {**e, "token": ADMIN}, method, path)
+        assert no.value.status in (401, 404)
+
+
+def test_the_link_refuses_other_keys_plain_http_and_servers_with_a_certificate(net, tmp_path):
+    c, _, code, _, _ = net
+    e, url = read_code(code), c.device_urls[0]
+    port = int(url.rsplit(":", 1)[1])
+    for wrong in ({"key": "00" * 32}, {"id": "device-2"}, {"id": ""}):
+        with pytest.raises(OSError):
+            request(url, {**e, **wrong}, "GET", "/notice", timeout=5)
+    with socket.create_connection(("127.0.0.1", port), 5) as s:
+        s.sendall(b"GET /notice HTTP/1.0\r\n\r\n")
+        try:
+            answer = s.recv(100)
+        except ConnectionResetError:
+            answer = b""
+        assert b"HTTP" not in answer
+    # somebody else's server on the same network, with a certificate and no key: it must never see the token
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", tmp_path / "k", "-out",
+                    tmp_path / "c", "-days", "2", "-subj", "/CN=127.0.0.1"], check=True, capture_output=True)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tmp_path / "c", tmp_path / "k")
+    got = []
+    with socket.create_server(("127.0.0.1", 0)) as srv:
+        def impostor():
+            conn, _ = srv.accept()
+            try:
+                with ctx.wrap_socket(conn, server_side=True) as t:
+                    got.append(t.recv(4096))
+            except OSError:
+                got.append(b"")
+        t = threading.Thread(target=impostor)
+        t.start()
+        with pytest.raises(OSError):
+            request(f"https://127.0.0.1:{srv.getsockname()[1]}", e, "GET", "/notice", timeout=5)
+        t.join(5)
+    assert got == [b""]
+
+
+def test_a_silent_client_does_not_block_the_others(net):
+    c, _, code, _, _ = net
+    port = int(c.device_urls[0].rsplit(":", 1)[1])
+    with socket.create_connection(("127.0.0.1", port)):                   # connects and says nothing
+        assert request(c.device_urls[0], read_code(code), "GET", "/notice", timeout=5)["title"]
+
+
+def test_codes_that_are_damaged_or_insecure_are_refused():
+    def pack(**d):
+        return base64.urlsafe_b64encode(json.dumps(d).encode()).decode()
+    for bad in ("", "hello", pack(u=[], t="x"), pack(u=["http://192.168.1.4:1"], t="x"), pack(u=["https://a"], t=""),
+                pack(u=["https://a"], t="x", i="d", k="abcd"), pack(u=["http://127.0.0.1:1"], t="x", i="d", k="00" * 32)):
+        with pytest.raises(ValueError):
+            read_code(bad)
+    assert read_code("\n " + pack(u=["https://a.example/"], t="x")[:9] + "\n" + pack(u=["https://a.example/"], t="x")[9:])["urls"] == ["https://a.example"]
+
+
+def test_app_files_are_owner_only_and_folders_that_are_missing_are_skipped(net):
+    _, _, code, app, down = net
+    app.enrol(code)
+    if sys.platform != "win32":
+        assert (app.home / "device.json").stat().st_mode & 0o077 == 0
+    assert default_roots(down.parent) == [down]
+
+
+def test_start_opens_both_listeners_and_the_code_works(tmp_path):
+    """`leaktrace start` as people run it, in its own process."""
+    p = subprocess.Popen([sys.executable, "-m", "leaktrace", "start", "--no-browser", "--home", str(tmp_path / "lt"), "--port", "0",
+                          "--device-port", "0", "--address", "lt.example.org"], stdout=subprocess.PIPE, text=True)
+    try:
+        url, admin = [p.stdout.readline().split(": ", 1)[1].strip() for _ in range(2)]
+        assert "https://lt.example.org:" in p.stdout.readline()
+        url = url.rstrip("/")
+        call(url, "/privacy/policy", admin, "POST", POLICY)
+        a = call(url, "/accounts", admin, "POST", {"name": "Alice"})[1]["account_id"]
+        code = call(url, "/devices", admin, "POST", {"account_id": a, "label": "phone"})[1]["code"]
+        app = Device(tmp_path / "app")
+        app.cfg = read_code(code)
+        local = [u for u in app.cfg["urls"] if "127.0.0.1" in u]
+        assert request(local[0], app.cfg, "GET", "/notice")["title"]
+        assert call(url, "/devices", admin)[1][0]["last_seen"]
+    finally:
+        p.terminate()
+        p.wait(10)

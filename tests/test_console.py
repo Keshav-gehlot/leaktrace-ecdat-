@@ -9,18 +9,20 @@ from leaktrace.central import Central, CentralError, cosign_remote, make_server
 from leaktrace.cli import main
 from leaktrace.witness import Witness
 
-from test_central import ADMIN, DIST, LOGK, W1, call, dbpath, open_central  # noqa: F401 (dbpath is a fixture)
+from test_central import ADMIN, DIST, LOGK, POLICY, W1, agree, call, dbpath, open_central  # noqa: F401 (dbpath is a fixture)
 from test_leakwatch import synthetic_doc
 
 
 @pytest.fixture
 def site(tmp_path):
     c = Central(tmp_path / "c.db", distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    c.set_policy(POLICY)
     srv = make_server(c, ADMIN, k=1)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ids = {n: c.create_account(n, r) for n, r in (("Alice", "finance"), ("Bob", "sales"), ("Sam", "soc"))}
     tokens = {n: c.issue_user_token(i) for n, i in ids.items()}
     c.register_document("DOC-A", "Q4 budget", synthetic_doc(1), ["finance"])
+    agree(f"http://127.0.0.1:{srv.server_address[1]}", *tokens.values())
     yield c, f"http://127.0.0.1:{srv.server_address[1]}", ids, tokens
     srv.shutdown()
     srv.server_close()
@@ -137,7 +139,7 @@ def test_start_keeps_its_keys_and_serves_only_this_machine(tmp_path, monkeypatch
         return Stops()
     monkeypatch.setattr(central, "make_server", fake)
     for _ in range(2):
-        assert main(["start", "--home", str(tmp_path / "lt"), "--no-browser"]) == 0
+        assert main(["start", "--home", str(tmp_path / "lt"), "--no-browser", "--no-devices"]) == 0
     assert seen[0] == seen[1] and len(seen[0][0]) == 64
     assert seen[0][0] in capsys.readouterr().out
 

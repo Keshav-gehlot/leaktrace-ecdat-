@@ -1,0 +1,242 @@
+"""One device of one person: enrolment, the privacy notice, background checks, withdrawal.
+
+Shared by the desktop app (device_app.py) and the Android app (android/), so both behave the
+same. Standard library only, plus what extract.py reads files with.
+
+Rules this file keeps:
+- nothing is checked or sent before the person agreed to the current notice, and nothing after
+  they withdraw, even when the server cannot be reached to tell it so;
+- a finding holds the file's name below the checked folder, never its full path or contents;
+- the token goes only to a server that proves it knows this device's key (network.py), or, for a
+  server with a public name, one with a valid certificate;
+- what is kept on the device: the enrolment, hashed names of files already checked, and findings
+  still waiting to be sent. Withdrawing deletes the last two.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import http.client
+import json
+import os
+import ssl
+import time
+from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .agent import Agent
+from .leakwatch import Index
+from .network import client_context
+
+DEFAULT_DIRS = ["Downloads", "Documents", "Desktop", "Dropbox", "OneDrive", "Google Drive"]
+
+
+class Refused(Exception):
+    """The server answered, but said no. `needs_notice` when the notice has to be answered (again)."""
+
+    def __init__(self, status: int, body: dict) -> None:
+        super().__init__(str(body.get("error", f"the server refused ({status})")))
+        self.status, self.needs_notice = status, bool(body.get("needs_notice"))
+
+
+def read_code(code: str) -> dict:
+    """The enrolment code an administrator hands out: server addresses, device name, link key, token."""
+    try:
+        raw = "".join(code.split())
+        d = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+        out = {"urls": [str(u).rstrip("/") for u in d["u"]], "token": str(d["t"]), "id": str(d.get("i", "")),
+               "key": str(d.get("k", ""))}
+        if len(bytes.fromhex(out["key"])) not in (0, 32):
+            raise ValueError("bad key")
+    except (ValueError, KeyError, TypeError) as e:
+        raise ValueError("That is not a LeakTrace enrolment code. Copy the whole code again.") from e
+    ok = [u for u in out["urls"] if u.startswith("https://") or (not out["key"] and u.startswith("http://127.0.0.1"))]
+    if not ok or not out["token"]:
+        raise ValueError("That enrolment code names no secure server address.")
+    return out | {"urls": ok}
+
+
+def request(url: str, enrolment: dict, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
+    """One JSON request. With a link key the server must know the same key; without one, the usual
+    certificate authorities decide. Either way that is settled before the token is sent."""
+    u = urlsplit(url)
+    if u.scheme == "http":
+        conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
+    else:
+        key = bytes.fromhex(enrolment.get("key", ""))
+        ctx = client_context(enrolment["id"], key) if key else ssl.create_default_context()
+        conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=ctx)
+    try:
+        conn.request(method, u.path + path, None if body is None else json.dumps(body).encode(),
+                     {"Authorization": f"Bearer {enrolment['token']}", "Content-Type": "application/json"})
+        r = conn.getresponse()
+        out = json.loads(r.read())
+        if r.status != 200:
+            raise Refused(r.status, out if isinstance(out, dict) else {})
+        return out
+    except (http.client.HTTPException, json.JSONDecodeError) as e:
+        raise OSError(f"no usable answer from the server: {e}") from e
+    finally:
+        conn.close()
+
+
+class Device:
+    """State in one folder: device.json (enrolment and answer), checked.json, queue.jsonl, status.json."""
+
+    def __init__(self, home: str | Path) -> None:
+        self.home = Path(home)
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.cfg = self._read("device.json")
+
+    def _read(self, name: str) -> dict:
+        try:
+            got = json.loads((self.home / name).read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, name: str, data: dict) -> None:
+        tmp = self.home / (name + ".new")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)     # it holds the token: owner only
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, self.home / name)
+
+    def _save(self, **changes) -> None:
+        self.cfg |= changes
+        self._write("device.json", self.cfg)
+
+    @property
+    def enrolled(self) -> bool:
+        return bool(self.cfg.get("token"))
+
+    @property
+    def agreed(self) -> bool:
+        """Read from disk each time: the window and the background process are two processes."""
+        self.cfg = self._read("device.json")
+        return self.enrolled and bool(self.cfg.get("agreed"))
+
+    def call(self, method: str, path: str, body: dict | None = None) -> dict:
+        """Ask the server, at the address that worked last time first."""
+        last: Exception = OSError("this device is not enrolled")
+        urls = self.cfg.get("urls", [])
+        for u in sorted(urls, key=lambda x: x != self.cfg.get("url")):
+            try:
+                out = request(u, self.cfg, method, path, body)
+            except OSError as e:
+                last = e
+                continue
+            if u != self.cfg.get("url"):
+                self._save(url=u)
+            return out
+        raise OSError(f"cannot reach the LeakTrace server ({last})")
+
+    # --- what the person does ---
+    def enrol(self, code: str) -> dict:
+        """Take the code and fetch the notice; nothing is checked yet."""
+        self.cfg = read_code(code) | {"agreed": ""}
+        notice = self.notice()
+        self._save()
+        return notice
+
+    def notice(self) -> dict:
+        n = self.call("GET", "/notice")
+        self._write("notice.json", n)
+        return n
+
+    def saved_notice(self) -> dict:
+        return self._read("notice.json")
+
+    def agree(self, version: str) -> None:
+        self.call("POST", "/notice/answer", {"version": version, "answer": "agreed"})
+        self._save(agreed=version, unsent="")
+
+    def stop(self, answer: str = "withdrawn") -> bool:
+        """Decline or withdraw. Checks end now, also offline; True when the server knows it too."""
+        self._save(agreed="", unsent=answer)
+        for name in ("queue.jsonl", "checked.json"):
+            (self.home / name).unlink(missing_ok=True)
+        self._status(state="stopped")
+        return self._tell_stopped()
+
+    def _tell_stopped(self) -> bool:
+        if not self.cfg.get("unsent"):
+            return True
+        try:
+            self.call("POST", "/notice/answer", {"version": "", "answer": self.cfg["unsent"]})
+        except (OSError, Refused):
+            return False
+        self._save(unsent="")
+        return True
+
+    def my_data(self) -> dict:
+        return self.call("GET", "/me/data")
+
+    def ask(self, kind: str, text: str = "") -> None:
+        self.call("POST", "/me/requests", {"kind": kind, "text": text})
+
+    # --- the background cycle ---
+    def _status(self, **now) -> dict:
+        s = self._read("status.json") | {"at": int(time.time())} | now
+        self._write("status.json", s)
+        return s
+
+    def status(self) -> dict:
+        return self._read("status.json")
+
+    def check(self, roots: list[str | Path], power: Callable[[], bool | None] | None = None,
+              sleep: Callable[[float], None] = time.sleep) -> dict:
+        """One background cycle. Files already checked against the same documents are not read again."""
+        if not self.agreed:
+            self._tell_stopped()
+            return self._status(state="stopped")
+        try:
+            prints = self.call("GET", "/prints")
+        except Refused as e:
+            if e.needs_notice:          # the organisation changed the notice: ask again, check nothing meanwhile
+                self._save(agreed="")
+                return self._status(state="notice changed")
+            if e.status == 401:
+                self._save(agreed="")
+                return self._status(state="removed by the organisation")
+            return self._status(state=f"server refused: {e}")
+        except OSError as e:
+            return self._status(state="offline", why=str(e))
+        digest = hashlib.sha256(json.dumps(prints, sort_keys=True).encode()).hexdigest()
+        old = self._read("checked.json")
+        sent = set(old.get("sent", []))
+
+        def upload(rec: dict) -> bool:
+            key = hashlib.sha256(f"{rec['doc_id']}\0{rec['sha384']}\0{rec['path']}".encode()).hexdigest()
+            if key in sent:              # reported before; a new document made this file worth reading again
+                return True
+            try:
+                self.call("POST", "/findings", rec)
+            except Refused as e:
+                if e.status == 400:      # the document is gone: sending it again will not help
+                    return True
+                raise OSError(str(e)) from e
+            sent.add(key)
+            return True
+
+        agent = Agent(Index.load(prints), self.home / "queue.jsonl", [Path(r) for r in roots], sleep=sleep, upload=upload,
+                      go_on=lambda: self.agreed,
+                      seen={k: tuple(v) for k, v in old.get("seen", {}).items()} if old.get("prints") == digest else {})
+        if power is not None:
+            agent.power = power
+        stats = agent.scan_once()
+        if not self.agreed:              # withdrawn while this cycle ran
+            for name in ("queue.jsonl", "checked.json"):
+                (self.home / name).unlink(missing_ok=True)
+            return self._status(state="stopped")
+        self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
+        total = self.status().get("found", 0) + stats["findings"]
+        return self._status(state="waiting for mains power" if stats.get("skipped_battery") else "running",
+                            last=stats, found=total, why="")
+
+
+def default_roots(home: Path | None = None) -> list[Path]:
+    home = home or Path.home()
+    return [home / d for d in DEFAULT_DIRS if (home / d).is_dir()]

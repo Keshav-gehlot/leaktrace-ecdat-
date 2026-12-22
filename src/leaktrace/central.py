@@ -5,6 +5,12 @@ released to a person, copy found on a device or on a public site) is
 - a row in the database, tied to the person's account where there is one, and
 - an entry in the Merkle log, rebuilt from the database on start, so a
   deleted or edited row no longer matches the log root the witnesses signed.
+  The entry holds a salted hash of the row, never the row itself: personal data
+  can be erased (row and salt go, the entry stays) without breaking the log.
+
+Nobody's data is recorded before they saw and agreed to the organisation's
+privacy notice (privacy.py): devices and people get 403 `needs_notice` until
+then, again after every change of the notice, and after they withdraw.
 
 Releases are signed receipts (receipts.issue) written into this same log, so
 the key-release gate can check a person's receipt against a head of the
@@ -26,7 +32,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
     GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
     POST /accounts              {"name", "role"}           -> {"account_id"}
-    POST /devices               {"account_id", "label"}    -> {"device_id", "token"} (token shown once)
+    POST /devices               {"account_id", "label"}    -> {"device_id", "token", "code"?} (shown once; the code
+                                is what the person pastes into the app)
     POST /devices/<id>/revoke
     POST /documents             {"doc_id", "title", "text" | "content_b64" + "filename", "roles": [...]}
                                 -> {"registered", "fingerprinted", "note"}; note says why LeakWatch cannot find copies of it
@@ -61,6 +68,17 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
                                 only for documents its person may open or was given
   device token:
     POST /findings              {"doc_id", "sha384", "path", "containment", "seen_at"}
+  person or device token (these work before the notice is agreed to, and after withdrawing):
+    GET  /notice                the terms and privacy notice, and this token's current answer to it
+    POST /notice/answer         {"version", "answer": "agreed" | "declined" | "withdrawn"}
+    GET  /me/data               everything recorded about this person, as JSON
+    POST /me/requests           {"kind": "access" | "correct" | "erase" | "object" | "complaint", "text"}
+  admin token, privacy:
+    GET  /privacy/policy, POST /privacy/policy   who is responsible, legal grounds, how long data is kept (privacy.py)
+    GET  /privacy/requests      requests people made, with the date an answer is due
+    POST /privacy/requests/<log_index>  {"reply"}   close one with an answer the person can read
+    POST /accounts/<id>/erase   {"now"?}  erase a person: what is past its keeping time (with now: everything)
+    GET  /devices               devices with their notice answer and last contact
   anyone (witnesses check signatures, not tokens):
     GET  /                      web console (a static page; it asks for a token)
     POST /verify                {"receipt"}  each check on a receipt, by name
@@ -82,6 +100,7 @@ import hmac
 import json
 import secrets
 import sqlite3
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -90,15 +109,16 @@ from urllib.parse import parse_qs, urlsplit
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import testmark
+from . import privacy, testmark
 from .extract import Unreadable, is_plain, text_of
 from .gate import ReleaseRequest
 from .leakwatch import Index
 from .merkle import MerkleLog, verify_inclusion
+from .network import link_key
 from .receipts import KEY_ID_LEN, Receipt, issue, key_id, verify_signature
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
-TAG = b"leaktrace/central/event/v1"
+TAG = b"leaktrace/central/event/v2"
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 CONSOLE = Path(__file__).with_name("console.html")
@@ -108,11 +128,14 @@ CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
   role TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id {pk}, account_id INTEGER NOT NULL REFERENCES accounts(id),
   label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, enrolled_at BIGINT NOT NULL,
-  revoked INTEGER NOT NULL DEFAULT 0);
+  revoked INTEGER NOT NULL DEFAULT 0, last_seen BIGINT);
+CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notice_answers(who TEXT PRIMARY KEY, version TEXT NOT NULL, answer TEXT NOT NULL, at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents(doc_id TEXT PRIMARY KEY, title TEXT NOT NULL,
   prints TEXT NOT NULL, registered_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS events(idx BIGINT PRIMARY KEY, at BIGINT NOT NULL, kind TEXT NOT NULL,
-  account_id INTEGER, device_id INTEGER, doc_id TEXT, detail TEXT NOT NULL, entry {blob} NOT NULL);
+  account_id INTEGER, device_id INTEGER, doc_id TEXT, detail TEXT NOT NULL, entry {blob} NOT NULL,
+  salt {blob}, erased INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS events_account ON events(account_id);
 CREATE TABLE IF NOT EXISTS user_tokens(id {pk}, account_id INTEGER NOT NULL REFERENCES accounts(id),
   token_hash TEXT NOT NULL UNIQUE, issued_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
@@ -221,8 +244,20 @@ class Central:
         self.distributor, self.log_signer, self.testmark_key = distributor, log_signer, testmark_key
         self.master_key = master_key   # 32 bytes; wraps each file's own AES-256-GCM key
         self.lock = threading.Lock()
+        self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
+        self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
+        self._refuse_personal_data_in_log()
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
+
+    def _refuse_personal_data_in_log(self) -> None:
+        """Until 22 Dec 2026 log entries held names and file paths in the clear, which can never be erased."""
+        try:
+            self.db.q("SELECT salt, erased FROM events LIMIT 1")
+            self.db.q("SELECT last_seen FROM devices LIMIT 1")
+        except Exception as e:
+            raise CentralError("database made before personal data was taken out of the log (22 Dec 2026): "
+                               "nobody's data could be erased from it; start a new database") from e
 
     def _refuse_legacy_key_ids(self) -> None:
         """Key IDs moved from SHA-256 to SHA-384 on 21 Dec 2026 (receipts.key_id). Records made
@@ -244,18 +279,25 @@ class Central:
 
     # --- the one write path: every change is an event in the DB and the log ---
     def _append(self, kind: str, entry: bytes, detail: dict, account_id=None, device_id=None, doc_id=None,
-                appended: bool = False) -> int:
+                appended: bool = False, salt: bytes | None = None) -> int:
         idx = self.log.size - 1 if appended else self.log.size
-        self.db.q("INSERT INTO events VALUES (?,?,?,?,?,?,?,?)",
-                  (idx, int(self.clock()), kind, account_id, device_id, doc_id, json.dumps(detail), entry))
+        self.db.q("INSERT INTO events(idx, at, kind, account_id, device_id, doc_id, detail, entry, salt) "
+                  "VALUES (?,?,?,?,?,?,?,?,?)",
+                  (idx, int(self.clock()), kind, account_id, device_id, doc_id, json.dumps(detail), entry, salt))
         if not appended:
             self.log.append(entry)
         return idx
 
     def _event(self, kind: str, detail: dict, account_id=None, device_id=None, doc_id=None) -> int:
-        body = json.dumps({"kind": kind, "at": int(self.clock()), "account_id": account_id, "device_id": device_id,
+        salt = secrets.token_bytes(32)
+        entry = self._entry(salt, kind, int(self.clock()), account_id, device_id, doc_id, detail)
+        return self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt)
+
+    @staticmethod
+    def _entry(salt: bytes, kind: str, at: int, account_id, device_id, doc_id, detail: dict) -> bytes:
+        body = json.dumps({"kind": kind, "at": at, "account_id": account_id, "device_id": device_id,
                            "doc_id": doc_id, "detail": detail}, sort_keys=True, separators=(",", ":"))
-        return self._append(kind, TAG + body.encode(), detail, account_id, device_id, doc_id)
+        return TAG + hashlib.sha384(TAG + salt + body.encode()).digest()
 
     def _tx(self, fn):
         with self.lock:
@@ -272,9 +314,26 @@ class Central:
             return out
 
     def verify_log(self) -> bool:
-        """True if the stored events still produce the in-memory log root."""
-        fresh = self._load_log()
-        return fresh.size == self.log.size and fresh.root() == self.log.root()
+        """True if the stored entries still produce the log root, every row still matches its entry,
+        and every erased row is named by an erasure that is itself in the log."""
+        with self.lock:
+            fresh = self._load_log()
+            if fresh.size != self.log.size or fresh.root() != self.log.root():
+                return False
+            erased, named = set(), set()
+            for idx, at, kind, a, d, doc, det, entry, salt, gone in self.db.q(
+                    "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased FROM events"):
+                detail = json.loads(det)
+                if kind == "document.released":     # the entry is the signed receipt; only the link to a person can go
+                    if receipt_from(detail["receipt"]).entry() != bytes(entry):
+                        return False
+                elif not gone and (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail) != bytes(entry)):
+                    return False
+                if gone:
+                    erased.add(idx)
+                if kind == "privacy.erased" and not gone:
+                    named.update(detail["entries"])
+            return erased <= named
 
     # --- accounts and devices ---
     def create_account(self, name: str, role: str = "") -> int:
@@ -317,6 +376,8 @@ class Central:
 
     def device_for_token(self, token: str) -> tuple[int, int] | None:
         row = self.db.q("SELECT id, account_id FROM devices WHERE token_hash=? AND revoked=0", (_token_hash(token),))
+        if row:
+            self.db.q("UPDATE devices SET last_seen=? WHERE id=?", (int(self.clock()), row[0][0]))
         return (row[0][0], row[0][1]) if row else None
 
     # --- documents and releases ---
@@ -487,7 +548,7 @@ class Central:
 
     def recipients(self, doc_id: str) -> list[int]:
         return [a for (a,) in self.db.q("SELECT DISTINCT account_id FROM events WHERE kind='document.released' "
-                                        "AND doc_id=? ORDER BY account_id", (doc_id,))]
+                                        "AND doc_id=? AND account_id IS NOT NULL ORDER BY account_id", (doc_id,))]
 
     def identify(self, doc_id: str, found: str | bytes) -> list[int]:
         """TEST-ONLY: accounts whose server-side mark is in the leaked text; logged on their timelines."""
@@ -504,6 +565,151 @@ class Central:
                             account_id=a, doc_id=doc_id)
         self._tx(go)
         return hits
+
+    # --- privacy: notice, answers, a person's own data, erasure, retention (privacy.py) ---
+    def set_policy(self, given: dict) -> list[str]:
+        try:
+            p = privacy.policy_from(given)
+        except (TypeError, ValueError) as e:
+            raise CentralError(str(e)) from e
+
+        def go():
+            self.db.q("DELETE FROM settings WHERE name='privacy'")
+            self.db.q("INSERT INTO settings VALUES ('privacy', ?)", (json.dumps(p),))
+            self._event("privacy.policy", {"policy": p, "version": privacy.notice(p)["version"]})
+        self._tx(go)
+        return privacy.warnings(p)
+
+    def policy(self) -> dict | None:
+        row = self.db.q("SELECT value FROM settings WHERE name='privacy'")
+        return json.loads(row[0][0]) if row else None
+
+    def notice(self, account_id: int, device_id: int | None = None) -> dict:
+        p = self.policy()
+        if p is None:
+            raise CentralError("the organisation has not filled in its privacy notice yet")
+        row = self.db.q("SELECT version, answer FROM notice_answers WHERE who=?", (self._who(account_id, device_id),))
+        n = privacy.notice(p)
+        return n | {"answer": row[0][1] if row and row[0][0] == n["version"] else ""}
+
+    @staticmethod
+    def _who(account_id: int, device_id: int | None) -> str:
+        return f"account:{account_id}" if device_id is None else f"device:{device_id}"
+
+    def answer_notice(self, account_id: int, device_id: int | None, version: str, answer: str) -> int:
+        """Keep the answer. Agreeing needs the current version, so nobody agrees to words they did not see."""
+        if answer not in privacy.ANSWERS:
+            raise CentralError("answer must be agreed, declined or withdrawn")
+        current = self.notice(account_id, device_id)["version"]
+        if answer == "agreed" and version != current:
+            raise CentralError("the notice has changed; read the new one first")
+
+        def go():
+            who = self._who(account_id, device_id)
+            self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
+            self.db.q("INSERT INTO notice_answers VALUES (?,?,?,?)", (who, current, answer, int(self.clock())))
+            return self._event("notice.answered", {"version": current, "answer": answer}, account_id=account_id,
+                               device_id=device_id)
+        return self._tx(go)
+
+    def notice_ok(self, account_id: int, device_id: int | None = None) -> bool:
+        return self.policy() is not None and self.notice(account_id, device_id)["answer"] == "agreed"
+
+    def devices(self) -> list[dict]:
+        return [{"device_id": d, "label": label, "account_id": a, "name": n, "revoked": bool(r), "last_seen": seen,
+                 "answer": self.notice(a, d)["answer"] if self.policy() else ""} for d, label, a, n, r, seen in
+                self.db.q("SELECT d.id, d.label, d.account_id, a.name, d.revoked, d.last_seen FROM devices d "
+                          "JOIN accounts a ON a.id = d.account_id ORDER BY d.id")]
+
+    def enrolment_code(self, device_id: int, token: str) -> str | None:
+        """What a person pastes into the app: server addresses, device token and, without a certificate, the link key."""
+        if not self.device_urls:
+            return None
+        code: dict = {"u": self.device_urls, "t": token}
+        if self.link_secret:
+            code |= {"i": f"device-{device_id}", "k": link_key(self.link_secret, f"device-{device_id}").hex()}
+        return base64.urlsafe_b64encode(json.dumps(code, separators=(",", ":")).encode()).decode().rstrip("=")
+
+    def my_data(self, account_id: int) -> dict:
+        """A person's own copy (GDPR Articles 15 and 20, DPDP Act section 11)."""
+        self._account(account_id)
+        (name, role, made), = self.db.q("SELECT name, role, created_at FROM accounts WHERE id=?", (account_id,))
+        return {"name": name, "role": role, "created_at": made,
+                "devices": [{k: d[k] for k in ("device_id", "label", "revoked", "last_seen", "answer")}
+                            for d in self.devices() if d["account_id"] == account_id],
+                "events": self.timeline(account_id),
+                "not_included": "notes the security team wrote about an open case; ask the contact in the notice"}
+
+    def privacy_request(self, account_id: int, kind: str, text: str = "") -> int:
+        if kind not in privacy.REQUESTS:
+            raise CentralError("kind must be one of " + ", ".join(privacy.REQUESTS))
+        return self._tx(lambda: self._event("privacy.request", {"kind": kind, "text": text[:2048]}, account_id=account_id))
+
+    def privacy_requests(self) -> list[dict]:
+        done = {json.loads(d)["request"]: json.loads(d)["reply"] for (d,) in
+                self.db.q("SELECT detail FROM events WHERE kind='privacy.reply' AND erased=0")}
+        return [{"log_index": i, "at": at, "due": at + privacy.REPLY_DAYS * 86400, "account_id": a, "name": n,
+                 "reply": done.get(i), **json.loads(det)} for i, at, a, n, det in
+                self.db.q("SELECT e.idx, e.at, e.account_id, a.name, e.detail FROM events e JOIN accounts a "
+                          "ON a.id = e.account_id WHERE e.kind='privacy.request' AND e.erased=0 ORDER BY e.idx")]
+
+    def reply_request(self, index: int, reply: str) -> int:
+        row = self.db.q("SELECT account_id FROM events WHERE idx=? AND kind='privacy.request' AND erased=0", (index,))
+        if not row or not reply.strip():
+            raise CentralError("no such request, or an empty reply")
+        return self._tx(lambda: self._event("privacy.reply", {"request": index, "reply": reply[:2048]},
+                                            account_id=row[0][0]))
+
+    def _wipe(self, rows: list[int], why: str) -> int:
+        """Remove details, salt and the link to a person; the log entries stay and say nothing any more."""
+        kept = {i for (i,) in self.db.q("SELECT idx FROM events WHERE kind='document.released'")}
+        for i in rows:
+            self.db.q("UPDATE events SET account_id=NULL, device_id=NULL, erased=1" +
+                      ("" if i in kept else ", detail='{}', salt=NULL, doc_id=NULL") + " WHERE idx=?", (i,))
+        if rows:
+            self._event("privacy.erased", {"entries": rows, "why": why})
+        return len(rows)
+
+    def _expired(self, account_id: int | None = None) -> list[int]:
+        """Rows about people that are past their keeping time. Alerts under investigation, and the notes on
+        them, stay until the case is closed."""
+        p, now = self.policy(), int(self.clock())
+        if p is None:
+            return []
+        held = {alert for alert, notes in self._cases().items() if notes[-1]["status"] == "investigating"}
+        held |= {i for i, d in self.db.q("SELECT idx, detail FROM events WHERE kind='soc.case' AND erased=0")
+                 if json.loads(d)["alert"] in held}
+        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'finding.reported'))"
+        rows = self.db.q(sql + (" AND account_id=?" if account_id else "") + " ORDER BY idx", (account_id,) if account_id else ())
+        return [i for i, at, kind in rows if i not in held
+                and at + 86400 * p["evidence_days" if kind == "document.released" else "keep_days"] <= now]
+
+    def purge(self) -> int:
+        """Erase what is past its keeping time; the server runs this at start and once a day."""
+        return self._tx(lambda: self._wipe(self._expired(), "keeping time over"))
+
+    def erase_account(self, account_id: int, now: bool = False) -> dict:
+        """Forget a person: name, role, sign-in keys and devices at once, and the events that are past
+        their keeping time, or all of them with `now`. The rest goes when `purge` reaches it."""
+        def go():
+            self._account(account_id)
+            devices = [d for (d,) in self.db.q("SELECT id FROM devices WHERE account_id=?", (account_id,))]
+            rows = self._expired(account_id)
+            if now:
+                rows = [i for i, a, d in self.db.q("SELECT idx, account_id, detail FROM events WHERE erased=0 ORDER BY idx")
+                        if a == account_id or json.loads(d).get("reported_by") == account_id]
+            self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
+            self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
+            self.db.q("UPDATE devices SET revoked=1, label='erased', last_seen=NULL WHERE account_id=?", (account_id,))
+            for who in [self._who(account_id, None), *(self._who(account_id, d) for d in devices)]:
+                self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
+            # the events that hold the name itself go in every case
+            named = [i for (i,) in self.db.q("SELECT idx FROM events WHERE account_id=? AND erased=0 AND kind IN "
+                                             "('account.created', 'device.enrolled') ORDER BY idx", (account_id,))]
+            erased = self._wipe(sorted({*rows, *named}), "erasure of a person")
+            left = self.db.q("SELECT COUNT(*) FROM events WHERE account_id=? AND erased=0", (account_id,))[0][0]
+            return {"erased": erased, "left_until_their_keeping_time": left}
+        return self._tx(go)
 
     # --- findings ---
     @staticmethod
@@ -593,7 +799,7 @@ class Central:
         marks = ",".join("?" * len(self.ALERT_KINDS))
         rows = self.db.q(f"SELECT e.idx, e.at, e.kind, e.account_id, a.name, e.device_id, e.doc_id, e.detail "
                          f"FROM events e LEFT JOIN accounts a ON a.id = e.account_id "
-                         f"WHERE e.kind IN ({marks}) AND e.idx > ? ORDER BY e.idx", (*self.ALERT_KINDS, since))
+                         f"WHERE e.kind IN ({marks}) AND e.erased=0 AND e.idx > ? ORDER BY e.idx", (*self.ALERT_KINDS, since))
         cases = self._cases()
         return [{"log_index": i, "at": at, "kind": k, "account_id": acc, "name": n, "device_id": d, "doc_id": doc,
                  "detail": json.loads(det), "status": cases[i][-1]["status"] if i in cases else "open",
@@ -601,7 +807,7 @@ class Central:
 
     def _cases(self) -> dict[int, list[dict]]:
         out: dict[int, list[dict]] = {}
-        for at, analyst, det in self.db.q("SELECT at, account_id, detail FROM events WHERE kind='soc.case' ORDER BY idx"):
+        for at, analyst, det in self.db.q("SELECT at, account_id, detail FROM events WHERE kind='soc.case' AND erased=0 ORDER BY idx"):
             d = json.loads(det)
             out.setdefault(d["alert"], []).append({"at": at, "analyst": analyst, "status": d["status"], "note": d["note"]})
         return out
@@ -711,9 +917,10 @@ class Central:
         return ReleaseRequest(r, sth, cos, self.log.inclusion_proof(r.log_index, sth.tree_size))
 
 
-def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", port: int = 0,
+def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.1", port: int = 0,
                 k: int = 1) -> ThreadingHTTPServer:
-    if len(admin_token) < 16:
+    """`admin_token` None: no admin and no console on this listener (used for the one devices reach)."""
+    if admin_token is not None and len(admin_token) < 16:
         raise CentralError("admin token must be at least 16 characters")
 
     class Handler(BaseHTTPRequestHandler):
@@ -746,7 +953,7 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             return h[7:] if h.startswith("Bearer ") else ""
 
         def _admin(self) -> bool:
-            return hmac.compare_digest(self._token().encode(), admin_token.encode())
+            return admin_token is not None and hmac.compare_digest(self._token().encode(), admin_token.encode())
 
         def _body(self, limit: int = MAX_BODY) -> dict:
             n = int(self.headers.get("Content-Length", "0"))
@@ -797,6 +1004,21 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             user = None if admin or dev else central.user_for_token(self._token())
             if method == "GET" and parts == ["whoami"] and (admin or dev or user):
                 return {"kind": "admin" if admin else "device" if dev else "soc" if central.is_soc(user) else "person"}
+            if dev or user:
+                me = (dev[1], dev[0]) if dev else (user, None)
+                if method == "GET" and parts == ["notice"]:
+                    return central.notice(*me)
+                if method == "POST" and parts == ["notice", "answer"]:
+                    b = self._body()
+                    return {"log_index": central.answer_notice(*me, str(b.get("version", "")), str(b.get("answer", "")))}
+                if method == "GET" and parts == ["me", "data"]:
+                    return central.my_data(me[0])
+                if method == "POST" and parts == ["me", "requests"]:
+                    b = self._body()
+                    return {"log_index": central.privacy_request(me[0], str(b.get("kind", "")), str(b.get("text", "")))}
+                if not central.notice_ok(*me):
+                    self._body(MAX_UPLOAD)   # read what was sent, so the client gets this answer and not a reset
+                    return 403, {"error": "read and answer the privacy notice first", "needs_notice": True}
             if user and parts and parts[0] == "soc":
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
@@ -845,13 +1067,27 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 return central.accounts()
             if method == "GET" and parts == ["documents"]:
                 return central.documents()
+            if method == "GET" and parts == ["devices"]:
+                return central.devices()
+            if method == "GET" and parts == ["privacy", "policy"]:
+                p = central.policy()
+                return {"policy": p, "warnings": privacy.warnings(p) if p else [], "notice": privacy.notice(p) if p else None}
+            if method == "GET" and parts == ["privacy", "requests"]:
+                return central.privacy_requests()
             upload = parts in (["documents"], ["identify"])
             b = self._body(MAX_UPLOAD if upload else MAX_BODY) if method == "POST" else {}
             if method == "POST" and parts == ["accounts"]:
                 return {"account_id": central.create_account(str(b.get("name", "")), str(b.get("role", "")))}
             if method == "POST" and parts == ["devices"]:
                 did, tok = central.enrol_device(int(b.get("account_id", 0)), str(b.get("label", "")))
-                return {"device_id": did, "token": tok}
+                code = central.enrolment_code(did, tok)
+                return {"device_id": did, "token": tok} | ({"code": code} if code else {})
+            if method == "POST" and parts == ["privacy", "policy"]:
+                return {"warnings": central.set_policy(b)}
+            if method == "POST" and len(parts) == 3 and parts[:2] == ["privacy", "requests"]:
+                return {"log_index": central.reply_request(int(parts[2]), str(b.get("reply", "")))}
+            if method == "POST" and len(parts) == 3 and parts[0] == "accounts" and parts[2] == "erase":
+                return central.erase_account(int(parts[1]), b.get("now") is True)
             if method == "POST" and len(parts) == 3 and parts[0] == "devices" and parts[2] == "revoke":
                 central.revoke_device(int(parts[1]))
                 return {"revoked": True}
@@ -906,7 +1142,7 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
             self._send(200, out)
 
         def do_GET(self):
-            if urlsplit(self.path).path == "/":
+            if urlsplit(self.path).path == "/" and admin_token is not None:
                 return self._page()
             self._handle("GET")
 
@@ -953,6 +1189,18 @@ def central_from_folder(db: str, keys: Path) -> Central:
                    master_key=_seed(keys, "master"))
 
 
+def keep_to_times(central: Central, every: float = 86400) -> None:
+    """Erase what is past its keeping time now and once a day."""
+    def loop():
+        while True:
+            try:
+                central.purge()
+            except Exception as e:      # say so and try again tomorrow: this must never end quietly
+                print(f"erasing data past its keeping time failed: {e!r}", file=sys.stderr)
+            time.sleep(every)
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
     import os
@@ -963,9 +1211,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--port", type=int, default=8750)
     ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
     ap.add_argument("--keys", default="leaktrace-keys", help="folder for the signing-key seeds (created 0700)")
+    ap.add_argument("--public-url", action="append", default=[],
+                    help="https address of this server for devices, behind a proxy with a certificate")
     a = ap.parse_args(argv)
     token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
     central = central_from_folder(a.db, Path(a.keys))
+    central.device_urls = a.public_url
+    keep_to_times(central)
     srv = make_server(central, token, a.host, a.port, a.k)
     print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {a.db})")
     srv.serve_forever()

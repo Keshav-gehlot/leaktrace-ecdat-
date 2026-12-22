@@ -69,23 +69,45 @@ def verify(trust: dict, request: dict, k: int) -> str | None:
 
 
 def start(argv: list[str]) -> int:
-    """One-step local use: makes the admin token once, serves on 127.0.0.1 only, opens the console."""
+    """One-step use: makes the admin token once, serves the console on 127.0.0.1 only and opens it,
+    and lets enrolled laptops and phones connect over the local network."""
+    import threading
     import webbrowser
 
-    from .central import central_from_folder, make_server
+    from . import network
+    from .central import CentralError, central_from_folder, keep_to_times, make_server
     default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "LeakTrace"
     ap = argparse.ArgumentParser(prog="leaktrace start", description=start.__doc__)
     ap.add_argument("--home", type=Path, default=default, help="folder for keys and database (default: %(default)s)")
     ap.add_argument("--port", type=int, default=8750)
     ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--device-port", type=int, default=8751, help="port for enrolled devices")
+    ap.add_argument("--no-devices", action="store_true", help="do not listen on the network")
+    ap.add_argument("--address", action="append", default=[], help="another address devices can use for this computer")
     a = ap.parse_args(argv)
     a.home.mkdir(parents=True, exist_ok=True)
     keys = a.home / "leaktrace-keys"
     token = _seed(keys, "admin").hex()
-    srv = make_server(central_from_folder(str(a.home / "leaktrace.db"), keys), token, "127.0.0.1", a.port, a.k)
+    try:
+        central = central_from_folder(str(a.home / "leaktrace.db"), keys)
+    except CentralError as e:
+        print(f"Cannot open {a.home / 'leaktrace.db'}: {e}.\nMove that file away, then start again.", file=sys.stderr)
+        return 1
+    srv = make_server(central, token, "127.0.0.1", a.port, a.k)
+    where = "off (--no-devices)" if a.no_devices else "off: this Python is older than 3.13; use the built program"
+    if not a.no_devices and network.supported():
+        central.link_secret = _seed(keys, "devices")
+        devices = make_server(central, None, "0.0.0.0", a.device_port, a.k)
+        network.use_tls(devices, central.link_secret)
+        port = devices.server_address[1]
+        central.device_urls = [f"https://{x}:{port}" for x in [*a.address, *network.addresses()]]
+        threading.Thread(target=devices.serve_forever, daemon=True).start()
+        where = ", ".join(central.device_urls)
+    keep_to_times(central)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
+          f"Devices connect to: {where}\n"
           f"Keys and database: {a.home}\nPress Ctrl+C to stop.", flush=True)
     if not a.no_browser:
         webbrowser.open(url)
@@ -142,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--server", required=True)
     p.add_argument("--doc", required=True)
     p.add_argument("--out", required=True)
+    p = sub.add_parser("notice", help="read the privacy notice, answer it, or withdraw")
+    p.add_argument("--server", required=True)
+    p.add_argument("--answer", choices=["agreed", "declined", "withdrawn"])
     p = sub.add_parser("scan", help="LeakWatch public scan")
     p.add_argument("--server", required=True)
     p.add_argument("--urls", required=True)
@@ -153,7 +178,8 @@ def main(argv: list[str] | None = None) -> int:
             why = json.loads(e.read()).get("error", "")
         except ValueError:
             why = ""
-        print(f"REFUSED by server ({e.code}): {why}", file=sys.stderr)
+        hint = " (leaktrace notice --server ...)" if "privacy notice" in why else ""
+        print(f"REFUSED by server ({e.code}): {why}{hint}", file=sys.stderr)
         return 1
     except WitnessError as e:
         print(f"REFUSED: {e}", file=sys.stderr)
@@ -204,6 +230,13 @@ def _run(a) -> int:
         Path(a.out).write_bytes(base64.b64decode(got["content_b64"]))
         _write(a.out + ".receipt.json", got["receipt"])
         print(f"wrote {a.out} (receipt at log index {got['receipt']['log_index']})")
+    elif a.cmd == "notice":
+        from .privacy import as_text
+        n = _http(a.server, _token("LEAKTRACE_TOKEN"), "GET", "/notice")
+        print(f"{n['title']} (version {n['version']})\n\n{as_text(n)}\n")
+        if a.answer:
+            _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", "/notice/answer", {"version": n["version"], "answer": a.answer})
+        print("Your answer: " + (a.answer or n["answer"] or "none yet; add --answer agreed or --answer declined"))
     elif a.cmd == "scan":
         from .leakwatch import http_fetch, scan_to_server
         token = _token("LEAKTRACE_ADMIN_TOKEN")

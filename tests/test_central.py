@@ -19,6 +19,7 @@ from leaktrace.witness import Witness
 from test_leakwatch import FakeWeb, synthetic_doc
 
 ADMIN = "admin-token-for-tests-only"
+POLICY = {"organisation": "Example Org", "contact": "privacy@example.org"}
 SHA = "ab" * 48
 DIST, LOGK = MLDSASigner(seed=b"d" * 32), MLDSASigner(seed=b"l" * 32)
 W1, W2 = MLDSASigner(seed=b"1" * 32), MLDSASigner(seed=b"2" * 32)
@@ -121,10 +122,18 @@ def test_device_tokens_are_stored_hashed_and_can_be_revoked(central):
 
 @pytest.fixture
 def server(central):
+    central.set_policy(POLICY)
     srv = make_server(central, ADMIN, k=2)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
+
+
+def agree(url, *tokens):
+    """What a person does in the pop-up: read the notice, agree to that version."""
+    for t in tokens:
+        version = call(url, "/notice", t)[1]["version"]
+        assert call(url, "/notice/answer", t, "POST", {"version": version, "answer": "agreed"})[0] == 200
 
 
 def call(url, path, token="", method="GET", body=None):
@@ -146,6 +155,8 @@ def test_admin_routes_need_the_admin_token(server):
 def test_device_token_cannot_use_admin_routes(server):
     _, a = call(server, "/accounts", ADMIN, "POST", {"name": "Alice"})
     _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
+    assert call(server, "/accounts", d["token"], "POST", {"name": "Eve"})[0] == 403      # no answer to the notice yet
+    agree(server, d["token"])
     assert call(server, "/accounts", d["token"], "POST", {"name": "Eve"})[0] == 401
     assert call(server, "/prints", "not-a-token")[0] == 401
 
@@ -155,6 +166,7 @@ def test_agent_syncs_findings_to_the_person_account(server, tmp_path):
     call(server, "/documents", ADMIN, "POST", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1)})
     _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
     tok = d["token"]
+    agree(server, tok)
     prints = _http(server, tok, "GET", "/prints")
     assert synthetic_doc(1)[:20] not in json.dumps(prints)
     root = tmp_path / "OneDrive"
@@ -178,6 +190,7 @@ def test_devices_get_table_pairs_only_for_documents_their_person_may_have(server
         _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
         if name == "Bob":
             call(server, "/releases", ADMIN, "POST", {"doc_id": "GIVEN", "account_id": a["account_id"], "session_id": "s"})
+        agree(server, d["token"])
         prints = _http(server, d["token"], "GET", "/prints")
         assert all(any(p >= 0 for p in x) for x in prints.values())          # the text of each is still recognised
         fine[name] = {doc for doc, x in prints.items() if any(p < 0 for p in x)}
@@ -270,7 +283,7 @@ def test_public_scan_posts_findings_to_the_server(server):
     web = FakeWeb({"https://paste.example/1": (200, synthetic_doc(1)), "https://paste.example/2": (200, synthetic_doc(9))})
     sent = scan_to_server(["https://paste.example/1", "https://paste.example/2"], web, http, 1766300000)
     assert [f["source"] for f in sent] == ["https://paste.example/1"]
-    assert call(server, "/log")[1]["size"] == 2  # document registered + one public finding
+    assert call(server, "/log")[1]["size"] == 3  # policy set + document registered + one public finding
 
 
 def test_testmark_names_the_recipient_of_a_leaked_copy(central):
@@ -372,6 +385,7 @@ def test_binary_file_is_shared_but_not_fingerprinted(sharing):
 def test_sharing_over_http_with_person_tokens(dbpath):
     import base64
     c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    c.set_policy(POLICY)
     srv = make_server(c, ADMIN)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -382,6 +396,7 @@ def test_sharing_over_http_with_person_tokens(dbpath):
                                                 "roles": ["finance"]})
         ta = call(url, f"/accounts/{a}/token", ADMIN, "POST", {})[1]["token"]
         tb = call(url, f"/accounts/{b}/token", ADMIN, "POST", {})[1]["token"]
+        agree(url, ta, tb)
         assert [f["doc_id"] for f in call(url, "/files", ta)[1]] == ["DOC-A"]
         code, got = call(url, "/files/DOC-A", ta)
         assert code == 200 and base64.b64decode(got["content_b64"]).decode() == synthetic_doc(1)
@@ -413,6 +428,7 @@ def test_soc_sees_alerts_and_every_lookup_is_logged(sharing):
 
 def test_soc_routes_are_soc_only_and_soc_cannot_administer(dbpath):
     c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    c.set_policy(POLICY)
     srv = make_server(c, ADMIN)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -421,6 +437,7 @@ def test_soc_routes_are_soc_only_and_soc_cannot_administer(dbpath):
         ann = call(url, "/accounts", ADMIN, "POST", {"name": "Ann", "role": "finance"})[1]["account_id"]
         ts = call(url, f"/accounts/{sam}/token", ADMIN, "POST", {})[1]["token"]
         ta = call(url, f"/accounts/{ann}/token", ADMIN, "POST", {})[1]["token"]
+        agree(url, ts, ta)
         assert call(url, "/soc/alerts", ts)[0] == 200
         assert call(url, f"/soc/accounts/{ann}/timeline", ts)[0] == 200
         assert call(url, "/soc/integrity", ts)[1]["log_ok"] is True

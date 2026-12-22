@@ -16,6 +16,9 @@ Light on the device by design:
 - writes to disk only when it has a finding (no state file churn, so no
   extra SSD wear); findings hold the file's hash, not its content.
 
+This module is the checking itself and a command-line client. The apps people install
+(device_app.py, android/) add enrolment, the privacy notice and withdrawal (device.py).
+
 Usage (standalone): python -m leaktrace.agent --prints prints.json --outbox findings.jsonl [--once]
 Usage (central):    LEAKTRACE_DEVICE_TOKEN=<token> python -m leaktrace.agent --server https://lt.example.org --outbox queue.jsonl
 With a server, fingerprints come from GET /prints and each finding is sent to
@@ -26,6 +29,7 @@ finding waits in the outbox and is sent on the next cycle.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -107,8 +111,10 @@ class Agent:
     clock: Callable[[], float] = time.monotonic
     seen: dict[str, tuple[int, int]] = field(default_factory=dict)
     upload: Callable[[dict], bool] | None = None   # True when the server accepted it
+    go_on: Callable[[], bool] = lambda: True       # asked before each file: False once the person withdrew
 
-    def _candidates(self) -> Iterable[Path]:
+    def _candidates(self) -> Iterable[tuple[Path, Path]]:
+        """(folder being watched, file in it)"""
         for root in self.roots:
             if not root.is_dir():
                 continue
@@ -116,7 +122,7 @@ class Agent:
                 dirnames[:] = [d for d in dirnames if not d.startswith(".")]
                 for name in filenames:
                     if Path(name).suffix.lower() in TYPES:
-                        yield Path(dirpath, name)
+                        yield root, Path(dirpath, name)
 
     def scan_once(self) -> dict[str, int]:
         stats = {"read": 0, "skipped": 0, "unreadable": 0, "findings": 0}
@@ -124,12 +130,14 @@ class Agent:
             stats["skipped_battery"] = 1
             return stats
         self._flush()
-        for path in self._candidates():
+        for root, path in self._candidates():
+            if not self.go_on():
+                break
             try:
                 st = path.stat()
             except OSError:
                 continue
-            key, sig = str(path), (st.st_size, st.st_mtime_ns)
+            key, sig = hashlib.sha256(str(path).encode("utf-8", "replace")).hexdigest()[:32], (st.st_size, st.st_mtime_ns)
             if self.seen.get(key) == sig or st.st_size > self.max_size:
                 stats["skipped"] += 1
                 self.seen[key] = sig
@@ -147,18 +155,19 @@ class Agent:
                 continue
             stats["read"] += 1
             for m in self.index.match(text):
-                self._report(path, data, m.doc_id, m.containment)
+                self._report(Path(root.name, path.relative_to(root)), data, m.doc_id, m.containment)
                 stats["findings"] += 1
             busy = self.clock() - start
             self.sleep(busy * (1 / self.duty - 1))  # keep average CPU use at `duty`
         return stats
 
     def _report(self, path: Path, data: bytes, doc_id: str, containment: float) -> None:
-        rec = {"doc_id": doc_id, "sha384": DEFAULT_HASHER(data).hex(), "path": str(path),
+        """`path` starts at the watched folder: the rest would name the person's user folder for no use."""
+        rec = {"doc_id": doc_id, "sha384": DEFAULT_HASHER(data).hex(), "path": path.as_posix(),
                "seen_at": int(time.time()), "containment": round(containment, 3)}
         if self.upload and self._try(rec):
             return
-        with self.outbox.open("a") as f:
+        with self.outbox.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
 
     def _try(self, rec: dict) -> bool:

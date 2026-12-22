@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from test_central import ADMIN, DIST, LOGK, MARK, call
+from test_central import ADMIN, DIST, LOGK, MARK, POLICY, agree, call
 from test_leakwatch import FakeWeb, synthetic_doc
 
 from leaktrace import extract, leakwatch, testmark
@@ -235,6 +235,7 @@ def server(tmp_path):
     import threading
     c = Central(tmp_path / "lt.db", clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, testmark_key=MARK,
                 master_key=b"m" * 32)
+    c.set_policy(POLICY)
     s = make_server(c, ADMIN)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     yield c, f"http://127.0.0.1:{s.server_port}"
@@ -249,6 +250,7 @@ def test_office_files_through_the_server(server):
     c, url = server
     alice = c.create_account("Alice", "finance")
     tok = c.issue_user_token(alice)
+    agree(url, tok)
     for name in ("report.pdf", "deck.pptx", "table.accdb", "report.rtf"):
         got = call(url, "/documents", ADMIN, "POST", {"doc_id": name, "title": name, "roles": ["finance"],
                                                       "filename": name, "content_b64": b64(FILES[name])})
