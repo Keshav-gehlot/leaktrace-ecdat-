@@ -74,6 +74,16 @@ def safe_name(name: str) -> str:
     return stem + dot + end or "file"
 
 
+def save_from_mail(path: Path, content: bytes) -> None:
+    """Windows then treats it like any file from elsewhere: Office opens it protected, programs ask first."""
+    path.write_bytes(content)
+    if os.name == "nt":
+        try:
+            Path(f"{path}:Zone.Identifier").write_text("[ZoneTransfer]\nZoneId=3\n", encoding="ascii")
+        except OSError:         # a disk without such marks, for example a USB stick
+            pass
+
+
 def request(url: str, enrolment: dict, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
     """One JSON request. With a link key the server must know the same key; without one, the usual
     certificate authorities decide. Either way that is settled before the token is sent."""
@@ -200,16 +210,23 @@ class Device:
     def mail(self, box: str = "inbox", before: int | None = None) -> dict:
         return self.call("GET", f"/mail?box={box}" + (f"&before={before}" if before is not None else ""))
 
+    def unread_mail(self) -> int:
+        return self.call("GET", "/mail/unread")["unread"]
+
     def people(self) -> list[dict]:
         return self.call("GET", "/mail/people")["people"]
 
-    def send_mail(self, to: list[str], subject: str, text: str, files: list[Path]) -> int:
-        """Sent once, to one address of the server: a second try could deliver it twice."""
-        if sum(f.stat().st_size for f in files) > MAX_MAIL:
+    def send_mail(self, to: list[str], subject: str, text: str, files: list[tuple[str, Path]]) -> int:
+        """Sent once, to the one address of the server that answered just now: a second try could deliver it twice."""
+        if sum(f.stat().st_size for _, f in files) > MAX_MAIL:
             raise ValueError("The files are too large together: at most 23 MB per message.")
-        self.call("GET", "/mail/unread")        # finds the address that works now
-        return self.call("POST", "/mail", {"to": to, "subject": subject, "text": text, "files": [
-            {"name": f.name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for f in files]}, timeout=240)["id"]
+        body = {"to": to, "subject": subject, "text": text,
+                "files": [{"name": name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for name, f in files]}
+        self.unread_mail()
+        try:
+            return request(self._read("address.json")["url"], self.cfg, "POST", "/mail", body, timeout=240)["id"]
+        except OSError as e:
+            raise OSError(f"The connection broke while sending ({e}). Look under Sent before you send it again.") from e
 
     def read_mail(self, mail: int) -> dict:
         return self.call("GET", f"/mail/{int(mail)}")
@@ -284,7 +301,7 @@ class Device:
             return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
         try:
-            unread = self.call("GET", "/mail/unread")["unread"]
+            unread = self.unread_mail()
         except (OSError, Refused):      # it is only a number in the window; the next cycle asks again
             unread = self.status().get("unread", 0)
         return self.note(unread=unread, state="waiting for mains power" if stats.get("skipped_battery") else "running",

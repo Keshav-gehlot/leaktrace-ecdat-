@@ -16,7 +16,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from desktop_e2e import TEXT, wait
+from desktop_e2e import FIGURES, TEXT, mail_from_bob, wait
 
 APP = "org.leaktrace.agent"
 
@@ -103,15 +103,17 @@ def main(apk: str, out: Path) -> None:
         url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
         admin = srv.stdout.readline().split(": ", 1)[1].strip()
 
-        def api(path, body=None):
+        def api(path, body=None, token=admin):
             req = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(),
-                                         headers={"Authorization": f"Bearer {admin}"})
+                                         headers={"Authorization": f"Bearer {token}"})
             with urllib.request.urlopen(req, timeout=20) as r:
                 return json.loads(r.read())
         api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
         alice = api("/accounts", {"name": "Alice"})["account_id"]
         api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
-        code = api("/devices", {"account_id": alice, "label": "test phone"})["code"]
+        device = api("/devices", {"account_id": alice, "label": "test phone"})
+        code = device["code"]
+        bob, _ = mail_from_bob(api)
 
         def events(kind):
             return [e["detail"] for e in api(f"/accounts/{alice}/timeline") if e["kind"] == kind]
@@ -157,6 +159,32 @@ def main(apk: str, out: Path) -> None:
             raise SystemExit(f"FAIL wrong findings: {found}")
         time.sleep(4)
         shot(out / "4-active.png")
+
+        tap("Mail (1 new)", "Button")
+        wait("the message is in the inbox", lambda: find("New: Figures", "Button") is not None, 30)
+        shot(out / "4a-inbox.png")
+        tap("New: Figures", "Button")
+        wait("the message is opened in the app", lambda: find("Here are the figures.") is not None, 30)
+        if api("/mail/unread", token=device["token"])["unread"]:
+            raise SystemExit("FAIL the message still counts as unread")
+        shot(out / "4b-message.png")
+        tap("Save figures.csv", "Button")
+        wait("Android asks where the file goes", lambda: find("figures.csv", "EditText") is not None, 30)
+        shot(out / "4c-save.png")
+        tap("Save", "Button", scroll=False)
+        wait("the attached file is saved whole", lambda: adb("shell", "cat", "/sdcard/Download/figures.csv", check=False).replace("\r", "") == FIGURES, 30)
+        tap("Reply", "Button")
+        tap("Message", "EditText")
+        adb("shell", "input", "text", "Thank%syou")
+        adb("shell", "input", "keyevent", "BACK")          # closes the keyboard
+        time.sleep(1)
+        shot(out / "4d-reply.png")
+        tap("Send", "Button")
+        back = wait("the answer arrives", lambda: api("/mail", token=bob)["messages"], 60)
+        if (back[0]["subject"], api(f"/mail/{back[0]['id']}", token=bob)["text"]) != ("Re: Figures", "Thank you"):
+            raise SystemExit(f"FAIL wrong answer: {back}")
+        wait("the app shows what was sent", lambda: find("Re: Figures", "Button") is not None, 30)
+        shot(out / "4e-sent.png")
 
         def background(what: str, count: int) -> None:
             def ran() -> bool:

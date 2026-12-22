@@ -1,6 +1,7 @@
 """What the Java side of the Android app calls: one function, text in and JSON text out."""
 import json
 import time
+from pathlib import Path
 
 from leaktrace.device import Device, Refused
 from leaktrace.privacy import as_text
@@ -34,6 +35,25 @@ def _do(dev: Device, what: str, arg: str):
         # when the person pressed "Check now" the pauses that spare the battery are left out
         a = json.loads(arg)
         return dev.check(a["roots"], power=lambda: False, sleep=(lambda s: None) if a["now"] else time.sleep, limit=420)
+    # LeakTrace's own mail
+    if what == "mail":
+        box, _, before = arg.partition("&before=")
+        return dev.mail(box, int(before) if before else None)
+    if what == "people":
+        return dev.people()
+    if what == "mail_read":
+        return dev.read_mail(int(arg))
+    if what == "mail_delete":
+        return dev.delete_mail(int(arg))
+    if what == "mail_send":         # each file is kept as "<number> <its name>"
+        a = json.loads(arg)
+        return dev.send_mail(a["to"].replace(";", ",").split(","), a["subject"], a["text"],
+                             [(Path(f).name.partition(" ")[2], Path(f)) for f in a["files"]])
+    if what == "mail_file":         # into the app's own cache; the person then says where it goes
+        a = json.loads(arg)
+        name, content = dev.mail_file(a["id"], a["n"])
+        Path(a["path"]).write_bytes(content)
+        return name
     raise ValueError(what)
 
 

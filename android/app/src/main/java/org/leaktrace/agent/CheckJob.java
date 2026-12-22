@@ -11,13 +11,14 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** The background check: about once an hour, also after a restart, and when the person presses "Check now". */
 public class CheckJob extends JobService {
     static final int HOURLY = 1, NOW = 2;
-    private static final int ACTIVE = 1, NEW_NOTICE = 2, NO_ACCESS = 3;
+    private static final int ACTIVE = 1, NEW_NOTICE = 2, NO_ACCESS = 3, NEW_MAIL = 4;
     private static final Object ONE_AT_A_TIME = new Object();
 
     static void start(Context c) {
@@ -34,6 +35,17 @@ public class CheckJob extends JobService {
                 .setMinimumLatency(0).setOverrideDeadline(0).build());
     }
 
+    static void mailSeen(Context c) {
+        c.getSystemService(NotificationManager.class).cancel(NEW_MAIL);
+    }
+
+    /** Says once that mail has come; not from whom or about what, because a locked phone shows it too. */
+    private static void newMail(Context c, int unread) {
+        SharedPreferences told = c.getSharedPreferences("mail", MODE_PRIVATE);
+        if (unread > told.getInt("unread", 0)) note(c, NEW_MAIL, "New mail in LeakTrace", unread + (unread == 1 ? " unread message" : " unread messages"), false);
+        told.edit().putInt("unread", unread).apply();
+    }
+
     static void stop(Context c) {
         c.getSystemService(JobScheduler.class).cancelAll();
         c.getSystemService(NotificationManager.class).cancelAll();
@@ -47,7 +59,10 @@ public class CheckJob extends JobService {
                 try {
                     JSONObject arg = new JSONObject().put("roots", Core.folders(this)).put("now", p.getJobId() == NOW);
                     JSONObject got = Core.call(this, "check", arg.toString());
-                    if (got.getBoolean("ok")) state = got.getJSONObject("value").optString("state");
+                    if (got.getBoolean("ok")) {
+                        state = got.getJSONObject("value").optString("state");
+                        newMail(this, got.getJSONObject("value").optInt("unread"));
+                    }
                 } catch (JSONException e) {
                     throw new IllegalStateException(e);
                 }

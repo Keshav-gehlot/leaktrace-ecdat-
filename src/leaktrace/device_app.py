@@ -2,6 +2,7 @@
 
 A window takes the enrolment code, shows the terms and privacy notice, and later shows what the
 app does and has recorded, with buttons to stop, to see one's data and to ask for its erasure.
+It also has LeakTrace's own mail: read, write, attach and save files.
 After "I agree" a background process checks the folders the notice names and starts again at
 sign-in. When the organisation changes its notice, the background process opens the window again
 and checks nothing until the new notice is agreed to.
@@ -23,7 +24,7 @@ import time
 from pathlib import Path
 
 from leaktrace.agent import lowest_priority, on_battery
-from leaktrace.device import Device, Refused, default_roots
+from leaktrace.device import Device, Refused, default_roots, save_from_mail
 from leaktrace.privacy import as_text
 
 EVERY = 30 * 60      # seconds between background checks
@@ -130,7 +131,8 @@ class Window:
         self.dev = Device(home)
         self.root = tk.Tk()
         self.root.title("LeakTrace Agent")
-        self.root.minsize(560, 420)
+        self.root.minsize(660, 460)
+        self.turn = 0                   # counts the pages shown, so a late answer does not replace a newer page
         self.root.option_add("*Font", "TkDefaultFont")
         self.done: queue.Queue = queue.Queue()
         self.page = ttk.Frame(self.root, padding=20)
@@ -157,6 +159,11 @@ class Window:
             self.done.put((then, out))
         threading.Thread(target=go, daemon=True).start()
 
+    def load(self, job, then) -> None:
+        """work(), but forgotten when the person has gone to another page meanwhile."""
+        turn = self.turn
+        self.work(job, lambda v, e: then(v, e) if self.turn == turn else None)
+
     def _drain(self) -> None:
         while not self.done.empty():
             then, (value, error) = self.done.get()
@@ -165,6 +172,7 @@ class Window:
         self.root.after(100, self._drain)
 
     def clear(self, title: str) -> None:
+        self.turn += 1
         for w in self.page.winfo_children():
             w.destroy()
         self.ttk.Label(self.page, text=title, font=("TkDefaultFont", 14, "bold")).pack(anchor="w", pady=(0, 10))
@@ -268,9 +276,11 @@ class Window:
         self.line("Folders: " + (", ".join(p.name for p in default_roots()) or "none found"))
         state = self.line("")
         said = self.line("")
-        self.buttons(("Check now", lambda: self._check_now(said)), ("See my data", self.show_data),
+        mail, *_ = self.buttons(("Mail", self.show_mail), ("Check now", lambda: self._check_now(said)), ("See my data", self.show_data),
                      ("Read the notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
-                     ("Stop and withdraw", self.withdraw))[0].focus_set()
+                     ("Stop and withdraw", self.withdraw))
+        mail.focus_set()
+        self.load(self.dev.unread_mail, lambda n, e: mail.config(text=f"Mail ({n} new)") if n else None)
 
         def tick():
             if not state.winfo_exists():
@@ -286,6 +296,156 @@ class Window:
                               + (f"\n{s['why']}" if s.get("why") else ""))
             self.root.after(1500, tick)
         tick()
+
+    # --- LeakTrace's own mail ---
+    def field(self, label: str, value: str = ""):
+        row = self.ttk.Frame(self.page)
+        row.pack(fill="x", pady=3)
+        self.ttk.Label(row, text=label, width=9).pack(side="left")
+        entry = self.ttk.Entry(row)
+        entry.insert(0, value)
+        entry.pack(side="left", fill="x", expand=True)
+        return entry
+
+    def show_mail(self, box: str = "inbox", before: int | None = None) -> None:
+        self.clear("Inbox" if box == "inbox" else "Sent")
+        said = self.line("Fetching…")
+        frame = self.ttk.Frame(self.page)
+        rows = self.ttk.Treeview(frame, columns=("who", "subject", "files", "at"), show="headings", height=12, selectmode="browse")
+        for c, title, width in (("who", "From" if box == "inbox" else "To", 150), ("subject", "Subject", 260), ("files", "Files", 45), ("at", "Time", 155)):
+            rows.heading(c, text=title, anchor="w")
+            rows.column(c, width=width, stretch=c == "subject")
+        rows.tag_configure("new", font=("TkDefaultFont", 10, "bold"))
+        bar = self.ttk.Scrollbar(frame, command=rows.yview)
+        rows.config(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        rows.pack(side="left", fill="both", expand=True)
+
+        def open_one(_=None):
+            if rows.selection():
+                self.show_message(int(rows.selection()[0]), box)
+        rows.bind("<Return>", open_one)
+        rows.bind("<Double-1>", open_one)
+        other = ("Sent", lambda: self.show_mail("sent")) if box == "inbox" else ("Inbox", self.show_mail)
+        *_, older, _ = self.buttons(("Open", open_one), ("Write", self.write), other, ("Older", lambda: self.show_mail(box, last[0])), ("Back", self.back))
+        older.config(state="disabled")
+        frame.pack(fill="both", expand=True)
+        last = [0]
+
+        def then(got, error):
+            if error:
+                said.config(text=error, foreground="#a3271b")
+                return
+            said.config(text=f"Your address: {got['address']}. It works only inside LeakTrace." + ("" if got["messages"] else "\nNo messages."))
+            for m in got["messages"]:
+                who = m["from"]["name"] if box == "inbox" else ", ".join(p["name"] for p in m["to"])
+                rows.insert("", "end", iid=str(m["id"]), tags=("new",) if m["unread"] else (), values=(
+                    who, m["subject"] or "(no subject)", len(m["files"]) or "", time.strftime("%d %b %Y, %H:%M", time.localtime(m["at"]))))
+                last[0] = m["id"]
+            if len(got["messages"]) == 100:
+                older.config(state="normal")
+            if got["messages"]:
+                first = str(got["messages"][0]["id"])
+                rows.selection_set(first)
+                rows.focus(first)
+                rows.focus_set()
+        self.load(lambda: self.dev.mail(box, before), then)
+
+    def show_message(self, mail: int, box: str) -> None:
+        self.load(lambda: self.dev.read_mail(mail), lambda m, e: self.show_text("Mail", e) if e else self._message(m, box))
+
+    def _message(self, m: dict, box: str) -> None:
+        self.clear(m["subject"] or "(no subject)")
+        who = lambda ps: ", ".join(f"{p['name']} <{p['address']}>" for p in ps)
+        self.line(f"From: {who([m['from']])}\nTo: {who(m['to'])}\nSent: {time.strftime('%d %b %Y, %H:%M', time.localtime(m['at']))}")
+        again = m["subject"] if m["subject"].lower().startswith("re:") else f"Re: {m['subject']}"
+        reply, *_ = self.buttons(("Reply", lambda: self.write(m["from"]["address"], again)), ("Delete", lambda: self._delete(m["id"], box)),
+                                 ("Back", lambda: self.show_mail(box)))
+        said = self.ttk.Label(self.page, wraplength=600, justify="left")
+        said.pack(side="bottom", anchor="w")
+        if m["files"]:
+            row = self.ttk.Frame(self.page)
+            row.pack(side="bottom", anchor="w", pady=(8, 0))
+            pick = self.ttk.Combobox(row, state="readonly", width=48, values=[f"{f['name']} ({max(1, round(f['size'] / 1024)):,} KB)" for f in m["files"]])
+            pick.pack(side="left", padx=(0, 8))
+            save = self.ttk.Button(row, text="Save the file", command=lambda: self._save_file(m["id"], m["files"][pick.current()], said))
+            save.bind("<Return>", lambda e: save.invoke())
+            save.pack(side="left")
+
+            def about(_=None):
+                f = m["files"][pick.current()]
+                said.config(text="Holds a protected document. Saving it is recorded like opening the document." if f["protected"]
+                            else f"Not checked for protected documents: {f['note']}." if f["note"] else "")
+            pick.bind("<<ComboboxSelected>>", about)
+            pick.current(0)
+            about()
+        self.text(m["text"]).pack(fill="both", expand=True)
+        reply.focus_set()
+
+    def _save_file(self, mail: int, f: dict, said) -> None:
+        from tkinter import filedialog
+        # asked before the file is fetched: fetching it is what gets recorded
+        path = filedialog.asksaveasfilename(parent=self.root, title="Save the file", initialfile=f["name"], initialdir=str(Path.home()))
+        if path:
+            said.config(text="Fetching…")
+            self.load(lambda: save_from_mail(Path(path), self.dev.mail_file(mail, f["n"])[1]), lambda _, e: said.config(text=e or f"Saved to {path}"))
+
+    def _delete(self, mail: int, box: str) -> None:
+        from tkinter import messagebox
+        if messagebox.askyesno("Delete", "Delete this message from your mail?", parent=self.root):
+            self.load(lambda: self.dev.delete_mail(mail), lambda _, e: self.show_text("Mail", e) if e else self.show_mail(box))
+
+    def write(self, to: str = "", subject: str = "") -> None:
+        from tkinter import filedialog
+        self.clear("Write a message")
+        files: list[Path] = []
+        names = self.field("To", to)
+        row = self.ttk.Frame(self.page)
+        row.pack(fill="x", pady=3)
+        self.ttk.Label(row, text="", width=9).pack(side="left")
+        book = self.ttk.Combobox(row, state="readonly", values=[], width=48)
+        book.set("Add from the address book")
+        book.pack(side="left")
+        about = self.field("Subject", subject)
+        send, *_ = self.buttons(("Send", lambda: go()), ("Attach files", lambda: attach()), ("Remove files", lambda: attach(True)), ("Cancel", self.show_mail))
+        said = self.ttk.Label(self.page, wraplength=600, justify="left")
+        said.pack(side="bottom", anchor="w", pady=(6, 0))
+        box = self.text("")
+        body = box.winfo_children()[0]
+        body.config(state="normal", height=10, relief="solid", borderwidth=1)
+        body.bind("<Tab>", lambda e: (send.focus_set(), "break")[1])
+        box.pack(fill="both", expand=True, pady=(6, 0))
+        (body if to else names).focus_set()
+
+        def add(_=None):
+            have = [x.strip() for x in names.get().split(",") if x.strip()]
+            new = book.get().rsplit("<", 1)[-1].rstrip(">")
+            if new not in have:
+                names.delete(0, "end")
+                names.insert(0, ", ".join([*have, new]))
+            book.set("Add from the address book")
+        book.bind("<<ComboboxSelected>>", add)
+        self.load(self.dev.people, lambda ps, e: book.config(values=[f"{p['name']} <{p['address']}>" for p in ps or []]))
+
+        def attach(clear: bool = False):
+            if clear:
+                files.clear()
+            else:
+                files.extend(Path(f) for f in filedialog.askopenfilenames(parent=self.root, title="Attach files") if Path(f) not in files)
+            said.config(text="Files: " + ", ".join(f.name for f in files) if files else "", foreground="")
+
+        def go():
+            send.config(state="disabled")
+            said.config(text="Checking and sending…", foreground="")
+            args = ([x.strip() for x in names.get().replace(";", ",").split(",") if x.strip()], about.get(), body.get("1.0", "end").strip(), [(f.name, f) for f in files])
+            self.load(lambda: self.dev.send_mail(*args), then)
+
+        def then(_, error):
+            if error:                   # what was written stays, so it can be put right
+                send.config(state="normal")
+                said.config(text=error, foreground="#a3271b")
+            else:
+                self.show_mail("sent")
 
     def _check_now(self, said) -> None:
         (self.dev.home / "check-now").touch()

@@ -200,13 +200,13 @@ class Agent:
             self.sleep(interval)
 
 
-def _http(server: str, token: str, method: str, path: str, body: dict | None = None):
+def _http(server: str, token: str, method: str, path: str, body: dict | None = None, timeout: float = 20):
     if not server.startswith("https://") and not server.startswith("http://127.0.0.1"):
         raise SystemExit("server must be https (http only for 127.0.0.1 testing)")
     req = urllib.request.Request(server.rstrip("/") + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read())
 
 

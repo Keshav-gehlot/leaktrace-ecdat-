@@ -27,16 +27,27 @@ textarea{font:13px Consolas,ui-monospace,monospace;color:inherit;background:var(
 dialog{max-width:680px;width:calc(100% - 32px);max-height:calc(100% - 32px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:20px}dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog h3{font-size:14px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}dialog form{margin-top:18px;position:sticky;bottom:-20px;background:var(--card);padding:12px 0}
 .soft{color:var(--soft)}a{color:var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.words{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0}.new{font-weight:700}
+button.link{background:none;border:0;padding:0;color:var(--accent);font-weight:inherit;text-align:left;text-decoration:underline;overflow-wrap:anywhere}
+#compose label{flex:1 1 100%}#compose textarea{font:inherit;min-height:120px}#letter{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}h3{font-size:15px;margin:0 0 8px}
 </style>
 </head>
 <body>
 <header>
   <h1>LeakTrace console</h1><span id="who" class="soft">Not signed in</span>
-  <form id="signin"><label>Token<input id="token" type="password" autocomplete="off" required></label><button>Sign in</button>
+  <form id="signin"><label>LeakTrace address (leave empty with a token)<input id="address" autocomplete="username" spellcheck="false" autocapitalize="none"></label>
+  <label>Password or token<input id="token" type="password" autocomplete="current-password" required></label><button>Sign in</button>
   <button type="button" class="quiet" id="signout" hidden>Sign out</button></form>
 </header>
 <div id="msg" role="status" hidden></div>
 <main>
+  <section data-for="person soc" class="wide"><h2>Mail</h2>
+    <p>Your address: <strong id="myaddress"></strong> <span class="soft">It works only inside LeakTrace. Files are compared with the protected documents before they are delivered.</span></p>
+    <div class="bar"><button type="button" id="write">Write a message</button><button type="button" class="quiet" id="inbox">Inbox</button><button type="button" class="quiet" id="sent">Sent</button></div>
+    <form id="compose" hidden style="margin-top:16px"><label>To (separate several with commas)<input name="to" required spellcheck="false" autocapitalize="none"></label>
+      <label>Add from the address book<select name="book"></select></label><label>Subject<input name="subject" maxlength="200"></label><label>Message<textarea name="text"></textarea></label>
+      <label>Files, up to 23 MB together<input type="file" name="files" multiple></label><button>Send</button><button type="button" class="quiet" id="discard">Discard</button></form>
+    <div id="letter" hidden></div><div id="mailbox" class="scroll"></div></section>
   <section><h2>Log and witnesses</h2><dl id="log"></dl></section>
   <section><h2>Verify a receipt</h2>
     <form id="verify"><label>Receipt file (JSON)<input type="file" name="f" accept=".json" required></label><button>Verify</button></form>
@@ -73,9 +84,15 @@ dialog h3{font-size:14px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}
     <p class="soft">Copies are recognised in PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, up to 24 MB.</p>
     <div id="docs" class="scroll"></div></section>
   <section data-for="admin" class="wide"><h2>People</h2>
-    <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><button>Add person</button></form>
+    <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><label>LeakTrace address<input name="address" placeholder="made from the name"></label><button>Add person</button></form>
+    <form id="domain" style="margin-top:12px"><label>Addresses end in @<input name="domain" required spellcheck="false"></label><button class="quiet">Save ending</button></form>
+    <p class="soft">These addresses work only inside LeakTrace, between the people listed here. Nothing goes out to the internet.</p>
     <div id="people" class="scroll"></div></section>
 
+  <section data-for="person soc"><h2>Your sign-in</h2>
+    <form id="password"><label>Old password, if you have one<input type="password" name="old" autocomplete="current-password"></label>
+    <label>New password (15 characters or more)<input type="password" name="new" minlength="15" required autocomplete="new-password"></label><button>Save password</button></form>
+    <p class="soft">Then you can sign in with your LeakTrace address instead of a token. Four or five unrelated words are good.</p></section>
   <section data-for="person soc"><h2>Your privacy</h2>
     <form id="mine"><button type="button" class="quiet" id="mydata">Save my data</button><button type="button" class="quiet" id="mynotice">Read the notice</button>
     <button type="button" class="quiet" id="erase">Ask for erasure</button><button type="button" class="quiet" id="withdraw">Stop and withdraw</button></form></section>
@@ -192,12 +209,14 @@ function showCode(got) {
   right.append(c); $("added").replaceChildren(left, right);
 }
 async function showAdmin() {
-  const [people, docs] = await Promise.all([api("/accounts"), api("/documents"), showPrivacy(), showEvidence()]);
+  const [people, docs, end] = await Promise.all([api("/accounts"), api("/documents"), api("/mail-domain"), showPrivacy(), showEvidence()]);
+  $("domain").elements.domain.value = end.domain;
   const r = $("release").elements;
   r.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id)));
   for (const s of [r.acc, $("adddev").elements.acc]) s.replaceChildren(...people.filter(p => p.name !== "erased " + p.account_id).map(p => new Option(p.name, p.account_id)));
   table($("docs"), ["ID", "Title", "Roles"], docs.map(d => [d.doc_id, d.title, d.roles.join(", ") || "none"]), "No documents yet. Add one above.");
-  table($("people"), ["ID", "Name", "Role", "", "", ""], people.map(p => p.name === "erased " + p.account_id ? [p.account_id, "erased", "", "", "", ""] : [p.account_id, p.name, p.role || "none",
+  table($("people"), ["ID", "Name", "Role", "LeakTrace address", "", "", "", ""], people.map(p => p.name === "erased " + p.account_id ? [p.account_id, "erased", "", "", "", "", "", ""] : [p.account_id, p.name, p.role || "none", p.address,
+    button("Change address", async () => { const a = prompt("New address for " + p.name, p.address); if (a) { await api("/accounts/" + p.account_id + "/address", {address: a}); await showAdmin(); await showLog(); say("Address changed."); } }),
     button("New token", async () => { const t = await api("/accounts/" + p.account_id + "/token", {}); say("Token for " + p.name + ", shown once: " + t.token); }),
     button("Timeline", async () => showTimeline(await api("/accounts/" + p.account_id + "/timeline"))),
     button("Erase", async () => {
@@ -226,6 +245,47 @@ async function showFiles() {
     say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
   })]), "No files are shared with your role.");
 }
+// --- LeakTrace's own mail ---
+const people = ps => ps.map(p => p.address ? p.name + " <" + p.address + ">" : p.name).join(", ");
+const bytes = n => n < 1024 ? n + " bytes" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+async function showMail(which, before) {
+  const got = await api("/mail?box=" + which + (before == null ? "" : "&before=" + before)), last = got.messages.at(-1);
+  $("myaddress").textContent = got.address; $("inbox").textContent = "Inbox" + (got.unread ? " (" + got.unread + " new)" : "");
+  for (const b of ["inbox", "sent"]) $(b).setAttribute("aria-pressed", b === which);
+  table($("mailbox"), [which === "inbox" ? "From" : "To", "Subject", "Files", "Time"], got.messages.map(m => {
+    const b = el("button", m.subject || "(no subject)", "link"); b.type = "button"; b.onclick = () => run(() => openMail(m.id, which));
+    const c = el("span", null, m.unread ? "new" : ""); c.append(b); if (m.unread) c.append(" (new)");
+    return [which === "inbox" ? m.from.name : m.to.map(p => p.name).join(", "), c, m.files.length || "", when(m.at)];
+  }), which === "inbox" ? "No messages." : "Nothing sent.");
+  if (got.messages.length === 100) $("mailbox").append(button("Older messages", () => showMail(which, last.id)));
+}
+async function openMail(id, which) {
+  const m = await api("/mail/" + id), box = $("letter"), files = el("ul"), dl = el("dl");
+  list(dl, [["From", people([m.from])], ["To", people(m.to)], ["Sent", when(m.at)], ...(m.deleted_on ? [["Deleted by itself on", new Date(m.deleted_on * 1000).toLocaleDateString()]] : [])]);
+  m.files.forEach(f => {
+    const li = el("li", f.name + ", " + bytes(f.size) + " ");
+    li.append(button("Save", async () => {
+      const g = await api("/mail/" + id + "/files/" + f.n);
+      save(g.filename, Uint8Array.from(atob(g.content_b64), c => c.charCodeAt(0)), "application/octet-stream");
+      await showLog(); say("Saved " + g.filename + "." + (g.receipts.length ? " It holds a protected document, so you have a signed receipt: log entry " + g.receipts.map(r => r.log_index).join(", ") + "." : ""));
+    }));
+    if (f.protected) li.append(el("div", "Holds a protected document. Saving it is recorded like opening the document.", "soft"));
+    if (f.note) li.append(el("div", "Not checked for protected documents: " + f.note + ".", "bad"));
+    files.append(li);
+  });
+  const bar = el("div", null, "bar");
+  bar.append(button("Reply", () => write(m.from.address, /^re:/i.test(m.subject) ? m.subject : "Re: " + m.subject)),
+    button("Delete", async () => { if (!confirm("Delete this message from your mail?")) return; await api("/mail/" + id + "/delete", {}); box.hidden = true; await showMail(which); }),
+    button("Close", () => { box.hidden = true; }));
+  box.replaceChildren(el("h3", m.subject || "(no subject)"), dl, el("p", m.text, "words"), ...(m.files.length ? [files] : []), bar);
+  $("compose").hidden = true; box.hidden = false; await showMail(which); await showLog(); box.scrollIntoView({block: "nearest"});
+}
+async function write(to, subject) {
+  const f = $("compose").elements, book = (await api("/mail/people")).people;
+  f.book.replaceChildren(new Option("Choose a person", ""), ...book.map(p => new Option(p.name + " <" + p.address + ">", p.address)));
+  $("compose").reset(); f.to.value = to || ""; f.subject.value = subject || "";
+  $("compose").hidden = false; $("letter").hidden = true; (to ? f.text : f.to).focus();
+}
 async function showSoc() {
   const i = await api("/soc/integrity");
   list($("integrity"), [["Stored events match the log", el("span", i.log_ok ? "Yes" : "No: rows were changed", i.log_ok ? "ok" : "bad")], ["Entries", i.size], ["Latest signed head", i.latest_signed_head ?? "none"], ["Cosignatures", i.cosignatures]]);
@@ -250,18 +310,34 @@ async function refresh() {
     document.querySelectorAll("[data-for]").forEach(s => s.hidden = true);
     await showLog(); say("You did not agree, so nothing is recorded and no files are shown. Sign in again to change your answer."); return;
   }
-  if (kind === "person" || kind === "soc") await showFiles();
+  if (kind === "person" || kind === "soc") { $("compose").hidden = $("letter").hidden = true; await showMail("inbox"); await showFiles(); }
   if (kind === "soc") await showSoc();
   await showLog();
 }
 async function signIn(t) {
   token = t;
   try { kind = (await api("/whoami")).kind; sessionStorage.setItem("lt-token", t); }
-  catch { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); throw new Error("That token is not valid here."); }
+  catch { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); throw new Error("You are not signed in: that token is not valid here, or its time is over."); }
   await refresh();
 }
-on("signin", async () => { const t = $("token").value.trim(); $("token").value = ""; await signIn(t); });
-$("signout").onclick = () => run(async () => { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); });
+on("signin", async () => {
+  const a = $("address").value.trim(), t = $("token").value; token = $("token").value = "";
+  await signIn(a ? (await api("/login", {address: a, password: t})).token : t.trim());
+});
+on("compose", async f => {
+  const files = [...f.files.files];
+  if (files.reduce((n, x) => n + x.size, 0) > 23 * 1048576) throw new Error("The files are too large together: at most 23 MB per message.");
+  say("Checking and sending…");
+  await api("/mail", {to: f.to.value.split(/[,;]/).map(x => x.trim()).filter(Boolean), subject: f.subject.value, text: f.text.value,
+    files: await Promise.all(files.map(async x => ({name: x.name, content_b64: await b64(x)})))});
+  $("compose").hidden = true; await showMail("sent"); await showLog(); say("Sent.");
+});
+$("compose").elements.book.onchange = e => { const t = $("compose").elements.to, have = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean), x = e.target.value;
+  if (x && !have.includes(x)) t.value = [...have, x].join(", "); e.target.value = ""; };
+$("write").onclick = () => run(() => write()); $("discard").onclick = () => { $("compose").reset(); $("compose").hidden = true; };
+$("inbox").onclick = () => run(() => showMail("inbox")); $("sent").onclick = () => run(() => showMail("sent"));
+on("password", async (f, form) => { await api("/me/password", {old: f.old.value, new: f.new.value}); form.reset(); say("Password saved. Next time you can sign in with " + $("myaddress").textContent + "."); });
+$("signout").onclick = () => run(async () => { if (kind === "person" || kind === "soc") await api("/logout", {}).catch(() => {}); token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); });
 on("policy", async f => {
   const p = {regions: f.regions.value.split(",")};
   for (const x of f) if (x.name && x.name !== "regions" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
@@ -303,7 +379,8 @@ on("adddoc", async (f, form) => {
   const got = await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
   form.reset(); await showAdmin(); await showLog(); say(got.fingerprinted ? "Document added." : "Document added, but copies of it cannot be recognised: " + got.note + ".");
 });
-on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
+on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
+on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
 on("report", async (f, form) => {
   const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
   form.reset(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");

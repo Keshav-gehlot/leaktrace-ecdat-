@@ -227,6 +227,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--server", required=True)
     p.add_argument("--source", required=True, help="where they were seen")
     p.add_argument("paths", nargs="+", type=Path)
+    p = sub.add_parser("mail", help="LeakTrace's own mail: without options the inbox; needs LEAKTRACE_TOKEN")
+    p.add_argument("--server", required=True)
+    p.add_argument("--sent", action="store_true", help="list what you sent instead")
+    p.add_argument("--people", action="store_true", help="the address book")
+    p.add_argument("--to", nargs="+", metavar="ADDRESS", help="send a message")
+    p.add_argument("--subject", default="")
+    p.add_argument("--text", default="")
+    p.add_argument("--file", nargs="+", type=Path, default=[], help="files to send along")
+    p.add_argument("--read", type=int, metavar="ID", help="show one message")
+    p.add_argument("--save", type=Path, metavar="FOLDER", help="with --read: save its files there")
+    p.add_argument("--delete", type=int, metavar="ID")
     p = sub.add_parser("scan", help="LeakWatch public scan")
     p.add_argument("--server", required=True)
     p.add_argument("--urls", required=True)
@@ -277,6 +288,40 @@ def _open_signed(a) -> tuple[dict, bytes]:
         raise SystemExit("REFUSED: the receipt is not for the release you signed")
     key = box.unwrap(WrappedKey(w["alg"], *(bytes.fromhex(w[f]) for f in ("kem_ciphertext", "nonce", "ciphertext"))), r.body())
     return got, _open(key, base64.b64decode(w["content_b64"]), r.body())
+
+
+def _mail(a, http) -> int:
+    from .device import safe_name, save_from_mail
+    when = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+    if a.people:
+        print("\n".join(f"{p['address']}\t{p['name']}" for p in http("GET", "/mail/people")["people"]))
+    elif a.to:
+        got = http("POST", "/mail", {"to": a.to, "subject": a.subject, "text": a.text, "files": [
+            {"name": f.name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for f in a.file]})
+        print(f"sent as message {got['id']}")
+    elif a.read is not None:
+        m = http("GET", f"/mail/{a.read}")
+        print(f"From: {m['from']['name']} <{m['from']['address']}>\nTo: {', '.join(p['address'] for p in m['to'])}\n"
+              f"Sent: {when(m['at'])}\nSubject: {m['subject']}\n\n{m['text']}\n")
+        for f in m["files"]:
+            print(f"File {f['n']}: {f['name']} ({f['size']} bytes)" + (" - holds a protected document; saving it is recorded" if f["protected"] else "")
+                  + (f" - NOT checked: {f['note']}" if f["note"] else ""))
+            if a.save:
+                a.save.mkdir(parents=True, exist_ok=True)
+                got = http("GET", f"/mail/{a.read}/files/{f['n']}")
+                path = next(p for i in range(1000) if not (p := a.save / (f"{i}-" * bool(i) + safe_name(got["filename"]))).exists())
+                save_from_mail(path, base64.b64decode(got["content_b64"]))
+                print(f"  saved as {path}")
+    elif a.delete is not None:
+        http("POST", f"/mail/{a.delete}/delete", {})
+        print("deleted from your mail")
+    else:
+        got = http("GET", f"/mail?box={'sent' if a.sent else 'inbox'}")
+        print(f"{got['address']}, {got['unread']} unread")
+        for m in got["messages"]:
+            who = ", ".join(p["address"] for p in m["to"]) if a.sent else m["from"]["address"]
+            print(f"{m['id']}\t{'NEW ' if m['unread'] else ''}{when(m['at'])}\t{who}\t{m['subject']}\t{len(m['files'])} file(s)")
+    return 0
 
 
 def _run(a) -> int:
@@ -349,7 +394,7 @@ def _run(a) -> int:
         for f in files:
             try:
                 got = _http(a.server, token, "POST", "/findings/reported",
-                            {"content_b64": base64.b64encode(f.read_bytes()).decode(), "source": a.source})
+                            {"content_b64": base64.b64encode(f.read_bytes()).decode(), "source": a.source}, timeout=240)
             except (OSError, ValueError) as e:      # one bad file must not stop the rest; the server's refusal is one too
                 print(f"{f}: NOT handed in ({e})", file=sys.stderr)
                 failed += 1
@@ -359,6 +404,8 @@ def _run(a) -> int:
                   + (f"; {got['unreadable']}" if "unreadable" in got else ""))
         print(json.dumps({"files": len(files), "matched": matched, "not_handed_in": failed}))
         return 1 if failed else 0
+    elif a.cmd == "mail":
+        return _mail(a, lambda m, p, b=None: _http(a.server, _token("LEAKTRACE_TOKEN"), m, p, b, timeout=240))
     elif a.cmd == "scan":
         from .leakwatch import http_fetch, scan_to_server
         token = _token("LEAKTRACE_ADMIN_TOKEN")

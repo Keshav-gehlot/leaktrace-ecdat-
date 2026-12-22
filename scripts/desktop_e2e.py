@@ -9,6 +9,7 @@ Everything happens in throw-away folders. On Windows the sign-in entry of the cu
 written and removed again, so do not run it where the real app is installed.
 """
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -21,19 +22,21 @@ from pathlib import Path
 TITLE = "LeakTrace Agent"
 TEXT = " ".join(f"clause {i} the supplier shall deliver item {i * 7} before week {i % 50}" for i in range(120))
 
+FIGURES = "month,amount\nJanuary,10\nFebruary,12\n"
+
 
 def ps(script: str) -> None:
     subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, timeout=60)
 
 
-def keys(*names: str, text: str = "") -> None:
-    """Send key presses (Tab, Return) or type text into the agent's window."""
+def keys(*names: str, text: str = "", title: str = TITLE) -> None:
+    """Send key presses (Tab, Return) or type text into the agent's window, or into a dialog of it."""
     if os.name == "nt":
-        send = text or "".join({"Tab": "{TAB}", "Return": "{ENTER}"}[n] for n in names)
-        ps(f"$w = New-Object -ComObject WScript.Shell; if (-not $w.AppActivate('{TITLE}')) {{ throw 'no window' }}; "
+        send = text or "".join({"Tab": "{TAB}", "shift+Tab": "+{TAB}", "Return": "{ENTER}"}[n] for n in names)
+        ps(f"$w = New-Object -ComObject WScript.Shell; if (-not $w.AppActivate('{title}')) {{ throw 'no window' }}; "
            f"Start-Sleep -Milliseconds 400; $w.SendKeys('{send}')")
         return
-    win = subprocess.run(["xdotool", "search", "--name", f"^{TITLE}$"], check=True, capture_output=True, text=True).stdout.split()[-1]
+    win = subprocess.run(["xdotool", "search", "--name", f"^{title}$"], check=True, capture_output=True, text=True).stdout.split()[-1]
     subprocess.run(["xdotool", "windowfocus", "--sync", win], check=True)
     subprocess.run(["xdotool", "type", "--delay", "4", text] if text else ["xdotool", "key", "--delay", "80", *names], check=True)
 
@@ -56,6 +59,15 @@ def wait(what: str, test, seconds: float = 60):
             return got
         time.sleep(0.5)
     raise SystemExit(f"FAIL {what}")
+
+
+def mail_from_bob(api) -> tuple[str, int]:
+    """A second person who writes to Alice before the app is started. Returns their token and the message."""
+    bob = api(f"/accounts/{api('/accounts', {'name': 'Bob'})['account_id']}/token", {})["token"]
+    api("/notice/answer", {"version": api("/notice", token=bob)["version"], "answer": "agreed"}, token=bob)
+    body = {"to": ["alice"], "subject": "Figures", "text": "Here are the figures.",
+            "files": [{"name": "figures.csv", "content_b64": base64.b64encode(FIGURES.encode()).decode()}]}
+    return bob, api("/mail", body, token=bob)["id"]
 
 
 def main() -> None:
@@ -81,20 +93,20 @@ def main() -> None:
         url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
         admin = srv.stdout.readline().split(": ", 1)[1].strip()
 
-        def api(path, body=None):
+        def api(path, body=None, token=admin):
             req = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(),
-                                         headers={"Authorization": f"Bearer {admin}"})
+                                         headers={"Authorization": f"Bearer {token}"})
             with urllib.request.urlopen(req, timeout=20) as r:
                 return json.loads(r.read())
         api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
         alice = api("/accounts", {"name": "Alice"})["account_id"]
         api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
+        bob, m = mail_from_bob(api)
         (me / "Downloads" / "copy of contract.txt").write_text("Fwd: see below\n" + TEXT, encoding="utf-8")
         (me / "Documents" / "shopping.txt").write_text("milk bread eggs " * 30, encoding="utf-8")
         got = api("/devices", {"account_id": alice, "label": "test laptop"})
         code = got.get("code", "")
         if a.plain:
-            import base64
             code = base64.urlsafe_b64encode(json.dumps({"u": [url], "t": got["token"]}).encode()).decode().rstrip("=")
 
         def events(kind):
@@ -112,12 +124,33 @@ def main() -> None:
         keys("Tab", "Return")                       # from "I do not agree" to "I am 18 or older and I agree"
         wait("the server has the agreement", lambda: [d for d in events("notice.answered") if d["answer"] == "agreed"])
         time.sleep(2)
-        keys("Return")                              # "Check now": also on battery
+        keys("Tab", "Return")                       # past "Mail" to "Check now": also on battery
         found = wait("the background process reports the copy", lambda: events("finding.device"), 90)
         if [f["path"] for f in found] != ["Downloads/copy of contract.txt"]:
             raise SystemExit(f"FAIL wrong findings: {found}")
         time.sleep(3)
         shot(a.out / "3-running.png")
+        keys("shift+Tab", "Return")                 # back to "Mail"
+        time.sleep(3)
+        shot(a.out / "3a-inbox.png")
+        keys("Return")                              # the newest message is chosen already
+        wait("the message is opened in the app", lambda: api("/mail/unread", token=got["token"])["unread"] == 0, 30)
+        time.sleep(1)
+        shot(a.out / "3b-message.png")
+        keys("Tab", "Tab", "Tab", "Tab", "Return")  # Reply, Delete, Back, the list of files, "Save the file"
+        time.sleep(3)
+        keys("Return", title="Save the file")       # the name and folder it proposes
+        wait("the attached file is saved whole", lambda: (me / "figures.csv").exists() and (me / "figures.csv").read_text() == FIGURES, 30)
+        keys("shift+Tab", "shift+Tab", "shift+Tab", "shift+Tab", "Return")      # "Reply"
+        time.sleep(1.5)
+        keys(text="Thank you")
+        shot(a.out / "3c-reply.png")
+        keys("Tab", "Return")                       # "Send"
+        back = wait("the answer arrives", lambda: api("/mail", token=bob)["messages"], 30)
+        if (back[0]["subject"], api(f"/mail/{back[0]['id']}", token=bob)["text"]) != ("Re: Figures", "Thank you"):
+            raise SystemExit(f"FAIL wrong answer: {back}")
+        time.sleep(2)
+        shot(a.out / "3d-sent.png")
         app.terminate()                             # closing the window must not stop the checks
         app.wait(20)
         (me / "Documents" / "second copy.txt").write_text(TEXT + " end", encoding="utf-8")
@@ -125,7 +158,7 @@ def main() -> None:
         wait("checks go on without the window", lambda: len(events("finding.device")) == 2, 90)
         app = subprocess.Popen(agent, env=env)
         time.sleep(8 if a.agent else 3)
-        keys("Tab", "Tab", "Tab", "Return")         # "Stop and withdraw"
+        keys("Tab", "Tab", "Tab", "Tab", "Return")  # "Stop and withdraw"
         wait("the server has the withdrawal", lambda: [d for d in events("notice.answered") if d["answer"] == "withdrawn"])
         time.sleep(3)
         shot(a.out / "4-stopped.png")
