@@ -1,0 +1,60 @@
+# Install and run LeakTrace (no Python needed)
+
+These are test builds. They are not signed by a known publisher, so Windows, macOS and Android warn
+before the first start. Use them only on your own devices or ones your organisation manages.
+
+| File | Runs on | What it is |
+|---|---|---|
+| `LeakTrace-Windows.zip` | Windows 10/11, 64-bit | `leaktrace.exe` (server and console) and `LeakTrace-Agent.exe` (device app) |
+| `LeakTrace-Android.zip` | Android 8 or newer, 64-bit | `LeakTrace-Agent.apk` (device app) |
+| `LeakTrace-Linux.zip` | Linux, 64-bit, with a desktop | the same two programs |
+| `LeakTrace-macOS.zip` | macOS on Apple silicon | the same two programs |
+
+There is no iPhone app: iOS lets no app check other apps' files in the background.
+
+## 1. Start the server (on one computer)
+1. Unpack the zip into a folder where it can stay, and double-click `leaktrace.exe`.
+   Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**.
+2. The firewall asks once. Allow **private networks**, or phones and laptops cannot connect.
+3. The console opens in the browser. Copy the admin token from the black window and sign in.
+4. Fill in **Privacy notice** first (organisation and contact). Nobody can connect before that.
+5. Add a document under **Add a document**, and a person under **People**.
+
+If you ran LeakTrace before 22 Dec 2026, the server refuses the old database, because names could
+not be erased from it. Move `%LOCALAPPDATA%\LeakTrace\leaktrace.db` away and start again.
+
+## 2. Connect a Windows computer
+1. In the console: **Devices**, choose the person, name the device, **Add device**, **Copy code**.
+   The code works like a password and is shown once.
+2. On that computer (it can be the same one), start `LeakTrace-Agent.exe` and paste the code.
+3. The terms and privacy notice opens. Nothing is checked before you choose **I am 18 or older and I agree**.
+4. It now checks Downloads, Documents, Desktop and cloud folders about every half hour, also after
+   you close the window or restart. It pauses on battery. **Check now** checks at once.
+5. To stop: open the app, **Stop and withdraw**.
+
+Do not move or delete the exe while it is active; if you moved it, open it once.
+
+## 3. Connect an Android phone
+1. The phone must be on the same Wi-Fi as the server. Copy `LeakTrace-Agent.apk` to it, open it, and
+   allow the installation.
+2. Add a device in the console. Scan the QR code with the camera or Google Lens, **copy the text**,
+   and paste it into the app.
+3. Read and answer the notice.
+4. Tap **Allow access to files** and turn on **Allow access to manage all files**. LeakTrace opens
+   only Download and Documents.
+5. It checks about once an hour, also after a restart, while the battery is not low. A note in the
+   notification area shows that it is active.
+6. To stop: open the app, **Stop and withdraw**, then uninstall it.
+
+A newer test build has a different signature: uninstall the old one first.
+
+## 4. See what was found
+The console shows findings on the person's **Timeline**, and as **Alerts** for a person with the
+role `soc`. A finding means "a matching file was seen", never "this person leaked it".
+
+## If something does not work
+- **"cannot reach the LeakTrace server"**: the server must be running, on the same network, and
+  allowed in its firewall. If the server's address changed, add the device again. Guest Wi-Fi often
+  keeps devices apart.
+- **An address other than the shown ones**: start `leaktrace.exe start --address NAME-OR-IP`.
+- **No network at all wanted**: `leaktrace.exe start --no-devices`.

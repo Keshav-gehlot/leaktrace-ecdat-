@@ -60,8 +60,6 @@ jobs:
       - run: pip wheel --no-deps access-parser==0.0.6 -w android/wheels
       - run: gradle -p android --no-daemon assembleRelease
       - run: mkdir -p release && cp android/app/build/outputs/apk/release/app-release.apk release/LeakTrace-Agent.apk
-      - uses: actions/upload-artifact@v4
-        with: {name: LeakTrace-Android, path: release/, if-no-files-found: error}
       - run: pip install -e .
       - name: Let the emulator use hardware acceleration
         run: |
@@ -78,3 +76,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: screenshots-Android, path: shots/, if-no-files-found: ignore}
+      - uses: actions/upload-artifact@v4
+        with: {name: LeakTrace-Android, path: release/, if-no-files-found: error}
+
+  # A draft release is visible only to people who can write to this repository. A program whose
+  # check failed was not uploaded, so it is not in here.
+  draft:
+    needs: [desktop, android]
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: got}
+      - run: |
+          cd got && for d in *; do (cd "$d" && zip -qr "../$d.zip" .); done && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --prerelease --title "LeakTrace test build" --notes ""
+          gh release edit test-build --draft --notes-file ../docs/INSTALL.md
+          gh release upload test-build --clobber *.zip SHA256SUMS.txt
