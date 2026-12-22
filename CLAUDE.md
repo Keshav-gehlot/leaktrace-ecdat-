@@ -25,14 +25,17 @@ project is, what is decided, what is built, what is open, and the rules.
   documents in docs/review1/). Faculty acceptance of the topic is still pending.
 - Paper target: **IEEE TIFS** (Q1, rolling; alternative IEEE TDSC). IEEE venues only.
 
-## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v3)
+## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v4, read §8 first)
 - **Part A (headline): forward non-frameability.** An accusation that verifies at time T
   implies the accused really received the leaked copy, even if every public-key primitive used
   at release is broken later. Relies only on hash collision resistance (SHA-384) and a witness
   quorum at release (n witnesses, k signatures, f Byzantine, 2k − n > f).
 - **Part B (secondary): inventory-driven, dependency-aware evidence renewal.** ECDAT's CBOM says
   which evidence depends on which algorithm; a planner re-anchors only those records under
-  SLH-DSA before each algorithm's deadline ("deadline soundness").
+  SLH-DSA before each algorithm's deadline ("deadline soundness"). The idea itself is public
+  advice and is **not claimed**; the mechanism, its proof and measurements are. For our own
+  receipts a planner that skips the scan does equally well once it has a fixed table of the
+  primitives inside each scheme (NOVELTY.md §8.2).
 - **Not novel (cite, don't claim):** proof-gated key release (Ryan 2017; Li et al. TIFS 2024),
   ledger watermark commitments (Frattolillo; Chen 2026), asymmetric Tardos fingerprinting
   (Charpentier 2011; Kiayias 2015; Bianchi–Piva 2014), PQ receipts/logs, long-term
@@ -40,7 +43,8 @@ project is, what is decided, what is built, what is open, and the rules.
 - **Kill criterion:** a paper that already defines accusation soundness after a later break of
   the public-key primitives. A search never proves novelty: always say "candidate".
 - Closest work still to read in full: Kiayias 2015, Chen 2026, Wathīqa -02, Li et al. 2024,
-  Dilly & Martina SBSeg 2026 (part B), Bianchi–Piva–Shullani 2015, Rial et al. 2010.
+  Dilly & Martina SBSeg 2026 (part B), Rial et al. 2010, LIME (Backes et al. TDSC 2015),
+  "Cryptographic Migration with Implicit Dependencies" (ACM 2026).
 
 ## 4. Decisions (do not change without asking Keshav)
 - **Cryptography = NIST category 5:** ML-DSA-87 signatures, ML-KEM-1024 key wrap
@@ -71,21 +75,22 @@ project is, what is decided, what is built, what is open, and the rules.
 | File | What it does |
 |---|---|
 | `leaktrace/merkle.py` | RFC 9162 Merkle log, inclusion + consistency proofs, SHA-384 default (SHA-256 selectable) |
-| `leaktrace/receipts.py` | per-session signed release receipts in the log; `verify_logged` |
+| `leaktrace/receipts.py` | per-session signed release receipts in the log; `verify_logged`; optional acknowledgement signed by the recipient (`acknowledge`, `verify_acknowledged`). Without it a receipt is no evidence about a person |
 | `leaktrace/witness.py` | signed tree heads, k-of-n witness cosigning, refuses rollback and forks, keeps equivocation evidence |
-| `leaktrace/gate.py` | key-release gate: receipt signature, known document, witnessed head, index in tree, inclusion proof; wraps the key to the recipient with ML-KEM |
+| `leaktrace/gate.py` | key-release gate: receipt signature, known document, witnessed head, index in tree, inclusion proof, recipient acknowledgement; wraps the key with ML-KEM only to the key the recipient named |
 | `leaktrace/pqcore.py` | ML-DSA, ML-KEM, SLH-DSA, HKDF, AES-GCM wrappers + ACVP vectors |
-| `leaktrace/renewal.py` | inventory-driven renewal planner + deadline-soundness verifier; synthetic experiment |
-| `leaktrace/inventory.py` | evidence-dependency map: CBOM component refs of each evidence record; refuses unmapped algorithms |
+| `leaktrace/renewal.py` | renewal planner + deadline-soundness verifier; dependencies hashed into the chain and compared with the record's own; synthetic experiments |
+| `leaktrace/inventory.py` | evidence-dependency map: `depends_on(record)`, CBOM refs including primitives inside a scheme, effective deadlines; refuses unmapped algorithms |
 | `leaktrace/anchor.py` | hash chain over tree heads + pins from before a break (W3); backdated re-signed records refused |
-| `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; no codeword binding yet |
+| `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; codeword must match what the recipient signed; computed bound on naming an innocent; segments from several dealers |
+| `leaktrace/embedding.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5): not adopted, not reviewed, no watermark |
 | `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams), public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
 | `leaktrace/console.html` | web console served at `/` by central.py (admin, person, SOC, receipt check) |
 | `leaktrace/cli.py` | `leaktrace` command; `leaktrace start` = server + console in one step; `scripts/build_windows.ps1` builds release/leaktrace.exe |
 | `leaktrace/testmark.py` | TEST-ONLY per-person invisible mark |
-| `leaktrace/demo.py` | Review 1 demo: release → log → witnesses → key release, 7 refused attacks, ECDAT self-scan |
+| `leaktrace/demo.py` | Review 1 demo: release → log → witnesses → key release, 9 refused attacks, ECDAT self-scan |
 | `ecdat/` | source scanner (Python, C/C++, Java, Go), seeded ground truth, signed CycloneDX 1.6 CBOM |
 
 Central server roles: **admin** (env `LEAKTRACE_ADMIN_TOKEN`) manages accounts, devices,
@@ -98,7 +103,7 @@ for agents. API list: docstring at the top of `central.py`.
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (257 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (318 on 22 Dec 2026)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -113,7 +118,8 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 (command in AUTOPILOT.md / the nightly-run notes).
 
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)
-- **Research (blocks the watermark):** choose the client-side embedding protocol; design the
+- **Research (blocks the watermark):** choose the client-side embedding protocol (direction 5 is written and prototyped; it needs
+  thousands of readable blocks per document, so measure capacity first); design the
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal
@@ -121,8 +127,8 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
 - **Product:** Android work-profile agent; key store instead of seed files; key request and
   inventory screens in the console; mail/Drive DLP adapter (US-21).
-- **Paper:** draft is 5 pages full / 5 condensed, Section III drafted, proof pending, no
-  experiments; readiness "draft".
+- **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
+  (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".
 - **Blocked on Keshav:** faculty acceptance; an applied cryptographer to review the
   non-frameability proof; Android build + test phone for the mobile agent.
 

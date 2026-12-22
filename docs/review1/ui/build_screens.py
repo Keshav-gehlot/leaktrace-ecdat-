@@ -88,7 +88,7 @@ time      2027-01-09 05:30 IST<br>log index 3 · tree size 4<br>key ID    9f2c�
 <div class="row"><div class="box"><div class="lbl">Evidence</div><div class="fld">Receipt ✓ loaded</div><div class="fld">Witnessed tree head ✓ fetched</div>
 <div class="fld">Inclusion proof ✓ fetched</div><span class="btn p">Request key</span></div>
 <div class="box chk"><div class="lbl">Gate decision</div><div>1 Receipt signature ✓</div><div>2 Known document ✓</div><div>3 Witness quorum ✓</div>
-<div>4 Index inside tree ✓</div><div>5 Inclusion proof ✓</div><div style="border:0;padding-top:10px"><b>Key released</b> · document decrypted</div></div></div>
+<div>4 Index inside tree ✓</div><div>5 Inclusion proof ✓</div><div>6 Recipient signed this release ✓</div><div style="border:0;padding-top:10px"><b>Key released</b> · document decrypted</div></div></div>
 <div class="box" style="font-size:12px"><b>Refused example:</b> “tree head is not witnessed by a quorum” (1 of 2 cosignatures). The console shows the first failed check, as gate.GateRefused.reason does.</div>"""),
     "06_wf_inventory": wf("Screen 6 (wireframe, Sprint 2): cryptographic inventory from the signed CBOM. US-07, US-08", "Crypto inventory (ECDAT)", """
 <h2>Crypto inventory</h2><div class="sub">CycloneDX 1.6 CBOM · signature ✓ verified · scanned 20 Dec 2026</div>

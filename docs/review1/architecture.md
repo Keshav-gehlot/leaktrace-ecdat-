@@ -18,7 +18,7 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | Transparency log | Append-only Merkle tree (RFC 9162) with inclusion and consistency proofs | Built (`merkle.py`) |
 | Log operator | Signs tree heads (size, root, time) | Built (`witness.py`) |
 | Witnesses | Cosign a tree head only if it extends the last head they cosigned; refuse rollback and fork; keep equivocation evidence | Built (`witness.py`) |
-| Key-release gate | Releases a document key only if five checks pass; names the failed check otherwise | Built (`gate.py`) |
+| Key-release gate | Releases a document key only if six checks pass; names the failed check otherwise | Built (`gate.py`) |
 | ECDAT scanner | Finds algorithm use in Python, C/C++, Java and Go source, skipping comments and docstrings | Built (`ecdat/scan.py`, `rules.py`) |
 | CBOM writer | CycloneDX 1.6 CBOM, validated against the official schema, with a detached signature | Built (`ecdat/cbom.py`) |
 | pqcore | ML-DSA-87 signatures, ML-KEM-1024 key wrapping, SLH-DSA-SHA2-256s renewal, HKDF-SHA-256 | Sprint 2 |
@@ -82,7 +82,7 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 257 tests
+pytest -q                                   # 318 tests
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)

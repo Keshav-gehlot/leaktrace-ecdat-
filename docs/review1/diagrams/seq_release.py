@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 actors = ["Document owner\n(distributor)", "Transparency\nlog", "Log operator", "Witnesses\n(k of n)", "Key-release\ngate", "Recipient"]
 msgs = [  # (from, to, text, style)
     (0, 4, "1. register document key (AES-256-GCM)", "-"),
-    (0, 1, "2. append signed receipt (doc, session, time, index)", "-"),
+    (0, 1, "2. append receipt signed by recipient and distributor", "-"),
     (1, 0, "3. log index", "--"),
     (0, 5, "4. receipt + ciphertext", "-"),
     (2, 1, "5. read size and root", "-"),
@@ -16,7 +16,7 @@ msgs = [  # (from, to, text, style)
     (5, 1, "9. request inclusion proof for index", "-"),
     (1, 5, "10. inclusion proof", "--"),
     (5, 4, "11. ReleaseRequest(receipt, head, cosignatures, proof)", "-"),
-    (4, 4, "12. five checks (see gate decision diagram)", "self"),
+    (4, 4, "12. six checks (see gate decision diagram)", "self"),
     (4, 5, "13. document key, or GateRefused(reason)", "--"),
     (5, 5, "14. decrypt document", "self"),
 ]

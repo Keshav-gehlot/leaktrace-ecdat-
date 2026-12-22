@@ -28,13 +28,13 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-06 | The log operator shall sign tree heads containing size, root and time. | US-04 | US-04 AC1–3 | Done |
 | FR-07 | A witness shall cosign a tree head only after verifying the operator signature and consistency with the last head it cosigned; it shall refuse rollbacks and forks and keep conflicting heads as evidence. | US-05 | US-05 AC1–3 | Done |
 | FR-08 | The system shall accept a tree head as witnessed only with at least k distinct, known, valid cosignatures. | US-05, US-06 | US-05 AC4–5; US-06 AC4 | Done |
-| FR-09 | The gate shall release a document key only if the receipt signature verifies, the document is known, the tree head is witnessed, the receipt index is inside the tree and the inclusion proof verifies. | US-06 | US-06 AC1–6 | Done |
+| FR-09 | The gate shall release a document key only if the receipt signature verifies, the document is known, the tree head is witnessed, the receipt index is inside the tree, the inclusion proof verifies and, for a wrapped key, the recipient acknowledged this release and named the delivery key. | US-06 | US-06 AC1–6 | Done |
 | FR-10 | The gate shall report the first failed check by name. | US-06 | US-06 AC7 | Done |
 | FR-11 | ECDAT shall scan Python, C/C++, Java and Go source and report file, line and algorithm for each use, ignoring comments and Python docstrings. | US-07 | US-07 AC1–3 | Done |
 | FR-12 | ECDAT shall classify each algorithm as quantum-vulnerable, classically broken or ok, with its primitive and NIST category where known. | US-07 | US-07 AC4 | Done |
 | FR-13 | ECDAT shall compute precision and recall against a ground-truth list. | US-07 | US-07 AC5 | Done |
 | FR-14 | ECDAT shall write a CycloneDX 1.6 CBOM with one component per algorithm and every occurrence as evidence, and sign it. | US-08 | US-08 AC1–5 | Done |
-| FR-15 | One command shall demonstrate the full flow, seven refused attacks and a self-scan. | US-09 | US-09 AC1–4 | Done |
+| FR-15 | One command shall demonstrate the full flow, nine refused attacks and a self-scan. | US-09 | US-09 AC1–4 | Done |
 | FR-16 | Receipts, tree heads and cosignatures shall use ML-DSA-87; released keys shall be wrapped with ML-KEM-1024 (NIST category 5). | US-10, US-11 | US-10 AC1–3 | Done (20 Dec 2026, 4e377bc) |
 | FR-17 | Log, witness and gate shall persist state and expose an HTTP API. | US-12 | — | Sprint 2 |
 | FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | — | Sprint 2 |

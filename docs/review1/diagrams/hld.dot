@@ -15,7 +15,7 @@ digraph HLD {
     log  [label="Transparency log\nRFC 9162 Merkle tree\ninclusion + consistency proofs", fillcolor="#dbeaf5"];
     sth  [label="Log operator\nsigned tree heads", fillcolor="#dbeaf5"];
     wit  [label="Witnesses (n)\ncosign if consistent\nquorum k of n", fillcolor="#dbeaf5"];
-    gate [label="Key-release gate\n5 checks, named refusals", fillcolor="#dbeaf5"];
+    gate [label="Key-release gate\n6 checks, named refusals", fillcolor="#dbeaf5"];
     pq   [label="pqcore\nML-DSA-65, ML-KEM-768,\nHKDF", fillcolor="#ffffff", style="rounded,dashed"];
     wm   [label="Receipt-bound watermark\nTardos + ECC", fillcolor="#ffffff", style="rounded,dashed"];
     ren  [label="Evidence renewal\nSLH-DSA + anchoring", fillcolor="#ffffff", style="rounded,dashed"];
