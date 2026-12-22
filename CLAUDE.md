@@ -73,6 +73,8 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/merkle.py` | RFC 9162 Merkle log, inclusion + consistency proofs, SHA-384 default (SHA-256 selectable) |
 | `leaktrace/receipts.py` | per-session signed release receipts in the log; `verify_logged` |
 | `leaktrace/witness.py` | signed tree heads, k-of-n witness cosigning, refuses rollback and forks, keeps equivocation evidence |
+| `leaktrace/witness_state.py` | witness memory across runs: pinned log key, last head, fork evidence; saved before a cosignature leaves |
+| `leaktrace/keystore.py` | key files, encrypted when `LEAKTRACE_KEY_PASSPHRASE` is set; `leaktrace protect-keys` converts a folder |
 | `leaktrace/gate.py` | key-release gate: receipt signature, known document, witnessed head, index in tree, inclusion proof; wraps the key to the recipient with ML-KEM |
 | `leaktrace/pqcore.py` | ML-DSA, ML-KEM, SLH-DSA, HKDF, AES-GCM wrappers + ACVP vectors |
 | `leaktrace/renewal.py` | inventory-driven renewal planner + deadline-soundness verifier; synthetic experiment |
@@ -98,7 +100,7 @@ for agents. API list: docstring at the top of `central.py`.
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (257 on 22 Dec 2026)
+python -m pytest -q            :: all tests must pass (273 on 23 Dec 2026)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -119,7 +121,7 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 - **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal
   records and anchor pins stored by the central server and witnesses; real NIST IR 8547
   deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
-- **Product:** Android work-profile agent; key store instead of seed files; key request and
+- **Product:** Android work-profile agent; HSM/KMS option for the key store; key request and
   inventory screens in the console; mail/Drive DLP adapter (US-21).
 - **Paper:** draft is 5 pages full / 5 condensed, Section III drafted, proof pending, no
   experiments; readiness "draft".

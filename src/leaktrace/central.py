@@ -87,6 +87,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import testmark
 from .gate import ReleaseRequest
+from .keystore import seed as _seed
 from .leakwatch import Index
 from .merkle import MerkleLog, verify_inclusion
 from .receipts import KEY_ID_LEN, Receipt, issue, key_id, verify_signature
@@ -895,19 +896,6 @@ def cosign_remote(server: str, witness, http) -> dict:
     return http("POST", "/log/cosign", {"tree_size": sth.tree_size, "cosignature": cosig_json(c)})
 
 
-def _seed(folder: Path, name: str) -> bytes:
-    """32-byte ML-DSA seed, created once and kept owner-only.
-    ponytail: a file for the pilot; use an HSM or KMS before production."""
-    import os
-    folder.mkdir(mode=0o700, exist_ok=True)
-    f = folder / f"{name}.seed"
-    if not f.exists():
-        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)  # binary: no CRLF on Windows
-        with os.fdopen(fd, "wb") as out:
-            out.write(secrets.token_bytes(32))
-    return f.read_bytes()
-
-
 def central_from_folder(db: str, keys: Path) -> Central:
     """The server object with its signing and master keys from a key folder."""
     import os
@@ -928,7 +916,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8750)
     ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
-    ap.add_argument("--keys", default="leaktrace-keys", help="folder for the signing-key seeds (created 0700)")
+    ap.add_argument("--keys", default="leaktrace-keys", help="folder for the signing-key seeds (created 0700; encrypted when LEAKTRACE_KEY_PASSPHRASE is set)")
     a = ap.parse_args(argv)
     token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
     central = central_from_folder(a.db, Path(a.keys))

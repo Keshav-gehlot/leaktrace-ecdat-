@@ -34,7 +34,9 @@ Windows folder names ignore case, so `leaktrace-ecdat` would clash with an exist
 leaktrace start          # server + web console on 127.0.0.1; prints the admin token, opens the browser
 ```
 Keys, admin token and database go to `%LOCALAPPDATA%\LeakTrace` (`--home DIR` to change). The folder holds
-private keys: do not share or commit it. Then `leaktrace cosign --server http://127.0.0.1:8750 --register`
+private keys: do not share or commit it. To encrypt them, stop the server, then
+`set LEAKTRACE_KEY_PASSPHRASE=<12 or more characters>` and
+`leaktrace protect-keys --keys "%LOCALAPPDATA%\LeakTrace\leaktrace-keys"`; set it again before each start. Then `leaktrace cosign --server http://127.0.0.1:8750 --register`
 (with `LEAKTRACE_ADMIN_TOKEN` set) adds a witness, so the third line of the receipt check passes.
 
 If you moved the project folder and see `No module named 'leaktrace'`, the virtual environment still points

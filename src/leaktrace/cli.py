@@ -6,13 +6,14 @@
     leaktrace trust   --server URL --out trust.json    pin the public keys once (distributor, log, witnesses)
     leaktrace release --server URL --doc D --account N [--session S] [--out receipt.json]
     leaktrace cosign  --server URL --keys DIR --name w1 [--register]
+    leaktrace protect-keys --keys DIR                   encrypt the key files under a passphrase
     leaktrace request --server URL --index N --out request.json
     leaktrace verify  --trust trust.json --request request.json --k K
     leaktrace open    --server URL --doc D --out FILE   a person opens a file their role allows
     leaktrace scan    --server URL --urls urls.txt      LeakWatch public scan
 
 Tokens come from the environment, never from flags (flags end up in shell history):
-LEAKTRACE_ADMIN_TOKEN for release, request, cosign --register and scan; LEAKTRACE_TOKEN (a
+LEAKTRACE_KEY_PASSPHRASE for encrypted key files; LEAKTRACE_ADMIN_TOKEN for release, request, cosign --register and scan; LEAKTRACE_TOKEN (a
 person's own key) for open. `verify` needs no server and no token: it checks a release with
 the keys pinned by `trust`, so a server that later swaps its keys cannot pass it.
 """
@@ -130,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keys", default="leaktrace-witness")
     p.add_argument("--name", default="w1")
     p.add_argument("--register", action="store_true", help="register this witness first (admin token)")
+    p = sub.add_parser("protect-keys", help="encrypt the key files in a folder (LEAKTRACE_KEY_PASSPHRASE)")
+    p.add_argument("--keys", required=True)
     p = sub.add_parser("request", help="fetch the key-release gate inputs for one release")
     p.add_argument("--server", required=True)
     p.add_argument("--index", type=int, required=True)
@@ -177,20 +180,24 @@ def _run(a) -> int:
             _write(a.out, got["receipt"])
         print(json.dumps({"log_index": got["log_index"]}))
     elif a.cmd == "cosign":
-        from .central import sth_json
         from .pqcore import MLDSASigner
-        from .witness import Witness
+        from .witness_state import open_witness
         signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
         admin = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
         http = lambda m, p, b: _http(a.server, admin, m, p, b)
         if a.register:
             http("POST", "/witnesses", {"alg": signer.alg, "public_key": signer.public_key().hex(), "label": a.name})
-        w = Witness(signer, bytes.fromhex(http("GET", "/log/key", None)["public_key"]))
-        state = Path(a.keys) / f"{a.name}.head.json"
-        if state.exists():   # the last head this witness cosigned: refuses rollbacks across runs
-            w.latest = sth_from(json.loads(state.read_text(encoding="utf-8")))
-        print(json.dumps(cosign_remote(a.server, w, http)))
-        _write(str(state), sth_json(w.latest))
+        w = open_witness(Path(a.keys), a.name, signer, http("GET", "/log/key", None))
+        try:
+            print(json.dumps(cosign_remote(a.server, w, http)))
+        finally:
+            if w.evidence:
+                print(f"WARNING: this log has shown two histories; both signed heads are kept in "
+                      f"{Path(a.keys) / (a.name + '.state.json')}", file=sys.stderr)
+    elif a.cmd == "protect-keys":
+        from .keystore import protect
+        done = protect(Path(a.keys))
+        print(f"encrypted: {', '.join(done)}" if done else "no plain key files left")
     elif a.cmd == "request":
         _write(a.out, _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), "GET", f"/releases/{a.index}/request"))
         print(f"wrote {a.out}")
