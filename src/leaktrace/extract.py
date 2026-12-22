@@ -9,8 +9,9 @@ workbook, the same rows in Access and a CSV export give nearly the same text. le
 tabs to recognise rows whose columns were moved or removed. A PDF has no cells: there a wide gap in
 a line counts as one. Old PowerPoint files (.ppt) give each cell as a line of its own.
 
-Not read, and reported as `Unreadable`: password-protected files, .xlsb, archives, pictures. A
-scanned PDF gives no text, because there is no OCR here.
+Not read, and reported as `Unreadable`: password-protected files, .xlsb and archives. Pictures and
+scanned PDFs are read only with `ocr=True` and Tesseract installed (ocr.py); a scanned PDF gives no
+text otherwise.
 
 The input may be hostile. XML is split into tags in one pass, so no entity is expanded and the time
 grows with the size of the file; what a zip may unpack to and the text returned are both capped; any
@@ -30,6 +31,8 @@ import zipfile
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 
+from . import ocr as pictures
+
 LIMIT = 2 * 1024 * 1024    # characters of text returned, about 700 pages
 UNPACKED = 64 * 1024 * 1024   # bytes read out of one zip
 TYPES = {".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".eml", ".html", ".htm", ".rtf", ".pdf",
@@ -41,12 +44,21 @@ class Unreadable(ValueError):
     """The text of this file cannot be read; the message says why."""
 
 
-def text_of(data: bytes, limit: int = LIMIT) -> str:
+def text_of(data: bytes, limit: int = LIMIT, ocr: bool = False) -> str:
     try:
+        if pictures.is_picture(data):
+            if not ocr:
+                raise Unreadable("a picture")
+            return pictures.read(data)[:limit]
         reader = _reader(data)
-        return _join(reader(data, limit), limit)
+        text = _join(reader(data, limit), limit)
+        if ocr and reader is _pdf and not text.strip() and pictures.program():
+            text = pictures.read_pdf(data)[:limit]
+        return text
     except Unreadable:
         raise
+    except pictures.NotRead as e:
+        raise Unreadable(str(e)) from e
     except ImportError as e:
         raise Unreadable(f'the Python package {e.name} is missing: run pip install -e "."') from e
     except Exception as e:   # parsers for hostile input: whatever they raise, the file was not read

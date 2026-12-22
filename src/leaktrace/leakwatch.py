@@ -197,10 +197,10 @@ Fetch = Callable[[str], tuple[int, bytes | str]]
 
 
 def _read(body: bytes | str) -> tuple[bytes, str]:
-    """What was fetched, and its text; no text if it is a picture, an archive or protected."""
+    """What was fetched, and its text; no text if it is an archive or protected, or a picture without OCR here."""
     raw = body.encode() if isinstance(body, str) else body
     try:
-        return raw, text_of(raw)
+        return raw, text_of(raw, ocr=True)
     except Unreadable:
         return raw, ""
 

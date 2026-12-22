@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
       - run: pip install -e ".[dev]"
       - run: pytest -q
   postgres:
@@ -31,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev,postgres]"
-      - run: pytest -q tests/test_central.py
+      - run: pytest -q tests/test_central.py tests/test_signed_open.py tests/test_evidence.py
         env:
           LEAKTRACE_TEST_PG: postgresql://postgres@localhost:5432/postgres
   windows:

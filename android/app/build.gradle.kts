@@ -7,7 +7,7 @@ plugins {
 val shared = layout.buildDirectory.dir("shared").get().asFile
 copy {
     from("../../src/leaktrace") {
-        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "privacy.py")
+        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py")
     }
     into(File(shared, "leaktrace"))
 }

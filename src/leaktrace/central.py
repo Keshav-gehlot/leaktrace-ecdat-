@@ -430,7 +430,7 @@ class Central:
         note = ""
         if not text:
             try:
-                text = text_of(content)
+                text = text_of(content, ocr=True)
             except Unreadable as e:   # still shared and logged
                 note = str(e)
         ix = Index()
@@ -857,7 +857,7 @@ class Central:
         matches and, when the file could not be read, why."""
         why, hits = "", []
         try:
-            hits = Index.load(self.prints()).match(text_of(content))
+            hits = Index.load(self.prints()).match(text_of(content, ocr=True))
         except Unreadable as e:
             why = str(e)
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
