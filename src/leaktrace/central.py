@@ -916,7 +916,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8750)
     ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
-    ap.add_argument("--keys", default="leaktrace-keys", help="folder for the signing-key seeds (created 0700; encrypted when LEAKTRACE_KEY_PASSPHRASE is set)")
+    ap.add_argument("--keys", default="leaktrace-keys", help="folder for the signing-key seeds (created 0700)")
     a = ap.parse_args(argv)
     token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
     central = central_from_folder(a.db, Path(a.keys))

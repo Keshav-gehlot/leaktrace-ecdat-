@@ -13,7 +13,7 @@
     leaktrace scan    --server URL --urls urls.txt      LeakWatch public scan
 
 Tokens come from the environment, never from flags (flags end up in shell history):
-LEAKTRACE_KEY_PASSPHRASE for encrypted key files; LEAKTRACE_ADMIN_TOKEN for release, request, cosign --register and scan; LEAKTRACE_TOKEN (a
+LEAKTRACE_ADMIN_TOKEN for release, request, cosign --register and scan; LEAKTRACE_TOKEN (a
 person's own key) for open. `verify` needs no server and no token: it checks a release with
 the keys pinned by `trust`, so a server that later swaps its keys cannot pass it.
 """
