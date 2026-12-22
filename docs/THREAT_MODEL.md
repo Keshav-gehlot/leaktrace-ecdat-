@@ -42,6 +42,9 @@ The verifier accepts old evidence only through hashes: receipt → log leaf → 
 ## Accusations
 Bias vector and threshold are fixed in the log before release (`accusation.py`). An accusation also needs a receipt that the recipient signed with a key enrolled outside the distributor's control, and codeword segments that match what the recipient signed. Receipts from the central server carry no recipient signature and cannot be used to accuse. Attribution is statistical: the answer is "guilty" or "inconclusive" under a stated model, never proof that a person acted. The chance of naming an innocent recipient is bounded, not measured: `accusation.false_accusation_bound` computes an upper bound from the committed parameters, and `judge` refuses parameters above the agreed rate. It assumes the leaked copy was made without knowledge of that recipient's codeword.
 
+## Fingerprints on devices
+Fingerprints hold no text, but whoever has them can test guesses. The pairs that recognise a changed table are the stronger case: on the test table, knowing a customer confirmed the quantity in the same row in 20 of 20 rows. A device therefore gets pairs only for documents its person may open or was given (`Central.prints`). The text fingerprints, which every device gets, confirm a value next to a known one more weakly (13 of 41 rows). Do not register a document whose single values must stay secret even from staff who already know the rest of the row.
+
 ## Out of scope
 A compromised recipient device; an operator who withholds entries (delays evidence, cannot fork it); watermark robustness; reading encrypted chats or personal mail.
 

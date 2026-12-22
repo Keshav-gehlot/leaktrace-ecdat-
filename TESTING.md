@@ -131,11 +131,16 @@ What is recognised, and what is not:
 | Copy | Recognised? |
 |---|---|
 | Same content saved in another of these formats | yes, including the old `.doc`, `.ppt`, `.xls` and `.mdb` |
-| Table with dates or numbers written another way (29/03/2026, 1,234.50) | weaker: 0.56 to 0.62 on the test table, 0.5 is needed |
-| Table with columns removed or moved | **no**: 0.42 and 0.22 on the test table |
+| Table with columns removed or moved, or rows sorted | yes, when at least two columns are left: 0.94 to 1.00 on the test table, 0.5 is needed |
+| Table with dates or numbers written another way (29/03/2026, 1,234.50) | weaker: 0.67 on the test table |
+| One column of a table alone | no |
+| Table in an old PowerPoint file (`.ppt`) with columns changed | no: the file does not say which cells share a row |
 | Scanned pages, photos, screenshots, text drawn as shapes, numbers inside charts | no, there is no OCR |
 | Password-protected files, archives, `.xlsb`, PowerPoint 95 and older | no; the console and the log say why |
 | Word 95 files in a non-Western alphabet | no, and there is no warning |
+
+A match is a lead, not proof. A different table can match too when only common columns are left: customer and
+item alone matched another order list of 300 rows about the same customers (0.83).
 
 The test-only mark goes into plain text files only. Office and PDF files are handed out byte for byte, so
 opening one is logged but a copy of it cannot be tied to a person.

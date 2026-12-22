@@ -4,9 +4,10 @@ Reads PDF, Word (.docx, .doc), PowerPoint (.pptx, .ppt), Excel (.xlsx, .xls), Ac
 .mdb), OpenDocument (.odt, .ods, .odp), RTF, HTML and plain text (CSV, JSON, Markdown and so on).
 The type comes from the file's content, never its name: a copy may have been renamed.
 
-Tables are read row by row, with plain numbers and dates as 2026-12-22, so a workbook, the same rows
-in Access and a CSV export give nearly the same text. An export that writes dates or numbers another
-way, or sorts or drops columns, matches less well.
+Tables are read row by row, a tab after each cell, with plain numbers and dates as 2026-12-22, so a
+workbook, the same rows in Access and a CSV export give nearly the same text. leakwatch.py uses the
+tabs to recognise rows whose columns were moved or removed. A PDF has no cells: there a wide gap in
+a line counts as one. Old PowerPoint files (.ppt) give each cell as a line of its own.
 
 Not read, and reported as `Unreadable`: password-protected files, .xlsb, archives, pictures. A
 scanned PDF gives no text, because there is no OCR here.
@@ -84,11 +85,15 @@ def _reader(data: bytes):
 def _join(parts: Iterable[str], limit: int) -> str:
     out, size = [], 0
     for p in parts:
-        out.append(p)
-        size += len(p) + 1
+        out.append(p if p.endswith("\t") else p + "\n")      # a cell is followed by the rest of its row
+        size += len(out[-1])
         if size >= limit:
             break
-    return "\n".join(out)[:limit]
+    return "".join(out)[:limit].replace("\t\n", "\n").rstrip("\t\n")
+
+
+def _cell(text) -> str:
+    return " ".join(str(text).split()) + "\t"
 
 
 def _plain(data: bytes) -> str:
@@ -125,14 +130,26 @@ def _tags(xml: str) -> Iterator[tuple[str, str]]:
 
 def _html(data: bytes, limit: int) -> Iterator[str]:
     first, *others = _plain(data).split("<!--")
-    hidden = False
+    hidden, cell = False, None
     for name, text in _tags(first + "".join(x.partition("-->")[2] for x in others)):
-        if name.lower() in ("script", "style"):
+        name = name.lower()
+        if name in ("script", "style"):
             hidden = True
-        elif name.lower() in ("/script", "/style"):
+        elif name in ("/script", "/style"):
             hidden = False
+        elif name in ("td", "th", "/td", "/th", "tr", "/tr", "/table"):      # </td> and </tr> may be left out
+            if cell is not None:
+                yield _cell("".join(cell))
+            cell = [] if name in ("td", "th") else None
+            if name in ("tr", "/tr", "/table"):
+                yield ""
         elif not name and not hidden:
-            yield html.unescape(text)
+            if cell is None:
+                yield html.unescape(text)
+            else:
+                cell.append(html.unescape(text) + " ")
+    if cell:
+        yield "".join(cell)
 
 
 def _number(v: str | float) -> str:
@@ -160,8 +177,8 @@ def _date(serial: str | float) -> str:
 # --- zip containers: Office since 2007, OpenDocument ---
 
 def _runs(xml: str, end: str = "/p") -> Iterator[str]:
-    """The text in <t> elements, in one piece for each `end` tag."""
-    out, inside, ruby = [], False, False
+    """The text in <t> elements, in one piece for each `end` tag; table cells and rows as in a sheet."""
+    out, inside, ruby, cells = [], False, False, 0
     for name, value in _tags(xml):
         if not name:
             if inside and not ruby:
@@ -170,7 +187,14 @@ def _runs(xml: str, end: str = "/p") -> Iterator[str]:
             inside = name == "t"
         elif name in ("rPh", "/rPh"):            # how to pronounce the text beside it
             ruby = name == "rPh"
-        elif name == end:
+        elif name == "tc":
+            cells += 1
+        elif name == "/tc":
+            yield _cell("".join(out))
+            out, cells = [], max(0, cells - 1)
+        elif name == "/tr":
+            yield ""
+        elif name == end and not cells:
             yield "".join(out)
             out = []
         elif name in ("tab", "br", "cr", "/p"):
@@ -208,15 +232,17 @@ def _sheet(xml: str, strings: list[str], dates: set[int], first_day: int) -> Ite
             inside = name in ("v", "t")
         elif name == "/c" and cell:
             if kind == "s":
-                yield strings[int(cell)] if int(cell) < len(strings) else ""
+                yield _cell(strings[int(cell)] if int(cell) < len(strings) else "")
             elif kind == "n":
-                yield _date(float(cell) + first_day) if is_date else _number(cell)
+                yield _cell(_date(float(cell) + first_day) if is_date else _number(cell))
             else:
-                yield html.unescape(cell)
+                yield _cell(html.unescape(cell))
+        elif name == "/row":
+            yield ""
 
 
 def _open_document(xml: str) -> Iterator[str]:
-    out, body, skip = [], False, False
+    out, body, skip, cells = [], False, False, 0
     for name, value in _tags(xml):
         if name == "body":
             body = True
@@ -226,13 +252,19 @@ def _open_document(xml: str) -> Iterator[str]:
             if not skip:
                 out.append(html.unescape(value))
         elif name == "table-cell":
+            cells += 1
             if found := re.search(r'\boffice:(?:date-)?value="([^"]*)"', value):
                 skip = True                      # the number or date itself, not the way it is shown
-                yield _number(found[1])
-        elif name in ("/p", "/h", "/table-cell"):
+                out.append(_number(found[1]))
+        elif name == "/table-cell":
+            yield _cell("".join(out))
+            out, skip, cells = [], False, max(0, cells - 1)
+        elif name == "/table-row":
+            yield ""
+        elif name in ("/p", "/h") and not cells:
             yield "".join(out)
-            out, skip = [], skip and name != "/table-cell"
-        elif name in ("tab", "s", "line-break"):
+            out = []
+        elif name in ("tab", "s", "line-break", "/p", "/h"):
             out.append(" ")
 
 
@@ -328,6 +360,7 @@ def _doc(ole, limit: int) -> str:
                 break
         text = "".join(out)
     text = re.sub("\x13[^\x13\x14\x15]*\x14?", "", text)      # field codes; their results stay
+    text = text.replace("\x07\x07", "\n").replace("\x07", "\t").replace("\r", "\n")   # end of a row, a cell, a paragraph
     return re.sub("[\x00-\x08\x0b-\x1f]", " ", text)
 
 
@@ -359,7 +392,8 @@ def _xls(data: bytes) -> Iterator[str]:
     shown = {xlrd.XL_CELL_NUMBER: _number, xlrd.XL_CELL_DATE: lambda v: _date(v + 1462 * book.datemode)}
     for sheet in book.sheets():
         for row in range(sheet.nrows):
-            yield " ".join(shown.get(c.ctype, str)(c.value) for c in sheet.row(row) if c.ctype != xlrd.XL_CELL_ERROR)
+            yield from (_cell(shown.get(c.ctype, str)(c.value)) for c in sheet.row(row) if c.ctype != xlrd.XL_CELL_ERROR)
+            yield ""
 
 
 # --- the rest ---
@@ -393,8 +427,9 @@ def _access(data: bytes, limit: int) -> Iterator[str]:
         rows = table.parse()
         columns = [rows.get(c.col_name_str, ()) for _, c in sorted(table.columns.items())]
         for row in itertools.zip_longest(*columns):
-            yield " ".join(_number(v) if isinstance(v, float) else _day(v) for v in row
-                           if v is not None and not isinstance(v, bytes))
+            yield from (_cell(_number(v) if isinstance(v, float) else _day(v)) for v in row
+                        if v is not None and not isinstance(v, bytes))
+            yield ""
 
 
 def _pdf(data: bytes, limit: int) -> Iterator[str]:
@@ -404,7 +439,17 @@ def _pdf(data: bytes, limit: int) -> Iterator[str]:
     if pdf.is_encrypted and not pdf.decrypt(""):
         raise Unreadable("password-protected")
     for p in pdf.pages:
-        yield p.extract_text()
+        yield _with_columns(p, p.extract_text())
+
+
+def _with_columns(page, text: str) -> str:
+    """The same lines, with a tab where the page leaves a gap of two or more spaces."""
+    try:
+        shown = page.extract_text(extraction_mode="layout")
+    except Exception:  # noqa: BLE001 (this only adds the columns; the text itself is already read)
+        return text
+    rows = {"".join(s.split()): s.strip() for s in shown.splitlines() if "  " in s.strip()}
+    return "\n".join(re.sub(" {2,}", "\t", rows.get("".join(s.split()), s)) for s in text.splitlines())
 
 
 _RTF = re.compile(r"\\([a-z]{1,32})(-?\d{1,10})? ?|\\'([0-9a-f]{2})|\\([^a-z])|([{}])|[\r\n]+|([^\\{}\r\n]+)", re.I)
@@ -412,7 +457,7 @@ _RTF_SKIP = {"fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "the
 
 
 def _rtf(data: bytes, limit: int) -> Iterator[str]:
-    skip, stack, out, fallback, drop = False, [], [], 1, 0
+    skip, stack, out, fallback, drop, table = False, [], [], 1, 0, False
     for m in _RTF.finditer(data.decode("latin-1")):
         word, number, hexed, symbol, brace, text = m.groups()
         if brace == "{":
@@ -428,7 +473,11 @@ def _rtf(data: bytes, limit: int) -> Iterator[str]:
         elif word == "u" and number:
             out.append(chr(int(number) % 65536))
             drop = fallback                         # the characters after \u repeat it for old readers
-        elif word in ("par", "line", "tab", "cell", "row", "page", "sect"):
+        elif word in ("intbl", "pard"):
+            table = word == "intbl"
+        elif word in ("cell", "row") or (word == "par" and not table):
+            out.append("\t" if word == "cell" else "\n")
+        elif word in ("par", "line", "tab", "page", "sect"):
             out.append(" ")
         elif hexed:
             if drop:

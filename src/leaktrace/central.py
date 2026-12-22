@@ -57,7 +57,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /soc/identify          {"doc_id", "text" | "content_b64"}
     GET  /soc/integrity         log check, size, root, latest signed head and its cosignatures
   admin or device token:
-    GET  /prints                fingerprints only, never document text
+    GET  /prints                fingerprints only, never document text; a device gets the finer ones for tables
+                                only for documents its person may open or was given
   device token:
     POST /findings              {"doc_id", "sha384", "path", "containment", "seen_at"}
   anyone (witnesses check signatures, not tokens):
@@ -453,8 +454,15 @@ class Central:
         return [{"doc_id": d, "title": t, "roles": roles.get(d, [])} for d, t in
                 self.db.q("SELECT doc_id, title FROM documents ORDER BY doc_id")]
 
-    def prints(self) -> dict[str, list[int]]:
-        return {d: json.loads(p) for d, p in self.db.q("SELECT doc_id, prints FROM documents")}
+    def prints(self, account_id: int | None = None) -> dict[str, list[int]]:
+        """Fingerprints of every document. A person's device gets the table pairs (the negative ones,
+        see leakwatch.pairs) only of documents that person may open or was given: whoever knows one
+        cell of a row could use them to test guesses about the others."""
+        found = {d: json.loads(p) for d, p in self.db.q("SELECT doc_id, prints FROM documents")}
+        if account_id is None:
+            return found
+        return {d: p if self._allowed(account_id, d) or account_id in self.recipients(d) else [x for x in p if x >= 0]
+                for d, p in found.items()}
 
     def record_release(self, doc_id: str, account_id: int, session_id: str) -> Receipt:
         """Issue the signed receipt into the central log, under the person's account."""
@@ -828,7 +836,7 @@ def make_server(central: Central, admin_token: str, host: str = "127.0.0.1", por
                 # a person learns that their report matched, not which protected document it was
                 return {"matches": len(hits)} | ({"doc_ids": hits} if admin else {}) | ({"unreadable": why} if why else {})
             if (dev or admin) and method == "GET" and parts == ["prints"]:
-                return central.prints()
+                return central.prints(dev[1] if dev else None)
             if dev and method == "POST" and parts == ["findings"]:
                 return {"log_index": central.device_finding(dev[0], dev[1], self._body())}
             if not admin:

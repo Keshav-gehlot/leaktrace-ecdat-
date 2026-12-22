@@ -168,6 +168,22 @@ def test_agent_syncs_findings_to_the_person_account(server, tmp_path):
     assert tl[-1]["kind"] == "finding.device" and tl[-1]["device_id"] == d["device_id"]
 
 
+def test_devices_get_table_pairs_only_for_documents_their_person_may_have(server):
+    rows = "\n".join(f"employee {i},{40000 + 137 * i},department {i % 5}" for i in range(30))
+    for doc, roles in (("PAY", ["finance"]), ("GIVEN", [])):
+        call(server, "/documents", ADMIN, "POST", {"doc_id": doc, "title": doc, "text": rows, "roles": roles})
+    fine = {}
+    for name, role in (("Alice", "finance"), ("Bob", "sales")):
+        _, a = call(server, "/accounts", ADMIN, "POST", {"name": name, "role": role})
+        _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
+        if name == "Bob":
+            call(server, "/releases", ADMIN, "POST", {"doc_id": "GIVEN", "account_id": a["account_id"], "session_id": "s"})
+        prints = _http(server, d["token"], "GET", "/prints")
+        assert all(any(p >= 0 for p in x) for x in prints.values())          # the text of each is still recognised
+        fine[name] = {doc for doc, x in prints.items() if any(p < 0 for p in x)}
+    assert fine == {"Alice": {"PAY"}, "Bob": {"GIVEN"}}
+
+
 def test_agent_queues_findings_while_offline_and_sends_later(tmp_path):
     ix = Index()
     ix.register("DOC-A", synthetic_doc(1))

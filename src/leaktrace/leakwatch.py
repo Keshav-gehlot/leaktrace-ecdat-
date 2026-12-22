@@ -10,8 +10,11 @@ What it does:
 - fingerprint(): character k-grams of normalised text, hashed and winnowed
   (Schleimer, Wilkerson and Aiken, SIGMOD 2003; the MOSS method). Survives
   reformatting, partial copying and light retyping/OCR noise.
+- pairs(): for tables, which two values stand in the same row, in any order, so
+  a copy with columns moved or removed (two or more left) is still recognised.
 - Index: register released documents, match a suspect text by containment
-  (share of the suspect's fingerprints found in a registered document).
+  (share of the suspect's fingerprints, or of its pairs, found in a registered
+  document; the larger of the two).
 - finding_entry() / record_finding(): domain-separated log entry with the
   copy's hash, where it was found and when.
 - crawl(): fetch PUBLIC https pages and files (PDF, Office and so on, see extract.py) only, honour robots.txt, refuse URLs that
@@ -25,7 +28,11 @@ text. Detection of this kind is standard DLP practice, not a paper claim.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import heapq
+import itertools
+import re
 import struct
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
@@ -41,6 +48,8 @@ K = 10          # characters per k-gram
 WINDOW = 4      # winnowing window: any shared run of K + WINDOW - 1 chars is caught
 MIN_PRINTS = 8  # suspects shorter than this many fingerprints are not judged
 THRESHOLD = 0.5  # containment needed to report a match
+MAX_CELLS = 64     # cells of one row that are paired
+MAX_PAIRS = 200_000  # pairs kept for one document
 USER_AGENT = "LeakTrace-LeakWatch"
 MAX_FIELD = 2048
 
@@ -72,6 +81,47 @@ def fingerprint(text: str, k: int = K, window: int = WINDOW) -> set[int]:
     return prints
 
 
+def _rows(text: str) -> Iterable[list[str]]:
+    """Rows of the tables in a text: lines with tabs (extract.py puts one after each cell), or a text
+    that is a CSV file as a whole, that is, nearly every line has the same number of fields."""
+    if "\t" in text:
+        return (line.split("\t") for line in text.splitlines() if "\t" in line)
+    for mark in ";|,":
+        if text.count(mark) < 3:
+            continue
+        try:
+            rows = [r for r in csv.reader(text.splitlines(), delimiter=mark) if r]
+        except csv.Error:
+            continue
+        widths = [len(r) for r in rows]
+        usual = max(set(widths), key=widths.count)
+        if usual > 1 and len(rows) > 2 and widths.count(usual) >= 0.8 * len(rows):
+            return rows
+    return ()
+
+
+def _value(cell: str) -> str:
+    """A cell as it is compared: 1,234.50 and 1234.5 are the same number."""
+    digits = re.sub(r"[^\w.,-]|,(?=\d{3}\b)", "", cell)
+    return normalise(f"{float(digits):.15g}" if re.fullmatch(r"-?\d{1,15}\.\d{1,15}", digits) else cell)
+
+
+def _hash(s: str) -> int:
+    return int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
+
+
+def pairs(text: str) -> set[int]:
+    """Hashes of every two values in the same table row, as negative numbers, so that they can stand
+    in one set with the fingerprints. Two short values (yes, 12) say too little and are left out."""
+    found = set()
+    for row in _rows(text):
+        cells = sorted({_value(c) for c in row} - {""})
+        if len(cells) > MAX_CELLS:      # the same ones whatever the order of the columns
+            cells = sorted(heapq.nsmallest(MAX_CELLS, cells, key=_hash))
+        found.update(-1 - _hash(a + "\0" + b) for a, b in itertools.combinations(cells, 2) if len(a) + len(b) >= K)
+    return found
+
+
 @dataclass
 class Match:
     doc_id: str
@@ -82,12 +132,24 @@ class Match:
 class Index:
     threshold: float = THRESHOLD
     docs: dict[str, set[int]] = field(default_factory=dict)
+    _least: dict[str, int] = field(default_factory=dict, repr=False)   # see _pairs_found
 
     def register(self, doc_id: str, text: str) -> None:
         prints = fingerprint(text)
         if len(prints) < MIN_PRINTS:
             raise LeakWatchError("document too short to fingerprint")
-        self.docs[doc_id] = prints
+        self.docs[doc_id] = prints.union(heapq.nlargest(MAX_PAIRS, pairs(text)))
+        self._least.pop(doc_id, None)
+
+    def _pairs_found(self, doc_id: str, suspect: set[int]) -> float:
+        """Share of the suspect's pairs that the document has. Of a very large table only the pairs
+        with the largest numbers are kept, so only those of the suspect's in that range count."""
+        prints = self.docs[doc_id]
+        if doc_id not in self._least:
+            kept = [p for p in prints if p < 0]
+            self._least[doc_id] = min(kept) if len(kept) >= MAX_PAIRS else -(1 << 64)
+        comparable = {p for p in suspect if p >= self._least[doc_id]}
+        return len(comparable & prints) / len(comparable) if len(comparable) >= MIN_PRINTS else 0.0
 
     def export(self) -> dict[str, list[int]]:
         """Fingerprints only: devices get these, never the documents' text."""
@@ -99,11 +161,11 @@ class Index:
 
     def match(self, suspect: str) -> list[Match]:
         """Registered documents that contain at least `threshold` of the
-        suspect's fingerprints, best first. Empty if the suspect is too short."""
-        s = fingerprint(suspect)
+        suspect's fingerprints or pairs, best first. Empty if the suspect is too short."""
+        s, t = fingerprint(suspect), pairs(suspect)
         if len(s) < MIN_PRINTS:
             return []
-        hits = [Match(d, len(s & p) / len(s)) for d, p in self.docs.items()]
+        hits = [Match(d, max(len(s & p) / len(s), self._pairs_found(d, t))) for d, p in self.docs.items()]
         hits = [m for m in hits if m.containment >= self.threshold]
         return sorted(hits, key=lambda m: m.containment, reverse=True)
 

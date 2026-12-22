@@ -85,7 +85,7 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; codeword must match what the recipient signed; computed bound on naming an innocent; segments from several dealers |
 | `leaktrace/embedding.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5): not adopted, not reviewed, no watermark |
 | `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`; no OCR. Used by the server, the agent and the public scan |
-| `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams), public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
+| `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams) and, for tables, pairs of values in one row in any order; public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
 | `leaktrace/console.html` | web console served at `/` by central.py (admin, person, SOC, receipt check) |
@@ -128,8 +128,7 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 - **Code:** receipt-bound watermark (Tardos + ECC, decoder may answer "inconclusive"); renewal
   records and anchor pins stored by the central server and witnesses; real NIST IR 8547
   deadlines; ECDAT over binaries/containers and the IBM CBOMkit baseline.
-- **Product:** recognise a table copy whose columns were removed or moved (extract.py + leakwatch.py; 0.42 and 0.22
-  on the test table, 0.5 needed); OCR for scans and screenshots; Android work-profile agent; key store instead of seed files; key request and
+- **Product:** OCR for scans and screenshots; Android work-profile agent; key store instead of seed files; key request and
   inventory screens in the console; mail/Drive DLP adapter (US-21).
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".

@@ -1,7 +1,9 @@
 """Reading the text of real files. tests/formats.zip holds one synthetic report, one deck and one
 table saved in each format by LibreOffice 24.2 (Access files: the Jackcess 4.0.8 library)."""
 import base64
+import csv
 import io
+import random
 import struct
 import zipfile
 from pathlib import Path
@@ -10,7 +12,7 @@ import pytest
 from test_central import ADMIN, DIST, LOGK, MARK, call
 from test_leakwatch import FakeWeb, synthetic_doc
 
-from leaktrace import extract, testmark
+from leaktrace import extract, leakwatch, testmark
 from leaktrace.agent import Agent
 from leaktrace.central import Central, make_server
 from leaktrace.extract import Unreadable, is_plain, text_of
@@ -50,6 +52,79 @@ def test_dates_and_numbers_read_as_in_the_csv(name):
     words = text_of(FILES[name]).split()
     first = FILES["table.csv"].decode().splitlines()[1].split(",")
     assert [w for w in words if w in (first[1], first[4], first[5])][:3] == [first[1], first[4], first[5]]
+
+
+TABLES = sorted(n for n in FILES if n.startswith("table."))
+ROWS = list(csv.reader(io.StringIO(FILES["table.csv"].decode())))   # order, date, customer, item, quantity, price, total
+
+
+def as_csv(rows, mark=","):
+    out = io.StringIO()
+    csv.writer(out, delimiter=mark).writerows(rows)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("name", TABLES)
+def test_table_copies_with_columns_moved_or_removed_are_recognised(name):
+    ix = index_of(name)
+    for keep in ([2, 3, 0, 1, 6, 4, 5], [3, 6, 2, 0], [2, 3], [6, 0], [1, 5]):
+        rows = [[r[i] for i in keep] for r in ROWS]
+        for copy in (rows, rows[1:31], sorted(rows)):
+            assert [m.doc_id for m in ix.match(as_csv(copy))] == [name], keep
+
+
+def test_numbers_with_separators_count_as_the_same_value():
+    rows = [[r[2], f"{float(r[6]):,.2f}", r[3], f"{float(r[5]):,.2f}"] for r in ROWS[1:]]
+    assert index_of("table.xlsx").match(as_csv(rows, ";"))[0].containment > 0.95
+
+
+def test_another_table_about_the_same_customers_is_not_reported():
+    r = random.Random(7)
+    customers, items = sorted({x[2] for x in ROWS[1:]}), sorted({x[3] for x in ROWS[1:]})
+    other = [[30000 + i, f"2026-0{r.randint(1, 9)}-1{r.randint(0, 9)}", r.choice(customers), r.choice(items),
+              r.randint(1, 400), round(r.uniform(2, 900), 2)] for i in range(60)]
+    ix = index_of("table.xlsx")
+    assert ix.match(as_csv(other)) == []
+    assert ix.match(as_csv([x[2:4] for x in other])) == []
+    assert ix.match("\n".join(x[2] for x in ROWS)) == []         # one column alone says too little
+
+
+def test_very_wide_and_very_large_tables_keep_a_sample(monkeypatch):
+    r = random.Random(3)
+    wide = [[f"value {r.randrange(10 ** 9)}" for _ in range(90)] for _ in range(12)]
+    order = r.sample(range(90), 90)
+    ix = Index()
+    ix.register("WIDE", as_csv(wide))
+    assert ix.match(as_csv([[x[i] for i in order] for x in wide]))[0].containment > 0.95
+    monkeypatch.setattr(leakwatch, "MAX_PAIRS", 300)
+    ix = index_of("table.xlsx")
+    assert sum(p < 0 for p in ix.docs["table.xlsx"]) == 300
+    assert ix.match(as_csv([[x[3], x[6], x[2], x[0]] for x in ROWS]))[0].containment > 0.95
+    assert Index.load(ix.export()).match(as_csv([[x[6], x[0], x[2]] for x in ROWS])) != []     # what a device gets
+
+
+@pytest.mark.parametrize("name", sorted(FILES))
+def test_rows_and_cells_are_kept(name):
+    values = lambda row: [leakwatch._value(c) for c in row]                 # 9.30 in the CSV is 9.3 in a sheet
+    rows = [values(r.split("\t")) for r in text_of(FILES[name]).splitlines()]
+    if name.startswith("report."):
+        assert ["reserve", "forecast"] in rows
+    elif name.startswith("table.") and name != "table.csv":
+        assert sum(values(r) in rows for r in ROWS[1:]) >= (50 if name == "table.pdf" else 60)       # a PDF only has gaps
+
+
+def test_cells_in_slides_and_in_untidy_html():
+    slide = ("<p:sld><a:tbl><a:tr><a:tc><a:p><a:t>North</a:t></a:p><a:p><a:t>East</a:t></a:p></a:tc><a:tc><a:p><a:t>12</a:t></a:p>"
+             "</a:tc></a:tr></a:tbl><a:p><a:t>after</a:t></a:p></p:sld>")
+    assert text_of(make_zip({"ppt/slides/slide1.xml": slide})).splitlines() == ["North East\t12", "after"]
+    page = b"<html><table><tr><td>North <b>East</b><td>12<tr><th>South</th><th>7</th></tr></table>after</html>"
+    assert text_of(page).split() == ["North", "East", "12", "South", "7", "after"]
+    assert {"North East\t12", "South\t7"} <= set(text_of(page).split("\n"))
+
+
+def test_prose_is_not_taken_for_a_table():
+    assert leakwatch.pairs(synthetic_doc(1)) == set()
+    assert leakwatch.pairs("Dear all, thank you.\nThe plan, the budget, and the dates follow.\nRegards\nA, B and C") == set()
 
 
 def test_the_type_comes_from_the_content_not_the_name(tmp_path):
