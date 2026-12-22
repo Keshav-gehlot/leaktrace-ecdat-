@@ -1,6 +1,6 @@
 # Client-side embedding protocol: reading notes and requirement check
 
-Started 21 Dec 2026 (nightly research run). Queue task: "Choose the client-side embedding protocol (read Bianchi–Piva 2014, Bianchi–Piva–Shullani 2015, Charpentier 2011 in full) and show its release transcript keeps the fingerprint hidden after the legacy public-key break." **Status: in progress.** All three named papers have been read (Bianchi–Piva–Shullani 2015 on 21 Dec 2026, second session); Rial et al. 2010 is not reachable openly. No protocol is chosen yet, and nothing below is a proof.
+Started 21 Dec 2026 (nightly research run). Queue task: "Choose the client-side embedding protocol (read Bianchi–Piva 2014, Bianchi–Piva–Shullani 2015, Charpentier 2011 in full) and show its release transcript keeps the fingerprint hidden after the legacy public-key break." **Status: in progress.** All three named papers have been read (Bianchi–Piva–Shullani 2015 on 21 Dec 2026, second session); Rial et al. 2010 is not reachable openly. No protocol is chosen yet, and nothing below is a proof. **22 Dec 2026:** direction 5 (dealers) is written out below and prototyped in `src/leaktrace/embedding.py`. It is a candidate for Keshav and a cryptographer to accept or reject, not a decision.
 
 Written by the drafting session; an in-project AI reading, not an outside review.
 
@@ -67,6 +67,68 @@ Charpentier et al. already **commit the material that fixes p in a write-once pu
 
 Each direction must also keep the codeword hidden from the distributor at release (option (ii)) and let the judge open only the needed codewords (queue: accusation-time opening).
 
+## Direction 5: dealt oblivious transfer (new 22 Dec 2026; candidate, not adopted, not reviewed)
+
+Simpler than direction 4: no LUT, no homomorphic encryption, no multi-party computation, no public-key step that hides the fingerprint. Code: `src/leaktrace/embedding.py`, `accusation.py`; tests: `tests/test_embedding.py`, `tests/test_accusation.py`.
+
+### Parties and assumptions
+- Distributor D: may be malicious from the start. Recipients: up to c₀ collude. S dealers, one per codeword segment: at most f of them work with D or with the leakers. A witness can also be a dealer.
+- Survives τ: SHA-384 (collision resistance, and hiding of a commitment with a 32-byte random salt, argued in the random-oracle model), AES-256-GCM, one-time pads.
+- **Dealers reach each recipient over a channel that does not rest on public-key encryption**: keys handed over at enrolment. If ML-KEM carried these messages, a recorded transcript would open after an ML-KEM break and show the bits.
+- Each recipient has a signing key enrolled **outside D's control**. Otherwise D enrols a key of its own under somebody's name and none of the rest helps.
+- The recipient's own copy has not leaked by another route. Someone who holds R's copy can always publish it.
+
+### Protocol
+| Step | Who | What |
+|---|---|---|
+| 1 | D | Cuts the document into m blocks, makes two marked versions of each, encrypts all 2m under separate keys K(i,0), K(i,1), and logs the hash of this one package together with SHA-384 of every key. Logs a commitment to the bias vector p, threshold Z, S and f |
+| 2 | Dealer j | Checks the opened parameters against the log. For one recipient, draws the bits of segment j from p and two pads per position. Sends D both pads; sends the recipient each bit, the pad for that bit and a salt; sends both the segment commitment |
+| 3 | Recipient | Checks each commitment against what it was sent, then signs the acknowledgement: document, session, time, D's key, delivery key, all segment commitments (`receipts.acknowledge`). D checks it against the dealers' commitments, countersigns and logs the receipt |
+| 4 | D, after the gate | Sends every key masked with its pad. The recipient unmasks one key per position and decrypts |
+| 5 | Recipient | Reports only "opened" or "failed", never which block. After a failure, start again from step 2 with fresh shares |
+| 6 | Judge, after a leak | D opens p, Z and the package keys; blocks of the leaked copy are read as 0, 1 or unreadable. Dealers score privately and open only a segment that passes. "Guilty" needs more than f segments over Z (`accusation.judge`) |
+
+This is one-out-of-two oblivious transfer from correlated randomness dealt in advance (Beaver, CRYPTO 1995, doi 10.1007/3-540-44750-4_8; Rivest's trusted initializer, unpublished manuscript 1999). The dealer picks the choice bit, so a recipient cannot pick a favourable codeword.
+
+### Why D should not be able to frame R (argument, to be checked)
+1. **What D sees about R's honest segments.** Both pads (independent of the bits), the commitment (hides the bits in the random-oracle model), the signature over it, and one bit: opened or failed. All of this stays true after every public-key scheme falls.
+2. **What the one bit is worth.** D can spoil K(i,1) and learn from the answer whether R holds a 1 there. But the leaked copy D fabricates can then depend on R's bits only through that answer. There are two answers, so the chance that either copy passes is at most twice the chance for a copy fixed in advance.
+3. **A copy fixed in advance** passes an honest segment with probability at most the Chernoff bound ε computed from p and Z (below). A verdict needs more than f segments, so at least one honest one.
+4. **Union.** With R₀ receipts logged for the document and L copies judged, the chance that anybody innocent is ever named is at most 2·R₀·L·Σⱼεⱼ. `accusation.judge` recomputes this from the committed parameters and refuses to give a verdict above the agreed rate, so D gains nothing from a strange p or a low Z.
+
+LIME's untrusted-sender protocol (below) warns that a sender may offer the same version twice and so know what the recipient holds. That does not help D here: the accusation is about the hidden bit, not the content, and a pair of equal versions reads as "unreadable". The key hashes stop a second opening of the same ciphertext (AES-GCM does not commit to its key).
+
+### Bound on naming the wrong person
+For an innocent codeword, position i scores +g with probability q and −ℓ with probability 1 − q, where q is the committed probability of the found symbol, g = √((1−q)/q), ℓ = √(q/(1−q)). For every t > 0:
+
+ε ≤ exp( −tZ + Σᵢ max{0, ln E₀(i,t), ln E₁(i,t)} ), with E_y(i,t) = q·e^{tg} + (1−q)·e^{−tℓ} at found symbol y.
+
+The maximum covers every possible leaked copy, so coalition size, mixing strategy and reading noise do not enter; the only condition is that the copy was chosen without knowledge of that codeword. This is the standard Chernoff argument used for Tardos codes. The one thing done differently here is evaluating it for the *actual* committed p at judging time instead of relying on how p was supposed to be drawn. Not claimed as new.
+
+### Catching a leaker
+[SYNTHETIC] `docs/paper/generated/accusation_synthetic.md`: with wrong accusations capped at 10⁻⁶ over 1,000 receipts and 10 judged copies, one segment of 1,024 positions caught at least one of 2 leakers in every one of 200 runs without noise and in 93 % with 10 % of symbols flipped; 3 leakers needed 2,048 (100 % and 94 %); 5 leakers at 4,096 positions gave 100 % and 65 %. Worst of five mixing strategies. Simulated symbols, no document and no decoder.
+
+**Dealers multiply the length.** Each honest segment names some leaker, not always the same one, so S ≥ (c₀ + 1)·f + 1 is needed for one of them to pass more than f segments. For c₀ = 2 and f = 1 that is 4 segments, about 4,096 blocks. Pooling scores over segments could cut this; not worked out.
+
+### What is wrong with it (read before choosing)
+- **Capacity.** Thousands of blocks per document, each in two versions that look the same and survive a photo of the screen. Nothing in the project shows this is possible; the camera-readable schemes read for this project carry 24 to 100 bits per image. This is the most likely reason to reject the design.
+- **Dealers are a trust assumption.** It replaces one trusted arbiter with S dealers of which f may be bad. Kurosawa–Desmedt 1998 already uses several agents, and Magkos et al. 2001 argue that trusting such agents is unacceptable at all.
+- A dealer working with D exposes its segment; one working with a leaker lets it strip the mark there. Both count towards f.
+- **Refusing to open** is solved only halfway: a dealer can open a segment without the recipient, but if more than f dealers are gone or refuse, the answer is "inconclusive".
+- **One accusation per codeword.** An opened segment is public. That receipt must not be judged against a later copy.
+- If D logs more than one package for a document, each counts as a further judged copy in L.
+- Pre-shared keys between every dealer and every recipient have to be handed out and stored.
+
+### Closest work for direction 5 (22 Dec 2026)
+| Work | Read | Relation |
+|---|---|---|
+| Backes, Grimm, Kate, LIME ("Data Lineage in Malicious Environments", IEEE TDSC 2015, doi 10.1109/TDSC.2015.2399296) | Long extracts of the authors' copy (protocol §4, analysis §4.4, related work); full text not read | **Very close in shape:** two watermarked versions per part, one of each sent by oblivious transfer, sender does not know which. Differences on these extracts: the OT is computational, the recipient picks the bits, there is no fingerprinting code (collusion resistance is left to the watermark), and nothing about a later break |
+| Kurosawa, Desmedt, EUROCRYPT 1998; Safavi-Naini, Wang 2000 / Wang 2001 | see the table below | Unconditional non-framing with an arbiter or agents. Direction 5 is a threshold version with a committed probabilistic code |
+| Magkos et al., "An Asymmetric Traceability Scheme for Copyright Protection Without Trust Assumptions", 2001 (author list and venue still to be checked) | Extracts of the abstract, introduction and one paragraph on framing | Replaces the arbiter by OT between supplier and user; framing succeeds with probability 1/2 per run |
+| Charpentier et al. 2011 | in full | OT over lists committed in advance, Tardos code; computational hiding |
+
+Search (Parallel web search, 22 Dec 2026): "unconditionally secure asymmetric fingerprinting arbiter"; "asymmetric fingerprinting oblivious transfer trusted dealer Tardos"; "commodity-based oblivious transfer buyer-seller watermarking"; "everlasting security asymmetric fingerprinting"; "Kurosawa Desmedt asymmetric traceability arbiter"; "Safavi-Naini Wang asymmetric fingerprinting arbiter unconditional"; "information-theoretic asymmetric traitor tracing framing"; "post-quantum buyer-seller watermarking protocol". Extracts only. No hit combined dealers, a probabilistic code and commitments that survive a later break. That does not show the combination is new, and a reviewer will see the parts as known.
+
 ## Prior-art search for direction 4 (21 Dec 2026)
 
 Question: has anyone computed a recipient's fingerprinted copy or decryption key jointly among several parties (secret sharing or multi-party computation) so that no single party learns the fingerprint, and does any asymmetric fingerprinting scheme get non-framing without public-key assumptions?
@@ -90,4 +152,4 @@ Question: has anyone computed a recipient's fingerprinted copy or decryption key
 1. ~~Read Bianchi–Piva–Shullani 2015 in full~~ (done 21 Dec 2026; fails the requirement as published, see above).
 2. Read Rial et al. 2010 for the registration, encrypted-fingerprint and identity-commitment steps, and answer the binding question above. **Blocked: needs Keshav** (IEEE Xplore download).
 3. ~~Prior-art search for direction 4~~ (done 21 Dec 2026, above). Next: read Kurosawa–Desmedt 1998 and the constructions in Wang 2001 ch. 4 in full; DBLP and Google Scholar still unsearched.
-4. Keshav picks a direction (1, 3 or 4; 2 is subsumed by 4 unless a two-party information-theoretic method turns up). Then write the hiding argument for the release transcript; until then the paper keeps its \PENDING marker.
+4. Keshav picks a direction (1, 3, 4 or 5; 2 is subsumed by 4 unless a two-party information-theoretic method turns up). Before picking 5, answer the capacity question: how many camera-readable blocks does a real page hold? Then write the hiding argument for the release transcript; until then the paper keeps its \PENDING marker.

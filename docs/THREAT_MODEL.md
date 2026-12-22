@@ -20,7 +20,7 @@ Distributor D, recipients R1…RN, log operator, n witnesses, a verifier (judge)
 | Recipients | up to the coalition bound c0 | same |
 | Verifier | honest | honest |
 
-A malicious distributor is why the watermark must be embedded on the client side and why the release transcript must keep hiding the fingerprint after τ (docs/paper/EMBEDDING_PROTOCOL.md; protocol not chosen).
+A malicious distributor is why the watermark must be embedded on the client side and why the release transcript must keep hiding the fingerprint after τ (docs/paper/EMBEDDING_PROTOCOL.md; protocol not chosen; direction 5 there is a written candidate).
 
 ## Witness quorum
 Each accepted head needs k of n cosignatures, with **2k − n > f**, so any two accepted heads share an honest witness. That helps only if honest witnesses keep to four rules:
@@ -40,10 +40,13 @@ Each accepted head needs k of n cosignatures, with **2k − n > f**, so any two 
 The verifier accepts old evidence only through hashes: receipt → log leaf → tree head → anchor chain → a pin its holder has kept since before τ (`anchor.check_anchored`). Extra assumptions: the verifier gets pins from the holders directly, fewer than `need` of them are dishonest, and their clocks are right to within the margin before τ. Nothing made after τ can be repaired by re-signing.
 
 ## Accusations
-Bias vector and threshold are fixed in the log before release (`accusation.py`). Attribution is statistical: the answer is "guilty" or "inconclusive" under a stated model, never proof that a person acted. Which parameters give which false-accusation rate is **not measured**.
+Bias vector and threshold are fixed in the log before release (`accusation.py`). An accusation also needs a receipt that the recipient signed with a key enrolled outside the distributor's control, and codeword segments that match what the recipient signed. Receipts from the central server carry no recipient signature and cannot be used to accuse. Attribution is statistical: the answer is "guilty" or "inconclusive" under a stated model, never proof that a person acted. The chance of naming an innocent recipient is bounded, not measured: `accusation.false_accusation_bound` computes an upper bound from the committed parameters, and `judge` refuses parameters above the agreed rate. It assumes the leaked copy was made without knowledge of that recipient's codeword.
 
 ## Out of scope
 A compromised recipient device; an operator who withholds entries (delays evidence, cannot fork it); watermark robustness; reading encrypted chats or personal mail.
 
+## Dealers (only if embedding direction 5 is adopted)
+S dealers each draw one segment of every codeword; at most f of them work with the distributor or with leakers. Naming somebody needs more than f segments, and tracing c0 leakers needs S ≥ (c0 + 1)·f + 1. Dealers reach recipients over pre-shared symmetric keys, because an ML-KEM channel recorded today would open after a break. This f is separate from the witnesses' f, even if the same organisations play both parts.
+
 ## Open
-Embedding protocol; opening protocol (who holds the codeword opening, what happens on refusal); game-based proof and its review by an applied cryptographer; gossip, availability and recovery of witnesses.
+Embedding protocol; opening protocol (who holds the codeword opening, what happens on refusal: with dealers, a dealer can open its segment without the recipient); game-based proof and its review by an applied cryptographer; gossip, availability and recovery of witnesses.
