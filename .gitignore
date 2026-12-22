@@ -11,6 +11,7 @@ leaktrace-keys/
 leaktrace-witness/
 .gradle/
 android/local.properties
+android/wheels/
 *.apk
 *.keystore
 shots/

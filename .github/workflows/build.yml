@@ -57,6 +57,7 @@ jobs:
         with: {distribution: temurin, java-version: "17"}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: "8.14.3"}
+      - run: pip wheel --no-deps access-parser==0.0.6 -w android/wheels
       - run: gradle -p android --no-daemon assembleRelease
       - run: mkdir -p release && cp android/app/build/outputs/apk/release/app-release.apk release/LeakTrace-Agent.apk
       - uses: actions/upload-artifact@v4

@@ -42,7 +42,9 @@ chaquopy {
             install("pypdf>=6")
             install("olefile>=0.47")
             install("xlrd>=2.0.2")
-            install("access-parser==0.0.6")
+            // published as source only, which the phone build does not take; make the wheel first:
+            //   pip wheel --no-deps access-parser==0.0.6 -w android/wheels
+            install("../wheels/access_parser-0.0.6-py3-none-any.whl")
         }
     }
     sourceSets { getByName("main") { srcDir(shared) } }
