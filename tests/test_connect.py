@@ -234,6 +234,37 @@ def test_a_file_that_cannot_be_read_this_time_closes_nothing(c):
     assert [k for k, _ in events(c, *FOUND)] == ["finding.drive"]
 
 
+def test_a_deleted_google_account_is_nobody_outside(c):
+    f = c.g.share("p.txt", PLAN.encode())
+    c.g.files[f]["permissions"].append({"type": "user", "emailAddress": "", "deleted": True})
+    cid = connected(c, parts=["drive"])
+    assert connect.look(c, cid) == {"opened": 0, "found": 0} and not c.g.opened()
+
+
+@pytest.mark.parametrize("headers,found", [
+    (['"Rao, Asha" <asha@example.org>, x@rival.example'], ["asha@example.org", "x@rival.example"]), (["undisclosed-recipients:;"], []), ([], []),
+    (["a <b> c <ben@example.org>, <<x@rival.example>"], ["ben@example.org", "x@rival.example"]), (['"boss@rival.example" <ben@example.org>'], ["ben@example.org"])])
+def test_who_a_message_goes_to(headers, found):
+    assert connect.recipients(headers) == found
+
+
+def test_one_odd_message_does_not_hold_up_the_others(c):
+    cid = connected(c, parts=["mail"])
+    odd = c.g.send(to="x@rival.example", text="odd")
+    c.g.send(to="x@rival.example", text=PLAN)
+    real = c.google_web
+
+    def web(method, url, *a):
+        return (200, b"{}") if f"messages/{odd}?format=raw" in url else real(method, url, *a)
+    c.google_web = web
+    assert "KeyError" in connect.look(c, cid)["why"]
+    c.clock.now += 1000
+    assert connect.look(c, cid)["found"] == 1
+    c.google_web = real
+    c.clock.now += 1000
+    assert connect.look(c, cid)["opened"] == 1 and connect.report(c, c.asha)["connections"][0]["waiting"] == 0
+
+
 # --- how it stops ----------------------------------------------------------------------------------
 def test_nothing_is_read_before_the_current_notice_is_answered(c):
     cid = connected(c, parts=["mail"])
@@ -263,6 +294,74 @@ def test_every_way_to_end_it_ends_it_at_once_and_at_google(c, how):
     if how != "erased":
         assert events(c, "account.disconnected")[0][1]["address"] == "asha@example.org"
     assert c.verify_log()
+
+
+@pytest.mark.parametrize("where", ["while listing", "while reading"])
+@pytest.mark.parametrize("how", ["person", "withdraws", "new notice"])
+def test_an_end_in_the_middle_of_a_look_counts_at_once(c, how, where):
+    for i in range(4):
+        c.g.share(f"p{i}.txt", PLAN.encode(), "anyone")
+    cid, real = connected(c, parts=["drive"]), c.google_web
+    stop = {"person": lambda: connect.route(c, c.asha, "POST", [cid, "remove"], dict), "withdraws": lambda: agree(c, c.asha, "withdrawn"),
+            "new notice": lambda: c.set_policy(ON | {"contact": "new@example.org"})}[how]
+
+    def web(method, url, *a):
+        got = real(method, url, *a)
+        if ("/files?" if where == "while listing" else "alt=media") in url and c.google_web is web:
+            c.google_web = real
+            stop()
+        return got
+    c.google_web = web
+    got = connect.look(c, cid)
+    assert len(c.g.opened()) == (where == "while reading") and got["found"] <= (how == "new notice" and where == "while reading")
+    if how == "new notice":
+        assert connect.report(c, c.asha)["connections"][0]["opened"] == len(c.g.opened())
+    left = c.db.q("SELECT COUNT(*) FROM connected_items")[0][0]
+    assert left == 0 or how == "new notice" and where == "while reading"       # not even the names of the files stay behind
+
+
+def test_mail_sent_while_it_was_switched_off_is_never_read(c):
+    cid = connected(c)
+    c.clock.now += 10
+    c.set_policy(ON | {"accounts": ["drive"]})
+    agree(c, c.asha)
+    between = c.g.send(to="x@rival.example", text=PLAN)
+    c.clock.now += 3600
+    c.set_policy(ON)
+    agree(c, c.asha)
+    assert connected(c) == cid
+    c.clock.now += 10
+    after = c.g.send(to="x@rival.example", text=PLAN)
+    assert connect.look(c, cid)["found"] == 1 and c.g.opened() == [after] and between not in c.g.opened()
+
+
+def test_a_long_pause_finds_nothing_twice(c):
+    cid = connected(c, parts=["mail"])
+    c.g.send(to="x@rival.example", text=PLAN)
+    assert connect.look(c, cid)["found"] == 1
+    c.set_policy(ON | {"contact": "new@example.org"})
+    for _ in range(4):
+        c.clock.now += 86400
+        assert "paused" in connect.look(c, cid)["why"]
+    agree(c, c.asha)
+    assert connect.look(c, cid) == {"opened": 0, "found": 0}
+
+
+def test_a_second_try_that_is_refused_leaves_the_connection_alone(c):
+    cid = connected(c)
+    c.g.scope = "openid email"
+    with pytest.raises(CentralError, match="did not tick"):
+        connected(c)
+    with pytest.raises(CentralError, match="did not tick|somebody else"):
+        connected(c, c.ben)
+    assert not c.g.revoked and "why" not in connect.look(c, cid)
+
+
+@pytest.mark.parametrize("kind", ["google", "mailbox"])
+def test_a_service_taken_out_of_the_settings_is_named(c, box, kind):
+    cid = connected(c) if kind == "google" else connect.connect_mailbox(c, c.asha, "asha@example.org", "app-pw")["id"]
+    c.google, c.imap_host, c.imap = None, "", None
+    assert "any more" in connect.look(c, cid)["why"]
 
 
 def test_only_what_the_notice_still_allows_is_read(c):
@@ -374,7 +473,9 @@ def test_a_mailbox_that_was_numbered_anew_starts_from_now(c, box):
     assert connect.look(c, cid)["found"] == 1
 
 
-@pytest.mark.parametrize("address,password,why", [("asha@gmail.com", "app-pw", "private account"), ("asha@example.org", "wrong", "refused")])
+@pytest.mark.parametrize("address,password,why", [
+    ("asha@gmail.com", "app-pw", "private account"), ("asha@example.org", "wrong", "refused"), ("a\r\nA1 NOOP\r\n@example.org", "app-pw", "not a mail address"),
+    ("asha@example.org", "app-pw\r\nA2 NOOP", "plain letters"), ("asha@example.org", "", "plain letters"), ("asha@example.org", "pässwort", "plain letters")])
 def test_a_mailbox_that_is_refused_is_not_kept(c, box, address, password, why):
     with pytest.raises(CentralError, match=why):
         connect.route(c, c.asha, "POST", ["mailbox"], lambda: {"address": address, "password": password})

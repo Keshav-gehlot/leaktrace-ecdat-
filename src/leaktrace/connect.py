@@ -61,6 +61,7 @@ AT_ONCE = 200           # messages and files opened in one look; the rest waits 
 ANSWER_WITHIN = 600     # seconds between the click and Google's answer
 OVERLAP = 600           # Gmail is asked again for the last minutes, so that nothing falls between two looks
 MAX_BYTES = webwatch.MAX_BYTES
+STOPPED = "paused until you have answered the current privacy notice"
 OFFICE = "application/vnd.openxmlformats-officedocument."
 EXPORT = {"application/vnd.google-apps.document": OFFICE + "wordprocessingml.document",
           "application/vnd.google-apps.spreadsheet": OFFICE + "spreadsheetml.sheet",
@@ -104,7 +105,13 @@ def ours(address: str, work: Sequence[str]) -> bool:
 
 def outside(addresses: Sequence[str], work: Sequence[str]) -> list[str]:
     """The domains, never the names, of people who are not in the organisation."""
-    return sorted({a.lower().rsplit("@", 1)[-1][:255] for a in addresses if "@" in a and not ours(a, work)})
+    return sorted({a.lower().rsplit("@", 1)[-1][:255] for a in addresses if "@" in a and not a.endswith("@") and not ours(a, work)})
+
+
+def recipients(headers: Sequence[str]) -> list[str]:
+    """The addresses in To, Cc and Bcc. A header the parser gives up on (it then names nobody) is searched for them."""
+    found = [a for _, a in email.utils.getaddresses(list(headers))]
+    return [a for a in found if a] if all(found) else re.findall(r"[^\s<>,;:\"()]+@[A-Za-z0-9.-]+[A-Za-z0-9]", " ".join(headers))
 
 
 def _switched_on(c) -> tuple[list[str], list[str]]:
@@ -215,8 +222,8 @@ class GmailSent:
         if head is None:
             return None, {}
         got = json.loads(head)
-        to = email.utils.getaddresses([h["value"] for h in got.get("payload", {}).get("headers", []) if h["name"].lower() in ("to", "cc", "bcc")])
-        if not (away := outside([a for _, a in to], self.work)):
+        to = recipients([h["value"] for h in got.get("payload", {}).get("headers", []) if h["name"].lower() in ("to", "cc", "bcc")])
+        if not (away := outside(to, self.work)):
             return None, {}
         if int(got.get("sizeEstimate", 0)) > MAX_BYTES:
             raise Refused("larger than 24 MB")
@@ -280,7 +287,7 @@ class ImapSent:
         if not head:
             return None, {}
         h = email.message_from_bytes(head, policy=email.policy.compat32)
-        if not (away := outside([a for _, a in email.utils.getaddresses([str(v) for f in ("to", "cc", "bcc") for v in h.get_all(f, [])])], self.work)):
+        if not (away := outside(recipients([str(v) for f in ("to", "cc", "bcc") for v in h.get_all(f, [])]), self.work)):
             return None, {}
         if (size := re.search(rb"RFC822\.SIZE (\d+)", info)) and int(size[1]) > MAX_BYTES:
             raise Refused("larger than 24 MB")
@@ -352,6 +359,8 @@ class DriveShared:
 # --- one look at one account --------------------------------------------------------------
 def _imap(c):
     import imaplib
+    if not c.imap_host:
+        raise Later("no mail server is set up here any more")
     host, _, port = c.imap_host.partition(":")
     try:
         return imaplib.IMAP4_SSL(host, int(port or 993), ssl_context=ssl.create_default_context(), timeout=60)
@@ -384,8 +393,16 @@ def _sources(c, address: str, kind: str, secret: str, parts: Sequence[str], work
             except Exception:       # it was only to say goodbye
                 pass
         return {"mail": ImapSent(box, work)}, leave
+    if not c.google:
+        raise Later("Google is not set up on this server any more")
     google = Google(c.google, secret, c.google_web)
     return {p: GmailSent(google, work, c.clock) if p == "mail" else DriveShared(google, work) for p in parts}, lambda: None
+
+
+def _may(c, cid: str, part: str) -> bool:
+    """Asked before every single message and file: nothing more is read once the person, the notice or the administrator ended it."""
+    row = c.db.q("SELECT account_id, parts FROM connections WHERE id=? AND ended IS NULL", (cid,))
+    return bool(row) and part in row[0][1].split() and c.notice_ok(row[0][0])
 
 
 def look(c, cid: str) -> dict:
@@ -402,17 +419,21 @@ def look(c, cid: str) -> dict:
         if not parts or not ours(address, work):
             raise Later("paused: the privacy notice does not allow this account any more")
         if not c.notice_ok(account):            # nothing is read before the person has seen the current notice
-            raise Later("paused until you have answered the current privacy notice")
+            raise Later(STOPPED)
         sources, leave = _sources(c, address, kind, _secret(c, cid, secret), parts, work)
         for part, source in sources.items():
             for items, after in source.news(state.get(part) or source.start()):
                 state[part] = after
-                _queue(c, cid, part, items, source.renews, state)
-        rows, missed = c.db.q("SELECT part, item, what, hits FROM connected_items WHERE connection=? AND todo=1 ORDER BY at, item LIMIT ?", (cid, AT_ONCE)), {}
+                if not _queue(c, cid, part, items, source.renews, state):
+                    raise Later(STOPPED)
+            if part == "mail":      # messages do not change: their numbers are kept only until Gmail can no longer give them twice
+                c.db.q("DELETE FROM connected_items WHERE connection=? AND part='mail' AND todo=0 AND at < ?", (cid, int(c.clock()) - 2 * 86400))
+        rows, missed = c.db.q("SELECT part, item, what, hits FROM connected_items WHERE connection=? AND todo=1 AND part IN (?,?) ORDER BY at, item LIMIT ?",
+                              (cid, parts[0], parts[-1], AT_ONCE)), {}
         index = Index.load(c.prints()) if rows else None
         for part, item, what, hits in rows:
-            if part not in sources:
-                continue
+            if not _may(c, cid, part):
+                raise Later(STOPPED)
             source, before, now, whole = sources[part], json.loads(hits), {}, True
             try:
                 data, about = source.read(item, json.loads(what))
@@ -427,6 +448,11 @@ def look(c, cid: str) -> dict:
             except (Refused, Unreadable) as e:
                 about, whole = {}, False
                 missed[str(e)] = missed.get(str(e), 0) + 1
+            except (Later, Ended):
+                raise
+            except Exception as e:          # one odd message must not hold up the others: it goes to the end of the queue
+                c.db.q("UPDATE connected_items SET at=? WHERE connection=? AND part=? AND item=?", (int(c.clock()) + 1, cid, part, item))
+                raise Later(f"one message or file could not be handled ({type(e).__name__}); it is tried again") from e
             out["found"] += _write(c, cid, account, part, item, source, before, now, whole, about, address)
         if missed:
             why = "; ".join(f"{n} not read: {w}" for w, n in sorted(missed.items(), key=lambda x: -x[1])[:3])
@@ -438,14 +464,15 @@ def look(c, cid: str) -> dict:
         leave()
     c.db.q("UPDATE connections SET checked=?, trouble=?, broken=?, opened=opened+?, found=found+? WHERE id=?",
            (int(c.clock()), why[:500], int(over), out["opened"], out["found"], cid))
-    # messages do not change: their numbers are kept only until Gmail can no longer give them twice
-    c.db.q("DELETE FROM connected_items WHERE connection=? AND part='mail' AND todo=0 AND at < ?", (cid, int(c.clock()) - 2 * 86400))
     return out | ({"why": why} if why else {})
 
 
-def _queue(c, cid: str, part: str, items: list, renews: bool, state: dict) -> None:
-    """Remember what has to be looked at together with where to go on, so that a stop in between loses nothing."""
+def _queue(c, cid: str, part: str, items: list, renews: bool, state: dict) -> bool:
+    """Remember what has to be looked at together with where to go on, so that a stop in between loses nothing.
+    False if the account was disconnected in the meantime: then nothing is written down."""
     def go():
+        if not _may(c, cid, part):
+            return False
         for item, what in items:
             if renews and what["reach"] in ("inside", "gone") and not c.db.q(
                     "SELECT 1 FROM connected_items WHERE connection=? AND part=? AND item=?", (cid, part, item)):
@@ -453,7 +480,8 @@ def _queue(c, cid: str, part: str, items: list, renews: bool, state: dict) -> No
             c.db.q("INSERT INTO connected_items(connection, part, item, at, what) VALUES (?,?,?,?,?) ON CONFLICT(connection, part, item) DO "
                    + ("UPDATE SET what=excluded.what, todo=1" if renews else "NOTHING"), (cid, part, item, int(c.clock()), json.dumps(what)))
         c.db.q("UPDATE connections SET state=? WHERE id=?", (json.dumps(state), cid))
-    c._tx(go)
+        return True
+    return c._tx(go)
 
 
 def _write(c, cid: str, account: int, part: str, item: str, source, before: dict, now: dict, whole: bool, about: dict, address: str) -> int:
@@ -539,7 +567,8 @@ def finish_google(c, me: int, code: str, state: str) -> dict:
            f"{address} is not a work account of this organisation. Nothing was read" if not ours(address, work) else
            "you did not tick the permission to read, so there is nothing to connect" if not allowed else _taken(c, me, address))
     if why:
-        _form(c.google_web, REVOKE, {"token": got["refresh_token"]})
+        if not c.db.q("SELECT 1 FROM connections WHERE address=? AND ended IS NULL", (address,)):      # Google would end that connection too
+            _form(c.google_web, REVOKE, {"token": got["refresh_token"]})
         raise CentralError(why)
     return _store(c, me, "google", address, allowed, got["refresh_token"], work)
 
@@ -550,6 +579,10 @@ def connect_mailbox(c, me: int, address: str, password: str) -> dict:
     work = _ready(c, ["mail"])
     if not c.imap_host:
         raise CentralError("no mail server is set up here")
+    if not re.fullmatch(r"[a-z0-9.!#$&'+/=?^_`|~-]+@[a-z0-9.-]+", address):      # it goes into a command to the mail server as it is
+        raise CentralError("this is not a mail address")
+    if not password or not password.isascii() or not password.isprintable():
+        raise CentralError("an app password has only plain letters, digits and signs")
     if not ours(address, work):
         raise CentralError("this is not a work address of this organisation. Do not connect a private account")
     if why := _taken(c, me, address):
@@ -607,12 +640,15 @@ def end(c, why: str, account_id: int | None = None, cid: str | None = None) -> i
 def policy_changed(c, p: Mapping) -> None:
     """Inside a transaction: accounts the new notice no longer allows are disconnected."""
     on, work = p.get("accounts") or [], domains(p.get("work_domains") or "")
-    for cid, address, parts in c.db.q("SELECT id, address, parts FROM connections WHERE ended IS NULL"):
+    for cid, address, parts, state in c.db.q("SELECT id, address, parts, state FROM connections WHERE ended IS NULL"):
         left = [x for x in parts.split() if x in on]
         if not left or not ours(address, work):
             end(c, "the organisation changed the privacy notice", cid=cid)
         elif " ".join(left) != parts:
-            c.db.q("UPDATE connections SET parts=? WHERE id=?", (" ".join(left), cid))
+            # where it stopped is forgotten too: what happens while it is switched off is never read later
+            c.db.q("UPDATE connections SET parts=?, state=? WHERE id=?", (" ".join(left), json.dumps({k: v for k, v in json.loads(state).items() if k in left}), cid))
+            for gone in set(parts.split()) - set(left):
+                c.db.q("DELETE FROM connected_items WHERE connection=? AND part=?", (cid, gone))
 
 
 def give_back(c) -> None:
