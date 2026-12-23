@@ -62,6 +62,28 @@ def test_nothing_is_checked_until_the_notice_is_agreed_to(net):
     assert "own.txt" not in json.dumps([e for e in c.timeline(alice)])                      # other files are not reported
 
 
+def test_a_person_hands_in_what_they_came_across(net, tmp_path):
+    c, alice, code, app, down = net
+    version = app.enrol(code)["version"]
+    with pytest.raises(Refused):
+        app.hand_in(synthetic_doc(1), [], "a chat")                        # nothing before the notice is agreed to
+    app.agree(version)
+    with pytest.raises(ValueError):
+        app.hand_in("  ", [], "a chat")
+    assert "matches a protected document" in app.hand_in(synthetic_doc(1), [], "a group chat")
+    assert "no copy" in app.hand_in("", [("own.txt", down / "own.txt")], "")
+    broken = tmp_path / "broken.pdf"
+    broken.write_bytes(b"%PDF-1.7 nothing behind it")
+    said = app.hand_in("", [("broken.pdf", broken)], "")
+    assert said.startswith("broken.pdf could not be checked") and "no copy" not in said     # unread is not clean
+    seen = [(kind, json.loads(d), who) for kind, d, who in c.db.q(
+        "SELECT kind, detail, account_id FROM events WHERE kind IN ('report.received','finding.reported') ORDER BY idx")]
+    [(_, f, about)] = [x for x in seen if x[0] == "finding.reported"]
+    assert about is None and f["reported_by"] == alice and f["source"] == "a group chat"    # a lead about nobody yet
+    assert [who for kind, _, who in seen if kind == "report.received"] == [alice] * 3
+    assert "own.txt" not in json.dumps([d for _, d, _ in seen])
+
+
 def test_a_restart_reads_nothing_twice_and_a_new_document_is_picked_up(net):
     c, alice, code, app, down = net
     app.agree(app.enrol(code)["version"])

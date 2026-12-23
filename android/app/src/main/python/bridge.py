@@ -45,6 +45,9 @@ def _do(dev: Device, what: str, arg: str):
             tries.count(got[2])
             return str(got[0])
         return None
+    if what == "hand_in":           # files as for mail_send
+        a = json.loads(arg)
+        return dev.hand_in(a["text"], [(Path(f).name.partition(" ")[2], Path(f)) for f in a["files"]], a["source"])
     # LeakTrace's own mail
     if what == "mail":
         box, _, before = arg.partition("&before=")

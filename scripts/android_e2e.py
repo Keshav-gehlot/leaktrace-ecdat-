@@ -240,7 +240,16 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         push("second.txt", TEXT + " end", "Documents")
         background("the background job reports a copy with the app closed", 2)
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-        for _ in range(4):                          # it is still on the page with the sent mail
+        # what "Share" in a chat app does; the page opens although the app was on its mail page
+        adb("shell", f"am start -W -a android.intent.action.SEND -t text/plain -n {APP}/.MainActivity --es android.intent.extra.TEXT '{TEXT}'")
+        wait("text shared from another app is on the hand-in page", lambda: find("Hand in a copy") is not None, 30)
+        shot(out / "4f-hand-in.png")
+        if events("report.received"):
+            raise SystemExit("FAIL sharing alone handed it in")
+        tap("Hand in", "Button")
+        wait("the person hands it in", lambda: [r["matches"] for r in events("report.received")] == [1], 60)
+        wait("the app says what came out", lambda: any("matches a protected document" in (n.get("text") or "") for n in nodes()), 30)
+        for _ in range(4):
             time.sleep(2)
             if find("LeakTrace is active") is None:
                 adb("shell", "input", "keyevent", "BACK")

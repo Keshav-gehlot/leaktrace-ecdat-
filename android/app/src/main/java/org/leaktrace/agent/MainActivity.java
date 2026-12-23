@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
     private AlertDialog dialog;
     private String shown = "";
     private boolean newCode;
+    private List<Uri> given;        // shared from another app and not shown yet
+    private String givenText = "";
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -84,6 +86,31 @@ public class MainActivity extends Activity {
         all.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(all);
         clean();
+        if (saved == null) shared(getIntent());
+    }
+
+    /** What the person shared from another app, for example a chat. It is only shown; they hand it in with a button. */
+    private void shared(Intent i) {
+        String action = i == null ? null : i.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        List<Uri> files = new ArrayList<>();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> many = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) files.addAll(many);
+        } else if (i.getParcelableExtra(Intent.EXTRA_STREAM) != null) files.add(i.getParcelableExtra(Intent.EXTRA_STREAM));
+        // another app must not make this one read its own files
+        files.removeIf(u -> u == null || !"content".equals(u.getScheme()) || getPackageName().equals(u.getAuthority()));
+        CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        given = files;
+        givenText = text == null ? "" : text.toString();
+        if (files.isEmpty() && givenText.isEmpty()) given = null;
+        shown = "";
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        shared(i);
     }
 
     /** Dark is the normal look. A light one can be chosen, whatever the phone's own setting is. */
@@ -119,7 +146,7 @@ public class MainActivity extends Activity {
         turn.setMinimumWidth(ui.px(48));
         turn.setMinimumHeight(ui.px(48));
         turn.setOnClickListener(v -> {
-            if (shown.startsWith("mail")) { say("Go back from the mail first."); return; }      // a page made anew would lose what was written
+            if (writing()) { say("Go back to the first page before."); return; }      // a page made anew would lose what was written
             getSharedPreferences("look", MODE_PRIVATE).edit().putBoolean("light", !light).apply();
             recreate();
         });
@@ -168,17 +195,20 @@ public class MainActivity extends Activity {
         main.removeCallbacks(tick);
         ask("state", "", v -> {
             JSONObject s = (JSONObject) v;
-            if (shown.startsWith("mail") && s.getBoolean("agreed")) return;      // back from the file picker
+            if (writing() && s.getBoolean("agreed")) return;      // back from the file picker
             if (!s.getBoolean("enrolled") || newCode) showCode();
             else if (!s.getBoolean("agreed")) {
                 showStopped();
                 JSONObject now = s.optJSONObject("status");
                 if (now != null && now.optString("state").equals("notice changed")) ask("notice", "", n -> showNotice((JSONObject) n));
             }
+            else if (given != null) handIn();
             else if (!Core.mayReadFiles(this)) showPermission();
             else showStatus(s);
         });
     }
+
+    private boolean writing() { return shown.startsWith("mail") || shown.equals("hand in"); }
 
     // --- pages; each is built once and stays until another one replaces it ---
     private boolean begin(String name, String title) {
@@ -361,6 +391,7 @@ public class MainActivity extends Activity {
             add(card, 16);
             String notice = s.optString("notice");
             mail = button("Mail", true, () -> showMail("inbox", null));
+            button("Hand in a copy", this::handIn);
             updates = button("Allow automatic updates", () -> startActivity(
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
             button("Check now", () -> { CheckJob.now(this); say("A check was asked for. The state above changes when it ends."); });
@@ -515,11 +546,7 @@ public class MainActivity extends Activity {
         button("Attach files", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), ATTACH));
         TextView files = text("No files attached");
-        listAttached = () -> {
-            StringBuilder s = new StringBuilder(attached.isEmpty() ? "No files attached" : "Attached:");
-            for (File f : attached) s.append("\n").append(f.getName().substring(f.getName().indexOf(' ') + 1));
-            files.setText(s);
-        };
+        listAttached = () -> files.setText(names("No files attached", "Attached:"));
         button("Remove the files", () -> { clean(); listAttached.run(); });
         message = line();
         Button[] send = new Button[1];
@@ -546,6 +573,61 @@ public class MainActivity extends Activity {
             }
         });
         button("Cancel", () -> { clean(); showMail("inbox", null); });
+    }
+
+    /** LeakTrace never looks into chats or mail apps; what a person saw there they can hand in themselves. */
+    private void handIn() {
+        List<Uri> files = given == null ? new ArrayList<>() : given;
+        String words = givenText;
+        given = null;
+        givenText = "";
+        main.removeCallbacks(tick);
+        shown = "";
+        begin("hand in", "Hand in a copy");
+        clean();
+        text("The server compares it with the protected documents and does not keep it. That you handed it in, a hash and what you write about where you saw it are recorded.");
+        EditText where = field("Where did you see it?", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        EditText body = field("Text, if it is not a file", words, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        body.setMinLines(3);
+        body.setMaxLines(8);
+        body.setGravity(Gravity.TOP);
+        button("Choose files", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), ATTACH));
+        TextView list = text("No files chosen");
+        listAttached = () -> list.setText(names("No files chosen", "Files:"));
+        message = line();
+        Button[] send = new Button[1];
+        send[0] = button("Hand in", true, () -> {
+            try {
+                JSONArray paths = new JSONArray();
+                for (File f : attached) paths.put(f.getPath());
+                String arg = new JSONObject().put("text", body.getText().toString()).put("source", where.getText().toString()).put("files", paths).toString();
+                say("Comparing…");
+                send[0].setEnabled(false);
+                worker.execute(() -> {
+                    JSONObject got = Core.call(this, "hand_in", arg);
+                    main.post(() -> {
+                        if (isDestroyed()) return;
+                        send[0].setEnabled(true);
+                        if (!got.optBoolean("ok")) { wrong(got.optString("error")); return; }     // what was chosen stays
+                        clean();
+                        body.setText("");
+                        listAttached.run();
+                        say(got.optString("value"));
+                    });
+                });
+            } catch (JSONException e) {
+                say(e.toString());
+            }
+        });
+        button("Back", this::home);
+        if (!files.isEmpty()) worker.execute(() -> take(files));
+    }
+
+    private String names(String none, String some) {
+        StringBuilder s = new StringBuilder(attached.isEmpty() ? none : some);
+        for (File f : attached) s.append("\n").append(f.getName().substring(f.getName().indexOf(' ') + 1));
+        return s.toString();
     }
 
     private EditText field(String hint, String value, int type) {
@@ -636,7 +718,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (shown.equals("mail list")) home();
+        if (shown.equals("mail list") || shown.equals("hand in")) home();
         else if (shown.startsWith("mail")) { clean(); showMail(box, null); }
         else super.onBackPressed();
     }

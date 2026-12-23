@@ -284,7 +284,7 @@ class Button(tk.Canvas):
             self.draw()
         if self.busy and self.winfo_exists():
             self.look.seal(image, BAR, self.ink, self.fill, .3, -1, 0 if self.look.calm else (time.perf_counter() - start) * 1.3 % 1)
-            self.after(33, lambda: self.wheel and self.spin(image, start))
+            self.look.root.after(33, lambda: self.wheel and self.winfo_exists() and self.spin(image, start))      # see press()
 
     def draw(self) -> None:
         look, w, h = self.look, self.winfo_width(), self.winfo_height()
@@ -327,7 +327,9 @@ class Button(tk.Canvas):
 
     def key(self) -> str:
         self.press(True)
-        self.after(90, lambda: self.winfo_exists() and self.press(False))
+        # the window's timer, not this button's: tkinter forgets the name of a removed widget's timer, a new widget can get the
+        # same name, and the old timer would then call that one
+        self.look.root.after(90, lambda: self.winfo_exists() and self.press(False))
         self.invoke()
         return "break"
 

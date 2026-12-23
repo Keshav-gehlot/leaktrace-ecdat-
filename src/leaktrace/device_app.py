@@ -313,12 +313,18 @@ class Window:
             self.look.shake(w)
 
     def buttons(self, *items) -> list:
-        """(text, function) or (text, function, kind) from left to right at the foot of the page."""
-        row, out = self.tk.Frame(self.page, bg=self.c["bg"]), []
-        row.pack(anchor="w", side="bottom", pady=(self.look.px(14), 0))
+        """(text, function) or (text, function, kind) from left to right at the foot of the page, in two rows if one is too short."""
+        foot, out, left = self.tk.Frame(self.page, bg=self.c["bg"]), [], 0
+        foot.pack(anchor="w", side="bottom", pady=(self.look.px(14), 0))
         for text, fn, *kind in items:
-            b = self.kit.Button(self.look, row, text, fn, *kind)
-            b.pack(side="left", padx=(0, self.look.px(5)))
+            b = self.kit.Button(self.look, foot, text, fn, *kind)
+            left -= b.winfo_reqwidth() + self.look.px(5)
+            if left < 0:                # the narrowest window has 644, and "Mail" can become "Mail (12 new)"
+                row = self.tk.Frame(foot, bg=self.c["bg"])
+                row.pack(anchor="w", pady=(self.look.px(5) if out else 0, 0))
+                row.lower()             # behind the buttons, which are not its children
+                left = self.look.px(560) - b.winfo_reqwidth()
+            b.pack(in_=row, side="left", padx=(0, self.look.px(5)))
             out.append(b)
         return out
 
@@ -436,9 +442,9 @@ class Window:
         facts["Folders"].config(text=", ".join(p.name for p in default_roots()) or "none found")
         card.pack(fill="x")
         said = self.line("", soft=True)
-        mail, now, *_ = self.buttons(("Mail", self.show_mail, "main"), ("Check now", lambda: self._check_now(said)), ("See my data", self.show_data),
-                                     ("Read the notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
-                                     ("Stop and withdraw", self.withdraw))
+        mail, *_ = self.buttons(("Mail", self.show_mail, "main"), ("Hand in a copy", self.hand_in), ("Check now", lambda: self._check_now(said)),
+                                ("See my data", self.show_data), ("Notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
+                                ("Stop and withdraw", self.withdraw))
         mail.focus_set()
         self.load(self.dev.unread_mail, lambda n, e: mail.set(text=f"Mail ({n} new)") if n else None)
         shown: dict = {}
@@ -583,6 +589,46 @@ class Window:
         self.line("It leaves your mail only. The other people keep theirs.", soft=True)
         self.buttons(("Keep it", lambda: self._message(m, box)), ("Delete", lambda: self.load(
             lambda: self.dev.delete_mail(m["id"]), lambda _, e: self.show_text("Mail", e) if e else self.show_mail(box)), "danger"))[0].focus_set()
+
+    def hand_in(self) -> None:
+        """Something the person came across, for example in a chat: LeakTrace never looks there itself."""
+        from tkinter import filedialog
+        self.clear("Hand in a copy")
+        files: list[Path] = []
+        send, *_ = self.buttons(("Hand in", lambda: go(), "main"), ("Choose files", lambda: choose()), ("Remove files", lambda: choose(True)), ("Back", self.back))
+        said = self.line("", soft=True, side="bottom")
+        self.line("Choose files, or paste the text. The server compares it with the protected documents and does not keep it. That you handed it in, "
+                  "a hash and what you write about where you saw it are recorded.", soft=True)
+        where = self.field("Seen in", "")
+        box = self.text("")
+        body = box.words
+        body.config(state="normal")
+        box.field, box.now = True, self.c["edge"]
+        body.bind("<FocusIn>", lambda _: box.glow(self.c["accent"]), add=True)
+        body.bind("<FocusOut>", lambda _: box.glow(box.edge), add=True)
+        body.bind("<Tab>", lambda e: (send.focus_set(), "break")[1])
+        box.pack(fill="both", expand=True, pady=(self.look.px(8), 0))
+        where.focus_set()
+
+        def choose(clear: bool = False):
+            if clear:
+                files.clear()
+            else:
+                files.extend(Path(f) for f in filedialog.askopenfilenames(parent=self.root, title="Choose files") if Path(f) not in files)
+            self.tell(said, "Files: " + ", ".join(f.name for f in files) if files else "")
+
+        def go():
+            send.set(busy=True)
+            self.tell(said, "Comparing…")
+            args = body.get("1.0", "end"), [(f.name, f) for f in files], where.get()
+            self.load(lambda: self.dev.hand_in(*args), then)
+
+        def then(result, error):
+            send.set(busy=False)
+            self.tell(said, error or result, bad=bool(error))
+            if not error:
+                files.clear()
+                body.delete("1.0", "end")
 
     def write(self, to: str = "", subject: str = "") -> None:
         from tkinter import filedialog

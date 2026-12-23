@@ -247,6 +247,22 @@ class Device:
         except OSError as e:
             raise OSError(f"The connection broke while sending ({e}). Look under Sent before you send it again.") from e
 
+    def hand_in(self, text: str, files: list[tuple[str, Path]], source: str) -> str:
+        """Give the server something this person came across, so that it is compared with the protected documents. What came out, in words."""
+        if not text.strip() and not files:
+            raise ValueError("Choose a file or enter the text first.")
+        if any(f.stat().st_size > MAX_MAIL for _, f in files):
+            raise ValueError("One of the files is too large: at most 23 MB each.")
+        matches, unread = 0, []
+        for name, content in [("", text.encode())] * bool(text.strip()) + [(name, f.read_bytes()) for name, f in files]:
+            got = self.call("POST", "/findings/reported", {"content_b64": base64.b64encode(content).decode(), "source": source.strip()[:2000]}, timeout=240)
+            matches += got["matches"] > 0
+            if got.get("unreadable"):
+                unread.append(f"{name or 'The text'} could not be checked: {got['unreadable']}.")
+        said = "Handed in. It matches a protected document; the security team can see it." if matches else (
+            "Handed in. It is no copy of a protected document. If it may be a rewrite of one, the security team sees that.")
+        return " ".join([said] * (matches > 0 or len(unread) < len(files) + bool(text.strip())) + unread)
+
     def read_mail(self, mail: int) -> dict:
         return self.call("GET", f"/mail/{int(mail)}")
 

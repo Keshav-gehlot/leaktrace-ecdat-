@@ -119,6 +119,8 @@ def notice(p: dict) -> dict:
             "Files that do not match stay there and are not reported.",
             f"The app keeps itself up to date. It gets new versions from {org}'s server and installs only signed ones.",
             "When you open a protected document through LeakTrace, that is recorded.",
+            "You can hand in a copy you came across, for example in a chat. LeakTrace itself never looks into your chats. The server "
+            "compares what you hand in with the protected documents and does not keep it.",
             f"It looks for copies on public web pages that {org} chooses. There it never signs in, and it does not read private "
             "accounts, groups or messages.",
             *does,
@@ -132,6 +134,8 @@ def notice(p: dict) -> dict:
             "one; that does not depend on your answer here.",
             "For each matching file: its name and folder, a fingerprint (hash) of the file, which protected document it "
             "matches and how closely, and when it was found.",
+            "For each copy you hand in: your name, when, a fingerprint (hash) of it, what you write about where you saw it, and whether it "
+            "matches a protected document.",
             "Mail in LeakTrace: your address, which others with an address can see together with your name; the messages and files "
             "you send or receive, stored encrypted; who sent them to whom and when; a fingerprint (hash) of each file; which "
             "messages you have read and which files you saved; and messages that were not delivered.",

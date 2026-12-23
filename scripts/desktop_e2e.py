@@ -155,13 +155,24 @@ def main() -> None:
         keys("Tab", "Return")                       # from "I do not agree" to "I am 18 or older and I agree"
         wait("the server has the agreement", lambda: [d for d in events("notice.answered") if d["answer"] == "agreed"])
         time.sleep(2)
-        keys("Tab", "Return")                       # past "Mail" to "Check now": also on battery
+        keys("Tab", "Tab", "Return")                # past "Mail" and "Hand in a copy" to "Check now": also on battery
         found = wait("the background process reports the copy", lambda: events("finding.device"), 90)
         if [f["path"] for f in found] != ["Downloads/copy of contract.txt"]:
             raise SystemExit(f"FAIL wrong findings: {found}")
         time.sleep(3)
         shot(a.out / "3-running.png")
-        keys("shift+Tab", "shift+Tab", "Return")    # past "Mail" to "Light colours"
+        keys("shift+Tab", "Return")                 # "Hand in a copy"
+        time.sleep(1.5)
+        keys(text="a group chat")
+        keys("Tab")
+        keys(text=TEXT[:900])
+        keys("Tab", "Return")                       # "Hand in"
+        wait("the person hands in a text", lambda: [(r["matches"], r["source"]) for r in events("report.received")] == [(1, "a group chat")], 60)
+        time.sleep(1.5)
+        shot(a.out / "3e-hand-in.png")
+        keys("Tab", "Tab", "Tab", "Return")         # past "Choose files" and "Remove files" to "Back"
+        time.sleep(1.5)
+        keys("shift+Tab", "Return")                 # before "Mail": "Light colours"
         time.sleep(1.5)
         shot(a.out / "3-light.png")
         keys("Return")                              # "Dark colours"
@@ -194,7 +205,7 @@ def main() -> None:
         wait("checks go on without the window", lambda: len(events("finding.device")) == 2, 90)
         app = subprocess.Popen(agent, env=env)
         time.sleep(8 if a.agent else 3)
-        keys("Tab", "Tab", "Tab", "Tab", "Return")  # "Stop and withdraw"
+        keys("Tab", "Tab", "Tab", "Tab", "Tab", "Return")   # "Stop and withdraw"
         wait("the server has the withdrawal", lambda: [d for d in events("notice.answered") if d["answer"] == "withdrawn"])
         time.sleep(3)
         shot(a.out / "4-stopped.png")

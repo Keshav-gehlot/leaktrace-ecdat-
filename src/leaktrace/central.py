@@ -1470,10 +1470,10 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 b = self._body()
                 r, name, sealed = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
                 return {"filename": name, "receipt": receipt_json(r), "sealed": sealed}
-            if (user or admin) and method == "POST" and parts == ["findings", "reported"]:
+            if (user or dev or admin) and method == "POST" and parts == ["findings", "reported"]:
                 b = self._body(MAX_UPLOAD)
                 found = self._found(b)
-                hits, why = central.reported_copy(user, found.encode() if isinstance(found, str) else found,
+                hits, why = central.reported_copy(dev[1] if dev else user, found.encode() if isinstance(found, str) else found,
                                                   str(b.get("source", "")))
                 # a person learns that their report matched, not which protected document it was
                 return {"matches": len(hits)} | ({"doc_ids": hits} if admin else {}) | ({"unreadable": why} if why else {})
