@@ -12,6 +12,7 @@
 \newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
 \newcommand{\CN}{\textcolor{red}{\textbf{[CITATION NEEDED]}}}
 \newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
+\input{results_defaults}
 \newcommand{\PENDING}[1]{\textcolor{red}{\textbf{[PROOF PENDING: #1]}}}
 \newtheorem{definition}{Definition}
 \newtheorem{theorem}{Theorem}
@@ -24,7 +25,7 @@
 \maketitle
 
 \begin{abstract}
-Leak cases reach court years after a document was released, while the public-key cryptography that protected the release may be broken in the meantime. Existing asymmetric and buyer--seller fingerprinting schemes base non-frameability on public-key assumptions. Once those assumptions fail, an accuser can forge the old protocol transcript, and the accusation stops proving anything. We ask whether recipient-specific leak-attribution evidence can stay sound and non-frameable after the public-key primitives used at release are compromised. We define three properties: assignment integrity (a codeword was committed to a named recipient before release), receipt integrity (that recipient received the copy) and attribution soundness (the leaked artefact supports a statistically bounded accusation). We state them in a bounded-compromise model, in which legacy signatures may be broken after a known epoch while hash functions and a witness quorum hold. Our construction binds codewords by hash inside a witnessed append-only log. It commits the secret Tardos bias vector and the accusation threshold before release, so any third party can recompute scores, and it renews evidence through hash-anchored chains. A companion Enterprise Cryptographic Discovery and Analysis Tool finds the legacy cryptographic dependencies that trigger renewal. This draft states the model, the security games and the construction. The security theorem is a conjecture until its proof is written; implementation covers only the Merkle log so far, and experiments are pending.
+Leak cases reach court years after a document was released, while the public-key cryptography that protected the release may be broken in the meantime. Existing asymmetric and buyer--seller fingerprinting schemes base non-frameability on public-key assumptions. Once those assumptions fail, an accuser can forge the old protocol transcript, and the accusation stops proving anything. We ask whether recipient-specific leak-attribution evidence can stay sound and non-frameable after the public-key primitives used at release are compromised. We define three properties: assignment integrity (a codeword was committed to a named recipient before release), receipt integrity (that recipient received the copy) and attribution soundness (the leaked artefact supports a statistically bounded accusation). We state them in a bounded-compromise model, in which legacy signatures may be broken after a known epoch while hash functions and a witness quorum hold. Our construction binds codewords by hash inside a witnessed append-only log. It commits the secret Tardos bias vector and the accusation threshold before release, so any third party can recompute scores, and it renews evidence through hash-anchored chains. A companion Enterprise Cryptographic Discovery and Analysis Tool finds the legacy cryptographic dependencies that trigger renewal. This draft states the model, the security games and the construction. The security theorem is a conjecture until its proof is written; a prototype covers the log, receipts, witnesses and renewal but not the watermark, and the only experiment so far uses generated data.
 \end{abstract}
 \begin{IEEEkeywords}
 Traitor tracing, fingerprinting codes, non-frameability, transparency logs, post-quantum cryptography, long-term evidence, cryptographic inventory.
@@ -93,7 +94,7 @@ ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) scans source code, 
 \end{enumerate}
 
 \section{Implementation Status}\label{sec:impl}
-Only one component of the construction exists. Implemented and tested: an append-only Merkle log with RFC~9162 inclusion and consistency proofs and exhaustive tests. Not yet implemented: receipts, the PQ core (with test vectors traceable to FIPS~203/204), witness cosigning, the key-release gate, the pre-committed accusation, the watermark decoder, and the ECDAT scanner. The paper therefore claims no system-level result.
+Implemented and tested: the Merkle log with RFC~9162 inclusion and consistency proofs; receipts, signed by the distributor only; witness cosigning, where each witness keeps the last head it signed and any fork it was shown; the key-release gate; ML-DSA, ML-KEM and SLH-DSA, checked against NIST test vectors; commitment to $(p,Z)$ before release with public scoring; the renewal planner and its checker; temporal anchoring; and an ECDAT scanner for source code. Not implemented: receipts signed by the recipient, the client-side embedding and opening protocols, the binding of codewords to recipients, the watermark and its decoder, gossip between witnesses, and ECDAT for binaries and containers. The paper therefore claims no system-level result.
 
 \section{Evaluation Plan}\label{sec:eval}
 \textbf{LeakTrace experiments:}
@@ -124,6 +125,8 @@ ECDAT F1 (source / binary / container) & \TBM{} & \TBM{} (CBOMkit)\\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\input{results_renewal}
 
 \section{Limitations and Threats to Validity}
 \begin{itemize}
