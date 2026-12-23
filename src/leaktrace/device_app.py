@@ -176,8 +176,10 @@ def background(home: Path, every: float = EVERY) -> int:
                 launch()
             away = away + 1 if state == "offline" else 0         # a server that restarts is back soon, one at the office only later
             end = time.monotonic() + (min(every, RETRY * 2 ** min(away - 1, 20)) if away else every)
-            while time.monotonic() < end and dev.agreed and not now.exists() and (file := own.state()) == "same":
-                if update.able(me) and time.monotonic() >= ask:
+            # The program's own file first: once it was replaced, this process may not be able to load the rest of itself,
+            # and a file it could not read would count as checked. The new program does the check that was asked for.
+            while dev.agreed and (file := own.state()) == "same" and (own.missing or time.monotonic() < end and not now.exists()):
+                if update.able(me) and not own.missing and time.monotonic() >= ask:
                     ask = time.monotonic() + update.EVERY
                     try:
                         if take_update(dev, me):

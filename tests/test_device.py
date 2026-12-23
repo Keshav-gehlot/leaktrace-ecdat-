@@ -406,6 +406,28 @@ def test_an_updated_program_takes_over_in_the_background(net, monkeypatch, tmp_p
     desk.only_one(app.home).close()                                       # and the way is free for the new one
 
 
+def test_a_replaced_program_leaves_the_next_check_to_the_new_one(net, monkeypatch, tmp_path):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    checks, real = [], Device.check
+
+    def check(self, roots, *a, **k):
+        checks.append(list(roots))
+        return real(self, roots, *a, **k)
+    monkeypatch.setattr(Device, "check", check)
+    exe, entries, started, t = _built(desk, monkeypatch, tmp_path, app, down)
+    before = len(checks)
+    (tmp_path / "new").write_bytes(b"version 2")
+    (tmp_path / "new").replace(exe)
+    (down / "second.txt").write_text(synthetic_doc(1))
+    (app.home / "check-now").touch()
+    t.join(20)
+    assert not t.is_alive() and started == [("--background",)]
+    assert len(checks) == before and (app.home / "check-now").exists()    # still asked for
+    assert not [f for f in found(c, alice) if "second" in f["path"]]
+
+
 def test_removing_the_program_right_after_an_update_is_a_withdrawal_too(net, monkeypatch, tmp_path):
     import leaktrace.device_app as desk
     c, alice, code, app, down = net
