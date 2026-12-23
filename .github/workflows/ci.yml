@@ -37,10 +37,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev,postgres,mongodb]"
-      - run: pytest -q tests/test_central.py tests/test_signed_open.py tests/test_evidence.py tests/test_services.py
+      - run: pytest -q tests/test_central.py tests/test_signed_open.py tests/test_evidence.py tests/test_services.py tests/test_records.py tests/test_sharing.py tests/test_mail.py tests/test_keyrequests.py
         env:
           LEAKTRACE_TEST_PG: postgresql://postgres@localhost:5432/postgres
           LEAKTRACE_TEST_MONGO: mongodb://localhost:27017
+      # what somebody with the database's password can change: an error when nobody notices
+      - run: python scripts/dba_check.py postgresql://postgres@localhost:5432/postgres
   proofs:          # personal copies: the machine-checked proof, its numbers and the simulation (docs/PERSONAL_COPIES_PROOF.md)
     runs-on: ubuntu-latest
     steps:

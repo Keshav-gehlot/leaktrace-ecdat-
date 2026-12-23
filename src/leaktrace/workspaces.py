@@ -36,7 +36,7 @@ HEADS = 60
 
 CATEGORY = {"document.registered": "registration", "document.roles": "sharing", "document.shared": "sharing",
             "document.unshared": "sharing", "group.created": "sharing", "group.deleted": "sharing", "group.member": "sharing", "group.member_left": "sharing",
-            "document.released": "release",
+            "document.released": "release", "release.person": "release", "records.sealed": "protection", "records.changed": "protection", "records.accepted": "protection", "records.broken": "verification",
             "finding.device": "attribution", "finding.public": "attribution", "finding.mail": "attribution", "finding.drive": "attribution", "drive.closed": "attribution", "finding.reported": "attribution", "finding.screen": "attribution", "finding.identified": "attribution", "hint.reworded": "attribution",
             "report.received": "attribution",
             "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "personal.together": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
@@ -60,8 +60,10 @@ class Basis:
         with central.lock:
             rows = central.db.q("SELECT idx, kind, entry, erased FROM events ORDER BY idx")
             heads = central.db.q("SELECT tree_size, sth FROM heads ORDER BY tree_size")
-            memory = list(central.log._leaves)
+            memory = list(central.log.leaves)
             named = central.db.q("SELECT detail FROM events WHERE kind='privacy.erased' AND erased=0")
+            went = central.db.q("SELECT account_id, doc_id, detail FROM events WHERE kind='release.person' AND erased=0")
+        self.went = {json.loads(d)["release"]: (a, doc) for a, doc, d in went}      # release: whom and which document the log names for it
         self.erased = {i for (d,) in named for i in json.loads(d)["entries"]}
         self.heads = {n: sth_from(json.loads(s)) for n, s in heads}
         self.size = rows[-1][0] + 1 if rows else 0
@@ -71,7 +73,7 @@ class Basis:
         self.log = MerkleLog()
         for _, kind, entry, gone in rows[:whole]:
             (self.log.append_leaf if gone and kind == "document.released" else self.log.append)(bytes(entry))
-        self.moved = set() if self.missing else {i for i, (x, y) in enumerate(zip(self.log._leaves, memory)) if x != y}
+        self.moved = set() if self.missing else {i for i, (x, y) in enumerate(zip(self.log.leaves, memory)) if x != y}
         roots = prefix_roots(self.log, {n for n in self.heads if n <= whole})
         self.fitting = {n for n, r in roots.items() if r == self.heads[n].root}
         self.holes, last = [], 0            # (from, to): somewhere in there an entry is not the one that was signed
@@ -94,16 +96,22 @@ class Basis:
 
     def own(self, row) -> str:
         """What is wrong with the record itself, "" if nothing: does it still give its log entry?"""
-        idx, at, kind, account, device, doc, detail, entry, salt, gone = row
+        idx, at, kind, account, device, doc, detail, entry, salt, gone, state, tag = row
+        marks = self.c.records
+        if self.c.master_key and not marks.fits(marks.entry_tag(idx, at, kind, account, device, doc, json.dumps(detail), entry, salt, gone, state), tag):
+            return "This record was changed or added outside LeakTrace: it does not carry this server's own mark."
         if gone:
             return "" if idx in self.erased else "The content was removed, but no erasure in the log names this record."
         if kind == "document.released":
             from .central import receipt_from
-            same = receipt_from(detail["receipt"]).entry() == bytes(entry)
+            r = receipt_from(detail["receipt"])
+            same = r.entry() == bytes(entry)
+            if same and (r.document_id != (doc or "").encode() or self.went.get(idx, (account, doc)) != (account, doc)):
+                return "This record names another person or another document than the log does."
         elif kind in personal.RAW:
             same = personal.record(self.c, kind, doc) == (bytes(entry), detail)
         else:
-            same = salt is not None and self.c._entry(bytes(salt), kind, at, account, device, doc, detail) == bytes(entry)
+            same = salt is not None and self.c._entry(bytes(salt), kind, at, account, device, doc, detail, state) == bytes(entry)
         return "" if same and idx not in self.moved else "The stored record no longer gives its log entry: it was changed after it was logged."
 
     def state(self, row) -> tuple[str, str]:
@@ -125,7 +133,7 @@ class Basis:
 def prefix_roots(log: MerkleLog, sizes: set[int]) -> dict[int, bytes]:
     """The root over the first n entries for every n asked for, in one pass (RFC 9162: the subtrees' roots, joined from the right)."""
     out, peaks = {}, []
-    for i, leaf in enumerate(log._leaves, 1):
+    for i, leaf in enumerate(log.leaves, 1):
         node, n = leaf, i
         while n % 2 == 0:
             node, n = log._node(peaks.pop(), node), n // 2
@@ -138,7 +146,7 @@ def prefix_roots(log: MerkleLog, sizes: set[int]) -> dict[int, bytes]:
     return out
 
 
-_ROW = "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased FROM events"
+_ROW = "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased, state, tag FROM events"
 
 
 def _rows(central, where: str = "", args: tuple = ()) -> list[tuple]:
@@ -274,7 +282,9 @@ def graph(central, k: int, doc: str = "", person: int = 0, newest: int = 300) ->
         where, args = where + " AND account_id=?", (*args, person)
     rows = _rows(central, "WHERE erased=0 AND doc_id IS NOT NULL AND kind IN ('document.released', 'finding.device', 'finding.public', 'finding.mail', 'finding.drive', 'finding.reported', 'finding.identified')"
                  + where + " ORDER BY idx DESC LIMIT ?", (*args, newest + 1))
-    more, rows, keys = len(rows) > newest, rows[:newest], central.recipient_keys()
+    more, rows, keys = len(rows) > newest, rows[:newest], {}
+    for r in central.records.read("recipient_keys"):        # person: their own keys, because somebody else's signature says nothing about them
+        keys.setdefault(r["account_id"], {})[bytes.fromhex(r["key_id"])] = (r["alg"], bytes(r["public_key"]))
     key = central.distributor.public_key() if central.distributor else None
 
     def document(d: str) -> str:
@@ -302,11 +312,12 @@ def graph(central, k: int, doc: str = "", person: int = 0, newest: int = 300) ->
                 state, why = "failed", "The server's signature on the receipt does not verify."
             c = node(f"copy:{idx}", "copy", f"Copy {idx}", **base | {"state": state, "why": why, "algorithm": r.alg})
             edge(document(d), c, "copy handed over", {"verified": "verified", "failed": "failed"}.get(state, "structural"), why, idx)
-            signed = r.ack is not None and verify_acknowledged(r, keys)
+            signed = r.ack is not None and verify_acknowledged(r, keys.get(account, {}))
             edge(c, who(account), "received and signed by" if signed else "handed to",
                  "failed" if r.ack and not signed else state if signed and state in ("verified", "failed") else "structural",
                  "The person signed for this copy with a key that is on record." if signed else "The person's signature on the receipt does not verify." if r.ack
-                 else "The server's own statement. The person did not sign for this copy.", idx)
+                 else "The server's own statement, which it wrote into the log together with the copy. The person did not sign for this copy." if idx in basis.went
+                 else "The server's own statement. The log does not say whom this copy went to, and the person did not sign for it.", idx)
             if r.ack and r.ack.mark_commitment:
                 m = node(f"mark:{r.ack.mark_commitment.hex()[:24]}", "watermark", r.ack.mark_commitment.hex()[:10], hash=r.ack.mark_commitment.hex())
                 edge(c, m, "carries the committed mark", "verified" if signed and state == "verified" else "structural", "The person signed this commitment together with the receipt.", idx)
@@ -465,6 +476,12 @@ def audit(central, k: int) -> dict:
             "outside": pins.report(central), "history": past}
 
 
+def _where(tables: list[dict]) -> str:
+    from .records import NAMES
+    said = dict.fromkeys(NAMES.get(w["table"], w["table"]) + (f" ({w['row']})" if w["row"] else "") for w in tables)
+    return "Changed outside LeakTrace: " + ", ".join(list(said)[:20]) + ". The server does not act on such rows."
+
+
 def check(central, k: int, analyst: int | None = None) -> dict:
     """Every check over the whole log. The result goes into the log itself, with who asked for it."""
     basis = Basis(central, k)
@@ -483,10 +500,13 @@ def check(central, k: int, analyst: int | None = None) -> dict:
         loose += sum(1 for c in central.cosignatures(n) if not verify_witnessed(basis.heads[n], central.log_signer.public_key(), [c], known, 1))
     away = [o["store"] for o in pins.report(central) if not o["fits"]]
     receipts = [i for i, r in evidence._receipts(central).items() if central.distributor is None or not verify_signature(r, central.distributor.public_key())]
+    tables = [w for w in central.records.check() if w["table"] != "events"]
     results = [
         {"check": "Every number from the first to the newest entry is there", "ok": not gaps, "why": f"{basis.size} entries, none missing." if not gaps else f"Missing: {gaps[:20]}"},
         {"check": "Every stored record gives its log entry", "ok": not changed, "why": f"{basis.size - len(gaps) - count['historical']} records compared with their hash; {count['historical']} are erased and named by an erasure."
          if not changed else f"{len(changed)} do not. Entries: {changed[:20]}"},
+        {"check": "Names, roles, rights, groups, keys and settings are as this server wrote them", "ok": not tables,
+         "why": "Each row carries the server's own mark, and each table gives the digest in the log." if not tables else _where(tables)},
         {"check": "The log gives every root that was signed", "ok": not off, "why": f"{len(sizes)} signed heads." if not off else f"Not the roots over {off[:20]} entries."},
         {"check": "Every signature on a log head verifies", "ok": not signatures, "why": f"{len(sizes)} signatures." if not signatures else f"Not for: {signatures[:20]}"},
         {"check": "Every witness signature verifies", "ok": not loose, "why": "Signatures of the witnesses on record." if not loose else f"{loose} do not."},

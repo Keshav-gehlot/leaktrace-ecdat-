@@ -385,8 +385,8 @@ def _sources(c, address: str, kind: str, secret: str, parts: Sequence[str], work
 
 def _may(c, cid: str, part: str) -> bool:
     """Asked before every single message and file: nothing more is read once the person, the notice or the administrator ended it."""
-    row = c.db.q("SELECT account_id, parts FROM connections WHERE id=? AND ended IS NULL", (cid,))
-    return bool(row) and part in row[0][1].split() and c.notice_ok(row[0][0])
+    row = c.records.read("connections", "id=? AND ended IS NULL", (cid,))
+    return bool(row) and part in row[0]["parts"].split() and c.notice_ok(row[0]["account_id"])
 
 
 def look(c, cid: str) -> dict:
@@ -595,9 +595,8 @@ def _store(c, me: int, kind: str, address: str, parts: Sequence[str], secret: st
     sealed = _seal(c.master_key, secret.encode(), f"leaktrace/connection/{cid}".encode())
 
     def go():
-        c.db.q("DELETE FROM connections WHERE id=?", (cid,))
-        c.db.q("INSERT INTO connections(id, account_id, kind, address, parts, secret, state, added_at) VALUES (?,?,?,?,?,?,?,?)",
-               (cid, me, kind, address, " ".join(parts), sealed, json.dumps(state), int(c.clock())))
+        c.records.drop("connections", id=cid)
+        c.records.put("connections", id=cid, account_id=me, kind=kind, address=address, parts=" ".join(parts), secret=sealed, state=json.dumps(state), added_at=int(c.clock()))
         c._event("account.connected", {"address": address, "reads": list(parts), "at": kind}, account_id=me)
     c._tx(go)
     c.accounts_wake.set()
@@ -612,7 +611,7 @@ def end(c, why: str, account_id: int | None = None, cid: str | None = None) -> i
     for i, account, kind, address in rows:
         c.db.q("DELETE FROM connected_items WHERE connection=?", (i,))
         if kind == "google":
-            c.db.q("UPDATE connections SET ended=?, address='', state='{}' WHERE id=?", (int(c.clock()), i))
+            c.records.change("connections", {"id": i}, ended=int(c.clock()), address="", state="{}")
         else:
             c.db.q("DELETE FROM connections WHERE id=?", (i,))
         c._event("account.disconnected", {"address": address, "why": why}, account_id=account)
@@ -630,7 +629,7 @@ def policy_changed(c, p: Mapping) -> None:
             end(c, "the organisation changed the privacy notice", cid=cid)
         elif " ".join(left) != parts:
             # where it stopped is forgotten too: what happens while it is switched off is never read later
-            c.db.q("UPDATE connections SET parts=?, state=? WHERE id=?", (" ".join(left), json.dumps({k: v for k, v in json.loads(state).items() if k in left}), cid))
+            c.records.change("connections", {"id": cid}, parts=" ".join(left), state=json.dumps({k: v for k, v in json.loads(state).items() if k in left}))
             for gone in set(parts.split()) - set(left):
                 c.db.q("DELETE FROM connected_items WHERE connection=? AND part=?", (cid, gone))
 

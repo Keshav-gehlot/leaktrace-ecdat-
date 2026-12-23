@@ -295,6 +295,13 @@ Steps for the first three: docs/INSTALL.md, sections 8, 12 and 13. What to look 
 - **Rewritten text:** hand in a rewrite of a document of 150 words or more, or a translation with its names and numbers. A hint appears in the Evidence Timeline, no finding.
 - **Link for people without an account:** open it in a private window, hand in a copy, and see the finding about a minute later. The page itself never says whether it matched.
 
+## 6f. A database changed from outside
+```bash
+python scripts/dba_check.py "postgresql://user@localhost:5432/postgres"
+```
+It makes a test database of its own, changes 24 things behind the server's back, one after the other, and says who notices. No line may say "nobody".
+On SQLite by hand: change a person's `role` in `leaktrace.db` with any database program, then run `leaktrace records`. It names the row, and the person's files stay closed.
+
 ## 7. Renewal, anchoring and the inventory
 ```bash
 python scripts/integration_experiment.py             # must end "ALL PASS"

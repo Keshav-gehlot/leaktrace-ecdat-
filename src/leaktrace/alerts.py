@@ -27,12 +27,15 @@ from urllib.parse import urlsplit
 WHERE = {"finding.device": "on a device", "finding.public": "on a public page",
          "finding.mail": "in mail sent to somebody outside", "finding.drive": "in a Drive file that people outside can open", "finding.reported": "in a file that was handed in",
          "finding.screen": "in a picture of a page that may only be looked at",
-         "mail.blocked": "in LeakTrace's own mail"}
+         "mail.blocked": "in LeakTrace's own mail", "records.broken": "in the database"}
 RESEND = "https://api.resend.com/emails"
 Alert = Callable[[str, str, int], None]
 
 
 def message(kind: str, doc_id: str, index: int) -> str:
+    if kind == "records.broken":
+        return (f"LeakTrace: something in the server's database was changed outside LeakTrace (alert {index}). "
+                "Please look at it in the console, in the Audit workspace.")
     if kind == "mail.blocked":
         return (f"LeakTrace: a message with a possible copy of protected document {doc_id} was not delivered, because somebody it was "
                 f"addressed to may not open it (alert {index}). Please check it in the console. This can be a mistake.")

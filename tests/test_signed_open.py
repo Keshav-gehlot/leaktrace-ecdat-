@@ -45,7 +45,7 @@ def test_a_signed_open_is_evidence_the_gate_accepts(people):
     a, s, box = p["Alice"]
     r, name, sealed = c.fetch_signed(a, "DOC-A", "s1", now, ack(p["Alice"], now))
     assert name == "DOC-A.txt" and verify_acknowledged(r, {key_id(s.alg, s.public_key()): (s.alg, s.public_key())})
-    assert verify_acknowledged(receipt_from(json.loads(json.dumps(c.timeline(a)[-1]["detail"]["receipt"]))), c.recipient_keys(a))
+    assert verify_acknowledged(receipt_from(json.loads(json.dumps(c.timeline(a)[-2]["detail"]["receipt"]))), c.recipient_keys(a))
     w = WrappedKey(sealed["alg"], *(bytes.fromhex(sealed[f]) for f in ("kem_ciphertext", "nonce", "ciphertext")))
     assert len(box.unwrap(w, r.body())) == 32
     with pytest.raises(PQError):
@@ -132,7 +132,7 @@ def test_command_line_keys_and_signed_open(people, tmp_path, monkeypatch, capsys
         c.add_witness(W1.alg, W1.public_key(), "w1")
         cosign_remote(url, Witness(W1, LOGK.public_key()), lambda m, path, b: call(url, path, ADMIN, m, b)[1])
         checks = call(url, "/verify", "", "POST", {"receipt": receipt})[1]["checks"]
-        assert [x["ok"] for x in checks] == [True] * 4
+        assert [x["ok"] for x in checks] == [True] * 5
         gate = KeyReleaseGate(DIST.public_key(), LOGK.public_key(), {key_id(W1.alg, W1.public_key()): (W1.alg, W1.public_key())}, 1,
                               {b"DOC-A": b"k" * 32}, recipient_keys=c.recipient_keys())
         assert gate.release(c.release_request(receipt["log_index"], 1)) == b"k" * 32

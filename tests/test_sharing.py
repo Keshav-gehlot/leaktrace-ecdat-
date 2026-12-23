@@ -147,6 +147,7 @@ def test_a_database_with_roles_only_is_taken_over(dbpath):  # noqa: F811
     for role in ("board", "finance"):                                      # as servers before 23 Dec 2026 stored it
         c.db.q("INSERT INTO document_roles VALUES (?,?)", ("PLAN", role))
     assert not opens(c, asha)
+    c.db.q("UPDATE events SET tag=''")                                     # they knew nothing of marks either
     for _ in range(2):                                                     # and again at the next start
         c = Central(dbpath, clock=Clock(), distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
         assert opens(c, asha) and c.documents()[0]["roles"] == ["board", "finance"]

@@ -7,6 +7,7 @@
     leaktrace release --server URL --doc D --account N [--session S] [--out receipt.json]
     leaktrace cosign  --server URL --keys DIR --name w1 [--register]
     leaktrace protect-keys --keys DIR                   encrypt the key files under a passphrase
+    leaktrace records [--accept]                        on the server: was its database changed by somebody else?
     leaktrace request --server URL --index N --out request.json
     leaktrace verify  --trust trust.json --request request.json --k K
     leaktrace notice  --server URL [--answer agreed]    a person reads and answers the privacy notice
@@ -145,9 +146,8 @@ def start(argv: list[str]) -> int:
 
     from . import network, update
     from .central import CentralError, DatabaseGone, central_from_folder, db_name, keep_to_times, make_server
-    default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "LeakTrace"
     ap = argparse.ArgumentParser(prog="leaktrace start", description=start.__doc__)
-    ap.add_argument("--home", type=Path, default=default, help="folder for keys and database (default: %(default)s)")
+    ap.add_argument("--home", type=Path, default=_home(), help="folder for keys and database (default: %(default)s)")
     ap.add_argument("--port", type=int, default=8750)
     ap.add_argument("--k", type=int, default=1, help="witness cosignatures the gate needs")
     ap.add_argument("--no-browser", action="store_true")
@@ -212,6 +212,37 @@ OTHERS = {"read": "leaktrace.extract", "demo": "leaktrace.demo", "smoke": "leakt
           "apply-update": "leaktrace.update"}      # the last one is run by the system's service, as root
 
 
+def _home() -> Path:
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "LeakTrace"
+
+
+def _records(a) -> int:
+    from .central import central_from_folder
+    from .records import NAMES
+    keys = Path(a.keys) if a.keys else a.home / "leaktrace-keys"
+    if not a.db:
+        services(a.home / "services.txt")
+    db = a.db or os.environ.get("LEAKTRACE_DB") or str(a.home / "leaktrace.db")
+    if not (keys / "master.seed").exists() and not (keys / "master.seed.enc").exists():
+        raise SystemExit(f"there are no server keys in {keys}; run this on the server's computer")
+    c = central_from_folder(db, keys)
+    wrong = c.records.check()
+    for w in wrong[:200]:
+        print(f"{NAMES.get(w['table'], w['table'])}{' ' + w['row'] if w['row'] else ''}: {w['why']}")
+    if len(wrong) > 200:
+        print(f"and {len(wrong) - 200} more")
+    if not wrong:
+        print("Everything in the database is as this server wrote it.")
+    elif a.accept:
+        c.records.accept()
+        left = len(c.records.check())
+        print("Accepted, and written into the log." + (f" {left} log record(s) stay marked: a changed log record can never be made good." if left else ""))
+    else:
+        print("The server does not act on these rows. Find out who did this. If the tables are right as they are now: leaktrace records --accept")
+    c.db.conn.close()
+    return 0 if not wrong or a.accept else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["start"]:
@@ -255,6 +286,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--every", type=int, default=0, metavar="SECONDS", help="keep running and sign whenever the log has grown")
     p = sub.add_parser("protect-keys", help="encrypt the key files in a folder (LEAKTRACE_KEY_PASSPHRASE)")
     p.add_argument("--keys", required=True)
+    p = sub.add_parser("records", help="on the server's computer: list what was changed in the database outside LeakTrace")
+    p.add_argument("--home", type=Path, default=_home(), help="folder of `leaktrace start` (default: %(default)s)")
+    p.add_argument("--db", default="", help="only with `leaktrace serve`: its database")
+    p.add_argument("--keys", default="", help="only with `leaktrace serve`: its key folder")
+    p.add_argument("--accept", action="store_true", help="you looked at the list, and the tables are right as they are now; this goes into the log")
     p = sub.add_parser("request", help="fetch the key-release gate inputs for one release")
     p.add_argument("--server", required=True)
     p.add_argument("--index", type=int, required=True)
@@ -507,6 +543,8 @@ def _run(a) -> int:
         from .keystore import protect
         done = protect(Path(a.keys))
         print(f"encrypted: {', '.join(done)}" if done else "no plain key files left")
+    elif a.cmd == "records":
+        return _records(a)
     elif a.cmd == "request":
         _write(a.out, _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), "GET", f"/releases/{a.index}/request"))
         print(f"wrote {a.out}")

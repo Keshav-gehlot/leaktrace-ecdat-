@@ -58,10 +58,10 @@ def test_the_renewal_is_in_the_log_and_survives_a_restart(site, dbpath):  # noqa
     evidence.renew(c, 365)
     [(text,)] = c.db.q("SELECT detail FROM events WHERE kind='evidence.renewed'")
     assert json.loads(text)["entries"] == [r.log_index for r in rs]
-    again = Central(dbpath, clock=lambda: day("2035-01-01"), distributor=DIST, log_signer=LOGK, renewer=RENEWER)
+    again = Central(dbpath, clock=lambda: day("2035-01-01"), distributor=DIST, log_signer=LOGK, master_key=b"m" * 32, renewer=RENEWER)
     assert again.verify_log() and evidence.check_receipt(again, rs[1]) == (True, "ok")
     other = Central(dbpath, clock=lambda: day("2035-01-01"), distributor=DIST, log_signer=LOGK,
-                    renewer=SLHDSASigner(seeds=(b"x" * 32, b"y" * 32, b"z" * 32)))
+                    master_key=b"m" * 32, renewer=SLHDSASigner(seeds=(b"x" * 32, b"y" * 32, b"z" * 32)))
     assert evidence.check_receipt(other, rs[1]) == (False, "link 1: renewal key not trusted")
 
 

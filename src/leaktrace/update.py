@@ -257,7 +257,7 @@ def record(central, me: dict) -> None:
         row = central.db.q("SELECT value FROM settings WHERE name='version'")
         if not row or row[0][0] != me["version"]:
             central.db.q("DELETE FROM settings WHERE name='version'")
-            central.db.q("INSERT INTO settings VALUES ('version', ?)", (me["version"],))
+            central.db.q("INSERT INTO settings(name, value) VALUES ('version', ?)", (me["version"],))
             central._event("server.version", {"version": me["version"], "commit": str(me.get("commit", "")), "before": row[0][0] if row else ""})
     central._tx(go)
 

@@ -84,8 +84,8 @@ def _plan(cbom: dict, dates: dict[str, str]) -> dict[str, int]:
 
 
 def configured(central) -> dict | None:
-    row = central.db.q("SELECT value FROM settings WHERE name='crypto'")
-    return json.loads(row[0][0]) if row else None
+    value = central.records.setting("crypto")
+    return json.loads(value) if value else None
 
 
 def configure(central, dates: dict[str, str], cbom: dict | None = None, nist: bool = False, otherwise: str = "") -> dict:
@@ -108,8 +108,7 @@ def configure(central, dates: dict[str, str], cbom: dict | None = None, nist: bo
     text = json.dumps(value, sort_keys=True)
 
     def go():
-        central.db.q("DELETE FROM settings WHERE name='crypto'")
-        central.db.q("INSERT INTO settings VALUES ('crypto', ?)", (text,))
+        central.records.set("crypto", text)
         central._event("evidence.policy", {"dates": value["dates"], "sha384": hashlib.sha384(text.encode()).hexdigest()})
     central._tx(go)
     return status(central)

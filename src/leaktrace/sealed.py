@@ -136,10 +136,10 @@ def _work(c, witness: str, size: int) -> dict:
                                  "AND r.idx NOT IN (SELECT request FROM sealed_halves WHERE witness=?) ORDER BY r.idx", (size, int(c.clock()) - OPEN_FOR, witness)):
         half = json.loads(kept).get(witness)
         r = json.loads(c.db.q("SELECT detail FROM events WHERE idx=?", (idx,))[0][0]).get("receipt")
-        keys = r and c.db.q("SELECT alg, public_key, kem_alg, kem_key FROM recipient_keys WHERE key_id=?", (r["ack"]["key_id"],))
+        keys = r and c.records.read("recipient_keys", "key_id=?", (r["ack"]["key_id"],))
         if not half or not keys:
             continue
-        alg, pub, kem_alg, kem = keys[0]
+        alg, pub, kem_alg, kem = (keys[0][x] for x in ("alg", "public_key", "kem_alg", "kem_key"))
         sha = hashlib.sha384(base64.b64decode(json.loads(c.kept_file(doc)[1])["content_b64"])).hexdigest()
         out.append({"request": idx, "receipt": r, "proof": [p.hex() for p in c.log.inclusion_proof(idx, size)], "half": half, "sha384": sha,
                     "recipient": {"alg": alg, "public_key": bytes(pub).hex(), "kem_alg": kem_alg, "kem_key": bytes(kem).hex()}})
@@ -243,10 +243,10 @@ def check_mail(c, me: int, ids, b: dict) -> tuple[dict, bytes]:
     if not allowed(c):
         raise ValueError("sealed mail is switched off here")
     keys, data = {str(k): _wrapped(w) for k, w in b["keys"].items()}, base64.b64decode(b["content_b64"], validate=True)
-    row = c.db.q("SELECT alg, public_key FROM recipient_keys WHERE key_id=? AND account_id=?", (str(b["from"]), me))
-    if not row or not VERIFIERS[row[0][0]](bytes(row[0][1]), _mail_signed(bytes.fromhex(b["from"]), data, keys), bytes.fromhex(b["signature"])):
+    row = c.records.read("recipient_keys", "key_id=? AND account_id=?", (str(b["from"]), me))
+    if not row or not VERIFIERS[row[0]["alg"]](bytes(row[0]["public_key"]), _mail_signed(bytes.fromhex(b["from"]), data, keys), bytes.fromhex(b["signature"])):
         raise ValueError("this message is not signed with a key of yours")
-    have = {a for a, alg, kem in c.db.q("SELECT account_id, kem_alg, kem_key FROM recipient_keys") if key_id(alg, bytes(kem)).hex() in keys}
+    have = {r["account_id"] for r in c.records.read("recipient_keys") if key_id(r["kem_alg"], bytes(r["kem_key"])).hex() in keys}
     if missing := [n for a, n in ids.items() if a not in have]:
         raise ValueError(f"{', '.join(missing)} could not open this: it is not sealed for a key of theirs")
     if len(keys) > MAX_KEYS:

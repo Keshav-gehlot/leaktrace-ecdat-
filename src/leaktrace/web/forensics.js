@@ -28,7 +28,9 @@ const READS = {mail: "sent mail", drive: "Drive files"};
 const CATEGORIES = {registration: "Registration", sharing: "Sharing", release: "Release", attribution: "Attribution", verification: "Verification", protection: "Protection and renewal", keys: "Keys", access: "Access", investigation: "Investigation", mail: "Mail", privacy: "Privacy", administration: "Administration"};
 const CATICON = {registration: "document", sharing: "people", release: "copyof", attribution: "finding", verification: "verification", protection: "renew", keys: "crypto", access: "eye", investigation: "investigations", mail: "mail", privacy: "privacy", administration: "settings"};
 const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "account.connected", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened"]);
-const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "finding.screen", "hint.reworded", "personal.asked", "personal.fits", "personal.together", "log.head", "web.gone", "key.released", "key.refused", "drive.closed", "account.disconnected"]);
+const TABLES = {accounts: "People and their roles", devices: "Devices", user_tokens: "Sign-in keys", recipient_keys: "People's own keys", witnesses: "Witnesses", documents: "Documents", files: "File names", shares: "Who may open what", document_roles: "Who may open what",
+  people_groups: "Groups", group_members: "Members of groups", mailboxes: "Addresses and passwords", notice_answers: "Answers to the privacy notice", settings: "Settings", hand_in_links: "Links for handing in", logins: "Sign-ins", mails: "Mail", mail_to: "Who got a mail", connections: "Connected accounts", events: "Log records"};
+const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "finding.screen", "hint.reworded", "personal.asked", "personal.fits", "personal.together", "log.head", "web.gone", "key.released", "key.refused", "drive.closed", "account.disconnected", "release.person", "records.sealed", "records.changed", "records.broken"]);
 /* who did it. The account of a record is often the person it is about, not the one who acted */
 function actor(e) {
   if (e.state === "historical") return "erased";
@@ -50,6 +52,10 @@ function says(e) {
     case "document.shared": case "document.unshared": return (WITH[d.kind] || "").toLowerCase() + " " + (d.kind === "person" ? e.name || d.who : d.name || d.who) + (e.kind === "document.shared" ? (d.look_only ? ", to look at only" : "") + ", " + until(d.ends) : "");
     case "group.created": case "group.deleted": case "group.member_left": return d.name || "";
     case "group.member": return [d.name, until(d.ends)].filter(Boolean).join(", ");
+    case "release.person": return "entry " + d.release + (e.name ? " went to " + e.name : "");
+    case "records.broken": return (d.tables || []).map(t => TABLES[t] || t).join(", ") + ": the server does not act on such rows";
+    case "records.accepted": return (d.wrong || []).map(t => TABLES[t] || t).join(", ") || "nothing was wrong";
+    case "records.sealed": return "a database from before 24 December 2026";
     case "document.released": return "to " + (e.name || "a person") + (d.looked ? ", to look at only" : "") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
     case "personal.rule": case "personal.package": return many(d.places, "place") + ", drawn by " + many((d.dealers || []).length, "witness", "witnesses") + ", experimental";

@@ -68,7 +68,7 @@ def add(c, name: str, ends) -> dict:
     ends, secret, now = sharing._end(c, ends), secrets.token_urlsafe(32), int(c.clock())
 
     def go():
-        i = c.db.insert("INSERT INTO hand_in_links(name, secret_hash, created_at, ends) VALUES(?,?,?,?)", (name, _token_hash(secret), now, ends))
+        i = c.records.put("hand_in_links", name=name, secret_hash=_token_hash(secret), created_at=now, ends=ends)
         c._event("handin.link", {"link": i, "name": name, "ends": ends})
         return i
     i = c._tx(go)
@@ -80,7 +80,7 @@ def end(c, link: int) -> None:
         rows = c.db.q("SELECT name FROM hand_in_links WHERE id=? AND ended=0", (link,))
         if not rows:
             raise _error("no such link, or it has ended")
-        c.db.q("UPDATE hand_in_links SET ended=1 WHERE id=?", (link,))
+        c.records.change("hand_in_links", {"id": link}, ended=1)
         c._event("handin.ended", {"link": link, "name": rows[0][0]})
     c._tx(go)
 

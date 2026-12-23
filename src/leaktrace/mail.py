@@ -53,8 +53,7 @@ _ONE = threading.Lock()         # one password check at a time: each takes 32 MB
 
 # --- addresses ---
 def domain(c) -> str:
-    row = c.db.q("SELECT value FROM settings WHERE name='mail_domain'")
-    return row[0][0] if row else DOMAIN
+    return c.records.setting("mail_domain") or DOMAIN
 
 
 def set_domain(c, name: str) -> str:
@@ -63,8 +62,7 @@ def set_domain(c, name: str) -> str:
         raise ValueError("that is not a name such as company.internal")
 
     def go():
-        c.db.q("DELETE FROM settings WHERE name='mail_domain'")
-        c.db.q("INSERT INTO settings VALUES ('mail_domain', ?)", (name,))
+        c.records.set("mail_domain", name)
         c._event("mail.domain", {"domain": name})
     c._tx(go)
     return name
@@ -83,7 +81,7 @@ def give(c, account_id: int, name: str, wanted: str = "") -> str:
     local = _local(c, wanted) if wanted.strip() else _free(c, name)
     if c.db.q("SELECT 1 FROM mailboxes WHERE address=?", (local,)):
         raise ValueError(f"somebody already has the address {local}@{domain(c)}")
-    c.db.q("INSERT INTO mailboxes(account_id, address) VALUES (?,?)", (account_id, local))
+    c.records.put("mailboxes", account_id=account_id, address=local)
     return local
 
 
@@ -114,7 +112,7 @@ def set_address(c, account_id: int, address: str) -> str:
             raise ValueError("no such person")
         if c.db.q("SELECT 1 FROM mailboxes WHERE address=? AND account_id<>?", (local, account_id)):
             raise ValueError(f"somebody already has the address {local}@{domain(c)}")
-        c.db.q("UPDATE mailboxes SET address=? WHERE account_id=?", (local, account_id))
+        c.records.change("mailboxes", {"account_id": account_id}, address=local)
         c._event("account.address", {"address": local}, account_id=account_id)
     c._tx(go)
     return f"{local}@{domain(c)}"
@@ -140,8 +138,8 @@ def keys_of(c, to: list[str]) -> list[dict]:
         if not row:
             raise ValueError(f"nobody here has the address {local}@{end}")
         out.append({"name": row[0][1], "address": f"{local}@{end}", "keys": [
-            {"key_id": k, "alg": alg, "public_key": bytes(p).hex(), "kem_alg": kem_alg, "kem_key": bytes(kem).hex()} for k, alg, p, kem_alg, kem in
-            c.db.q("SELECT key_id, alg, public_key, kem_alg, kem_key FROM recipient_keys WHERE account_id=? ORDER BY added_at, key_id", (row[0][0],))]})
+            {"key_id": r["key_id"], "alg": r["alg"], "public_key": bytes(r["public_key"]).hex(), "kem_alg": r["kem_alg"], "kem_key": bytes(r["kem_key"]).hex()}
+            for r in sorted(c.records.read("recipient_keys", "account_id=?", (row[0][0],)), key=lambda r: (r["added_at"], r["key_id"]))]})
     return out
 
 
@@ -173,7 +171,7 @@ def set_password(c, account_id: int, new: str, old: str = "", token: str = "") -
         hashed = f"{salt.hex()}${_hash(new, salt).hex()}"
 
     def go():
-        c.db.q("UPDATE mailboxes SET password=? WHERE account_id=?", (hashed, account_id))
+        c.records.change("mailboxes", {"account_id": account_id}, password=hashed)
         c.db.q("DELETE FROM logins WHERE account_id=? AND token_hash<>?", (account_id, _central._token_hash(token)))
         c._event("user.password_set", {}, account_id=account_id)
     c._tx(go)
@@ -190,7 +188,7 @@ def login(c, address: str, password: str) -> dict:
         tries, until = c.tries.get(local, (0, 0))
         if until > now:
             raise PermissionError(f"too many wrong tries; try again in {int(until - now) // 60 + 1} minutes")
-        row = c.db.q("SELECT account_id, password FROM mailboxes WHERE address=? AND password<>''", (local,))
+        row = [(r["account_id"], r["password"]) for r in c.records.read("mailboxes", "address=? AND password<>''", (local,))]
         if not _fits(password[:256], row[0][1] if row else ""):
             c.tries.pop(local, None)
             if len(c.tries) >= 10_000:
@@ -199,13 +197,13 @@ def login(c, address: str, password: str) -> dict:
             raise PermissionError("the address or the password is wrong")
         c.tries.pop(local, None)
     token, ends = secrets.token_urlsafe(32), int(now) + SIGNED_IN
-    c.db.q("INSERT INTO logins VALUES (?,?,?)", (_central._token_hash(token), row[0][0], ends))
+    c.records.put("logins", token_hash=_central._token_hash(token), account_id=row[0][0], ends=ends)
     return {"token": token, "ends": ends}
 
 
 def account_for(c, token: str) -> int | None:
-    row = c.db.q("SELECT account_id FROM logins WHERE token_hash=? AND ends>?", (_central._token_hash(token), int(c.clock())))
-    return row[0][0] if row else None
+    row = c.records.read("logins", "token_hash=? AND ends>?", (_central._token_hash(token), int(c.clock())))
+    return row[0]["account_id"] if row else None
 
 
 def logout(c, token: str) -> None:
@@ -215,7 +213,7 @@ def logout(c, token: str) -> None:
 def lock_out(c, account_id: int) -> None:
     """End every sign-in of a person; a new password needs a new token from the administrator."""
     c.db.q("DELETE FROM logins WHERE account_id=?", (account_id,))
-    c.db.q("UPDATE mailboxes SET password='' WHERE account_id=?", (account_id,))
+    c.records.change("mailboxes", {"account_id": account_id}, password="")
 
 
 # --- messages ---
@@ -278,14 +276,13 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
             {"sha384": sha, "size": len(d), "doc_ids": docs} for _, d, sha, docs, _ in attached]} | ({"sealed": True} if envelope else {}), account_id=me)
         key = secrets.token_bytes(32)
         inner = {"subject": subject, "text": text, "doc_ids": body[3], "names": [n for n, *_ in attached]} | ({"sealed": envelope} if envelope else {})
-        c.db.q("INSERT INTO mails(id, sender, at, wrapped_key, ciphertext) VALUES (?,?,?,?,?)",
-               (mail, me, int(c.clock()), _central._seal(c.master_key, key, _aad(mail, "key")),
-                _central._seal(key, json.dumps(inner).encode(), _aad(mail, "text"))))
+        c.records.put("mails", id=mail, sender=me, at=int(c.clock()), wrapped_key=_central._seal(c.master_key, key, _aad(mail, "key")),
+                      ciphertext=_central._seal(key, json.dumps(inner).encode(), _aad(mail, "text")))
         for n, (_, data, sha, docs, why) in enumerate(attached):
             c.db.q("INSERT INTO mail_files VALUES (?,?,?,?,?,?,?)",
                    (mail, n, len(data), sha, json.dumps(docs), why, _central._seal(key, data, _aad(mail, n))))
         for a in ids:
-            c.db.q("INSERT INTO mail_to(mail, account_id) VALUES (?,?)", (mail, a))
+            c.records.put("mail_to", mail=mail, account_id=a)
             c._event("mail.received", {"mail": mail}, account_id=a)
         return mail
     return c._tx(go)
@@ -294,8 +291,8 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
 def _row(c, me: int, mail: int) -> tuple[tuple, bool, bytes]:
     """(sender, at, ciphertext), whether it is in this person's inbox, and the message key. Others get "no such message"."""
     row = c.db.q("SELECT sender, at, ciphertext, wrapped_key, in_sent FROM mails WHERE id=?", (mail,))
-    got = bool(c.db.q("SELECT 1 FROM mail_to WHERE mail=? AND account_id=? AND gone=0", (mail, me)))
-    if not row or not (got or (row[0][0] == me and row[0][4])):
+    got = bool(c.records.read("mail_to", "mail=? AND account_id=? AND gone=0", (mail, me)))
+    if not row or not c.records.read("mails", "id=?", (mail,)) or not (got or (row[0][0] == me and row[0][4])):
         raise ValueError("no such message")
     return row[0][:3], got, _central._open(c.master_key, bytes(row[0][3]), _aad(mail, "key"))
 
@@ -406,7 +403,7 @@ def expire(c, keep_days: int) -> None:
 def forget(c, account_id: int, now: bool) -> None:
     """Erase a person's address and mailbox. What they sent stays with those who got it until its time is over, or goes too with `now`."""
     c.db.q("DELETE FROM logins WHERE account_id=?", (account_id,))
-    c.db.q("DELETE FROM mailboxes WHERE account_id=?", (account_id,))
+    c.records.drop("mailboxes", account_id=account_id)
     c.db.q("DELETE FROM mail_to WHERE account_id=?", (account_id,))
     c.db.q("UPDATE mails SET in_sent=0 WHERE sender=?", (account_id,))
     if now:

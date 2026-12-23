@@ -276,7 +276,7 @@ def test_the_server_cannot_read_a_draw_or_pass_on_one_of_its_own(c):
     personal.switch_on(c, "PLAN", list(range(40)), [])
     asha, key, spy = c.people[0], ID(c.people[0].sign).hex(), Recipient(seed=b"s" * 64)
     personal.ask(c, asha.id, "PLAN", key)
-    c.db.q("UPDATE recipient_keys SET kem_key=? WHERE account_id=?", (spy.public_key(), asha.id))          # the witness is shown another key
+    c._tx(lambda: c.records.change("recipient_keys", {"account_id": asha.id}, kem_key=spy.public_key()))   # the witness is shown another key
     turn(c)
     got, known = personal.ask(c, asha.id, "PLAN", key), {ID(W1).hex(): (W1.alg, W1.public_key())}
     personal.receive(got, "PLAN", spy, known)                                                            # the server reads the draw …

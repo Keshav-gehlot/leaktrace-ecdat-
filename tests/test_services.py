@@ -280,10 +280,10 @@ def test_the_3d_view_shows_kinds_and_heads_but_no_names(tmp_path):
     with serve(c) as url:
         assert call(url, "/chain")[0] == 401
         status, got = call(url, "/chain", ADMIN)
-    assert status == 200 and got["kinds"] == ["account.created", "document.registered", "document.released"]
-    assert [(h["size"], h["held"], h["witnesses"]) for h in got["heads"]] == [(3, ["Cloudflare D1"], 0)]
+    assert status == 200 and got["kinds"] == ["account.created", "document.registered", "document.released", "release.person"]
+    assert [(h["size"], h["held"], h["witnesses"]) for h in got["heads"]] == [(4, ["Cloudflare D1"], 0)]
     assert "Alice" not in json.dumps(got) and "DOC-A" not in json.dumps(got)
-    assert c.chain(1, last=1)["kinds"] == ["document.released"] and c.chain(1, last=1)["start"] == 2
+    assert c.chain(1, last=1)["kinds"] == ["release.person"] and c.chain(1, last=1)["start"] == 3
 
 
 def test_the_3d_page_loads_scripts_from_this_server_only(tmp_path):

@@ -164,8 +164,8 @@ Each step can be used by itself, and the next one starts only when "done when" i
 
 | Step | Work | Done when |
 |---|---|---|
-| **0** | Close the gap: bind person and document to each release, compare tables with the log, fingerprints and sign-in keys in the log | `scripts/dba_check.py` prints no "nobody" |
-| **1** | Store the hash tree's inner nodes; connection pool; read only new entries; index | a new state of a log with 222,000 entries takes under 10 ms, and gives the same roots as before |
+| **0** | Close the gap: bind person and document to each release, compare tables with the log, fingerprints and sign-in keys in the log | **done, 24 December 2026:** `scripts/dba_check.py` prints no "nobody", and runs on every push |
+| **1** | Keep the hash tree's inner nodes; read only new entries; index | **done, 24 December 2026:** a new state of a log with 222,000 entries takes 0.014 ms and gives the same roots. The connection pool was tried, was slower, and belongs to step 2 |
 | **2** | FastAPI with the same paths, several processes | all existing tests pass on both servers, and a phone with the old app still works |
 | **3** | New relation tables, cases, evidence package, offline verifier | the verifier passes a good package with the database switched off, and names the fault in each changed one |
 | **4** | Object store | old files moved and compared; a locked file cannot be deleted through the store |
@@ -192,7 +192,8 @@ Each step can be used by itself, and the next one starts only when "done when" i
 - FastAPI was tried only as a small prototype, not with LeakTrace's real work.
 - No object store and no Cassandra has been run.
 - Whether destroying a key counts as erasure under GDPR and the DPDP Act is a question for a lawyer.
-- The new entry in step 0 makes the log grow by two entries for each opening instead of one.
+- Since step 0 the log grows by two entries for each opening instead of one.
+- Checking the marks costs time: the list of files went from 319 to 258 a second with 16 people at once on PostgreSQL, a sign-in check from 933 to 653. These are single runs on a shared test machine that varied a lot between runs.
 
 ## Sources
 

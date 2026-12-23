@@ -44,7 +44,7 @@ def _central():
 
 
 def only_way(c) -> bool:
-    return bool(c.db.q("SELECT 1 FROM settings WHERE name='key_requests_only' AND value='yes'"))
+    return c.records.setting("key_requests_only") == "yes"
 
 
 def set_only_way(c, on: bool, k: int) -> None:
@@ -52,8 +52,7 @@ def set_only_way(c, on: bool, k: int) -> None:
         raise _central().CentralError(f"add {k} witness(es) first: without them nobody could open anything")
 
     def go():
-        c.db.q("DELETE FROM settings WHERE name='key_requests_only'")
-        c.db.q("INSERT INTO settings VALUES ('key_requests_only', ?)", ("yes" if on else "no",))
+        c.records.set("key_requests_only", "yes" if on else "no")
         c._event("key.policy", {"only_way": on})
     c._tx(go)
 
@@ -134,7 +133,10 @@ def release(c, account_id: int, idx: int, k: int) -> dict:
         raise m.CentralError({"used": f"this key was already collected {TIMES} times; ask again", "expired": "this request is too old; ask again"}[over])
     filename, content = c._stored(account_id, doc, f"request-{idx}", held=True)
     req = _presented(c, idx, k)
-    (alg, kem_key), = c.db.q("SELECT kem_alg, kem_key FROM recipient_keys WHERE key_id=? AND account_id=?", (req.receipt.ack.key_id.hex(), account_id))
+    keys = c.records.read("recipient_keys", "key_id=? AND account_id=?", (req.receipt.ack.key_id.hex(), account_id))
+    if not keys:
+        raise _central().CentralError("the key you signed with is no longer enrolled for you")
+    alg, kem_key = keys[0]["kem_alg"], keys[0]["kem_key"]
     if personal.on(c, doc):
         content = personal.copy_for(c, doc, idx)
     extra = {}

@@ -131,7 +131,7 @@ def test_the_other_ways_out_are_closed_too(c):
         mail.send(c, c.asha, [where[c.ben]], "the note", "", [("note.txt", synthetic_doc(1).encode())])
     with pytest.raises(AccessDenied, match="not save"):                    # what a key request asks first
         c._stored(c.ben, "NOTE", "x", held=True)
-    c.db.q("INSERT INTO settings VALUES ('key_requests_only', 'yes')")     # documents leave by key request only: then no pages either
+    c._tx(lambda: c.records.set("key_requests_only", "yes"))               # documents leave by key request only: then no pages either
     with pytest.raises(CentralError, match="Key requests"):
         c.view_page(c.ben, "NOTE", "a", 1)
 

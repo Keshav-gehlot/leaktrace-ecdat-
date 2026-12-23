@@ -92,8 +92,8 @@ def test_everything_about_a_person_is_on_their_timeline(central):
     central.device_finding(dev, alice, {"doc_id": "DOC-A", "sha384": SHA, "containment": 0.9,
                                         "seen_at": 1, "path": "/home/alice/Dropbox/x.txt"})
     kinds = [e["kind"] for e in central.timeline(alice)]
-    assert kinds == ["account.created", "document.released", "device.enrolled", "finding.device"]
-    assert [e["kind"] for e in central.timeline(bob)] == ["account.created", "document.released"]
+    assert kinds == ["account.created", "document.released", "release.person", "device.enrolled", "finding.device"]
+    assert [e["kind"] for e in central.timeline(bob)] == ["account.created", "document.released", "release.person"]
 
 
 def test_every_event_is_in_the_log_and_survives_restart(dbpath):
@@ -102,7 +102,7 @@ def test_every_event_is_in_the_log_and_survives_restart(dbpath):
     c.register_document("DOC-A", "t", synthetic_doc(1))
     c.record_release("DOC-A", a, "s")
     size, root = c.log.size, c.log.root()
-    assert size == 3
+    assert size == 4                    # the account, the document, the receipt and whom it went to
     again = open_central(dbpath)
     assert (again.log.size, again.log.root()) == (size, root)
 
@@ -163,6 +163,7 @@ def server(central):
 
 def test_a_document_whose_id_has_a_space_or_a_slash_opens_over_http(server, central):
     central.master_key = b"m" * 32
+    central.records.accept(first=True)
     a = central.create_account("Alice", "finance")
     t = central.issue_user_token(a)
     agree(server, t)
@@ -273,7 +274,8 @@ def test_release_is_a_signed_receipt_in_the_central_log(central):
     r = central.record_release("DOC-A", a, "s-1")
     assert central.log.leaf_hash(r.entry()) == central.log.leaf_hash(
         bytes(central.db.q("SELECT entry FROM events WHERE idx=?", (r.log_index,))[0][0]))
-    assert central.timeline(a)[-1]["detail"]["receipt"]["log_index"] == r.log_index
+    assert central.timeline(a)[-2]["detail"]["receipt"]["log_index"] == r.log_index
+    assert central.timeline(a)[-1]["detail"] == {"release": r.log_index} and central.went_to(r.log_index) == a
     assert central.verify_log()
 
 
@@ -382,8 +384,8 @@ def test_opening_an_allowed_file_is_a_signed_logged_release(sharing):
     assert name == "DOC-A.txt"
     assert Index.load(c.prints()).match(content.decode())[0].doc_id == "DOC-A"
     assert testmark.identify(content.decode(), MARK, "DOC-A", [alice]) == [alice]
-    assert c.timeline(alice)[-1]["kind"] == "document.released"
-    assert c.timeline(alice)[-1]["log_index"] == r.log_index and c.verify_log()
+    assert c.timeline(alice)[-2]["kind"] == "document.released"
+    assert c.timeline(alice)[-2]["log_index"] == r.log_index and c.verify_log()
 
 
 def test_refused_access_is_refused_and_logged(sharing):

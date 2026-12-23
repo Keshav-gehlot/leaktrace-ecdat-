@@ -131,6 +131,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -150,7 +151,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, personal, pins, privacy, reworded, screencode, sealed, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, personal, pins, privacy, records, reworded, screencode, sealed, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -179,28 +180,29 @@ HAND_IN = {"/": PAGES["/hand-in"]} | {p: PAGES[p] for p in ("/hand-in", *("/web/
 
 _TABLES = """
 CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
-  role TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL);
+  role TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS devices(id {pk}, account_id INTEGER NOT NULL REFERENCES accounts(id),
   label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, enrolled_at BIGINT NOT NULL,
-  revoked INTEGER NOT NULL DEFAULT 0, last_seen BIGINT);
+  revoked INTEGER NOT NULL DEFAULT 0, last_seen BIGINT, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS recipient_keys(
   key_id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), alg TEXT NOT NULL, public_key {blob} NOT NULL,
-  kem_alg TEXT NOT NULL, kem_key {blob} NOT NULL, added_at BIGINT NOT NULL);
+  kem_alg TEXT NOT NULL, kem_key {blob} NOT NULL, added_at BIGINT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS renewals(idx INTEGER NOT NULL, seq INTEGER NOT NULL, link TEXT NOT NULL, PRIMARY KEY(idx, seq));
-CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS notice_answers(who TEXT PRIMARY KEY, version TEXT NOT NULL, answer TEXT NOT NULL, at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL, tag TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS notice_answers(who TEXT PRIMARY KEY, version TEXT NOT NULL, answer TEXT NOT NULL, at BIGINT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS documents(doc_id TEXT PRIMARY KEY, title TEXT NOT NULL,
-  prints TEXT NOT NULL, registered_at BIGINT NOT NULL);
+  prints TEXT NOT NULL, registered_at BIGINT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS events(idx BIGINT PRIMARY KEY, at BIGINT NOT NULL, kind TEXT NOT NULL,
   account_id INTEGER, device_id INTEGER, doc_id TEXT, detail TEXT NOT NULL, entry {blob} NOT NULL,
-  salt {blob}, erased INTEGER NOT NULL DEFAULT 0);
-CREATE INDEX IF NOT EXISTS events_account ON events(account_id);
+  salt {blob}, erased INTEGER NOT NULL DEFAULT 0, state TEXT, tag TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS events_person ON events(account_id, idx DESC);
+DROP INDEX IF EXISTS events_account;
 CREATE TABLE IF NOT EXISTS user_tokens(id {pk}, account_id INTEGER NOT NULL REFERENCES accounts(id),
-  token_hash TEXT NOT NULL UNIQUE, issued_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+  token_hash TEXT NOT NULL UNIQUE, issued_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS document_roles(doc_id TEXT NOT NULL REFERENCES documents(doc_id), role TEXT NOT NULL,
   PRIMARY KEY (doc_id, role));
 CREATE TABLE IF NOT EXISTS shares(doc_id TEXT NOT NULL REFERENCES documents(doc_id), kind TEXT NOT NULL, who TEXT NOT NULL, ends BIGINT,
-  look_only INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (doc_id, kind, who));
+  look_only INTEGER NOT NULL DEFAULT 0, tag TEXT NOT NULL DEFAULT '', PRIMARY KEY (doc_id, kind, who));
 CREATE TABLE IF NOT EXISTS rewrites(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), prints {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS key_requests(idx BIGINT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), doc_id TEXT NOT NULL,
   asked_at BIGINT NOT NULL, times INTEGER NOT NULL DEFAULT 0, last_at BIGINT);
@@ -220,21 +222,21 @@ CREATE TABLE IF NOT EXISTS witness_boxes(key_id TEXT PRIMARY KEY, alg TEXT NOT N
 CREATE TABLE IF NOT EXISTS sealed_docs(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), halves TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sealed_halves(request BIGINT NOT NULL, witness TEXT NOT NULL, wrapped TEXT NOT NULL, PRIMARY KEY (request, witness));
 CREATE TABLE IF NOT EXISTS hand_in_links(id {pk}, name TEXT NOT NULL, secret_hash TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL, ends BIGINT,
-  ended INTEGER NOT NULL DEFAULT 0, received INTEGER NOT NULL DEFAULT 0, last BIGINT);
+  ended INTEGER NOT NULL DEFAULT 0, received INTEGER NOT NULL DEFAULT 0, last BIGINT, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS hand_in_waiting(id {pk}, link INTEGER NOT NULL REFERENCES hand_in_links(id), at BIGINT NOT NULL, sealed {blob} NOT NULL,
   tries INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER NOT NULL REFERENCES people_groups(id),
-  account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT, PRIMARY KEY (group_id, account_id));
+  account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT, tag TEXT NOT NULL DEFAULT '', PRIMARY KEY (group_id, account_id));
 CREATE TABLE IF NOT EXISTS files(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), filename TEXT NOT NULL,
-  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
+  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS mailboxes(account_id INTEGER PRIMARY KEY REFERENCES accounts(id), address TEXT NOT NULL UNIQUE,
-  password TEXT NOT NULL DEFAULT '');
-CREATE TABLE IF NOT EXISTS logins(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT NOT NULL);
+  password TEXT NOT NULL DEFAULT '', tag TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS logins(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS mails(id BIGINT PRIMARY KEY, sender INTEGER NOT NULL REFERENCES accounts(id), at BIGINT NOT NULL,
-  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL, in_sent INTEGER NOT NULL DEFAULT 1);
+  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL, in_sent INTEGER NOT NULL DEFAULT 1, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS mail_to(mail BIGINT NOT NULL REFERENCES mails(id), account_id INTEGER NOT NULL REFERENCES accounts(id),
-  read_at BIGINT, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mail, account_id));
+  read_at BIGINT, gone INTEGER NOT NULL DEFAULT 0, tag TEXT NOT NULL DEFAULT '', PRIMARY KEY (mail, account_id));
 CREATE INDEX IF NOT EXISTS mail_to_account ON mail_to(account_id);
 CREATE TABLE IF NOT EXISTS mail_files(mail BIGINT NOT NULL REFERENCES mails(id), n INTEGER NOT NULL, size BIGINT NOT NULL,
   sha384 TEXT NOT NULL, doc_ids TEXT NOT NULL, note TEXT NOT NULL, ciphertext {blob} NOT NULL, PRIMARY KEY (mail, n));
@@ -244,13 +246,13 @@ CREATE TABLE IF NOT EXISTS web_pages(watch INTEGER NOT NULL REFERENCES watches(i
   hits TEXT NOT NULL DEFAULT '{{}}', seen TEXT NOT NULL DEFAULT '{{}}', against TEXT NOT NULL DEFAULT '', PRIMARY KEY (watch, url));
 CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), kind TEXT NOT NULL,
   address TEXT NOT NULL, parts TEXT NOT NULL, secret {blob} NOT NULL, state TEXT NOT NULL, added_at BIGINT NOT NULL, checked BIGINT NOT NULL DEFAULT 0,
-  trouble TEXT NOT NULL DEFAULT '', broken INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0, ended BIGINT);
+  trouble TEXT NOT NULL DEFAULT '', broken INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0, ended BIGINT, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS connected_items(connection TEXT NOT NULL, part TEXT NOT NULL, item TEXT NOT NULL, at BIGINT NOT NULL,
   what TEXT NOT NULL, hits TEXT NOT NULL DEFAULT '{{}}', todo INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (connection, part, item));
 CREATE TABLE IF NOT EXISTS web_copies(idx BIGINT PRIMARY KEY, url TEXT NOT NULL, kind TEXT NOT NULL,
   wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS witnesses(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL,
-  public_key TEXT NOT NULL, label TEXT NOT NULL);
+  public_key TEXT NOT NULL, label TEXT NOT NULL, tag TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS heads(tree_size BIGINT PRIMARY KEY, sth TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cosignatures(tree_size BIGINT NOT NULL REFERENCES heads(tree_size),
   key_id TEXT NOT NULL, cosig TEXT NOT NULL, PRIMARY KEY (tree_size, key_id));
@@ -275,7 +277,8 @@ def db_name(path: str | Path) -> str:
 class _DB:
     def __init__(self, path: str | Path) -> None:
         # one connection for all requests: a call has it alone, and a transaction keeps it to its end,
-        # so nobody reads work that is only half stored
+        # so nobody reads work that is only half stored. Eight more for reading were tried on 23 Dec 2026 and made
+        # the server slower: its threads wait for Python, not for the database
         self.path, self.in_tx, self.mine = str(path), False, threading.RLock()
         self.pg = self.path.startswith(("postgresql://", "postgres://"))
         if self.pg:
@@ -321,6 +324,30 @@ class _DB:
             cur = self.conn.execute(sql, params)
         return cur.fetchall() if cur.description else []
 
+    def many(self, sql: str, rows: list[tuple]) -> None:
+        """The same change for many rows, without one trip to the database for each."""
+        with self.mine:
+            if self.pg:
+                with self.conn.cursor() as cur:
+                    cur.executemany(sql.replace("?", "%s"), rows)
+            else:
+                self.conn.executemany(sql, rows)
+
+    @contextlib.contextmanager
+    def snapshot(self):
+        """Several reads that see one and the same moment, whatever another server writes meanwhile."""
+        with self.mine:
+            if self.in_tx:
+                yield
+                return
+            self.q("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" if self.pg else "BEGIN")
+            self.in_tx = True
+            try:
+                yield
+            finally:
+                self.in_tx = False
+                self.conn.execute("ROLLBACK")
+
     def insert(self, sql: str, params: tuple) -> int:
         if self.pg:
             return self.q(sql + " RETURNING id", params)[0][0]
@@ -358,7 +385,7 @@ class _DB:
 
 class Central:
     def __init__(self, path: str | Path, clock=time.time, distributor=None, log_signer=None,
-                 testmark_key: bytes | None = None, master_key: bytes | None = None, renewer=None) -> None:
+                 testmark_key: bytes | None = None, master_key: bytes | None = None, renewer=None, sealed_before: bool = False) -> None:
         self.db = _DB(path)
         self.clock = clock
         self.distributor, self.log_signer, self.testmark_key = distributor, log_signer, testmark_key
@@ -386,12 +413,17 @@ class Central:
         self.oauth: dict[str, tuple] = {}               # questions to Google that wait for their answer
         self.accounts_wake, self.accounts_running = threading.Event(), set()
         self._refuse_personal_data_in_log()
+        self.records = records.Records(self)            # roles, rights, names and keys: nobody but this server changes them unnoticed
+        records.add_columns(self)
+        sharing.add_look_only(self)
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
-        mail.give_missing(self)
-        sharing.add_look_only(self)
-        sharing.move_old_roles(self)
         self._correct_times()
+        # tags came on 24 Dec 2026: a database from before gets them once. `sealed`: that already happened with these keys
+        if master_key and self.log.size and not sealed_before and not self.db.q("SELECT 1 FROM events WHERE tag<>'' LIMIT 1"):
+            sharing.move_old_roles(self)
+            self.records.accept(first=True)
+        mail.give_missing(self)
 
     def _correct_times(self) -> None:
         """Until 23 Dec 2026 the clock was read twice for an entry. When a second ended in between, the row says one second
@@ -401,15 +433,17 @@ class Central:
             return
 
         def go() -> None:
-            late = [idx for idx, at, kind, a, d, doc, det, entry, salt in self.db.q(
-                        "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt FROM events WHERE salt IS NOT NULL AND erased=0")
-                    if self._entry(bytes(salt), kind, at - 1, a, d, doc, json.loads(det)) == bytes(entry)]
+            late = [idx for idx, at, kind, a, d, doc, det, entry, salt, state in self.db.q(
+                        "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, state FROM events WHERE salt IS NOT NULL AND erased=0")
+                    if self._entry(bytes(salt), kind, at - 1, a, d, doc, json.loads(det), state) == bytes(entry)]
             for idx in late:
                 self.db.q("UPDATE events SET at=at-1 WHERE idx=?", (idx,))
+                row, = self.db.q("SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased, state FROM events WHERE idx=?", (idx,))
+                self.db.q("UPDATE events SET tag=? WHERE idx=?", (self.records.entry_tag(*row), idx))
             if late:
                 self._event("log.times_corrected", {"entries": late})
             self.db.q("DELETE FROM settings WHERE name='entry_times'")
-            self.db.q("INSERT INTO settings VALUES ('entry_times', 'checked')")
+            self.db.q("INSERT INTO settings(name, value) VALUES ('entry_times', 'checked')")
         self._tx(go)
 
     def _refuse_personal_data_in_log(self) -> None:
@@ -433,35 +467,47 @@ class Central:
             raise CentralError("database made before key IDs moved to SHA-384 (21 Dec 2026): "
                                "its receipts and tree heads no longer verify; start a new database")
 
-    def _load_log(self) -> MerkleLog:
-        log = MerkleLog()
-        for kind, entry, gone in self.db.q("SELECT kind, entry, erased FROM events ORDER BY idx"):
+    def _load_log(self, log: MerkleLog | None = None) -> MerkleLog:
+        """The log from its stored entries; with ``log``: only the entries after the ones it holds."""
+        log = log or MerkleLog()
+        for kind, entry, gone in self.db.q("SELECT kind, entry, erased FROM events WHERE idx>=? ORDER BY idx", (log.size,)):
             (log.append_leaf if gone and kind == "document.released" else log.append)(bytes(entry))
         return log
 
+    def _catch_up(self) -> None:
+        """Another server on the same database, or a command beside this one, may have written meanwhile."""
+        stored = self.db.q("SELECT COALESCE(MAX(idx), -1) FROM events")[0][0] + 1
+        if stored < self.log.size:
+            raise CentralError(f"the log in the database ends at {stored} entries, but this server has already seen {self.log.size}. Nothing more is "
+                               "written, so that this stays visible. After putting back an older copy of the database, start the server again")
+        if stored > self.log.size:
+            self._load_log(self.log)
+            self.records.newest = None
+
     # --- the one write path: every change is an event in the DB and the log ---
     def _append(self, kind: str, entry: bytes, detail: dict, account_id=None, device_id=None, doc_id=None,
-                appended: bool = False, salt: bytes | None = None, at: int | None = None) -> int:
+                appended: bool = False, salt: bytes | None = None, at: int | None = None, state: str | None = None) -> int:
         idx = self.log.size - 1 if appended else self.log.size
-        self.db.q("INSERT INTO events(idx, at, kind, account_id, device_id, doc_id, detail, entry, salt) "
-                  "VALUES (?,?,?,?,?,?,?,?,?)",
-                  (idx, int(self.clock()) if at is None else at, kind, account_id, device_id, doc_id, json.dumps(detail), entry, salt))
+        row = (idx, int(self.clock()) if at is None else at, kind, account_id, device_id, doc_id, json.dumps(detail), entry, salt, 0, state)
+        self.db.q("INSERT INTO events(idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased, state, tag) "
+                  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (*row, self.records.entry_tag(*row)))
         if not appended:
             self.log.append(entry)
         return idx
 
-    def _event(self, kind: str, detail: dict, account_id=None, device_id=None, doc_id=None) -> int:
+    def _event(self, kind: str, detail: dict, account_id=None, device_id=None, doc_id=None, everything: bool = False) -> int:
         salt, at = secrets.token_bytes(32), int(self.clock())       # read once: the row must say the time that is in the entry
-        entry = self._entry(salt, kind, at, account_id, device_id, doc_id, detail)
-        index = self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt, at=at)
+        state = self.records.state(everything)          # what the tables say after this change (records.py)
+        entry = self._entry(salt, kind, at, account_id, device_id, doc_id, detail, state)
+        index = self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt, at=at, state=state)
         if self.alert and kind in alerts.WHERE:
             self._to_alert.append((kind, doc_id, index))
         return index
 
     @staticmethod
-    def _entry(salt: bytes, kind: str, at: int, account_id, device_id, doc_id, detail: dict) -> bytes:
+    def _entry(salt: bytes, kind: str, at: int, account_id, device_id, doc_id, detail: dict, state: str | None = None) -> bytes:
         body = json.dumps({"kind": kind, "at": at, "account_id": account_id, "device_id": device_id,
-                           "doc_id": doc_id, "detail": detail}, sort_keys=True, separators=(",", ":"))
+                           "doc_id": doc_id, "detail": detail} | ({"state": state} if state else {}), sort_keys=True, separators=(",", ":"))
         return TAG + hashlib.sha384(TAG + salt + body.encode()).digest()
 
     def _tx(self, fn):
@@ -470,15 +516,16 @@ class Central:
             self._to_alert.clear()
             try:
                 self.db.begin()
-                if self.db.pg and self.db.q("SELECT COALESCE(MAX(idx), -1) FROM events")[0][0] != size - 1:
-                    self.log = self._load_log()     # another server wrote to the same database
-                    size = self.log.size
+                self._catch_up()
+                size = self.log.size
+                self.records.begin()
                 out = fn()
+                self.records.finish()
                 self.db.commit()
             except Exception:
                 self.db.rollback()
-                if self.log.size != size:
-                    self.log = self._load_log()
+                self.records.newest = None
+                self.log.forget_from(size)
                 raise
             for a in self._to_alert:        # only what is really stored
                 self.alert(*a)
@@ -491,24 +538,33 @@ class Central:
             fresh = self._load_log()
             if fresh.size != self.log.size or fresh.root() != self.log.root():
                 return False
-            erased, named = set(), set()
-            for idx, at, kind, a, d, doc, det, entry, salt, gone in self.db.q(
-                    "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased FROM events"):
+            erased, named, went = set(), set(), {}
+            for row in self.db.q("SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased, state, tag FROM events ORDER BY idx"):
+                idx, at, kind, a, d, doc, det, entry, salt, gone, state, tag = row
                 detail = json.loads(det)
+                if self.master_key and not self.records.fits(self.records.entry_tag(*row[:-1]), tag):
+                    return False        # written by somebody who does not have this server's keys
                 if gone:
                     pass
                 elif kind == "document.released":     # the entry is the signed receipt itself
-                    if receipt_from(detail["receipt"]).entry() != bytes(entry):
+                    r = receipt_from(detail["receipt"])
+                    if r.entry() != bytes(entry) or r.document_id != (doc or "").encode() or r.session_id != detail["session_id"].encode():
                         return False
+                    went[idx] = (a, doc)
                 elif kind in personal.RAW:
                     if personal.record(self, kind, doc) != (bytes(entry), detail):
                         return False
-                elif (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail) != bytes(entry)):
+                elif (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail, state) != bytes(entry)):
+                    return False
+                elif kind == "release.person" and went.get(detail["release"], (a, doc)) != (a, doc):
                     return False
                 if gone:
                     erased.add(idx)
                 if kind == "privacy.erased" and not gone:
                     named.update(detail["entries"])
+            # a head that was signed over more entries, or over others, than there are now
+            if any(n > fresh.size or fresh.root(n) != sth_from(json.loads(s)).root for n, s in self.db.q("SELECT tree_size, sth FROM heads")):
+                return False
             return erased <= named
 
     # --- accounts and devices ---
@@ -518,8 +574,7 @@ class Central:
 
         def go():
             try:
-                aid = self.db.insert("INSERT INTO accounts(name, role, created_at) VALUES (?,?,?)",
-                                     (name, role, int(self.clock())))
+                aid = self.records.put("accounts", name=name, role=role, created_at=int(self.clock()))
             except self.db.integrity as e:
                 raise CentralError("account exists") from e
             self._event("account.created", {"name": name, "role": role, "address": mail.give(self, aid, name, address)}, account_id=aid)
@@ -535,8 +590,7 @@ class Central:
 
         def go():
             self._account(account_id)
-            did = self.db.insert("INSERT INTO devices(account_id, label, token_hash, enrolled_at) VALUES (?,?,?,?)",
-                                 (account_id, label, _token_hash(token), int(self.clock())))
+            did = self.records.put("devices", account_id=account_id, label=label, token_hash=_token_hash(token), enrolled_at=int(self.clock()))
             self._event("device.enrolled", {"label": label}, account_id=account_id, device_id=did)
             return did
         return self._tx(go), token
@@ -546,15 +600,15 @@ class Central:
             row = self.db.q("SELECT account_id FROM devices WHERE id=?", (device_id,))
             if not row:
                 raise CentralError("no such device")
-            self.db.q("UPDATE devices SET revoked=1 WHERE id=?", (device_id,))
+            self.records.change("devices", {"id": device_id}, revoked=1)
             self._event("device.revoked", {}, account_id=row[0][0], device_id=device_id)
         self._tx(go)
 
     def device_for_token(self, token: str) -> tuple[int, int] | None:
-        row = self.db.q("SELECT id, account_id FROM devices WHERE token_hash=? AND revoked=0", (_token_hash(token),))
+        row = self.records.read("devices", "token_hash=? AND revoked=0", (_token_hash(token),))
         if row:
-            self.db.q("UPDATE devices SET last_seen=? WHERE id=?", (int(self.clock()), row[0][0]))
-        return (row[0][0], row[0][1]) if row else None
+            self.db.q("UPDATE devices SET last_seen=? WHERE id=?", (int(self.clock()), row[0]["id"]))
+        return (row[0]["id"], row[0]["account_id"]) if row else None
 
     # --- documents and releases ---
     def register_document(self, doc_id: str, title: str, text: str = "", roles: list[str] | tuple = (),
@@ -587,16 +641,14 @@ class Central:
 
         def go():
             try:
-                self.db.q("INSERT INTO documents VALUES (?,?,?,?)",
-                          (doc_id, title, json.dumps(prints), int(self.clock())))
+                self.records.put("documents", doc_id=doc_id, title=title, prints=json.dumps(prints), registered_at=int(self.clock()))
             except self.db.integrity as e:
                 raise CentralError("document exists") from e
             sharing.set_roles(self, doc_id, roles)
             if self.master_key:
                 file_key = secrets.token_bytes(32)
-                self.db.q("INSERT INTO files VALUES (?,?,?,?)",
-                          (doc_id, filename or f"{doc_id}.txt", _seal(self.master_key, file_key, doc_id.encode()),
-                           _seal(file_key, content, doc_id.encode())))
+                self.records.put("files", doc_id=doc_id, filename=filename or f"{doc_id}.txt", wrapped_key=_seal(self.master_key, file_key, doc_id.encode()),
+                                 ciphertext=_seal(file_key, content, doc_id.encode()))
                 self.db.q("INSERT INTO rewrites(doc_id, prints) VALUES (?,?)", (doc_id, pairs))
             self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)} | ({} if made is None else {"sealed": True}),
                         doc_id=doc_id)
@@ -617,7 +669,7 @@ class Central:
     def set_account_role(self, account_id: int, role: str) -> None:
         def go():
             self._account(account_id)
-            self.db.q("UPDATE accounts SET role=? WHERE id=?", (role, account_id))
+            self.records.change("accounts", {"id": account_id}, role=role)
             self._event("account.role", {"role": role}, account_id=account_id)
         self._tx(go)
 
@@ -626,8 +678,7 @@ class Central:
 
         def go():
             self._account(account_id)
-            self.db.insert("INSERT INTO user_tokens(account_id, token_hash, issued_at) VALUES (?,?,?)",
-                           (account_id, _token_hash(token), int(self.clock())))
+            self.records.put("user_tokens", account_id=account_id, token_hash=_token_hash(token), issued_at=int(self.clock()))
             self._event("user.token_issued", {}, account_id=account_id)
         self._tx(go)
         return token
@@ -635,14 +686,14 @@ class Central:
     def revoke_user_tokens(self, account_id: int) -> None:
         def go():
             self._account(account_id)
-            self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
+            self.records.change("user_tokens", {"account_id": account_id}, revoked=1)
             mail.lock_out(self, account_id)
             self._event("user.tokens_revoked", {}, account_id=account_id)
         self._tx(go)
 
     def user_for_token(self, token: str) -> int | None:
-        row = self.db.q("SELECT account_id FROM user_tokens WHERE token_hash=? AND revoked=0", (_token_hash(token),))
-        return row[0][0] if row else mail.account_for(self, token)
+        row = self.records.read("user_tokens", "token_hash=? AND revoked=0", (_token_hash(token),))
+        return row[0]["account_id"] if row else mail.account_for(self, token)
 
     def _allowed(self, account_id: int, doc_id: str) -> bool:
         return not sharing.refusal(self, account_id, doc_id)
@@ -675,17 +726,16 @@ class Central:
             self._account(account_id)
             if self.db.q("SELECT 1 FROM recipient_keys WHERE key_id=?", (kid,)):
                 raise CentralError("this key is already enrolled")
-            self.db.q("INSERT INTO recipient_keys VALUES (?,?,?,?,?,?,?)",
-                      (kid, account_id, alg, public_key, kem_alg, kem_key, int(self.clock())))
+            self.records.put("recipient_keys", key_id=kid, account_id=account_id, alg=alg, public_key=public_key, kem_alg=kem_alg, kem_key=kem_key,
+                             added_at=int(self.clock()))
             self._event("keys.enrolled", {"key_id": kid, "delivery_key_id": key_id(kem_alg, kem_key).hex()}, account_id=account_id)
         self._tx(go)
         return kid
 
     def recipient_keys(self, account_id: int | None = None) -> dict[bytes, tuple[str, bytes]]:
         """Enrolled signing keys, as gate.KeyReleaseGate and accusation.judge take them."""
-        where, args = (" WHERE account_id=?", (account_id,)) if account_id is not None else ("", ())
-        return {bytes.fromhex(k): (alg, bytes(pk)) for k, alg, pk in
-                self.db.q("SELECT key_id, alg, public_key FROM recipient_keys" + where, args)}
+        return {bytes.fromhex(r["key_id"]): (r["alg"], bytes(r["public_key"])) for r in
+                self.records.read("recipient_keys", *(("account_id=?", (account_id,)) if account_id is not None else ()))}
 
     def fetch_signed(self, account_id: int, doc_id: str, session_id: str, issued_at: int,
                      ack: Acknowledgement) -> tuple[Receipt, str, dict]:
@@ -702,13 +752,12 @@ class Central:
 
     def acknowledged_with(self, account_id: int, issued_at: int, ack: Acknowledgement) -> tuple[bytes, str, bytes]:
         """The enrolled keys an acknowledgement names: signing key, kind of delivery key, delivery key."""
-        row = self.db.q("SELECT public_key, kem_alg, kem_key FROM recipient_keys WHERE key_id=? AND account_id=?",
-                        (ack.key_id.hex(), account_id))
+        row = self.records.read("recipient_keys", "key_id=? AND account_id=?", (ack.key_id.hex(), account_id))
         if not row:
             raise CentralError("that signing key is not enrolled for you")
         if abs(issued_at - int(self.clock())) > MAX_SKEW:
             raise CentralError("your computer's clock differs too much from the server's")
-        public_key, kem_alg, kem_key = bytes(row[0][0]), row[0][1], bytes(row[0][2])
+        public_key, kem_alg, kem_key = bytes(row[0]["public_key"]), row[0]["kem_alg"], bytes(row[0]["kem_key"])
         if ack.delivery_key_id != key_id(kem_alg, kem_key):
             raise CentralError("the acknowledgement names another delivery key")
         return public_key, kem_alg, kem_key
@@ -811,6 +860,8 @@ class Central:
                 raise CentralError(str(e)) from e
             self._append("document.released", r.entry(), {"session_id": session_id, "receipt": receipt_json(r)},
                          account_id=account_id, doc_id=doc_id, appended=True)
+            # the receipt names no person unless they signed it, so the log says in an entry of its own whom it went to
+            self._event("release.person", {"release": r.log_index}, account_id=account_id, doc_id=doc_id)
             if also:
                 also(r)
             return r
@@ -851,8 +902,7 @@ class Central:
             raise CentralError(str(e)) from e
 
         def go():
-            self.db.q("DELETE FROM settings WHERE name='privacy'")
-            self.db.q("INSERT INTO settings VALUES ('privacy', ?)", (json.dumps(p),))
+            self.records.set("privacy", json.dumps(p))
             self._event("privacy.policy", {"policy": p, "version": privacy.notice(p)["version"]})
             connect.policy_changed(self, p)
         self._tx(go)
@@ -866,16 +916,16 @@ class Central:
             for s in self.services if s.split(" (")[0].lower() not in named]
 
     def policy(self) -> dict | None:
-        row = self.db.q("SELECT value FROM settings WHERE name='privacy'")
-        return json.loads(row[0][0]) if row else None
+        value = self.records.setting("privacy")
+        return json.loads(value) if value else None
 
-    def notice(self, account_id: int, device_id: int | None = None) -> dict:
-        p = self.policy()
+    def notice(self, account_id: int, device_id: int | None = None, p: dict | None = None) -> dict:
+        p = p or self.policy()
         if p is None:
             raise CentralError("the organisation has not filled in its privacy notice yet")
-        row = self.db.q("SELECT version, answer FROM notice_answers WHERE who=?", (self._who(account_id, device_id),))
+        row = self.records.read("notice_answers", "who=?", (self._who(account_id, device_id),))
         n = privacy.notice(p)
-        return n | {"answer": row[0][1] if row and row[0][0] == n["version"] else ""}
+        return n | {"answer": row[0]["answer"] if row and row[0]["version"] == n["version"] else ""}
 
     @staticmethod
     def _who(account_id: int, device_id: int | None) -> str:
@@ -891,8 +941,8 @@ class Central:
 
         def go():
             who = self._who(account_id, device_id)
-            self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
-            self.db.q("INSERT INTO notice_answers VALUES (?,?,?,?)", (who, current, answer, int(self.clock())))
+            self.records.drop("notice_answers", who=who)
+            self.records.put("notice_answers", who=who, version=current, answer=answer, at=int(self.clock()))
             if device_id is None and answer != "agreed":
                 connect.end(self, "the person did not agree to the privacy notice", account_id)
             return self._event("notice.answered", {"version": current, "answer": answer}, account_id=account_id,
@@ -900,7 +950,8 @@ class Central:
         return self._tx(go)
 
     def notice_ok(self, account_id: int, device_id: int | None = None) -> bool:
-        return self.policy() is not None and self.notice(account_id, device_id)["answer"] == "agreed"
+        p = self.policy()
+        return p is not None and self.notice(account_id, device_id, p)["answer"] == "agreed"
 
     def devices(self) -> list[dict]:
         return [{"device_id": d, "label": label, "account_id": a, "name": n, "revoked": bool(r), "last_seen": seen,
@@ -951,17 +1002,18 @@ class Central:
         """Remove details, salt and the link to a person; the log entries stay and say nothing any more."""
         personal.wiped(self, rows)
         for i in rows:
-            self.db.q("UPDATE events SET account_id=NULL, device_id=NULL, doc_id=NULL, detail='{}', salt=NULL, erased=1 "
-                      "WHERE idx=?", (i,))
-            # a receipt is logged as it is; its leaf hash (over an unpredictable signature) is enough to rebuild the log
-            for (entry,) in self.db.q("SELECT entry FROM events WHERE idx=? AND kind='document.released'", (i,)):
-                self.db.q("UPDATE events SET entry=? WHERE idx=?", (self.log.leaf_hash(bytes(entry)), i))
+            (at, kind, entry), = self.db.q("SELECT at, kind, entry FROM events WHERE idx=?", (i,))
+            if kind == "document.released":
+                # a receipt is logged as it is; its leaf hash (over an unpredictable signature) is enough to rebuild the log
+                entry = self.log.leaf_hash(bytes(entry))
                 self.db.q("DELETE FROM renewals WHERE idx=?", (i,))
+            self.db.q("UPDATE events SET account_id=NULL, device_id=NULL, doc_id=NULL, detail='{}', entry=?, salt=NULL, erased=1, state=NULL, tag=? "
+                      "WHERE idx=?", (entry, self.records.entry_tag(i, at, kind, None, None, None, "{}", entry, None, 1, None), i))
             self.db.q("DELETE FROM web_copies WHERE idx=?", (i,))
             self.db.q("DELETE FROM key_requests WHERE idx=?", (i,))
             self.db.q("DELETE FROM sealed_halves WHERE request=?", (i,))
         if rows:
-            self._event("privacy.erased", {"entries": rows, "why": why})
+            self._event("privacy.erased", {"entries": rows, "why": why}, everything=True)       # the entry with the newest digests may be gone
         return len(rows)
 
     def _expired(self, account_id: int | None = None) -> list[int]:
@@ -976,7 +1028,7 @@ class Central:
         sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'report.received', 'finding.reported', 'hint.reworded', 'personal.compared'))"
         rows = self.db.q(sql + (" AND account_id=?" if account_id else "") + " ORDER BY idx", (account_id,) if account_id else ())
         return [i for i, at, kind in rows if i not in held
-                and at + 86400 * p["evidence_days" if kind == "document.released" else "keep_days"] <= now]
+                and at + 86400 * p["evidence_days" if kind in ("document.released", "release.person") else "keep_days"] <= now]
 
     def purge(self) -> int:
         """Erase what is past its keeping time; the server runs this at start and once a day."""
@@ -1002,12 +1054,12 @@ class Central:
             keyrequests.forget(self, account_id)
             personal.forget(self, account_id)
             connect.end(self, "erasure of a person", account_id)
-            self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
-            self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
-            self.db.q("UPDATE devices SET revoked=1, label='erased', last_seen=NULL WHERE account_id=?", (account_id,))
-            self.db.q("DELETE FROM recipient_keys WHERE account_id=?", (account_id,))
+            self.records.change("accounts", {"id": account_id}, name=f"erased {account_id}", role="")
+            self.records.change("user_tokens", {"account_id": account_id}, revoked=1)
+            self.records.change("devices", {"account_id": account_id}, revoked=1, label="erased", last_seen=None)
+            self.records.drop("recipient_keys", account_id=account_id)
             for who in [self._who(account_id, None), *(self._who(account_id, d) for d in devices)]:
-                self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
+                self.records.drop("notice_answers", who=who)
             # the events that hold the name itself go in every case
             named = [i for (i,) in self.db.q("SELECT idx FROM events WHERE account_id=? AND erased=0 AND kind IN "
                                              "('account.created', 'account.address', 'device.enrolled') ORDER BY idx", (account_id,))]
@@ -1133,6 +1185,15 @@ class Central:
             why = f"{len(failed)} of the {len(parts)} parts of this file were not read ({why})"
         return best, why
 
+    def went_to(self, index: int) -> int | None:
+        """The person the log names for a release; None when it names nobody (made before 24 Dec 2026, or erased)."""
+        row = self.db.q("SELECT account_id, detail, salt, at, doc_id, device_id, state, entry FROM events WHERE kind='release.person' AND erased=0 AND idx=?", (index + 1,))
+        if not row:
+            return None
+        a, det, salt, at, doc, dev, state, entry = row[0]
+        fits = json.loads(det)["release"] == index and self._entry(bytes(salt), "release.person", at, a, dev, doc, json.loads(det), state) == bytes(entry)
+        return a if fits else None
+
     def verify_receipt(self, r: Receipt, k: int) -> list[dict]:
         """Every check on a receipt, by name, so a person sees which one failed."""
         checks = [("receipt signature verifies", self.distributor is not None
@@ -1147,7 +1208,9 @@ class Central:
             size = 0
         checks.append((f"covered by a head that {k} witness(es) cosigned", logged and r.log_index < size))
         # without the person's own signature a receipt says only what this server claims
-        checks.append(("the person signed for it with an enrolled key", verify_acknowledged(r, self.recipient_keys())))
+        person = self.went_to(r.log_index) if logged else None
+        checks.append(("the log says whom it went to", person is not None))
+        checks.append(("the person signed for it with an enrolled key", verify_acknowledged(r, self.recipient_keys(person))))
         dated = evidence.check_receipt(self, r)
         if dated is not None:
             checks.append(("its algorithms are still trusted, or it was renewed in time", dated[0]))
@@ -1158,11 +1221,11 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("personal.fits", "personal.together", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.screen", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
+    ALERT_KINDS = ("personal.fits", "personal.together", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.screen", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused", "records.broken")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
-        return bool(self.db.q("SELECT 1 FROM accounts WHERE id=? AND role=?", (account_id, self.SOC_ROLE)))
+        return bool(self.records.read("accounts", "id=? AND role=?", (account_id, self.SOC_ROLE)))
 
     def _soc_view(self, analyst: int, what: str, target=None) -> None:
         """Every SOC lookup lands on the analyst's own timeline: who looked at what, when."""
@@ -1224,7 +1287,7 @@ class Central:
     def soc_integrity(self, analyst: int) -> dict:
         self._soc_view(analyst, "integrity")
         row = self.db.q("SELECT tree_size FROM heads ORDER BY tree_size DESC LIMIT 1")
-        return {"log_ok": self.verify_log(), "size": self.log.size, "root": self.log.root().hex(),
+        return {"log_ok": self.verify_log(), "records_ok": not self.records.check(), "size": self.log.size, "root": self.log.root().hex(),
                 "latest_signed_head": row[0][0] if row else None,
                 "cosignatures": len(self.cosignatures(row[0][0])) if row else 0}
 
@@ -1234,7 +1297,7 @@ class Central:
 
         def go():
             try:
-                self.db.q("INSERT INTO witnesses VALUES (?,?,?,?)", (kid, alg, public_key.hex(), label))
+                self.records.put("witnesses", key_id=kid, alg=alg, public_key=public_key.hex(), label=label)
             except self.db.integrity as e:
                 raise CentralError("witness exists") from e
             self._event("witness.added", {"key_id": kid, "alg": alg, "label": label})
@@ -1250,8 +1313,7 @@ class Central:
                               for k, (a, p) in sorted(self.witness_keys().items())]}
 
     def witness_keys(self) -> dict[bytes, tuple[str, bytes]]:
-        return {bytes.fromhex(k): (a, bytes.fromhex(p)) for k, a, p in
-                self.db.q("SELECT key_id, alg, public_key FROM witnesses")}
+        return {bytes.fromhex(r["key_id"]): (r["alg"], bytes.fromhex(r["public_key"])) for r in self.records.read("witnesses")}
 
     def head(self) -> SignedTreeHead:
         """Latest signed tree head; signs a new one if the log grew."""
@@ -1650,11 +1712,13 @@ def cosign_remote(server: str, witness, http) -> dict:
 def central_from_folder(db: str, keys: Path) -> Central:
     """The server object with its signing and master keys from a key folder."""
     from .pqcore import MLDSASigner, SLHDSASigner
-    central = Central(db, distributor=MLDSASigner(seed=_seed(keys, "distributor")),
+    marked = keys / "records-sealed"        # outside the database: otherwise somebody could make it look like an old one and get everything accepted
+    central = Central(db, sealed_before=marked.exists(), distributor=MLDSASigner(seed=_seed(keys, "distributor")),
                       log_signer=MLDSASigner(seed=_seed(keys, "log")),
                       testmark_key=os.environ.get("LEAKTRACE_TESTMARK_KEY", "").encode() or None,
                       master_key=_seed(keys, "master"),
                       renewer=SLHDSASigner(seeds=(_seed(keys, "renewal-1"), _seed(keys, "renewal-2"), _seed(keys, "renewal-3"))))
+    marked.touch()
     central.alert = alerts.from_env(os.environ)
     central.stores = pins.from_env(os.environ)
     central.web_key = os.environ.get("LEAKTRACE_FIRECRAWL_KEY", "").strip()
@@ -1675,6 +1739,7 @@ def central_from_folder(db: str, keys: Path) -> Central:
 def keep_to_times(central: Central, every: float = 86400) -> None:
     """Erase what is past its keeping time now and once a day, pin the log outside once an hour, and look at
     the public pages and connected accounts that are due."""
+    records.keep(central)
     pins.keep(central)
     webwatch.keep(central)
     connect.keep(central)

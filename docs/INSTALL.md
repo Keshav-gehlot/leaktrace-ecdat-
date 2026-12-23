@@ -205,6 +205,15 @@ Whoever looks after the repository does this once:
 A phone asks once more: open the app and tap **Allow automatic updates**. To switch updates off, put `LEAKTRACE_UPDATES=off` into `services.txt`.
 A program from a zip does not update itself. An update is installed only if every check on GitHub passed and the signature fits.
 
+## If the console says that the database was changed from outside
+LeakTrace marks everything it stores about people, rights, documents and settings. It does not act on a row whose mark does not fit, and tells the security team.
+
+1. On the server's computer, stop the server and see what is concerned: `leaktrace records` (from the zip: `leaktrace.exe records`).
+2. Find out who changed the database. If it was not you, put back a backup from before.
+3. If the tables are right as they are now, accept them: `leaktrace records --accept`. The log keeps a record of it. Changed log records cannot be accepted.
+
+You need step 3 also after using an older LeakTrace version on the same database, because it writes no marks.
+
 ## If something does not work
 - **"cannot reach the LeakTrace server"**: the server must be running, on the same network, and
   allowed in its firewall. If the server's address changed, add the device again. Guest Wi-Fi often

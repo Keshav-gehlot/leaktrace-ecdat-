@@ -256,6 +256,8 @@ def main() -> None:
         errors.close()
         said = [x for x in (tmp / "server.txt").read_text(errors="replace")[-3000:].splitlines() if "token" not in x.lower()]
         print("what the server said:", *said, sep="\n", flush=True)
+        if not WINDOWS:
+            print("background processes now:", subprocess.run(["pgrep", "-fl", "LeakTrace-Agent"], capture_output=True, text=True).stdout.strip() or "none", flush=True)
         print("what the device app said:", {k: v for k, v in Device(where).status().items() if k != "last"}, flush=True)
 
 

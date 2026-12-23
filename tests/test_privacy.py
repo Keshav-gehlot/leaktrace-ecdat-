@@ -66,6 +66,7 @@ def test_the_organisation_is_warned_about_weak_settings():
 # --- nothing without agreement ---
 def test_nobody_is_recorded_before_agreeing_or_after_withdrawing(central, server):  # noqa: F811
     central.master_key = b"m" * 32
+    central.records.accept(first=True)
     a = call(server, "/accounts", ADMIN, "POST", {"name": "Alice", "role": "finance"})[1]["account_id"]
     call(server, "/documents", ADMIN, "POST", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1), "roles": ["finance"]})
     dev = call(server, "/devices", ADMIN, "POST", {"account_id": a, "label": "laptop"})[1]["token"]
@@ -138,11 +139,11 @@ def test_erasing_a_person_leaves_no_trace_and_an_intact_log(aged):
 def test_erasure_without_now_waits_for_the_keeping_time(aged):
     c, now, alice, _ = aged
     out = c.erase_account(alice)
-    assert out["left_until_their_keeping_time"] == 2 and "Alice" not in stored(c)      # the release and the finding
+    assert out["left_until_their_keeping_time"] == 3 and "Alice" not in stored(c)      # the release, whom it went to, and the finding
     now[0] += 401 * DAY
     assert c.purge() == 1 and "pay list" not in stored(c)
     now[0] += 600 * DAY
-    assert c.purge() == 1 and c.purge() == 0 and c.verify_log()
+    assert c.purge() == 2 and c.purge() == 0 and c.verify_log()
 
 
 def test_an_open_investigation_keeps_what_it_needs(aged):

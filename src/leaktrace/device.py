@@ -208,9 +208,9 @@ class Device:
         for name in ("queue.jsonl", "checked.json"):
             (self.home / name).unlink(missing_ok=True)
         self.note(state="stopped")
-        return self._tell_stopped()
+        return self.tell_stopped()
 
-    def _tell_stopped(self) -> bool:
+    def tell_stopped(self) -> bool:
         if not self.cfg.get("unsent"):
             return True
         try:
@@ -336,7 +336,7 @@ class Device:
         """One background cycle. Files already checked against the same documents are not read again, so a
         cycle that ends after `limit` seconds is continued by the next one."""
         if not self.agreed:
-            self._tell_stopped()
+            self.tell_stopped()
             return self.note(state="stopped")
         try:
             prints = self.call("GET", "/prints")

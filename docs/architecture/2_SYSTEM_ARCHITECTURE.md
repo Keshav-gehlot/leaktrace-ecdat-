@@ -73,39 +73,51 @@ Not the database. A verdict needs five things, and none of them is read from Pos
 4. the renewals, each made before the algorithm under it ended,
 5. pins read from the other companies directly, for evidence older than a break of an algorithm.
 
-### What a dishonest database administrator can do today
+### What a dishonest database administrator can do
 
-I tried it. `scripts/dba_check.py` changes a test database behind the server's back and asks the server's own check, and a witness that had seen the log before.
+On 23 December 2026 eight of twelve changes went unnoticed, among them a release moved to another person. **Step 0 of the plan closed this on 24 December.** `scripts/dba_check.py` makes each change on a fresh copy of a test database behind the server's back, and asks the server's own check and a witness that had seen the log before. It runs on every push and fails when a line says "nobody".
 
-| Changed in the database | The server's log check | A witness that saw the log before | Noticed by |
+| Changed in the database | The server's own check | A witness that saw the log before | Noticed by |
 |---|---|---|---|
+| A record's text and its hash together | fails | refuses | server and witness |
 | A record's text | fails | signs again | server |
 | A record's time | fails | signs again | server |
-| A record's text and its hash together | passes | refuses | witness |
-| The newest records removed | passes | refuses | witness |
-| **A release moved to another person** | passes | signs again | **nobody** |
-| **A release moved to another document** | passes | signs again | **nobody** |
-| A person's role | passes | signs again | **nobody** |
-| A person's name | passes | signs again | **nobody** |
-| Who may open a document | passes | signs again | **nobody** |
-| A document's title | passes | signs again | **nobody** |
-| A document's fingerprints | passes | signs again | **nobody** |
-| A made-up sign-in key for a person | passes | signs again | **nobody** |
+| A release moved to another person | fails | signs again | server |
+| A release moved to another document | fails | signs again | server |
+| A release and the entry that names its person | fails | signs again | server |
+| A finding about a person made up and added | fails | refuses | server and witness |
+| The newest records removed | fails | refuses | server and witness |
+| The newest records and every signed head over them removed | passes | refuses | witness |
+| A person's role | fails | signs again | server |
+| A person's name | fails | signs again | server |
+| Who may open a document | fails | signs again | server |
+| The same, in the table that older versions used | fails | signs again | server |
+| A share that was taken back put in again, with its old mark | fails | signs again | server |
+| A share removed | fails | signs again | server |
+| A person put into a group | fails | signs again | server |
+| A document's title | fails | signs again | server |
+| A document's fingerprints | fails | signs again | server |
+| A made-up sign-in key for a person | fails | signs again | server |
+| A person's password | fails | signs again | server |
+| A person's own signing key | fails | signs again | server |
+| A witness of one's own | fails | signs again | server |
+| A consent that was never given | fails | signs again | server |
+| The rule that documents leave by key request only | fails | signs again | server |
 
-**The log itself holds. What stands beside it does not.** Eight of twelve changes go unnoticed, and the two about releases are serious: the evidence view shows the moved release as intact, under the wrong person. The receipt names the document but not the person, and the check never compares the row with it.
+One line needs a witness: whoever removes the newest releases together with every signed head over them leaves a database that is simply older. The server alone cannot tell that from a backup that was put back. **Run at least one witness, and pin the log outside.**
 
-**A made-up sign-in key** lets the administrator open files in somebody's name. The receipts then lack that person's own signature. This is why a release without the person's signature must never support an accusation, whatever the database says.
+### How the gap was closed
 
-### What closes the gap (step 0 of the plan)
-
-| Gap | Change |
+| Gap | What LeakTrace does now |
 |---|---|
-| Release moved | a second log entry binds person, device and document to each receipt; the check compares the row with both. For signed releases, the key must belong to that person |
-| Roles, shares, names, titles | they are already in the log when they change; a new check works out today's state from the log and compares it with the tables |
-| Fingerprints | the hash of the fingerprints goes into the entry "document registered" |
-| Sign-in keys | the hash of each key goes into the entry "key issued"; a key without an entry is refused |
+| Release moved | a second log entry says whom each copy went to. The check compares the row with it and with the receipt. A signature counts only when the key belongs to the person the log names |
+| Roles, names, titles, shares, groups, fingerprints, keys, passwords, consents, settings | each row carries a mark made with the server's key, which is not in the database. The server does not act on a row without a fitting mark |
+| Rows removed, or old ones put back with their old mark | the log entry of every change carries a digest over the whole table |
+| Entries made up and added to the log | log records carry the server's mark too |
 
-Releases made before this change cannot be bound afterwards. They will be shown as "person not bound by the log", unless the person signed.
+The server checks everything once an hour, and at once when it meets a row without a fitting mark. What it finds goes into the log, to the security team and into the Audit workspace. `leaktrace records` lists it on the server's computer. After looking, the administrator can accept the tables as they are with `--accept`; that is logged. A changed log record can never be accepted.
+
+**What this does not cover:** the marks are the server's own, so they prove nothing to an outsider and nothing against whoever has the server's keys. The list of public pages to watch, open key requests and the tables of the experimental personal copies carry no marks. Releases from before this change show "The log does not say whom this copy went to", unless the person signed.
 
 ### What stays possible, whatever we build
 
@@ -125,6 +137,8 @@ Releases made before this change cannot be bound afterwards. They will be shown 
 | **Cassandra** | not now; only for devices' signs of life | a device asks about every 30 minutes, so 10,000 devices make 5.6 requests a second. It has no single order of writes, so it must never hold the log |
 | **Vector database** | no | the hints at reworded text work without one |
 
-**The biggest slowdown is not a database.** With 222,000 log entries, each new state of the log takes about 190 ms, because the server works out the whole hash tree again. At 22,000 entries it is about 17 ms. Storing the finished inner nodes (table `log_nodes`) brings it down to a few reads, and no other database would help.
+**The biggest slowdown was not a database.** With 222,000 log entries, each new state of the log took about 190 ms, because the server worked out the whole hash tree again. Since step 1 it keeps the finished inner nodes: a new root takes 0.014 ms and a proof with its check 0.05 ms at the same size. The nodes stay in memory and are built from the entries at the start, in 0.4 s, so the planned table `log_nodes` is not needed yet.
+
+**More connections did not help.** Eight extra PostgreSQL connections for reading made the list of files slower with 16 people at once (177 instead of 319 a second before the change, 170 with them). The server's threads wait for Python, not for the database. Several connections make sense only with several processes, which is step 2.
 
 These are figures from one 4-core test machine with synthetic data. They support the order of the work, not a promise about a real installation.

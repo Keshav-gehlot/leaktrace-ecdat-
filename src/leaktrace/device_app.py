@@ -123,13 +123,18 @@ def only_one(home: Path, name: str = "background.lock"):
     return f
 
 
-def leave(home: Path, wait: float = 60) -> int:
-    """The program is being removed from this computer: end the checks, say so to the server, forget the device."""
+def leave(home: Path, wait: float = 60, again: float = 15) -> int:
+    """The program is being removed from this computer: end the checks, say so to the server, forget the device.
+    ``again``: for how long to go on telling a server that does not answer."""
     autostart(False, [])
     if not home.is_dir():
         return 0
     dev = Device(home)
     told = not dev.enrolled or dev.stop()
+    end = time.monotonic() + again
+    while not told and time.monotonic() < end:
+        time.sleep(min(3, again))
+        told = dev.tell_stopped()
     end = time.monotonic() + wait
     while (lock := only_one(home)) is None and time.monotonic() < end:      # the background process notices within TICK
         time.sleep(0.5)
@@ -216,7 +221,7 @@ def background(home: Path, every: float = EVERY) -> int:
             launch("--background")
             return 0
         file = "removed"
-    return leave(home) if file == "removed" else 0
+    return leave(home, again=300) if file == "removed" else 0         # nobody waits for this process, so it can be patient
 
 
 # --- the window ---
@@ -897,7 +902,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.leave:
         return leave(home_dir())
     if a.background:
-        return background(home_dir())
+        try:
+            return background(home_dir())
+        except Exception as e:      # nobody sees what a background process prints
+            Device(home_dir()).note(state="error", why=repr(e))
+            raise
     Window(home_dir()).root.mainloop()
     return 0
 
