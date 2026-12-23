@@ -7,11 +7,15 @@ build for another system, so the Windows files come from Windows; .github/workfl
 builds all three systems and the Android app. The programs are not signed by a known publisher:
 Windows and macOS warn before the first start.
 """
+import importlib.metadata
 import importlib.util
 import os
+import re
 import site
 import subprocess
 import sys
+import sysconfig
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +27,33 @@ def build(name: str, entry: Path, *options: str) -> None:
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name, "--distpath", str(ROOT / "release"),
                     "--workpath", str(ROOT / "build" / "pyinstaller"), "--specpath", str(ROOT / "build" / "pyinstaller"),
                     "--paths", str(ROOT / "src"), "--icon", str(icon), *options, str(entry)], check=True)
+
+
+def licences() -> str:
+    """The licence texts of everything that is packed into the programs; most ask to be passed on with it."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    todo = project["dependencies"] + project["optional-dependencies"]["postgres"] + project["optional-dependencies"]["mongodb"]
+    found, out = {}, ["LeakTrace contains the software below. The parts under the LGPL (slh-dsa, psycopg) can be exchanged for other versions\n"
+                      "by building the programs again from LeakTrace's source with scripts/build_apps.py."]
+    while todo:
+        name, extra = re.match(r"([\w.-]+)(?:\[(\w+)\])?", todo.pop()).groups()
+        if name.lower() in found:
+            continue
+        try:
+            d = found[name.lower()] = importlib.metadata.distribution(name)
+        except importlib.metadata.PackageNotFoundError:       # not needed on this system
+            continue
+        todo += [r for r in d.requires or [] if "extra ==" not in r or (extra and re.search(rf"extra == .{extra}\b", r))]
+    texts = {f"{d.name} {d.version}": [d.locate_file(f).read_text(encoding="utf-8", errors="replace") for f in d.files or []
+                                       if re.search(r"licen[cs]e|copying|notice", f.name, re.I)] for d in found.values()}
+    python = [p for d in (sysconfig.get_path("stdlib"), sys.base_prefix) if (p := Path(d) / "LICENSE.txt").is_file()]
+    texts["Python " + sys.version.split()[0]] = [p.read_text(encoding="utf-8", errors="replace") for p in python[:1]]
+    texts["Fonts, icons and scripts of the console"] = [(SRC / f).read_text(encoding="utf-8") for f in ("web/LICENSES.txt", "three/LICENSE")]
+    for name, parts in sorted(texts.items()):
+        if not parts:
+            sys.exit(f"no licence text found for {name}")
+        out += ["=" * 100 + f"\n{name}\n" + "=" * 100, *parts]
+    return "\n\n".join(out) + "\n"
 
 
 def main() -> None:
@@ -41,6 +72,7 @@ def main() -> None:
     build("leaktrace", SRC / "__main__.py", "--onefile", "--console", *hidden, *mypyc, *data, *stores)
     # a macOS app is a folder (LeakTrace-Agent.app); elsewhere it is one file
     build("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile")
+    (ROOT / "release" / "LICENSES.txt").write_text(licences(), encoding="utf-8")
     for f in sorted((ROOT / "release").iterdir()):
         print("built", f)
 

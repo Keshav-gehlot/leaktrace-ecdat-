@@ -6,6 +6,7 @@ docs/review1/pytest-junit.xml
 # build output, keys and local data
 build/
 release/
+installers/
 *.db
 leaktrace-keys/
 leaktrace-witness/

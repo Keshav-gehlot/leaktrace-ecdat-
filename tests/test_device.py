@@ -6,6 +6,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 
@@ -284,6 +285,72 @@ def test_background_process_runs_once_and_ends_after_withdrawal(net, monkeypatch
         Device(app.home).stop()
         t.join(10)
     assert not t.is_alive()
+
+
+def _built(desk, monkeypatch, tmp_path, app, down):
+    """The background process as it runs in a built program, whose file the test can replace or remove."""
+    exe, entries, started = tmp_path / "LeakTrace-Agent", [], []
+    exe.write_bytes(b"version 1")
+    monkeypatch.setattr(desk.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(desk.sys, "executable", str(exe))
+    monkeypatch.setattr(desk, "TICK", 0.01)
+    monkeypatch.setattr(desk, "GONE", 0.2)
+    monkeypatch.setattr(desk, "lowest_priority", lambda: None)
+    monkeypatch.setattr(desk, "default_roots", lambda: [down])
+    monkeypatch.setattr(desk, "autostart", lambda on, cmd: entries.append(on))
+    monkeypatch.setattr(desk, "launch", lambda *a: started.append(a))
+    t = threading.Thread(target=desk.background, args=(app.home,), daemon=True)
+    t.start()
+    for _ in range(1000):
+        if app.status().get("state"):
+            break
+        t.join(0.01)
+    return exe, entries, started, t
+
+
+def test_removing_the_program_is_a_withdrawal(net, monkeypatch, tmp_path):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    exe, entries, started, t = _built(desk, monkeypatch, tmp_path, app, down)
+    exe.rename(tmp_path / "moved")
+    time.sleep(0.05)
+    (tmp_path / "moved").rename(exe)                                      # gone for a moment only: an update
+    time.sleep(0.4)
+    assert t.is_alive() and c.notice_ok(alice, 1)
+    exe.unlink()
+    t.join(20)
+    assert not t.is_alive() and entries == [False] and started == []      # nothing starts it again
+    assert not c.notice_ok(alice, 1) and not app.home.exists()            # the server knows, the token is gone
+
+
+def test_an_updated_program_takes_over_in_the_background(net, monkeypatch, tmp_path):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    exe, entries, started, t = _built(desk, monkeypatch, tmp_path, app, down)
+    (tmp_path / "new").write_bytes(b"version 2")
+    (tmp_path / "new").replace(exe)
+    t.join(20)
+    assert not t.is_alive() and started == [("--background",)]
+    assert c.notice_ok(alice, 1) and entries == []                        # an update is no withdrawal
+    desk.only_one(app.home).close()                                       # and the way is free for the new one
+
+
+def test_the_uninstaller_withdraws_and_keeps_what_the_server_was_not_told(net, monkeypatch, tmp_path):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    monkeypatch.setattr(desk, "autostart", lambda on, cmd: None)
+    monkeypatch.setattr(desk, "home_dir", lambda: app.home)
+    app.agree(app.enrol(code)["version"])
+    real = app.cfg["urls"]
+    app._save(urls=["http://127.0.0.1:9"])                                # the server cannot be reached
+    (app.home / "address.json").unlink(missing_ok=True)
+    assert desk.main(["--leave"]) == 0
+    assert app.home.exists() and not app.agreed and app.cfg["unsent"] == "withdrawn"
+    app._save(urls=real)
+    assert desk.main(["--leave"]) == 0 and not app.home.exists() and not c.notice_ok(alice, 1)
+    assert desk.main(["--leave"]) == 0                                    # nothing there: nothing to do
 
 
 def test_sign_in_entry_is_added_and_removed(tmp_path, monkeypatch):

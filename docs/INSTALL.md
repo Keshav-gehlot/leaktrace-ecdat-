@@ -3,23 +3,35 @@
 These are test builds. They are not signed by a known publisher, so Windows, macOS and Android warn
 before the first start. Use them only on your own devices or ones your organisation manages.
 
-| File | Runs on | What it is |
+| Installer | Runs on | How to install |
 |---|---|---|
-| `LeakTrace-Windows.zip` | Windows 10/11, 64-bit | `leaktrace.exe` (server and console) and `LeakTrace-Agent.exe` (device app) |
-| `LeakTrace-Android.zip` | Android 8 or newer, 64-bit | `LeakTrace-Agent.apk` (device app) |
-| `LeakTrace-Linux.zip` | Linux, 64-bit, with a desktop | the same two programs |
-| `LeakTrace-macOS.zip` | macOS on Apple silicon | the same two programs |
+| `LeakTrace-Setup.exe` | Windows 10/11, 64-bit | Double-click. "Windows protected your PC": **More info**, **Run anyway**. Needs no administrator |
+| `LeakTrace-arm64.pkg` | Mac with Apple silicon | Double-click. When macOS refuses: **System Settings**, **Privacy & Security**, **Open Anyway**. Asks for your password |
+| `leaktrace-agent_amd64.deb`, `leaktrace-server_amd64.deb` | Ubuntu 22.04, Debian 12 or newer | `sudo apt install ./leaktrace-agent_amd64.deb` in the folder of the file |
+| `leaktrace-agent.x86_64.rpm`, `leaktrace-server.x86_64.rpm` | Fedora and similar | `sudo dnf install ./leaktrace-agent.x86_64.rpm` |
+| `LeakTrace-Android.zip` | Android 8 or newer, 64-bit | `LeakTrace-Agent.apk`, section 3 |
 
-There is no iPhone app: iOS lets no app check other apps' files in the background.
+**Agent** is the device app for each person's computer. **Server** has the console and is needed on one computer only.
+Windows and macOS ask which of the two you want; choose both to try LeakTrace on one computer. They are in the start menu,
+the Applications folder or the application list afterwards. There is no version for Macs with an Intel processor (the
+cryptography library no longer supports them) and none for iPhones (iOS lets no app check other apps' files in the background).
+
+**Update:** run the newer installer on top; nobody has to enrol again.
+**Remove:** in Windows under **Settings**, **Apps**; on a Mac drag the apps to the Trash and empty it (the server's program is
+`/usr/local/bin/leaktrace`); on Linux `sudo apt remove leaktrace-agent leaktrace-server` or the same with `dnf`. Removing the agent stops the checks and
+withdraws the person's agreement at the server, within about a minute. The server's database and keys stay on the computer,
+because they are evidence: Windows `%LOCALAPPDATA%\LeakTrace`, Mac and Linux `~/.local/share/LeakTrace`.
+
+`LeakTrace-Windows.zip`, `LeakTrace-macOS.zip` and `LeakTrace-Linux.zip` hold the same programs without an installer.
+For many computers at once: `LeakTrace-Setup.exe /VERYSILENT /COMPONENTS=agent`. Each person still gets a code and the notice.
 
 ## 1. Start the server (on one computer)
-1. Unpack the zip into a folder where it can stay, and double-click `leaktrace.exe`.
-   Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**.
+1. Open **LeakTrace Server** (or double-click `leaktrace.exe` from the zip, in a folder where it can stay).
 2. The firewall asks once. Allow **private networks**, or phones and laptops cannot connect.
 3. The console opens in the browser. Copy the admin token from the black window and sign in.
 4. Open **System Settings**, **Privacy** and fill in the notice first (organisation and contact). Nobody can connect before that.
 5. Add a person under **System Settings**, **People**, and a document under **Evidence Management**, **Add a document**.
-6. Start a witness, or every record stays "Pending". Open PowerShell in the folder of `leaktrace.exe` and run, with your token:
+6. Start a witness, or every record stays "Pending". Open PowerShell in the folder of `leaktrace.exe` (after the installer: `cd "$env:LOCALAPPDATA\Programs\LeakTrace"`) and run, with your token:
 
    ```powershell
    $env:LEAKTRACE_ADMIN_TOKEN = "PASTE-THE-ADMIN-TOKEN"
@@ -36,13 +48,13 @@ not be erased from it. Move `%LOCALAPPDATA%\LeakTrace\leaktrace.db` away and sta
 ## 2. Connect a Windows computer
 1. In the console: **System Settings**, **Devices**, choose the person, name the device, **Add device**, **Copy code**.
    The code works like a password and is shown once.
-2. On that computer (it can be the same one), start `LeakTrace-Agent.exe` and paste the code.
+2. On that computer (it can be the same one), open **LeakTrace Agent** and paste the code.
 3. The terms and privacy notice opens. Nothing is checked before you choose **I am 18 or older and I agree**.
 4. It now checks Downloads, Documents, Desktop and cloud folders about every half hour, also after
    you close the window or restart. It pauses on battery. **Check now** checks at once.
 5. To stop: open the app, **Stop and withdraw**.
 
-Do not move or delete the exe while it is active; if you moved it, open it once.
+Without the installer: do not move the exe while it is active, because LeakTrace takes that as its removal and withdraws.
 
 ## 3. Connect an Android phone
 1. The phone must be on the same Wi-Fi as the server. Copy `LeakTrace-Agent.apk` to it, open it, and

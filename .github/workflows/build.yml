@@ -35,13 +35,31 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q xvfb xdotool imagemagick
           xvfb-run -a -s "-screen 0 900x700x24" python scripts/desktop_e2e.py shots --agent release/LeakTrace-Agent --server release/leaktrace
+      - name: All tests (macOS)
+        if: runner.os == 'macOS'
+        run: python -m pytest -q
+      - run: python scripts/build_installers.py
+      - name: Install LeakTrace, use it, install it again and remove it
+        run: python scripts/installer_e2e.py
+      - name: The same packages on Fedora
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD/installers:/in:ro" fedora:latest sh -ec '
+            dnf install -y -q /in/*.rpm
+            leaktrace smoke
+            test -x /usr/bin/leaktrace-agent && test -f /usr/share/applications/leaktrace-agent.desktop
+            dnf remove -y -q leaktrace-agent leaktrace-server
+            test ! -e /opt/leaktrace/leaktrace && echo "installed, used and removed"'
+      - name: The Windows installer's log
+        if: always() && runner.os == 'Windows'
+        run: Get-Content installers/setup.log -Tail 60 -ErrorAction SilentlyContinue; Remove-Item installers/setup.log -ErrorAction SilentlyContinue
       - name: Pack the macOS app
         if: runner.os == 'macOS'
-        run: |
-          python -m pytest -q
-          cd release && rm -rf LeakTrace-Agent && zip -qry LeakTrace-Agent-macOS.zip LeakTrace-Agent.app && rm -rf LeakTrace-Agent.app
+        run: cd release && rm -rf LeakTrace-Agent && zip -qry LeakTrace-Agent-macOS.zip LeakTrace-Agent.app && rm -rf LeakTrace-Agent.app
       - uses: actions/upload-artifact@v4
         with: {name: "LeakTrace-${{ matrix.name }}", path: release/, if-no-files-found: error}
+      - uses: actions/upload-artifact@v4
+        with: {name: "installers-${{ matrix.name }}", path: installers/, if-no-files-found: error}
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'macOS'
         with: {name: "screenshots-${{ matrix.name }}", path: shots/, if-no-files-found: ignore}
@@ -100,7 +118,9 @@ jobs:
       - run: |
           # builds of older commits can finish later; they must not replace newer programs
           [ "$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha)" = "$SHA" ] || { echo "a newer commit exists: nothing published"; exit 0; }
-          cd got && for d in *; do (cd "$d" && zip -qr "../$d.zip" .); done && { sha256sum *.zip; echo "# built from commit $SHA"; } > SHA256SUMS.txt && cat SHA256SUMS.txt
+          # an installer is one file people open directly; everything else is packed per system
+          mkdir out && for d in got/*; do case $d in got/installers-*) cp "$d"/* out/ ;; *) (cd "$d" && zip -qr "../../out/${d#got/}.zip" .) ;; esac; done
+          cd out && { sha256sum *; echo "# built from commit $SHA"; } > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt
           gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --prerelease --title "LeakTrace test build" --notes ""
           gh release edit test-build --draft --notes-file ../docs/INSTALL.md
-          gh release upload test-build --clobber *.zip SHA256SUMS.txt
+          gh release upload test-build --clobber *

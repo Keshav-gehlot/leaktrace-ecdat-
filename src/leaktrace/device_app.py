@@ -9,6 +9,10 @@ and checks nothing until the new notice is agreed to.
 
     LeakTrace-Agent                 the window
     LeakTrace-Agent --background    the background process (started by the window and at sign-in)
+    LeakTrace-Agent --leave         stop, withdraw and forget this device (the uninstaller runs it)
+
+Removing the program is a withdrawal too: a background process whose program file is gone for a
+minute does the same as --leave. When an update replaced the file, it starts the new one.
 """
 
 from __future__ import annotations
@@ -16,7 +20,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import plistlib      # here and not where it is used: once the program is removed, nothing more can be loaded from it
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -29,6 +35,7 @@ from leaktrace.privacy import as_text
 
 EVERY = 30 * 60      # seconds between background checks
 TICK = 2.0           # how soon the background process notices "Check now" or a withdrawal
+GONE = 60            # seconds without its program file until the background process takes it as removed
 
 
 def home_dir() -> Path:
@@ -55,7 +62,6 @@ def autostart(on: bool, cmd: list[str]) -> None:
                     pass
         return
     if sys.platform == "darwin":
-        import plistlib
         path = Path.home() / "Library/LaunchAgents/org.leaktrace.agent.plist"
         data = plistlib.dumps({"Label": "org.leaktrace.agent", "ProgramArguments": cmd, "RunAtLoad": True})
     else:
@@ -96,15 +102,59 @@ def only_one(home: Path):
     return f
 
 
+class Program:
+    """The file this process came from: is it still the same, was it updated, or was the program removed?"""
+
+    def __init__(self) -> None:
+        self.missing = 0.0
+        self.mine = self.now()
+
+    @staticmethod
+    def now() -> tuple | None:
+        if not getattr(sys, "frozen", False):
+            return ()
+        try:
+            s = os.stat(sys.executable)
+        except FileNotFoundError:
+            return None
+        return s.st_ino, s.st_mtime_ns, s.st_size
+
+    def state(self) -> str:
+        now = self.now()
+        if now is None:         # an update can take the file away for a moment
+            self.missing = self.missing or time.monotonic()
+            return "removed" if time.monotonic() - self.missing >= GONE else "same"
+        self.missing = 0.0
+        return "same" if now == self.mine else "updated"
+
+
+def leave(home: Path, wait: float = 60) -> int:
+    """The program is being removed from this computer: end the checks, say so to the server, forget the device."""
+    autostart(False, [])
+    if not home.is_dir():
+        return 0
+    dev = Device(home)
+    told = not dev.enrolled or dev.stop()
+    end = time.monotonic() + wait
+    while (lock := only_one(home)) is None and time.monotonic() < end:      # the background process notices within TICK
+        time.sleep(0.5)
+    if lock:
+        lock.close()
+    if told:            # otherwise the folder stays: a later start still has to tell the server
+        shutil.rmtree(home, ignore_errors=True)
+    return 0
+
+
 def background(home: Path, every: float = EVERY) -> int:
     dev = Device(home)                  # makes the folder
     lock = only_one(home)
     if lock is None:
         return 0
+    own, file = Program(), "same"
     with lock:
         lowest_priority()
         now = home / "check-now"
-        while dev.agreed:
+        while dev.agreed and file == "same":
             asked = now.exists()
             now.unlink(missing_ok=True)
             try:
@@ -116,9 +166,15 @@ def background(home: Path, every: float = EVERY) -> int:
             if state == "notice changed":
                 launch()
             end = time.monotonic() + every
-            while time.monotonic() < end and dev.agreed and not now.exists():
+            while time.monotonic() < end and dev.agreed and not now.exists() and (file := own.state()) == "same":
                 time.sleep(TICK)
-        dev.check([])                   # tells the server about a withdrawal it has not heard of yet
+        if file == "same":
+            dev.check([])               # tells the server about a withdrawal it has not heard of yet
+    if file == "removed":
+        return leave(home)
+    if file == "updated":
+        time.sleep(5 * TICK)            # until the new file is written to its end
+        launch("--background")
     return 0
 
 
@@ -593,7 +649,10 @@ class Window:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="LeakTrace-Agent", description="LeakTrace device app")
     ap.add_argument("--background", action="store_true", help="check in the background (started by the window)")
+    ap.add_argument("--leave", action="store_true", help="stop, withdraw and forget this device")
     a = ap.parse_args(argv)
+    if a.leave:
+        return leave(home_dir())
     if a.background:
         return background(home_dir())
     Window(home_dir()).root.mainloop()
