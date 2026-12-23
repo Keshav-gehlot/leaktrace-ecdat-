@@ -62,6 +62,13 @@ A file, photo, saved mail or zip that somebody hands in is read once in memory a
 given and any match are. Hand in single mails or a DLP export of flagged ones, not whole mailboxes: checking those
 would need a notice that says so.
 
+## Public web pages
+The administrator chooses the pages, sites and searches, and confirms having checked each site's terms of use. LeakTrace
+reads them without signing in and keeps only the addresses, the time and, where a copy was found, the page itself. That page can
+hold data about other people. It is therefore encrypted, every look at it is logged, and it is removed together with its
+finding when the keeping time ends. Search words go to Firecrawl: do not search for people. The notice tells staff that
+public pages are read; that sentence is new since 23 Dec 2026, so everybody is asked again.
+
 ## Known limits
 - Erasure covers LeakTrace's database. Backups, saved receipts and copies a person exported are
   outside it.

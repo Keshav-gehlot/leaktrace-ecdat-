@@ -2,7 +2,7 @@
 
 Source files for MS Planner import: `product_backlog.csv` (one card per story; put acceptance criteria in the card's checklist) and `sprint1_backlog.csv` (one task per row; set the assignee in Planner). Priority uses MoSCoW; estimates are story points (Fibonacci). The Product Owner orders the backlog.
 
-## Product backlog (34 stories)
+## Product backlog (35 stories)
 
 | ID | Epic | User story | Acceptance criteria | Priority | Story points | Sprint | Status |
 |---|---|---|---|---|---|---|---|
@@ -40,6 +40,7 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-32 | E8 Central server | As an auditor, I want the state of the log held by a store outside the server, so that a rewritten or rolled-back log is noticed and a receipt can say since when it existed. | AC1 a receipt says since when a store has held it, and a rewritten or restored old log no longer fits<br>AC2 only hashes leave the server; a stored row can be neither changed nor deleted with SQL<br>AC3 settings are off by default, half a setting is refused, and no password reaches a message<br>AC4 the log can be looked at in 3D without names. | Should | 5 | 2 | In progress |
 | US-33 | E11 Internal mail | As a person in the organisation, I want an address and a mailbox inside LeakTrace, so that I can send files and every protected file that reaches somebody leaves a receipt. | AC1 everybody has one address and signs in with a password or token<br>AC2 only the people addressed can read a message, stored encrypted, sent once<br>AC3 a protected document reaches only people who may open it, and saving it gives a signed receipt<br>AC4 keeping time, deletion, own data and erasure work for mail too. | Should | 8 | 2 | In progress |
 | US-34 | E12 Forensic workspaces | As an investigator, I want timeline, graph, cryptographic inventory and audit in one place, so that I can follow a case from record to record. | AC1 every event leads to its source record<br>AC2 recorded and verified are kept apart, and changed or missing records are named<br>AC3 a relationship counts as verified only when its record does<br>AC4 the inventory shows what is in use and never a secret<br>AC5 only administrator and security team get in, and the security team's looks are logged. | Must | 13 | 2 | In progress |
+| US-35 | E9 Leak monitoring | As a security officer, I want public sites I chose read on a schedule, so that a copy is noticed soon after it appears. | AC1 public https pages only, by each site's robots.txt and with pauses, never signed in<br>AC2 whole sites, single pages and search results are read on a schedule, files and archives included<br>AC3 a copy is logged once, the page is kept encrypted, and its disappearance is logged<br>AC4 the administrator keeps the list, the security team can read it, and every page that was not read has a reason<br>AC5 a hostile page or file can neither reach the internal network nor stop the server. | Must | 8 | 2 | In progress |
 
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 

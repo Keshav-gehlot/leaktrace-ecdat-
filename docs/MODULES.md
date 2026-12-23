@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 23 December 2026: 33 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 23 December 2026: 34 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -21,63 +21,64 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 ## 2. Finding leaked copies
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 9 | `leakwatch.py` | Text fingerprints, table matching and the scan of public web pages | Working |
+| 9 | `leakwatch.py` | Text fingerprints and table matching; also finds a passage inside a longer page | Working |
 | 10 | `extract.py` | Reads text from PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files | Working |
 | 11 | `ocr.py` | Reads text in photos, screenshots and scanned PDFs (needs Tesseract) | Working |
 | 12 | `agent.py` | Background check of chosen folders on a device | Working |
 | 13 | `alerts.py` | Tells the security team about a finding by chat webhook or mail (Resend) | Working; no real mail sent yet |
+| 14 | `webwatch.py` | Reads chosen public sites, pages and search results on a schedule, by each site's rules, and keeps the page where a copy was found | Working; web search not yet run with a real key |
 
 ## 3. Server, web pages and command line
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 14 | `central.py` | Central server and database (SQLite or PostgreSQL/Neon): people, roles, devices, files, findings, security team | Working; not yet run on Neon |
-| 15 | `cli.py` | The `leaktrace` command; `leaktrace start` starts everything | Working |
-| 16 | `mail.py` | LeakTrace's own mail and addresses for sending files; checks files before delivery | Working inside LeakTrace only |
-| 17 | `workspaces.py` | Evidence timeline, attribution graph, cryptographic inventory and audit, each fact with its source record | Working |
-| 18 | `privacy.py` | Terms and privacy notice for the EU and India, consent, own data, erasure | Working; no legal review |
+| 15 | `central.py` | Central server and database (SQLite or PostgreSQL/Neon): people, roles, devices, files, findings, security team | Working; not yet run on Neon |
+| 16 | `cli.py` | The `leaktrace` command; `leaktrace start` starts everything | Working |
+| 17 | `mail.py` | LeakTrace's own mail and addresses for sending files; checks files before delivery | Working inside LeakTrace only |
+| 18 | `workspaces.py` | Evidence timeline, attribution graph, cryptographic inventory and audit, each fact with its source record | Working |
+| 19 | `privacy.py` | Terms and privacy notice for the EU and India, consent, own data, erasure | Working; no legal review |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |
 | W2 | `chain3d.html` | The log in 3D (Three.js, models made with Blender by `scripts/blender_log.py`) | Working |
 
 ## 4. Apps on people's devices
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 19 | `device.py` | Shared core of all apps: connect, ask for agreement, check, withdraw | Working |
-| 20 | `device_app.py`, `device_look.py` | Window app for Windows, Linux and macOS (`LeakTrace-Agent.exe`) and its look and motion | Working; the window was not tried on a Mac |
-| 21 | `network.py` | Encrypted link between apps and server (TLS 1.3, one key per device) | Working |
+| 20 | `device.py` | Shared core of all apps: connect, ask for agreement, check, withdraw | Working |
+| 21 | `device_app.py`, `device_look.py` | Window app for Windows, Linux and macOS (`LeakTrace-Agent.exe`) and its look and motion | Working; the window was not tried on a Mac |
+| 22 | `network.py` | Encrypted link between apps and server (TLS 1.3, one key per device) | Working |
 | A1 | `android/` | Android app (`LeakTrace-Agent.apk`), same core | Working on an emulator; not tried on a real phone |
 
 ## 5. ECDAT: Enterprise Cryptographic Discovery and Analysis Tool
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 22 | `ecdat/scan.py` | Searches Python, C/C++, Java and Go source code for cryptography | Working |
-| 23 | `ecdat/rules.py` | The rules that say which code means which algorithm | Working |
-| 24 | `ecdat/binary.py` | Looks into compiled programs, Java and Android archives, certificates and keys | Working; packed programs are not seen |
-| 25 | `ecdat/image.py` | Looks into container images as the running container sees them | Working |
-| 26 | `ecdat/nist.py` | End dates from the final NIST IR 8547 | Working |
-| 27 | `ecdat/cbom.py` | Writes the inventory as a signed CycloneDX 1.6 CBOM | Working |
+| 23 | `ecdat/scan.py` | Searches Python, C/C++, Java and Go source code for cryptography | Working |
+| 24 | `ecdat/rules.py` | The rules that say which code means which algorithm | Working |
+| 25 | `ecdat/binary.py` | Looks into compiled programs, Java and Android archives, certificates and keys | Working; packed programs are not seen |
+| 26 | `ecdat/image.py` | Looks into container images as the running container sees them | Working |
+| 27 | `ecdat/nist.py` | End dates from the final NIST IR 8547 | Working |
+| 28 | `ecdat/cbom.py` | Writes the inventory as a signed CycloneDX 1.6 CBOM | Working |
 
 ## 6. Keeping evidence valid when algorithms age
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 28 | `inventory.py` | Which evidence depends on which algorithm | Research |
-| 29 | `renewal.py` | Plans and checks renewal before an algorithm's end date | Research |
-| 30 | `anchor.py` | Hash chain that shows evidence existed before an algorithm was broken | Research |
-| 31 | `evidence.py` | Runs the renewal on the server with the administrator's dates | Working |
+| 29 | `inventory.py` | Which evidence depends on which algorithm | Research |
+| 30 | `renewal.py` | Plans and checks renewal before an algorithm's end date | Research |
+| 31 | `anchor.py` | Hash chain that shows evidence existed before an algorithm was broken | Research |
+| 32 | `evidence.py` | Runs the renewal on the server with the administrator's dates | Working |
 
 ## 7. Naming the person behind a leak
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 32 | `accusation.py` | Scoring rule fixed before release; limits the chance of naming an innocent person | Research |
-| 33 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
-| 34 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
-| 35 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
-| 36 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
+| 33 | `accusation.py` | Scoring rule fixed before release; limits the chance of naming an innocent person | Research |
+| 34 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
+| 35 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
+| 36 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
+| 37 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
 
 ## 8. Demo and self-check
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 37 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
-| 38 | `smoke.py` | One command that checks the whole system | Working |
+| 38 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
+| 39 | `smoke.py` | One command that checks the whole system | Working |
 
 ## Not built yet
 - A per-person watermark in the product. The two research modules above work on Word files in tests, but nobody outside

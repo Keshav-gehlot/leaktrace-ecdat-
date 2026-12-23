@@ -100,7 +100,7 @@ Hand in copies seen elsewhere, one file or a whole export folder:
 ```bash
 leaktrace report --server $S --source "mail DLP export" exports/           # .eml, .msg, .zip and every readable file type
 ```
-LeakWatch public scan: `leaktrace scan --server $S --urls urls.txt` (one https URL per line).
+Public web pages once from this computer: `leaktrace scan --server $S --urls urls.txt` (one https URL per line; `--follow 20` also follows links on each site). On a schedule: section 4.
 `verify` needs no server: it checks the receipt signature, the k-of-n witnessed head, the index
 and the inclusion proof against `trust.json`, so a server that later swaps its keys fails it.
 The witness keeps its state in `wkeys/w2.state.json`: the log key it pinned on its first run, the
@@ -174,7 +174,7 @@ What is recognised, and what is not:
 | Table in an old PowerPoint file (`.ppt`) with columns changed | no: the file does not say which cells share a row |
 | Photos, screenshots (PNG, JPEG) and scanned PDFs | only when handed in on the server or found by the public scan, and only with Tesseract installed there; on the test page 0.99, blurred and tilted 0.85, at 60 dots per inch 0.69. Never on people's devices |
 | HEIC and WebP pictures, text drawn as shapes, numbers inside charts | no |
-| Files in a saved mail (`.eml`, `.msg`) or a zip | only when handed in; the device app and the public scan do not open them |
+| Files in a saved mail (`.eml`, `.msg`) or a zip | only when handed in or found on a public page; the device app does not open them |
 | Password-protected files, other archives, `.xlsb`, PowerPoint 95 and older | no; the console and the log say why |
 | Word 95 files in a non-Western alphabet | no, and there is no warning |
 
@@ -200,9 +200,17 @@ via `pmset`, Linux via sysfs).
 ## 4. Public scan
 ```bash
 echo "https://example.org/" > urls.txt
-python -m leaktrace.leakwatch scan --urls urls.txt --server http://127.0.0.1:8750
+leaktrace scan --urls urls.txt --server http://127.0.0.1:8750
 ```
-Expected: `{"urls": 1, "findings": 0}` (example.org does not hold the document).
+Expected: `{"urls": 1, "findings": 0, "not_read": 0}` (example.org does not hold the document).
+
+On a schedule: console, **Evidence Management**, **Public web**, or
+```bash
+curl -s -H "$H" -d '{"kind":"site","address":"https://example.org","pages":10,"hours":24,"terms_checked":true}' $S/web
+curl -s -H "$H" $S/web      # the list, each last visit with the reasons for pages that were not read, and pages that hold a copy now
+```
+The first visit starts at once. To see a finding, put a page with the text of a registered document on a public https site of
+your own (for example GitHub Pages) and add its address.
 
 ## 5. Who leaked it? (test-only)
 ```bash

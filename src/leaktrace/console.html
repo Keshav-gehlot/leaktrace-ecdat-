@@ -82,6 +82,15 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <div class="drop full"><span>Drop the file here, or choose one</span><input type="file" name="f" required aria-label="File"></div><button>Add document</button></form>
     <p class="soft">Copies are recognised in PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, up to 24 MB.</p></section>
 
+  <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="web"><p class="soft">LeakTrace reads these public pages on a schedule and compares them with the protected documents. It never signs in, keeps to each site's robots.txt and waits between two requests. Pages built with JavaScript, private groups and anything behind a sign-in cannot be read.</p><div id="webbody"></div></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="web"><h2>Add to the list</h2>
+    <form id="addweb"><label>What<select name="kind"><option value="site">Whole site</option><option value="page">One page or file</option><option value="search">Web search</option></select></label>
+    <label id="webaddress">Address<input name="address" required maxlength="2000" autocapitalize="none" spellcheck="false" placeholder="https://forum.example"></label>
+    <label>How often<select name="hours"><option value="24">Every day</option><option value="1">Every hour</option><option value="6">Every 6 hours</option><option value="168">Every week</option></select></label>
+    <label id="webpages">Pages for each visit, at most<input name="pages" type="number" min="1" max="500" value="50" required></label>
+    <label class="check full" id="webterms"><input type="checkbox" name="terms" required> I have checked that this site's terms of use allow automated reading</label>
+    <p class="soft full" id="websearch" hidden>These words are sent to Firecrawl, which searches the web for them. Use words that give nothing away: no passage of a protected document and no person's name.</p><button>Add to the list</button></form></section>
+
   <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="overview"><div id="cbody_overview"></div></section>
   <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="algorithms"><div id="cbody_algorithms"></div></section>
   <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="map"><div id="cbody_map"></div></section>
@@ -175,7 +184,7 @@ const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what ha
   ["settings", "System Settings", "admin", "People, devices, the privacy notice and the addresses for internal mail."],
   ["mail", "Mail", "person soc", "Messages and files between people on this server."], ["files", "Files", "person soc", "Documents your role may open. Every opening leaves a receipt."], ["report", "Report a copy", "person", "Hand in a file you think is a copy of a protected document."],
   ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
-const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
+const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
   crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
   audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["devices", "Devices"], ["privacy", "Privacy"], ["addresses", "Addresses"]]};
 const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit};
@@ -492,7 +501,8 @@ async function refresh() {
   }
   if (kind === "admin") await showAdmin();
   if (kind === "person" || kind === "soc") { blank(); $("mailbox").dataset.box = ""; go(kind === "soc" ? "me" : "mail", "", {}, true); await showMail("inbox"); await showFiles(); }
-  if (kind === "admin") go("settings", "", {}, true); const here = route; await showLog(); if (route === here) go(start.view, start.id, start.q, true); else await OPEN[route.view]?.();
+  const moved = kind === "admin" && !!route.view;      // somebody was quicker than the first load: stay where they went
+  if (kind === "admin" && !moved) go("settings", "", {}, true); const here = route; await showLog(); if (route === here && !moved) go(start.view, start.id, start.q, true); else await OPEN[route.view]?.();
   if (kind === "admin") await showPrivacy();
   if (!inside) { enter([...all("#door .in>*,#door form>*")], 8, 40); move("#door .pic", {opacity: {from: 0}, duration: 700, ease: soft}); }
   all(inside ? "#rail .mark circle" : "#door .mark circle").forEach(c => draw([c], {duration: 640, delay: 80})); mark();
@@ -563,6 +573,11 @@ on("adddoc", async (f, form) => {
   const got = await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
   form.reset(); await showAdmin(); await showLog(); say(got.fingerprinted ? "Document added." : "Document added, but copies of it cannot be recognised: " + got.note + ".", !got.fingerprinted);
 });
+on("addweb", async (f, form) => {
+  await api("/web", {kind: f.kind.value, address: f.address.value.trim(), pages: +f.pages.value, hours: +f.hours.value, terms_checked: f.terms.checked});
+  form.reset(); f.kind.onchange(); await openWeb(); await showLog(); say("Added. The first visit starts within a minute.");
+});
+$("addweb").elements.kind.onchange = () => { const f = $("addweb").elements, k = f.kind.value, s = k === "search"; $("webaddress").firstChild.textContent = s ? "Words to search for" : "Address"; f.address.placeholder = {site: "https://forum.example", page: "https://files.example/report.pdf", search: "\"Project Falcon\" budget"}[k]; f.address.type = s ? "text" : "url"; $("webpages").hidden = k === "page"; f.terms.required = !s; $("webterms").hidden = s; $("websearch").hidden = !s; };
 on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
 on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
 on("report", async (f, form) => {
@@ -585,7 +600,7 @@ $("ovalue").onfocus = e => e.target.select();
 
 // ---- search and commands ----
 const DO = [["Write a message", "plus", "person soc", () => { go("mail"); run(() => write()); }], ["Add a person", "people", "admin", () => { go("settings", "", {tab: "people"}); $("addacc").elements.person.focus(); }], ["Release a document", "send", "admin", () => { go("evidence", "", {tab: "release"}); $("release").elements.doc.focus(); }],
-  ["Add a document", "document", "admin", () => { go("evidence", "", {tab: "add"}); $("adddoc").elements.docid.focus(); }], ["Add a device", "devices", "admin", () => { go("settings", "", {tab: "devices"}); $("adddev").elements.acc.focus(); }], ["Check the whole log", "verification", "admin soc", () => { go("audit", "", {tab: "checks"}); }], ["Verify a receipt", "privacy", "", () => { may("admin soc") ? go("evidence", "", {tab: "verify"}) : go("log"); $("verify").elements.f.focus(); }],
+  ["Add a document", "document", "admin", () => { go("evidence", "", {tab: "add"}); $("adddoc").elements.docid.focus(); }], ["Watch a public site", "search", "admin", () => { go("evidence", "", {tab: "web"}); $("addweb").elements.address.focus(); }], ["Add a device", "devices", "admin", () => { go("settings", "", {tab: "devices"}); $("adddev").elements.acc.focus(); }], ["Check the whole log", "verification", "admin soc", () => { go("audit", "", {tab: "checks"}); }], ["Verify a receipt", "privacy", "", () => { may("admin soc") ? go("evidence", "", {tab: "verify"}) : go("log"); $("verify").elements.f.focus(); }],
   ["See the log in 3D", "cube", "admin", () => location.assign("/3d")], ["Change the colours", "dark", "", () => document.querySelector("#rail [data-theme]").click()], ["Sign out", "leave", "", () => $("signout").click()]];
 let hits = [], at = 0;
 function choose(n) { at = (n + hits.length) % hits.length || 0; [...$("hits").children].forEach((li, i) => li.setAttribute("aria-selected", i === at)); const li = $("hits").children[at]; if (li?.id) { $("q").setAttribute("aria-activedescendant", li.id); li.scrollIntoView({block: "nearest"}); } }

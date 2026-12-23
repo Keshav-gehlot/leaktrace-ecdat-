@@ -26,8 +26,8 @@ const many = (n, one, more = one + "s") => n.toLocaleString() + " " + (n === 1 ?
 // ---- what a record says, in words ----
 const CATEGORIES = {registration: "Registration", release: "Release", attribution: "Attribution", verification: "Verification", protection: "Protection and renewal", keys: "Keys", access: "Access", investigation: "Investigation", mail: "Mail", privacy: "Privacy", administration: "Administration"};
 const CATICON = {registration: "document", release: "copyof", attribution: "finding", verification: "verification", protection: "renew", keys: "crypto", access: "eye", investigation: "investigations", mail: "mail", privacy: "privacy", administration: "settings"};
-const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "user.password_set", "soc.viewed", "soc.case", "audit.checked"]);
-const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head"]);
+const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened"]);
+const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head", "web.gone"]);
 /* who did it. The account of a record is often the person it is about, not the one who acted */
 function actor(e) {
   if (e.state === "historical") return "erased";
@@ -39,12 +39,15 @@ function actor(e) {
 }
 const subject = e => e.name && actor(e) !== e.name ? e.name : "";
 function says(e) {
-  const d = e.detail || {}, pct = d.containment != null ? Math.round(d.containment * 100) + "% of the fingerprint" : "";
+  const d = e.detail || {}, pct = d.containment != null ? Math.round(d.containment * 100) + "% of the fingerprint" + (d.passage ? " of one passage" : "") : "";
   switch (e.kind) {
     case "log.head": return "over " + many(e.id, "entry", "entries") + (e.witnesses.length ? ", signed by " + e.witnesses.join(", ") : ", no witness yet");
     case "document.registered": return [d.title, d.fingerprinted === false ? "no fingerprint: too little text" : "fingerprint made"].filter(Boolean).join(", ");
     case "document.released": return "to " + (e.name || "a person") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
+    case "web.added": case "web.removed": return [{site: "whole site", page: "one page", search: "web search"}[d.watch], d.address].filter(Boolean).join(", ");
+    case "web.gone": return d.source || "";
+    case "web.copy_opened": return "finding " + d.finding;
     case "finding.identified": return "test only, never evidence";
     case "evidence.renewed": return many((d.entries || []).length, "receipt") + " signed again with " + (d.alg || "").toUpperCase();
     case "audit.checked": return d.ok ? "everything fits" : "problems found";
@@ -62,7 +65,7 @@ const sealed = () => { const s = el("span", "encrypted with "); s.append(about("
 const PRIMITIVE = {ae: "authenticated encryption", kem: "key encapsulation", signature: "signature", hash: "hash", kdf: "key derivation", xof: "hash of any length", mac: "message authentication", pke: "public-key encryption"};
 const gap = m => (m.length === 1 ? "entry " : "entries ") + plainly(m);
 const plainly = v => Array.isArray(v) ? v.length > 12 ? v.slice(0, 12).join(", ") + " and " + (v.length - 12) + " more" : v.map(plainly).join(", ") : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => k.replace(/_/g, " ") + " " + plainly(x)).join(", ") : v === true ? "yes" : v === false ? "no" : String(v ?? "");
-const fields = d => Object.entries(d || {}).map(([k, v]) => [k[0].toUpperCase() + k.slice(1).replace(/_/g, " "), typeof v === "string" && /^[0-9a-f]{33,}$/.test(v) ? short(v) : plainly(v)]);
+const fields = d => Object.entries(d || {}).map(([k, v]) => [k[0].toUpperCase() + k.slice(1).replace(/_/g, " "), k === "seen_at" ? stamp(v) : typeof v === "string" && /^[0-9a-f]{33,}$/.test(v) ? short(v) : plainly(v)]);
 /* records and signed heads in one order; a head stands right after the last entry it covers */
 function inOrder(r) {
   return r.all ??= [...r.records.map(e => ({...e, ref: "entry:" + e.id, at_: e.id})), ...r.heads.map(h => ({...h, ref: "head:" + h.id, at_: h.id - .5}))].sort((a, b) => a.at - b.at || a.at_ - b.at_);
@@ -360,6 +363,7 @@ function showOutside(dl, outside) {
 
 // ---- evidence register ----
 async function openEvidence() {
+  if (route.q.tab === "web") return openWeb();
   if ((route.q.tab || "register") !== "register") return;
   await fill($("ebody"), async () => {
     const docs = await fetched("documents", "documents"), paint = () => {
@@ -408,6 +412,7 @@ async function details(ref, focus) {
       const rec = r.receipt, share = r.detail.containment, bar = share != null ? el("div", null, "share") : null; if (bar) { const i = el("i"); i.style.setProperty("--v", share); bar.append(i, el("span", Math.round(share * 100) + "%", "num")); }
       show(CATEGORIES[r.category], word(r.kind), statePill(r.state), [el("p", r.why, "soft"), part("Record", dl), bar && part("Share of the fingerprint found again", bar, el("p", "A finding is evidence to weigh. It does not say who passed the copy on.", "soft")), part("Checks made just now", checks(r.checks)), r.protection.length ? part("Protected by", ...protects(r.protection)) : null, r.renewals.length ? part("Renewed", near(r.renewals.map(n => ({id: r.id, text: "with " + n.algorithm + " over " + n.hash, at: n.at})))) : null,
         r.notes.length ? part("Case notes", ...r.notes.map(n => el("p", when(n.at) + ", " + n.status + (n.note ? ": " + n.note : "")))) : null, r.related.length ? part("Belongs to", near(r.related.slice(0, 20).map(i => ({id: i})))) : null, r.near.length ? part("Connected records", near(r.near)) : null, ways([link("timeline", ref, {doc: r.doc_id, person: r.doc_id ? "" : r.account_id}), "Timeline"], (r.doc_id || r.account_id) && [link("graph", ref, r.doc_id ? {doc: r.doc_id} : {person: r.account_id}), "Graph"], [link("audit", ref), "Audit"], r.case !== undefined || /^finding|denied|blocked/.test(r.kind) ? [link("investigations", ref), "Investigation"] : null),
+        r.kind === "finding.public" && r.state !== "historical" ? row(button("Save the copy", () => webCopy(r.id), "save")) : null,
         rec ? row(button("Save receipt", async () => save("receipt-" + rec.log_index + ".json", JSON.stringify(rec, null, 2), "application/json"), "save")) : null]);
     } else if (type === "head") {
       const h = (await theRecords()).heads.find(h => h.id === +id) || (await fetched("audit", "audit")).heads.find(h => h.id === +id); if (!h) throw new Error("this head is not among the newest ones"); const dl = el("dl"); list(dl, [["Signed", stamp(h.at)], ["Covers", "entries 0 to " + (h.id - 1)], ["Root", el("code", h.root)], ["Algorithm", about("alg:" + h.algorithm.toUpperCase(), h.algorithm.toUpperCase(), "plain mono")], ["Signed with", about("key:" + h.key_id, h.key_id.slice(0, 16) + "…", "plain mono")], ["Witnesses", h.witnesses.join(", ") || "none"]]);
@@ -437,3 +442,42 @@ async function details(ref, focus) {
 }
 function protects(ps) { return ps.map(p => { const d = el("div", null, "row"); d.append(about("alg:" + p.name, p.name, "plain mono"), el("span", {sign: "signature", hash: "hash"}[p.role] || p.role, "mute"), el("span", p.trusted_until ? "trusted here until " + p.trusted_until : "NIST: " + p.nist, "soft")); return d; }); }
 addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open]") && $("inspector") && !$("inspector").hidden) shut(); });
+
+// ---- the public web: what is read, when, and where copies stand now (webwatch.py) ----
+const KINDS = {site: "Whole site", page: "One page", search: "Web search"}, EVERY = {1: "Every hour", 6: "Every 6 hours", 24: "Every day", 168: "Every week"};
+async function webCopy(entry) {
+  if (!await ask({title: "Save a copy of this page?", text: "It comes from a page LeakTrace does not control and can hold harmful content. Open it only on a computer meant for that. Saving it is written to the log.", yes: "Save the copy"})) return;
+  unpack(await api("/web/copies/" + entry));
+}
+const outside = url => { const a = to(url, url, "mono"); a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+function lastVisit(w) {
+  if (w.running) return pill("Reading now", "wait", "renew");
+  const r = w.result, box = el("div", null, "lines"); if (!r) return pill("Not read yet", "wait");
+  const reasons = Object.entries(r.why || {}), what = [r.read && many(r.read, "page") + " read", r.not_read && r.not_read + " not read"].filter(Boolean).join(", ") || "Nothing read";
+  box.append(r.read ? el("span", what) : pill(what, "wrong"), el("span", when(w.checked_at), "soft"));
+  if (reasons.length) { const d = el("details"), u = el("ul"); u.append(...reasons.map(([why, n]) => el("li", why[0].toUpperCase() + why.slice(1) + (n > 1 ? " (" + many(n, "page") + ")" : "")))); d.append(el("summary", "Why"), u); box.append(d); }
+  return box;
+}
+let webAgain = 0;
+async function openWeb() {
+  clearTimeout(webAgain); const mine = may("admin");
+  await fill($("webbody"), async () => {
+    const r = await api("/web"), box = el("div", null, "scroll stack"), at = new Map(r.watches.map(w => [w.id, w]));
+    const act = (w, what, text) => async () => { await api("/web/" + w.id + "/" + what, {}); await openWeb(); say(text); };
+    table(box, ["Address or words", "What", "How often", "Last visit", "Copies now", ...(mine ? [""] : [])], r.watches.map(w => {
+      const n = r.found.filter(f => f.watch === w.id).length, name = el("div", null, "lines"); name.append(w.kind === "search" ? el("strong", w.address) : outside(w.address));
+      if (w.kind === "site") name.append(el("span", many(w.known, "page") + " known" + (w.waiting ? ", " + w.waiting.toLocaleString() + " waiting for their turn" : ""), "soft"));
+      return [name, KINDS[w.kind], (EVERY[w.hours] || "Every " + w.hours + " hours") + (w.kind === "page" ? "" : ", up to " + many(w.pages, "page")), lastVisit(w), n ? pill(String(n), "lead", "finding") : "0",
+        ...(mine ? [row(button("Check now", act(w, "check", "The visit starts within a minute."), "renew"), button("Remove", async () => { if (await ask({title: "Stop reading " + w.address + "?", text: "Findings and their kept copies stay on record.", yes: "Remove", danger: true})) await act(w, "remove", "Removed.")(); }, "bin"))] : [])];
+    }), mine ? "Nothing is watched yet. Add a page, a site or a search below." : "Nothing is watched yet. The administrator chooses what is read.", "search");
+    const seen = el("div", null, "scroll stack"), pages = new Map(); r.found.forEach(f => pages.has(f.url) || pages.set(f.url, f));
+    table(seen, ["Page", "Document", "Last seen", ""], [...pages.values()].map(f => {
+      const docs = row(...f.found.map(x => about("doc:" + x.doc_id, x.doc_id, "plain mono"))), open = row(...f.found.map(x => about("entry:" + x.log_index, "Finding " + x.log_index, "quiet")), button("Save the copy", () => webCopy(f.found[0].log_index), "save"));
+      return [outside(f.url), docs, when(f.checked_at), open];
+    }), "No copy stands on a page that was read.", "verified");
+    $("webbody").replaceChildren(el("h2", "Read regularly"), box, el("h2", "Copies on public pages now"), seen, el("p", "A match is something to look into. It does not say who put the copy there.", "soft"));
+    const f = $("addweb"); if (f) { const o = f.elements.kind.querySelector("[value=search]"); o.disabled = !r.search; o.textContent = r.search ? "Web search" : "Web search (needs a Firecrawl key)"; if (o.disabled && f.elements.kind.value === "search") f.elements.kind.value = "site"; f.elements.kind.onchange?.(); }
+    // the administrator sees a visit end by itself; each look of the security team is on record, so theirs is not repeated
+    if (mine && r.watches.some(w => w.running || !w.result)) webAgain = setTimeout(() => route.view === "evidence" && route.q.tab === "web" && kind && openWeb(), 4000);
+  });
+}

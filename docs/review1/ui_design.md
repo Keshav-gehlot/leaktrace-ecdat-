@@ -16,6 +16,7 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 | 10 Cryptographic inventory, 11 Dependencies | US-34, US-08, US-17 | `workspaces.py`, ECDAT CBOM, `nist.py` | Built |
 | 12 Audit workspace | US-34, US-32 | `workspaces.py`, `pins.py` | Built |
 | 13 Phone app | US-31, US-33 | `android/` | Built (pictures from the emulator run in CI) |
+| 14 Public web | US-35, US-19 | `webwatch.py`, `web/` | Built |
 
 Design choices: every check is shown as its own line with the same wording as the code's refusal reasons, so a user sees exactly which check failed; refusals are never hidden behind a generic error; quantum class is shown as text, not colour alone.
 
@@ -26,8 +27,8 @@ Design choices: every check is shown as its own line with the same wording as th
 ![Screen 5](ui/05_wf_key.png)
 ![Screen 6](ui/06_wf_inventory.png)
 
-## The built interface (22 Dec 2026)
-All people, documents and findings in these pictures are **simulated**. The numbers are what the running program computed from them.
+## The built interface (23 Dec 2026)
+All people, documents, web pages and findings in these pictures are **simulated**. The numbers are what the running program computed from them.
 
 ![Screen 7](ui/07_overview.png)
 ![Screen 8](ui/08_timeline.png)
@@ -36,6 +37,7 @@ All people, documents and findings in these pictures are **simulated**. The numb
 ![Screen 11](ui/11_dependencies.png)
 ![Screen 12](ui/12_audit.png)
 ![Screen 13](ui/13_phone.png)
+![Screen 14](ui/14_public_web.png)
 
 ### Look: "Obsidian Evidence"
 | Part | Choice |

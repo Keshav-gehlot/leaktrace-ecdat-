@@ -11,12 +11,13 @@ from leaktrace import testmark
 from leaktrace.agent import Agent, _http
 from leaktrace.central import Central, CentralError, cosign_remote, make_server
 from leaktrace.gate import KeyReleaseGate
-from leaktrace.leakwatch import Index, scan_to_server
+from leaktrace.leakwatch import Index
+from leaktrace.webwatch import Reply, Visitor, scan_to_server
 from leaktrace.pqcore import MLDSASigner
 from leaktrace.receipts import key_id
 from leaktrace.witness import Witness
 
-from test_leakwatch import FakeWeb, synthetic_doc
+from test_leakwatch import synthetic_doc
 
 ADMIN = "admin-token-for-tests-only"
 POLICY = {"organisation": "Example Org", "contact": "privacy@example.org"}
@@ -280,8 +281,9 @@ def test_public_scan_posts_findings_to_the_server(server):
     def http(m, p, b):
         return _http(server, ADMIN, m, p, b)
     http("POST", "/documents", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1)})
-    web = FakeWeb({"https://paste.example/1": (200, synthetic_doc(1)), "https://paste.example/2": (200, synthetic_doc(9))})
-    sent = scan_to_server(["https://paste.example/1", "https://paste.example/2"], web, http, 1766300000)
+    pages = {"https://paste.example/1": synthetic_doc(1), "https://paste.example/2": synthetic_doc(9)}
+    web = Visitor(lambda url, headers: Reply(200, pages[url].encode()) if url in pages else Reply(404), gap=0)
+    sent, _ = scan_to_server(list(pages), web, http, 1766300000)
     assert [f["source"] for f in sent] == ["https://paste.example/1"]
     assert call(server, "/log")[1]["size"] == 3  # policy set + document registered + one public finding
 

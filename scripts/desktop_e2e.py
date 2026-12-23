@@ -10,6 +10,7 @@ written and removed again, so do not run it where the real app is installed.
 """
 import argparse
 import base64
+import io
 import json
 import os
 import subprocess
@@ -17,6 +18,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 TITLE = "LeakTrace Agent"
@@ -121,6 +123,12 @@ def main() -> None:
                                          headers={"Authorization": f"Bearer {token}"})
             with urllib.request.urlopen(req, timeout=20) as r:
                 return json.loads(r.read())
+        # the public web watch opens files from strangers with this command, in a process of its own
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as z:
+            z.writestr("leak/contract.txt", TEXT)
+        read = subprocess.run([*server, "read"], input=packed.getvalue(), capture_output=True, timeout=120, check=True)
+        assert json.loads(read.stdout)["parts"][0][0].strip() == TEXT.strip(), read.stdout[:300]
         api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
         alice = api("/accounts", {"name": "Alice"})["account_id"]
         api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})

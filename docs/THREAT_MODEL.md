@@ -45,6 +45,9 @@ Bias vector and threshold are fixed in the log before release (`accusation.py`).
 ## Fingerprints on devices
 Fingerprints hold no text, but whoever has them can test guesses. The pairs that recognise a changed table are the stronger case: on the test table, knowing a customer confirmed the quantity in the same row in 20 of 20 rows. A device therefore gets pairs only for documents its person may open or was given (`Central.prints`). The text fingerprints, which every device gets, confirm a value next to a known one more weakly (13 of 41 rows). Do not register a document whose single values must stay secret even from staff who already know the rest of the row.
 
+## Public web pages
+Everything fetched is hostile input. Only https addresses are read, and the connection is dropped before a request is sent when it leads into a private network, also after a redirect or a changed name; behind a proxy only the name can be checked. Answers are limited in size and time, and files are opened in a process of their own that is ended when it hangs. That process has the server's rights: it protects against a crash or full memory, not against a flaw in a reader that runs foreign code. A site can show LeakTrace another page than it shows people, so "no copy found" is not proof that there is none.
+
 ## Out of scope
 A compromised recipient device; an operator who withholds entries (delays evidence, cannot fork it); watermark robustness; reading encrypted chats or personal mail.
 

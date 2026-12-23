@@ -76,6 +76,8 @@ def notice(p: dict) -> dict:
             "Download and Documents. It does so in the background, also after a restart. The check happens on the device. "
             "Files that do not match stay there and are not reported.",
             "When you open a protected document through LeakTrace, that is recorded.",
+            f"It looks for copies on public web pages that {org} chooses. It never signs in anywhere and does not read private "
+            "accounts, groups or messages.",
             f"It has its own mail. Your address there works only between people of {org}. Before a message is delivered, the "
             "server compares its text and files with the protected documents, and does not deliver it if somebody it is "
             "addressed to may not open one of them."]),

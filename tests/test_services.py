@@ -250,6 +250,7 @@ def test_a_lost_database_is_a_503_so_devices_try_again(tmp_path):
 def test_the_settings_file_is_made_once_and_never_repeats_a_bad_line(tmp_path, monkeypatch):
     for name in ("LEAKTRACE_DB", "LEAKTRACE_RESEND_KEY"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(os, "environ", dict(os.environ))      # what the file sets must not reach the other tests
     f = tmp_path / "services.txt"
     cli.services(f)
     assert "LEAKTRACE_DB" in f.read_text() and "LEAKTRACE_DB" not in os.environ      # all lines start with #

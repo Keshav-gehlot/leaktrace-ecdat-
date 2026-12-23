@@ -143,7 +143,7 @@ def test_scan_with_no_urls_reports_nothing(flow, capsys):
     url, _, tmp = flow
     (tmp / "urls.txt").write_text("# none yet\n")
     assert main(["scan", "--server", url, "--urls", "urls.txt"]) == 0
-    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"urls": 0, "findings": 0}
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"urls": 0, "findings": 0, "not_read": 0}
 
 
 def test_server_showing_a_second_history_is_caught_and_the_evidence_kept(flow, tmp_path, capsys):

@@ -78,9 +78,21 @@ In the console, or a whole folder at once: `leaktrace.exe report --server http:/
 (set `LEAKTRACE_ADMIN_TOKEN` first). Saved mails (`.eml`, `.msg`) and zips are opened. Photos, screenshots and
 scans are read only if [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed on the server.
 
-## 7. Optional: online database, alert mails, proof outside the server
+## 7. Watch public web pages for copies
+In the console: **Evidence Management**, **Public web**, **Add to the list**. Choose a whole site, one page or file, or a web
+search, and how often it is read. LeakTrace then reads it by itself while the server runs.
+
+- Check the site's terms of use first; the console asks you to confirm it. `robots.txt` alone is not permission.
+- A copy, or a passage of about 90 words or more inside a longer page, becomes a finding. The page is kept encrypted,
+  because it may be gone tomorrow. **Save the copy** gives it to you: open it only on a computer meant for that.
+- **Why** next to a visit says what was not read. Common reasons: `robots.txt` closes the page, a sign-in is needed, or the
+  page is built with JavaScript, which LeakTrace does not run.
+- It never signs in and does not read private groups, chats or accounts. Many social networks and paste sites close their
+  pages to automated readers; LeakTrace then stays out.
+
+## 8. Optional: online database, alert mails, proof outside the server, web search
 Open `%LOCALAPPDATA%\LeakTrace\services.txt` with Notepad (the first start makes it), fill in the lines you want and start
-the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB and chat webhooks.
+the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB, chat webhooks and the web search (Firecrawl).
 **See the log in 3D** in the console needs no setting.
 
 ## If something does not work

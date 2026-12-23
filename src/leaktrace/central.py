@@ -50,7 +50,12 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
                                 -> {"log_index", "receipt", "marked_text"? (test-only mark)}
     GET  /releases/<log_index>/request   receipt + witnessed head + cosignatures + inclusion proof
     POST /witnesses             {"alg", "public_key", "label"}
-    POST /findings/public       {"doc_id", "source", "sha384", "containment", "seen_at"}
+    POST /findings/public       {"doc_id", "source", "sha384", "containment", "seen_at", "passage"?}
+    GET  /web                   the watch list for public web pages, each last visit, and where copies stand now (webwatch.py;
+                                also for role "soc")
+    POST /web                   {"kind": "page" | "site" | "search", "address", "pages", "hours", "terms_checked"} -> {"id"}
+    POST /web/<id>/check, POST /web/<id>/remove
+    GET  /web/copies/<log_index>  the page as it was when the copy was found (also for role "soc"; every look is logged)
     POST /identify              {"doc_id", "text" | "content_b64"}  -> {"accounts", "method": "test-only mark"}
     GET  /accounts/<id>/timeline
   person token (role-based file sharing; every open is a signed, logged release,
@@ -136,7 +141,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, evidence, mail, pins, privacy, testmark, workspaces
+from . import alerts, evidence, mail, pins, privacy, testmark, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -194,6 +199,12 @@ CREATE TABLE IF NOT EXISTS mail_to(mail BIGINT NOT NULL REFERENCES mails(id), ac
 CREATE INDEX IF NOT EXISTS mail_to_account ON mail_to(account_id);
 CREATE TABLE IF NOT EXISTS mail_files(mail BIGINT NOT NULL REFERENCES mails(id), n INTEGER NOT NULL, size BIGINT NOT NULL,
   sha384 TEXT NOT NULL, doc_ids TEXT NOT NULL, note TEXT NOT NULL, ciphertext {blob} NOT NULL, PRIMARY KEY (mail, n));
+CREATE TABLE IF NOT EXISTS watches(id {pk}, kind TEXT NOT NULL, address TEXT NOT NULL, pages INTEGER NOT NULL, hours INTEGER NOT NULL,
+  added_at BIGINT NOT NULL, started BIGINT NOT NULL DEFAULT 0, finished BIGINT, result TEXT, UNIQUE (kind, address));
+CREATE TABLE IF NOT EXISTS web_pages(watch INTEGER NOT NULL REFERENCES watches(id), url TEXT NOT NULL, checked BIGINT NOT NULL DEFAULT 0,
+  hits TEXT NOT NULL DEFAULT '{{}}', seen TEXT NOT NULL DEFAULT '{{}}', against TEXT NOT NULL DEFAULT '', PRIMARY KEY (watch, url));
+CREATE TABLE IF NOT EXISTS web_copies(idx BIGINT PRIMARY KEY, url TEXT NOT NULL, kind TEXT NOT NULL,
+  wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS witnesses(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL,
   public_key TEXT NOT NULL, label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS heads(tree_size BIGINT PRIMARY KEY, sth TEXT NOT NULL);
@@ -386,6 +397,8 @@ class Central:
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
         self.tries: dict[str, tuple[int, float]] = {}   # address: wrong passwords so far, and when the next try may be (mail.py)
+        self.web_key = ""              # Firecrawl's API key, for the web search (webwatch.py)
+        self.web_wake, self.web_running = threading.Event(), set()
         self._refuse_personal_data_in_log()
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
@@ -891,6 +904,7 @@ class Central:
             for (entry,) in self.db.q("SELECT entry FROM events WHERE idx=? AND kind='document.released'", (i,)):
                 self.db.q("UPDATE events SET entry=? WHERE idx=?", (self.log.leaf_hash(bytes(entry)), i))
                 self.db.q("DELETE FROM renewals WHERE idx=?", (i,))
+            self.db.q("DELETE FROM web_copies WHERE idx=?", (i,))
         if rows:
             self._event("privacy.erased", {"entries": rows, "why": why})
         return len(rows)
@@ -969,7 +983,7 @@ class Central:
         return self._tx(go)
 
     def public_finding(self, f: dict) -> int:
-        detail = self._finding(f) | {"source": str(f.get("source", ""))[:2048]}
+        detail = self._finding(f) | {"source": str(f.get("source", ""))[:2048]} | ({"passage": True} if f.get("passage") is True else {})
 
         def go():
             self._document(f.get("doc_id", ""))
@@ -988,7 +1002,7 @@ class Central:
         crawler; only its hash is kept. A match is an unattributed finding: the reporter is
         named in the detail, never as the account the finding is about. Returns the documents it
         matches and, when some of it could not be read, why."""
-        best, why = self.compare(content, time.monotonic() + 120)
+        best, why = self.compare(content, time.monotonic() + 120, passages=True)
         hits = sorted(best.items(), key=lambda b: -b[1][0])
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
 
@@ -1002,10 +1016,11 @@ class Central:
         self._tx(go)
         return [doc_id for doc_id, _ in hits], why
 
-    def compare(self, content: bytes, end: float) -> tuple[dict[str, tuple[float, str]], str]:
+    def compare(self, content: bytes, end: float, passages: bool = False) -> tuple[dict[str, tuple[float, str]], str]:
         """Protected documents in a file somebody gave the server, each with how closely it matches and the
         hash of the part that did, and why some of it could not be read. The files in a mail or archive
-        are compared one by one, until time.monotonic() passes `end`."""
+        are compared one by one, until time.monotonic() passes `end`. With `passages`, one long passage is
+        enough: somebody can hand in a web page or a thread with the copy in the middle of it."""
         best: dict[str, tuple[float, str]] = {}
         failed, parts = [], inside(content)
         index = Index.load(self.prints())
@@ -1015,7 +1030,7 @@ class Central:
                     raise part
                 if time.monotonic() > end:           # photos take seconds each
                     raise Unreadable("reading it all took too long")
-                for m in index.match(text_of(part, ocr=True)):
+                for m in (index.match_inside if passages else index.match)(text_of(part, ocr=True)):
                     best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, hashlib.sha384(part).hexdigest()))
             except Unreadable as e:
                 failed.append(str(e))
@@ -1316,6 +1331,10 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if not admin and not (user and central.is_soc(user)):
                     return (403 if user or dev else 401), {"error": "administrator and SOC team only"}
                 return workspaces.route(central, k, None if admin else user, method, parts[1:], qs)
+            if parts[:1] == ["web"]:
+                if not admin and not (user and central.is_soc(user)):
+                    return (403 if user or dev else 401), {"error": "administrator and SOC team only"}
+                return webwatch.route(central, admin, None if admin else user, method, parts[1:], self._body)
             if user and parts and parts[0] == "soc":
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
@@ -1505,6 +1524,7 @@ def central_from_folder(db: str, keys: Path) -> Central:
                       renewer=SLHDSASigner(seeds=(_seed(keys, "renewal-1"), _seed(keys, "renewal-2"), _seed(keys, "renewal-3"))))
     central.alert = alerts.from_env(os.environ)
     central.stores = pins.from_env(os.environ)
+    central.web_key = os.environ.get("LEAKTRACE_FIRECRAWL_KEY", "").strip()
     host = urlsplit(db).hostname if central.db.pg else None
     if host and host not in ("localhost", "127.0.0.1", "::1"):
         central.services.append(("Neon" if host.endswith(".neon.tech") else host) + " (stores the whole database)")
@@ -1514,8 +1534,11 @@ def central_from_folder(db: str, keys: Path) -> Central:
 
 
 def keep_to_times(central: Central, every: float = 86400) -> None:
-    """Erase what is past its keeping time now and once a day, and pin the log outside once an hour."""
+    """Erase what is past its keeping time now and once a day, pin the log outside once an hour, and visit
+    the public pages on the watch list when they are due."""
     pins.keep(central)
+    webwatch.keep(central)
+    threading.Thread(target=evidence.own_inventory, daemon=True).start()       # ready before the first look at it
 
     def loop():
         while True:

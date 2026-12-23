@@ -17,8 +17,7 @@ What it does:
   document; the larger of the two).
 - finding_entry() / record_finding(): domain-separated log entry with the
   copy's hash, where it was found and when.
-- crawl(): fetch PUBLIC https pages and files (PDF, Office and so on, see extract.py) only, honour robots.txt, refuse URLs that
-  carry credentials. The fetcher is injected; this module opens no sockets.
+- webwatch.py reads PUBLIC https pages and files on a schedule and brings them here; this module opens no sockets.
 
 Not covered (see docs/paper/LEGAL_NOTES.md section 2.1): end-to-end encrypted
 chats (WhatsApp, Signal) and personal mail cannot be read and must not be
@@ -35,12 +34,9 @@ import itertools
 import re
 import struct
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
-from urllib.robotparser import RobotFileParser
 
-from .extract import Unreadable, text_of
 from .merkle import DEFAULT_HASHER, Hasher, MerkleLog
 
 TAG = b"leaktrace/leakwatch/finding/v1"
@@ -48,9 +44,10 @@ K = 10          # characters per k-gram
 WINDOW = 4      # winnowing window: any shared run of K + WINDOW - 1 chars is caught
 MIN_PRINTS = 8  # suspects shorter than this many fingerprints are not judged
 THRESHOLD = 0.5  # containment needed to report a match
+PASSAGE = 200      # fingerprints in a row that are judged by themselves, about 90 words
+QUOTED = 0.8       # share of a passage that must be in a document
 MAX_CELLS = 64     # cells of one row that are paired
 MAX_PAIRS = 200_000  # pairs kept for one document
-USER_AGENT = "LeakTrace-LeakWatch"
 MAX_FIELD = 2048
 
 
@@ -65,20 +62,20 @@ def normalise(text: str) -> str:
     return "".join(c for c in t if c.isalnum())
 
 
-def fingerprint(text: str, k: int = K, window: int = WINDOW) -> set[int]:
+def _in_order(text: str, k: int = K, window: int = WINDOW) -> list[int]:
+    """The fingerprints of a text in the order they stand there."""
     s = normalise(text)
     if len(s) < k:
-        return set()
-    hashes = [int.from_bytes(hashlib.blake2b(s[i:i + k].encode(), digest_size=8).digest(), "big")
-              for i in range(len(s) - k + 1)]
+        return []
+    hashes = [_hash(s[i:i + k]) for i in range(len(s) - k + 1)]
     if len(hashes) <= window:
-        return {min(hashes)}
-    # Robust winnowing: keep the minimum of each window (rightmost on ties).
-    prints = set()
-    for i in range(len(hashes) - window + 1):
-        w = hashes[i:i + window]
-        prints.add(min(w))
-    return prints
+        return [min(hashes)]
+    # Robust winnowing: keep the minimum of each window, once for as long as it stays the minimum.
+    return [h for h, _ in itertools.groupby(min(hashes[i:i + window]) for i in range(len(hashes) - window + 1))]
+
+
+def fingerprint(text: str, k: int = K, window: int = WINDOW) -> set[int]:
+    return set(_in_order(text, k, window))
 
 
 def _rows(text: str) -> Iterable[list[str]]:
@@ -126,6 +123,7 @@ def pairs(text: str) -> set[int]:
 class Match:
     doc_id: str
     containment: float
+    passage: bool = False     # only a passage of the text is in the document
 
 
 @dataclass
@@ -133,6 +131,7 @@ class Index:
     threshold: float = THRESHOLD
     docs: dict[str, set[int]] = field(default_factory=dict)
     _least: dict[str, int] = field(default_factory=dict, repr=False)   # see _pairs_found
+    _where: dict[int, list[str]] = field(default_factory=dict, repr=False)   # see match_inside
 
     def register(self, doc_id: str, text: str) -> None:
         prints = fingerprint(text)
@@ -140,6 +139,7 @@ class Index:
             raise LeakWatchError("document too short to fingerprint")
         self.docs[doc_id] = prints.union(heapq.nlargest(MAX_PAIRS, pairs(text)))
         self._least.pop(doc_id, None)
+        self._where.clear()
 
     def _pairs_found(self, doc_id: str, suspect: set[int]) -> float:
         """Share of the suspect's pairs that the document has. Of a very large table only the pairs
@@ -169,6 +169,32 @@ class Index:
         hits = [m for m in hits if m.containment >= self.threshold]
         return sorted(hits, key=lambda m: m.containment, reverse=True)
 
+    def match_inside(self, page: str) -> list[Match]:
+        """As match(), and also documents that only a passage of the page comes from: a web page has menus,
+        comments and other articles around a copy, so the copy can be a small share of it. A passage has to
+        be close to word for word, because a short one is more easily the same by chance."""
+        hits = {m.doc_id: m for m in self.match(page)}
+        if not self._where:
+            for doc_id, prints in self.docs.items():
+                for p in prints:
+                    if p >= 0:
+                        self._where.setdefault(p, []).append(doc_id)
+        at: dict[str, list[int]] = {}
+        for i, p in enumerate(_in_order(page)):
+            for doc_id in self._where.get(p, ()):
+                at.setdefault(doc_id, []).append(i)
+        for doc_id, places in at.items():
+            if doc_id in hits or len(places) < QUOTED * PASSAGE:
+                continue
+            most = first = 0
+            for last, place in enumerate(places):
+                while places[first] <= place - PASSAGE:
+                    first += 1
+                most = max(most, last - first + 1)
+            if most >= QUOTED * PASSAGE:
+                hits[doc_id] = Match(doc_id, most / PASSAGE, True)
+        return sorted(hits.values(), key=lambda m: (m.passage, -m.containment))
+
 
 def _field(b: bytes) -> bytes:
     if len(b) > MAX_FIELD:
@@ -191,109 +217,3 @@ def record_finding(log: MerkleLog, doc_id: str, artefact: bytes, source: str,
     """Append the finding and return its log index. Do this before any
     accusation: the decoder must only ever run on a copy already in the log."""
     return log.append(finding_entry(doc_id, artefact, source, seen_at, log._h))
-
-
-Fetch = Callable[[str], tuple[int, bytes | str]]
-
-
-def _read(body: bytes | str) -> tuple[bytes, str]:
-    """What was fetched, and its text; no text if it is an archive or protected, or a picture without OCR here."""
-    raw = body.encode() if isinstance(body, str) else body
-    try:
-        return raw, text_of(raw, ocr=True)
-    except Unreadable:
-        return raw, ""
-
-
-def _allowed_url(url: str) -> bool:
-    u = urlsplit(url)
-    # ponytail: public https pages only; no login, so a URL with credentials is refused outright
-    return u.scheme == "https" and bool(u.hostname) and u.username is None and u.password is None
-
-
-def crawl(urls: Iterable[str], fetch: Fetch) -> Iterator[tuple[str, bytes | str]]:
-    """Yield (url, body) for each public https page that robots.txt allows and
-    that answers 200. Refused or failed URLs are skipped silently."""
-    robots: dict[str, RobotFileParser] = {}
-    for url in urls:
-        if not _allowed_url(url):
-            continue
-        u = urlsplit(url)
-        origin = f"https://{u.netloc}"
-        if origin not in robots:
-            rp = RobotFileParser()
-            status, body = fetch(origin + "/robots.txt")
-            if status == 200:
-                rp.parse(_read(body)[1].splitlines())
-            elif status in (401, 403):
-                rp.disallow_all = True  # same rule as the stdlib: access-controlled site, stay out
-            else:
-                rp.allow_all = True     # no robots.txt: crawling is permitted
-            robots[origin] = rp
-        if not robots[origin].can_fetch(USER_AGENT, url):
-            continue
-        status, body = fetch(url)
-        if status == 200:
-            yield url, body
-
-
-def scan(index: Index, urls: Iterable[str], fetch: Fetch, log: MerkleLog,
-         seen_at: int) -> list[tuple[str, Match, int]]:
-    """Crawl, match and log every hit. Returns (url, match, log index)."""
-    found = []
-    for url, body in crawl(urls, fetch):
-        raw, text = _read(body)
-        for m in index.match(text):
-            found.append((url, m, record_finding(log, m.doc_id, raw, url, seen_at)))
-    return found
-
-
-def http_fetch(url: str, timeout: float = 20, max_bytes: int = 24 * 1024 * 1024) -> tuple[int, bytes]:
-    """Real fetcher for crawl(): GET with our user agent, size-capped; (0, b"") on network errors."""
-    import urllib.error
-    import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (https only, checked by crawl)
-            return r.status, r.read(max_bytes)
-    except urllib.error.HTTPError as e:
-        return e.code, b""
-    except (urllib.error.URLError, OSError, ValueError):
-        return 0, b""
-
-
-def scan_to_server(urls: Iterable[str], fetch: Fetch, http, now: int) -> list[dict]:
-    """Public scan against the central server: fingerprints from GET /prints,
-    each copy found sent to POST /findings/public. `http(method, path, body)` -> JSON."""
-    index = Index.load(http("GET", "/prints", None))
-    sent = []
-    for url, body in crawl(urls, fetch):
-        raw, text = _read(body)
-        for m in index.match(text):
-            f = {"doc_id": m.doc_id, "source": url, "sha384": DEFAULT_HASHER(raw).hex(),
-                 "containment": round(m.containment, 3), "seen_at": now}
-            http("POST", "/findings/public", f)
-            sent.append(f)
-    return sent
-
-
-def main(argv: list[str] | None = None) -> None:
-    import argparse
-    import json
-    import os
-    import time
-
-    from .agent import _http
-    ap = argparse.ArgumentParser(description="LeakWatch public scan: crawl public pages, report copies to the central server")
-    ap.add_argument("command", choices=["scan"])
-    ap.add_argument("--urls", required=True, help="file with one https URL per line")
-    ap.add_argument("--server", required=True, help="central server URL; admin token from env LEAKTRACE_ADMIN_TOKEN")
-    a = ap.parse_args(argv)
-    token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
-    urls = [u.strip() for u in open(a.urls) if u.strip() and not u.startswith("#")]
-    sent = scan_to_server(urls, http_fetch, lambda m, p, b: _http(a.server, token, m, p, b), int(time.time()))
-    print(json.dumps({"urls": len(urls), "findings": len(sent)}))
-
-
-if __name__ == "__main__":
-    main()

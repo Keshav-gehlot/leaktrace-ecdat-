@@ -11,6 +11,7 @@ names from the environment. The values work like passwords: never send or commit
 | [Resend](https://resend.com) | alert mails about new findings | the addresses you send to, a document ID, an alert number |
 | [Cloudflare D1](https://developers.cloudflare.com/d1/) | proof outside the server of what the log looked like, and when | hashes only |
 | [MongoDB Atlas](https://www.mongodb.com/atlas) | the same proof at a second company | hashes only |
+| [Firecrawl](https://www.firecrawl.dev) | the web search of the public web watch | the words you search for; never a document |
 | Three.js | the 3D view of the log at `/3d` | nothing; it is part of LeakTrace and loads nothing from the internet |
 
 ## Neon: the database
@@ -52,15 +53,24 @@ What this does not prove:
 - The console shows what the store answered to this server. For a dispute, read the rows from the store itself.
 - A store shows that a log state existed at a time, not that what the log says is true.
 
+## Firecrawl: web search for the public web watch
+`LEAKTRACE_FIRECRAWL_KEY=` your API key. **Evidence Management**, **Public web** then offers **Web search**. The words you type go to
+Firecrawl, which answers with addresses. LeakTrace reads those pages itself, by the same rules as every other page.
+
+- Use words that give nothing away: no passage of a protected document, no person's name.
+- Each search uses credits of your Firecrawl account (2 for every 10 addresses when this was written), at every visit.
+- Whole sites and single pages need no key and no other company.
+
 ## The log in 3D
 Console, **See the log in 3D**, or `/3d` after signing in as administrator. Every block is a log entry, every ring a
 signed state, every knot on a pillar a state held outside. It shows kinds of entries only, no names. The same data is
 in a table below it.
 
-## What was tested, and what not (22 Dec 2026)
+## What was tested, and what not (23 Dec 2026)
 | Part | Tested | Not tested |
 |---|---|---|
 | Neon | the server on PostgreSQL 16, also with the connection cut between and during changes; the server's tables made on a Neon project (PostgreSQL 17) | the server itself connected to Neon |
 | Resend | the request against Resend's documentation; retries, refusals, no key or name in messages | a mail that was really sent |
 | Cloudflare D1 | the statements on a real D1 database, which refused to delete a row; the whole flow against SQLite, which D1 is built on | the server itself connected to D1 |
 | MongoDB | the whole flow on a real MongoDB 8 | an Atlas cluster |
+| Firecrawl | the request against Firecrawl's documentation, with a stand-in for the service | a real search |

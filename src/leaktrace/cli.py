@@ -91,6 +91,9 @@ SERVICES = """# Optional services for this LeakTrace server. Take the # away fro
 #LEAKTRACE_CLOUDFLARE_D1=
 #LEAKTRACE_CLOUDFLARE_TOKEN=
 #LEAKTRACE_MONGODB=
+
+# Web search for the public web watch, through Firecrawl (it sees the words you search for):
+#LEAKTRACE_FIRECRAWL_KEY=
 """
 
 
@@ -170,7 +173,7 @@ def start(argv: list[str]) -> int:
     return 0
 
 
-OTHERS = {"demo": "leaktrace.demo", "smoke": "leaktrace.smoke", "agent": "leaktrace.agent", "ecdat": "ecdat.__main__"}
+OTHERS = {"read": "leaktrace.extract", "demo": "leaktrace.demo", "smoke": "leaktrace.smoke", "agent": "leaktrace.agent", "ecdat": "ecdat.__main__"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -241,9 +244,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--read", type=int, metavar="ID", help="show one message")
     p.add_argument("--save", type=Path, metavar="FOLDER", help="with --read: save its files there")
     p.add_argument("--delete", type=int, metavar="ID")
-    p = sub.add_parser("scan", help="LeakWatch public scan")
+    p = sub.add_parser("scan", help="read public web pages once from this computer and report copies; the server does the same "
+                                    "on a schedule for what is on its web list")
     p.add_argument("--server", required=True)
-    p.add_argument("--urls", required=True)
+    p.add_argument("--urls", required=True, help="file with one https address per line")
+    p.add_argument("--follow", type=int, default=0, metavar="N", help="also follow links on the same site, up to N pages for each address")
     a = ap.parse_args(argv)
     try:
         return _run(a)
@@ -414,12 +419,14 @@ def _run(a) -> int:
     elif a.cmd == "mail":
         return _mail(a, lambda m, p, b=None: _http(a.server, _token("LEAKTRACE_TOKEN"), m, p, b, timeout=240))
     elif a.cmd == "scan":
-        from .leakwatch import http_fetch, scan_to_server
+        from .webwatch import Visitor, scan_to_server
         token = _token("LEAKTRACE_ADMIN_TOKEN")
         lines = Path(a.urls).read_text(encoding="utf-8").splitlines()
         urls = [u.strip() for u in lines if u.strip() and not u.startswith("#")]
-        sent = scan_to_server(urls, http_fetch, lambda m, p, b: _http(a.server, token, m, p, b), int(time.time()))
-        print(json.dumps({"urls": len(urls), "findings": len(sent)}))
+        sent, why = scan_to_server(urls, Visitor(), lambda m, p, b: _http(a.server, token, m, p, b), int(time.time()), a.follow)
+        for url, reason in why.items():
+            print(f"{url}: not read ({reason})", file=sys.stderr)
+        print(json.dumps({"urls": len(urls), "findings": len(sent), "not_read": len(why)}))
     return 0
 
 

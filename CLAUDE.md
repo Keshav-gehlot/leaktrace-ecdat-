@@ -86,9 +86,10 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/anchor.py` | hash chain over tree heads + pins from before a break (W3); backdated re-signed records refused |
 | `leaktrace/accusation.py` | bias vector + threshold committed in the log before release; integer Tardos scoring; codeword must match what the recipient signed; computed bound on naming an innocent; segments from several dealers |
 | `leaktrace/embedding.py`, `lettermark.py`, `opening.py` | CANDIDATE client-side delivery protocol for a malicious distributor (EMBEDDING_PROTOCOL.md, direction 5), a letter mark in Word files, and its opening for an accusation: not adopted, not reviewed, never used by the server, never evidence |
-| `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`. Used by the server, the agent and the public scan; saved mails (.eml, .msg) and zips are opened only when somebody hands them in |
+| `leaktrace/extract.py` | text of PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, HTML and text files, old formats included; type by content, never by name; hostile input ends in `Unreadable`. Used by the server, the agent and the public scan; saved mails (.eml, .msg) and zips are opened only when somebody hands them in or a public page offers them |
 | `leaktrace/ocr.py` | text in PNG, JPEG and scanned PDFs through the Tesseract program, if installed; server and public scan only, never on people's devices |
-| `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams) and, for tables, pairs of values in one row in any order; public-only crawler, findings logged before accusation; `python -m leaktrace.leakwatch scan` |
+| `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams) and, for tables, pairs of values in one row in any order; `match_inside` also finds one passage of about 90 words or more inside a longer page |
+| `leaktrace/webwatch.py` | LeakWatch's public web watch: sites, pages and (with a Firecrawl key) searches read on a schedule; https only, never signed in, robots.txt by RFC 9309, pauses, no private addresses, files opened in a process of their own (`leaktrace read`); a copy is logged once, the page kept encrypted, `web.gone` when it is no longer there; console tab "Public web", `/web`, once by hand with `leaktrace scan` |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/device.py`, `device_app.py`, `device_look.py`, `network.py` | the device app around the agent: enrolment code, notice first, background process, stop and withdraw; window for Windows, Linux and macOS; TLS 1.3 with a key per device (needs Python 3.13) |
 | `android/` | the Android app (Chaquopy, same Python code; hourly job; Download and Documents only) |
@@ -112,14 +113,14 @@ Central server roles: **admin** (env `LEAKTRACE_ADMIN_TOKEN`) manages accounts, 
 documents, roles; **person tokens** open files their role allows (every open a signed receipt,
 every refusal logged); **role `soc`** gets `/soc/*` routes (alerts, timelines,
 identify, integrity; read-only except adding case notes and starting a check of the whole log), every SOC lookup logged on the analyst's own timeline; **device tokens**
-for agents. API list: docstring at the top of `central.py`. People and devices get 403 `needs_notice`
+for agents. `/web` is for admin, and read-only for `soc`. API list: docstring at the top of `central.py`. People and devices get 403 `needs_notice`
 until they agreed to the current privacy notice; a policy change is a new version and asks again.
 
 ## 6. How to run and test
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (613 on 23 Dec 2026; 709 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (708 on 23 Dec 2026; 825 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

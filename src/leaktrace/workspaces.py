@@ -38,7 +38,8 @@ CATEGORY = {"document.registered": "registration", "document.roles": "registrati
             "finding.device": "attribution", "finding.public": "attribution", "finding.reported": "attribution", "finding.identified": "attribution",
             "report.received": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
             "keys.enrolled": "keys", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
-            "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "soc.viewed": "access", "soc.case": "investigation"}
+            "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
+            "web.copy_opened": "access", "soc.viewed": "access", "soc.case": "investigation"}
 
 
 def category(kind: str) -> str:

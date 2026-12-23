@@ -2,6 +2,7 @@
 table saved in each format by LibreOffice 24.2 (Access files: the Jackcess 4.0.8 library)."""
 import base64
 import csv
+import hashlib
 import io
 import random
 import struct
@@ -10,14 +11,14 @@ from pathlib import Path
 
 import pytest
 from test_central import ADMIN, DIST, LOGK, MARK, POLICY, agree, call
-from test_leakwatch import FakeWeb, synthetic_doc
+from test_leakwatch import synthetic_doc
 
 from leaktrace import extract, leakwatch, testmark
 from leaktrace.agent import Agent
 from leaktrace.central import Central, make_server
 from leaktrace.extract import Unreadable, is_plain, text_of
-from leaktrace.leakwatch import Index, scan
-from leaktrace.merkle import DEFAULT_HASHER, MerkleLog
+from leaktrace.leakwatch import Index
+from leaktrace.merkle import DEFAULT_HASHER
 
 with zipfile.ZipFile(Path(__file__).with_name("formats.zip")) as z:
     FILES = {n: z.read(n) for n in z.namelist()}
@@ -219,15 +220,12 @@ def test_only_text_without_a_format_is_plain():
     assert plain == {"table.csv"} and is_plain(b"hello") and not is_plain(struct.pack("4I", 1, 2, 3, 4))
 
 
-def test_a_public_pdf_is_found_and_logged_by_its_own_hash():
-    web = FakeWeb({"https://files.example/a": (200, FILES["report.pdf"]), "https://files.example/b": (200, b"\x89PNG\r\n\x1a\n\0"),
-                   "https://files.example/c": (200, FILES["deck.pptx"])})
-    log = MerkleLog()
-    [(url, m, i)] = scan(index_of("report.docx"), list(web.pages), web, log, 1766300000)
-    assert url.endswith("/a") and i == 0
-    from leaktrace.leakwatch import finding_entry
-    want = finding_entry(m.doc_id, FILES["report.pdf"], url, 1766300000, log._h)
-    assert log.root() == log._h(b"\0" + want)
+def test_a_public_pdf_is_found_by_its_own_hash():
+    from leaktrace.webwatch import Reply, matches
+    index = index_of("report.docx")
+    [(doc_id, (m, sha))] = matches(index, Reply(200, FILES["report.pdf"]))[0].items()
+    assert doc_id == m.doc_id and sha == hashlib.sha384(FILES["report.pdf"]).hexdigest()
+    assert matches(index, Reply(200, FILES["deck.pptx"]))[0] == matches(index, Reply(200, b"\x89PNG\r\n\x1a\n\0"))[0] == {}
 
 
 @pytest.fixture

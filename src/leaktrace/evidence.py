@@ -24,6 +24,7 @@ import dataclasses
 import functools
 import hashlib
 import json
+import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -48,9 +49,18 @@ def link_from(d: dict) -> Link:
                    "proof": tuple(bytes.fromhex(p) for p in d["proof"])})
 
 
-@functools.lru_cache(1)
+_scanning = threading.Lock()
+
+
 def own_inventory() -> dict:
-    """ECDAT's scan of this very program (the built exe carries its source for this)."""
+    """ECDAT's scan of this very program (the built exe carries its source for this). It takes some seconds, so
+    the server begins with it when it starts; whoever asks meanwhile waits for that scan instead of a second one."""
+    with _scanning:
+        return _own_inventory()
+
+
+@functools.lru_cache(1)
+def _own_inventory() -> dict:
     from ecdat.cbom import to_cyclonedx
     from ecdat.scan import scan
     return to_cyclonedx(scan(Path(__file__).parent), "LeakTrace")

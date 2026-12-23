@@ -48,6 +48,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-25 | Receipts shall be renewed before the administrator's date for any algorithm they depend on. | US-17 | US-17 AC1–3 | Prototype on the server; NIST's dates (IR 8547) are offered, the decision is the administrator's |
 | FR-27 | Everybody shall have an address inside LeakTrace to send files; a protected document shall reach only people who may open it and leave a receipt. | US-33 | US-33 AC1–4 | Prototype; works only inside LeakTrace, not encrypted from end to end |
 | FR-28 | Timeline, relationships, cryptographic inventory and audit shall show stored records only, each with the result of its check. | US-34 | US-34 AC1–5 | Prototype |
+| FR-29 | Chosen public sites, pages and searches shall be read on a schedule under each site's rules, and a copy found there logged and kept. | US-35 | US-35 AC1–5 | Prototype; tried on one real site by hand, the web search only against a stand-in |
 
 ## 4. Non-functional requirements
 

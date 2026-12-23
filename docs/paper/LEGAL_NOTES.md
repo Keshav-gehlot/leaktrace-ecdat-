@@ -47,6 +47,8 @@ These are working notes for the design, not legal advice; §3.1 (written confirm
 - **What is stored.** The log keeps the found copy's hash, the matched document, the source URL and the time, not the copy itself. Copies kept as evidence go to restricted storage with a retention period.
 - **Found copy ≠ guilt.** A match only says a copy of the document is public. Attribution to a recipient is the separate Tardos decode, which may answer "inconclusive", and a person reviews it before any action (IT Act s.72A covers disclosure of personal information obtained under contract).
 
+- **Update, 23 Dec 2026: the scheduled public web watch** (`webwatch.py`). It follows links and sitemaps on sites the administrator chose, by RFC 9309 and more strictly (it also stays out when robots.txt answers 401 or 403), waits at least 2 seconds between requests, and names itself `LeakTrace-LeakWatch`. The administrator confirms for each site that its terms allow automated reading; that confirmation is logged, not checked. Found pages are kept encrypted and go with the finding's keeping time. The optional web search sends the typed words to Firecrawl.
+
 ## 3. What Keshav must still confirm (only a person can)
 1. Ask SRMIST's legal cell or your guide to confirm §1–§2. Get the answer in writing and keep it with the paper's ethics records.
 2. Ask your guide whether studies by CET students use the SRM MCH&RC ethics sub-committee or a separate committee.

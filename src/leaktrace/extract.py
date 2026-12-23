@@ -28,6 +28,7 @@ import itertools
 import logging
 import re
 import struct
+import sys
 import zipfile
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
@@ -230,10 +231,15 @@ def _tags(xml: str) -> Iterator[tuple[str, str]]:
                 yield "/" + name, ""
 
 
+def tags(page: str) -> Iterator[tuple[str, str]]:
+    """The tags and texts of an HTML page, without its comments."""
+    first, *others = page.split("<!--")
+    return _tags(first + "".join(x.partition("-->")[2] for x in others))
+
+
 def _html(data: bytes, limit: int) -> Iterator[str]:
-    first, *others = _plain(data).split("<!--")
     hidden, cell = False, None
-    for name, text in _tags(first + "".join(x.partition("-->")[2] for x in others)):
+    for name, text in tags(_plain(data)):
         name = name.lower()
         if name in ("script", "style"):
             hidden = True
@@ -592,3 +598,38 @@ def _rtf(data: bytes, limit: int) -> Iterator[str]:
             out.append(text[drop:])
             drop = max(0, drop - len(text))
     yield "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
+
+
+def main(argv: list[str] | None = None) -> None:
+    """`leaktrace read`: a file on standard input, its texts as JSON on standard output. The public web watch
+    runs it as a process of its own, because files from strangers can hang a reader or ask for all memory."""
+    import hashlib
+    import json
+    import os
+    import threading
+
+    end = threading.Timer(60, os._exit, (3,))
+    end.daemon = True
+    end.start()
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 ** 3,) * 2)
+    except (ImportError, ValueError, OSError):       # Windows has no such limit, macOS does not keep to it
+        pass
+    texts, why, parts = [], [], inside(sys.stdin.buffer.read())
+    for part in parts:
+        try:
+            if isinstance(part, Unreadable):
+                raise part
+            texts.append((text_of(part, ocr=True), hashlib.sha384(part).hexdigest()))
+        except Unreadable as e:
+            why.append(str(e))
+    note = ", ".join(dict.fromkeys(why))
+    if why and len(parts) > 1:
+        note = f"{len(why)} of the {len(parts)} parts of this file were not read ({note})"
+    json.dump({"parts": texts, "why": note}, sys.stdout)
+    sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()
