@@ -42,7 +42,8 @@ def test_whoami_and_lists_follow_the_token(site):
     assert call(url, "/whoami", tok["Sam"])[1] == {"kind": "soc"}
     assert call(url, "/whoami", tok["Alice"])[1] == {"kind": "person"}
     assert call(url, "/whoami", "wrong")[0] == 401
-    assert call(url, "/documents", ADMIN)[1] == [{"doc_id": "DOC-A", "title": "Q4 budget", "roles": ["finance"]}]
+    assert call(url, "/documents", ADMIN)[1] == [{"doc_id": "DOC-A", "title": "Q4 budget", "roles": ["finance"],
+                                                      "shared": [{"kind": "role", "who": "finance", "name": "finance", "ends": None, "ended": False}]}]
     assert [a["name"] for a in call(url, "/accounts", ADMIN)[1]] == ["Alice", "Bob", "Sam"]
     for path in ("/accounts", "/documents"):
         assert call(url, path, tok["Sam"])[0] == call(url, path, tok["Alice"])[0] == 401

@@ -37,6 +37,7 @@ import time
 import unicodedata
 
 from . import central as _central          # the two modules import each other; used at call time only
+from . import keyrequests, sharing
 from .device import safe_name
 
 DOMAIN = "leaktrace.internal"
@@ -305,12 +306,15 @@ def unread(c, me: int) -> int:
 
 
 def _receive(c, me: int, mail: int, docs: list[str], what: str) -> list[dict]:
-    """Signed receipts for the protected documents in something this person now gets; the role is
-    checked again, because it can have changed since the message was sent."""
+    """Signed receipts for the protected documents in something this person now gets; access is
+    checked again, because it can have ended since the message was sent."""
     for doc in docs:
-        if not c._allowed(me, doc):
-            c._tx(lambda: c._event("access.denied", {"mail": mail}, account_id=me, doc_id=doc))
-            raise PermissionError("your role may no longer open the protected document in this message")
+        if why := sharing.refusal(c, me, doc):
+            c._tx(lambda: c._event("access.denied", {"mail": mail, "why": why}, account_id=me, doc_id=doc))
+            raise PermissionError("you may no longer open the protected document in this message")
+        if keyrequests.only_way(c):
+            raise PermissionError(f"this holds the protected document {doc}, which is given out only after the witnesses signed: "
+                                  "use Key requests in the console")
     return [_central.receipt_json(c.record_release(doc, me, f"mail-{mail}-{what}-{secrets.token_hex(8)}")) for doc in docs]
 
 

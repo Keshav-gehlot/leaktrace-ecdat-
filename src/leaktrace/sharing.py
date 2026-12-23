@@ -1,0 +1,238 @@
+"""Who may open which document: shared with a role, a group or one person, each until a date or without an end.
+
+A share ends by itself: every opening asks `access`, and the server's clock decides. A time limit stops
+new openings, also of mails and attachments that carry the document. It cannot take back a copy that
+somebody already saved, and no share protects against a person who may open the document.
+
+    GET  /groups                              groups with their members
+    POST /groups                              {"name"}
+    POST /groups/<id>/members                 {"account_id", "ends"}   add, or change the end
+    POST /groups/<id>/members/remove          {"account_id"}
+    POST /groups/<id>/delete                  its shares end with it
+    GET  /documents/<id>/access               the shares of one document
+    POST /documents/<id>/access               {"kind": "role" | "group" | "person", "who", "ends"}   share, or change the end
+    POST /documents/<id>/access/remove        {"kind", "who"}
+All for the administrator. `ends` is a time in seconds since 1970, or null for no end. Every change is an event in the log.
+"""
+
+from __future__ import annotations
+
+KINDS = ("role", "group", "person")
+LATEST = 253402300800      # the year 10000: beyond it a date cannot be written down any more
+
+
+def move_old_roles(c) -> None:
+    """Until 23 Dec 2026 a document was shared with roles only, in a table of their own."""
+    if c.db.q("SELECT 1 FROM document_roles LIMIT 1"):
+        c.db.begin()
+        c.db.q("INSERT INTO shares(doc_id, kind, who) SELECT doc_id, 'role', role FROM document_roles r WHERE NOT EXISTS "
+               "(SELECT 1 FROM shares s WHERE s.doc_id = r.doc_id AND s.kind = 'role' AND s.who = r.role)")
+        c.db.q("DELETE FROM document_roles")
+        c.db.commit()
+
+
+def _error(text: str):
+    from .central import CentralError
+    return CentralError(text)
+
+
+def _end(c, ends) -> int | None:
+    if ends is None or ends == "":
+        return None
+    if isinstance(ends, bool) or not isinstance(ends, int) or not c.clock() < ends < LATEST:
+        raise _error("the end must be a time in the future")
+    return ends
+
+
+def access(c, account_id: int, doc_id: str | None = None) -> dict[str, int | None]:
+    """Until when this person may open each document that is or was shared with them; None: without an end.
+    A share through a group ends with the membership or the share, whichever comes first; of several shares the longest counts."""
+    out: dict[str, int | None] = {}
+    for doc, one, two in c.db.q(
+            "SELECT s.doc_id, s.ends, s.ends FROM shares s JOIN accounts a ON s.kind='role' AND s.who=a.role AND a.role<>'' WHERE a.id=? "
+            "UNION ALL SELECT doc_id, ends, ends FROM shares WHERE kind='person' AND who=? "
+            "UNION ALL SELECT s.doc_id, s.ends, m.ends FROM shares s JOIN group_members m ON s.kind='group' AND s.who=CAST(m.group_id AS TEXT) "
+            "WHERE m.account_id=?", (account_id, str(account_id), account_id)):
+        if doc_id is None or doc == doc_id:
+            end = min((e for e in (one, two) if e is not None), default=None)
+            out[doc] = None if end is None or (doc in out and out[doc] is None) else max(end, out.get(doc) or 0)
+    return out
+
+
+def refusal(c, account_id: int, doc_id: str) -> str:
+    """"" when this person may open the document now, else why not."""
+    ends = access(c, account_id, doc_id)
+    if doc_id not in ends:
+        return "not shared"
+    return "" if ends[doc_id] is None or c.clock() < ends[doc_id] else "ended"
+
+
+def files_for(c, account_id: int) -> list[dict]:
+    """What a person sees under their files. One that ended stays in the list, so nobody has to wonder where it went."""
+    ends, now = access(c, account_id), c.clock()
+    return [{"doc_id": d, "title": t, "filename": f, "ends": ends[d], "ended": ends[d] is not None and ends[d] <= now} for d, t, f in
+            c.db.q("SELECT d.doc_id, d.title, f.filename FROM documents d JOIN files f ON f.doc_id = d.doc_id ORDER BY d.doc_id") if d in ends]
+
+
+# --- documents ---
+def shares(c) -> dict[str, list[dict]]:
+    """The shares of every document that has any."""
+    names = {"person": {str(i): n for i, n in c.db.q("SELECT id, name FROM accounts")},
+             "group": {str(i): n for i, n in c.db.q("SELECT id, name FROM people_groups")}}
+    now, out = c.clock(), {}
+    for d, k, w, e in c.db.q("SELECT doc_id, kind, who, ends FROM shares ORDER BY kind DESC, who"):
+        out.setdefault(d, []).append({"kind": k, "who": w, "name": names.get(k, {}).get(w, w), "ends": e, "ended": e is not None and e <= now})
+    return out
+
+
+def set_roles(c, doc_id: str, roles: list[str]) -> None:
+    """Exactly these roles, without an end; groups and people stay as they are."""
+    c.db.q("DELETE FROM shares WHERE doc_id=? AND kind='role'", (doc_id,))
+    for role in roles:
+        c.db.q("INSERT INTO shares(doc_id, kind, who) VALUES (?,'role',?)", (doc_id, role))
+
+
+def share(c, doc_id: str, kind: str, who: str, ends=None) -> None:
+    who, ends = str(who).strip(), _end(c, ends)
+
+    def go():
+        c._document(doc_id)
+        name = _exists(c, kind, who)
+        c.db.q("DELETE FROM shares WHERE doc_id=? AND kind=? AND who=?", (doc_id, kind, who))
+        c.db.q("INSERT INTO shares(doc_id, kind, who, ends) VALUES (?,?,?,?)", (doc_id, kind, who, ends))
+        c._event("document.shared", {"kind": kind, "who": who, **name, "ends": ends}, account_id=int(who) if kind == "person" else None, doc_id=doc_id)
+    c._tx(go)
+
+
+def unshare(c, doc_id: str, kind: str, who: str) -> None:
+    def go():
+        c._document(doc_id)
+        if not c.db.q("SELECT 1 FROM shares WHERE doc_id=? AND kind=? AND who=?", (doc_id, kind, who)):
+            raise _error("it is not shared with them")
+        name = _exists(c, kind, who)
+        c.db.q("DELETE FROM shares WHERE doc_id=? AND kind=? AND who=?", (doc_id, kind, who))
+        c._event("document.unshared", {"kind": kind, "who": who, **name}, account_id=int(who) if kind == "person" else None, doc_id=doc_id)
+    c._tx(go)
+
+
+def _exists(c, kind: str, who: str) -> dict:
+    """What the log may say about them beside `who`: the name of a group, never the name of a person."""
+    if kind == "role" and who:          # a role is only a word: it may be shared with before anybody has it
+        return {}
+    if kind == "group" and who.isdecimal():
+        return {"name": _group(c, int(who))}
+    if kind == "person" and who.isdecimal():
+        _person(c, int(who))
+        return {}
+    raise _error("share with a role, a group or a person")
+
+
+def _person(c, account_id: int) -> None:
+    c._account(account_id)
+    if c.db.q("SELECT name FROM accounts WHERE id=?", (account_id,))[0][0] == f"erased {account_id}":
+        raise _error("this person was erased")
+
+
+# --- groups ---
+def _group(c, group: int) -> str:
+    row = c.db.q("SELECT name FROM people_groups WHERE id=?", (group,))
+    if not row:
+        raise _error("no such group")
+    return row[0][0]
+
+
+def groups(c) -> list[dict]:
+    now, members, docs = c.clock(), {}, {}
+    for g, a, n, e in c.db.q("SELECT m.group_id, m.account_id, a.name, m.ends FROM group_members m JOIN accounts a ON a.id = m.account_id ORDER BY a.name"):
+        members.setdefault(g, []).append({"account_id": a, "name": n, "ends": e, "ended": e is not None and e <= now})
+    for d, w in c.db.q("SELECT doc_id, who FROM shares WHERE kind='group' ORDER BY doc_id"):
+        docs.setdefault(int(w), []).append(d)
+    return [{"group_id": g, "name": n, "members": members.get(g, []), "documents": docs.get(g, [])} for g, n in
+            c.db.q("SELECT id, name FROM people_groups ORDER BY name")]
+
+
+def make_group(c, name: str) -> int:
+    name = " ".join(name.split())
+    if not 0 < len(name) <= 80:
+        raise _error("a group needs a name of at most 80 characters")
+
+    def go():
+        if c.db.q("SELECT 1 FROM people_groups WHERE name=?", (name,)):
+            raise _error("there is a group with this name")
+        g = c.db.insert("INSERT INTO people_groups(name, created_at) VALUES (?,?)", (name, int(c.clock())))
+        c._event("group.created", {"group": g, "name": name})
+        return g
+    return c._tx(go)
+
+
+def add_member(c, group: int, account_id: int, ends=None) -> None:
+    ends = _end(c, ends)
+
+    def go():
+        name = _group(c, group)
+        _person(c, account_id)
+        c.db.q("DELETE FROM group_members WHERE group_id=? AND account_id=?", (group, account_id))
+        c.db.q("INSERT INTO group_members VALUES (?,?,?)", (group, account_id, ends))
+        c._event("group.member", {"group": group, "name": name, "ends": ends}, account_id=account_id)
+    c._tx(go)
+
+
+def remove_member(c, group: int, account_id: int) -> None:
+    def go():
+        if not c.db.q("SELECT 1 FROM group_members WHERE group_id=? AND account_id=?", (group, account_id)):
+            raise _error("this person is not in the group")
+        c.db.q("DELETE FROM group_members WHERE group_id=? AND account_id=?", (group, account_id))
+        c._event("group.member_left", {"group": group, "name": _group(c, group)}, account_id=account_id)
+    c._tx(go)
+
+
+def delete_group(c, group: int) -> None:
+    def go():
+        name = _group(c, group)
+        c.db.q("DELETE FROM shares WHERE kind='group' AND who=?", (str(group),))
+        c.db.q("DELETE FROM group_members WHERE group_id=?", (group,))
+        c.db.q("DELETE FROM people_groups WHERE id=?", (group,))
+        c._event("group.deleted", {"group": group, "name": name})
+    c._tx(go)
+
+
+def forget(c, account_id: int) -> None:
+    """Part of erasing a person."""
+    c.db.q("DELETE FROM group_members WHERE account_id=?", (account_id,))
+    c.db.q("DELETE FROM shares WHERE kind='person' AND who=?", (str(account_id),))
+
+
+def mine(c, account_id: int) -> dict:
+    """For a person's copy of their own data."""
+    return {"groups": [{"name": n, "ends": e} for n, e in c.db.q(
+        "SELECT g.name, m.ends FROM group_members m JOIN people_groups g ON g.id = m.group_id WHERE m.account_id=? ORDER BY g.name", (account_id,))],
+        "shared_with_me": [{"doc_id": d, "ends": e} for d, e in c.db.q(
+            "SELECT doc_id, ends FROM shares WHERE kind='person' AND who=? ORDER BY doc_id", (str(account_id),))]}
+
+
+def route(c, method: str, parts: list[str], body) -> dict | list | tuple:
+    if method == "GET" and parts == ["groups"]:
+        return groups(c)
+    if method == "GET" and len(parts) == 3 and parts[::2] == ["documents", "access"]:
+        c._document(parts[1])
+        return shares(c).get(parts[1], [])
+    if method == "POST":
+        b = body()
+        if parts == ["groups"]:
+            return {"group_id": make_group(c, str(b.get("name", "")))}
+        if len(parts) == 3 and parts[::2] == ["groups", "members"]:
+            add_member(c, int(parts[1]), int(b["account_id"]), b.get("ends"))
+            return {"saved": True}
+        if len(parts) == 4 and parts[0] == "groups" and parts[2:] == ["members", "remove"]:
+            remove_member(c, int(parts[1]), int(b["account_id"]))
+            return {"removed": True}
+        if len(parts) == 3 and parts[::2] == ["groups", "delete"]:
+            delete_group(c, int(parts[1]))
+            return {"deleted": True}
+        if len(parts) == 3 and parts[::2] == ["documents", "access"]:
+            share(c, parts[1], str(b.get("kind", "")), str(b.get("who", "")), b.get("ends"))
+            return {"saved": True}
+        if len(parts) == 4 and parts[0] == "documents" and parts[2:] == ["access", "remove"]:
+            unshare(c, parts[1], str(b.get("kind", "")), str(b.get("who", "")))
+            return {"removed": True}
+    return 404, {"error": "not found"}

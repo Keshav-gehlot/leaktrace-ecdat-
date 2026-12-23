@@ -42,7 +42,9 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /devices/<id>/revoke
     POST /documents             {"doc_id", "title", "text" | "content_b64" + "filename", "roles": [...]}
                                 -> {"registered", "fingerprinted", "note"}; note says why LeakWatch cannot find copies of it
-    POST /documents/<id>/roles  {"roles": [...]}        who may open it (matched against account roles)
+    POST /documents/<id>/roles  {"roles": [...]}        the roles that may open it, without an end
+    /key-requests, /me/keys                            sign for a document and get its key after the witnesses signed (keyrequests.py)
+    /groups, /documents/<id>/access                     share with roles, groups and people, until a date (sharing.py)
     POST /accounts/<id>/role    {"role"}
     POST /accounts/<id>/token   -> {"token"} a person's own sign-in key (shown once)
     POST /accounts/<id>/revoke  revoke that person's sign-in keys and password
@@ -141,7 +143,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, evidence, mail, pins, privacy, testmark, webwatch, workspaces
+from . import alerts, evidence, keyrequests, mail, pins, privacy, sharing, testmark, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -187,6 +189,13 @@ CREATE TABLE IF NOT EXISTS user_tokens(id {pk}, account_id INTEGER NOT NULL REFE
   token_hash TEXT NOT NULL UNIQUE, issued_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS document_roles(doc_id TEXT NOT NULL REFERENCES documents(doc_id), role TEXT NOT NULL,
   PRIMARY KEY (doc_id, role));
+CREATE TABLE IF NOT EXISTS shares(doc_id TEXT NOT NULL REFERENCES documents(doc_id), kind TEXT NOT NULL, who TEXT NOT NULL, ends BIGINT,
+  PRIMARY KEY (doc_id, kind, who));
+CREATE TABLE IF NOT EXISTS key_requests(idx BIGINT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), doc_id TEXT NOT NULL,
+  asked_at BIGINT NOT NULL, times INTEGER NOT NULL DEFAULT 0, last_at BIGINT);
+CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER NOT NULL REFERENCES people_groups(id),
+  account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT, PRIMARY KEY (group_id, account_id));
 CREATE TABLE IF NOT EXISTS files(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), filename TEXT NOT NULL,
   wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS mailboxes(account_id INTEGER PRIMARY KEY REFERENCES accounts(id), address TEXT NOT NULL UNIQUE,
@@ -403,6 +412,7 @@ class Central:
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
         mail.give_missing(self)
+        sharing.move_old_roles(self)
 
     def _refuse_personal_data_in_log(self) -> None:
         """Until 22 Dec 2026 log entries held names and file paths in the clear, which can never be erased."""
@@ -575,8 +585,7 @@ class Central:
                           (doc_id, title, json.dumps(prints), int(self.clock())))
             except self.db.integrity as e:
                 raise CentralError("document exists") from e
-            for role in roles:
-                self.db.q("INSERT INTO document_roles VALUES (?,?)", (doc_id, role))
+            sharing.set_roles(self, doc_id, roles)
             if self.master_key:
                 file_key = secrets.token_bytes(32)
                 self.db.q("INSERT INTO files VALUES (?,?,?,?)",
@@ -587,15 +596,13 @@ class Central:
         self._tx(go)
         return note
 
-    # --- role-based sharing ---
+    # --- sharing (sharing.py) ---
     def set_roles(self, doc_id: str, roles: list[str]) -> None:
         roles = sorted({str(x).strip() for x in roles if str(x).strip()})
 
         def go():
             self._document(doc_id)
-            self.db.q("DELETE FROM document_roles WHERE doc_id=?", (doc_id,))
-            for role in roles:
-                self.db.q("INSERT INTO document_roles VALUES (?,?)", (doc_id, role))
+            sharing.set_roles(self, doc_id, roles)
             self._event("document.roles", {"roles": roles}, doc_id=doc_id)
         self._tx(go)
 
@@ -630,17 +637,13 @@ class Central:
         return row[0][0] if row else mail.account_for(self, token)
 
     def _allowed(self, account_id: int, doc_id: str) -> bool:
-        return bool(self.db.q("SELECT 1 FROM accounts a JOIN document_roles r ON r.role = a.role "
-                              "WHERE a.id=? AND r.doc_id=? AND a.role <> ''", (account_id, doc_id)))
+        return not sharing.refusal(self, account_id, doc_id)
 
     def files_for(self, account_id: int) -> list[dict]:
-        rows = self.db.q("SELECT d.doc_id, d.title, f.filename FROM documents d JOIN files f ON f.doc_id = d.doc_id "
-                         "JOIN document_roles r ON r.doc_id = d.doc_id JOIN accounts a ON a.role = r.role "
-                         "WHERE a.id=? AND a.role <> '' ORDER BY d.doc_id", (account_id,))
-        return [{"doc_id": d, "title": t, "filename": f} for d, t, f in rows]
+        return sharing.files_for(self, account_id)
 
     def fetch_file(self, account_id: int, doc_id: str, session_id: str) -> tuple[Receipt, str, bytes]:
-        """Role check, then a signed release receipt, then the person's copy (with the
+        """Access check, then a signed release receipt, then the person's copy (with the
         test-only mark in text files when that key is set). A refusal is logged too."""
         filename, content = self._stored(account_id, doc_id, session_id)
         r = self.record_release(doc_id, account_id, session_id)
@@ -680,6 +683,17 @@ class Central:
                      ack: Acknowledgement) -> tuple[Receipt, str, dict]:
         """Like fetch_file, for a person with their own keys: their signature over this very release is
         inside the receipt, and the copy comes back encrypted to the delivery key they named."""
+        public_key, kem_alg, kem_key = self.acknowledged_with(account_id, issued_at, ack)
+        filename, content = self._stored(account_id, doc_id, session_id)
+        r = self.record_release(doc_id, account_id, session_id, issued_at, ack, public_key)
+        key = secrets.token_bytes(32)
+        w = wrap(kem_key, key, r.body(), kem_alg)
+        return r, filename, {"alg": w.alg, "kem_ciphertext": w.kem_ciphertext.hex(), "nonce": w.nonce.hex(),
+                             "ciphertext": w.ciphertext.hex(),
+                             "content_b64": base64.b64encode(_seal(key, content, r.body())).decode()}
+
+    def acknowledged_with(self, account_id: int, issued_at: int, ack: Acknowledgement) -> tuple[bytes, str, bytes]:
+        """The enrolled keys an acknowledgement names: signing key, kind of delivery key, delivery key."""
         row = self.db.q("SELECT public_key, kem_alg, kem_key FROM recipient_keys WHERE key_id=? AND account_id=?",
                         (ack.key_id.hex(), account_id))
         if not row:
@@ -689,25 +703,18 @@ class Central:
         public_key, kem_alg, kem_key = bytes(row[0][0]), row[0][1], bytes(row[0][2])
         if ack.delivery_key_id != key_id(kem_alg, kem_key):
             raise CentralError("the acknowledgement names another delivery key")
-        filename, content = self._stored(account_id, doc_id, session_id)
-        try:
-            r = self.record_release(doc_id, account_id, session_id, issued_at, ack, public_key)
-        except ReceiptError as e:
-            raise CentralError(str(e)) from e
-        key = secrets.token_bytes(32)
-        w = wrap(kem_key, key, r.body(), kem_alg)
-        return r, filename, {"alg": w.alg, "kem_ciphertext": w.kem_ciphertext.hex(), "nonce": w.nonce.hex(),
-                             "ciphertext": w.ciphertext.hex(),
-                             "content_b64": base64.b64encode(_seal(key, content, r.body())).decode()}
+        return public_key, kem_alg, kem_key
 
-    def _stored(self, account_id: int, doc_id: str, session_id: str) -> tuple[str, bytes]:
-        """The stored file, if this person's role may open it; a refusal is logged."""
+    def _stored(self, account_id: int, doc_id: str, session_id: str, held: bool = False) -> tuple[str, bytes]:
+        """The stored file, if this person may open it now; a refusal is logged. `held`: for a key request."""
         self._account(account_id)
         self._document(doc_id)
-        if not self._allowed(account_id, doc_id):
-            self._tx(lambda: self._event("access.denied", {"session_id": session_id},
+        if why := sharing.refusal(self, account_id, doc_id):
+            self._tx(lambda: self._event("access.denied", {"session_id": session_id, "why": why},
                                          account_id=account_id, doc_id=doc_id))
-            raise AccessDenied("your role may not open this document")
+            raise AccessDenied("your access to this document has ended" if why == "ended" else "this document is not shared with you")
+        if not held and keyrequests.only_way(self):
+            raise CentralError("documents are given out only after the witnesses signed: use Key requests in the console")
         row = self.db.q("SELECT filename, wrapped_key, ciphertext FROM files WHERE doc_id=?", (doc_id,))
         if not row or not self.master_key:
             raise CentralError("no stored file for this document")
@@ -732,10 +739,8 @@ class Central:
                 self.db.q("SELECT id, name, role FROM accounts ORDER BY id")]
 
     def documents(self) -> list[dict]:
-        roles: dict[str, list[str]] = {}
-        for d, r in self.db.q("SELECT doc_id, role FROM document_roles ORDER BY role"):
-            roles.setdefault(d, []).append(r)
-        return [{"doc_id": d, "title": t, "roles": roles.get(d, [])} for d, t in
+        shared = sharing.shares(self)
+        return [{"doc_id": d, "title": t, "shared": shared.get(d, []), "roles": [s["who"] for s in shared.get(d, []) if s["kind"] == "role" and not s["ended"]]} for d, t in
                 self.db.q("SELECT doc_id, title FROM documents ORDER BY doc_id")]
 
     def prints(self, account_id: int | None = None) -> dict[str, list[int]]:
@@ -745,12 +750,13 @@ class Central:
         found = {d: json.loads(p) for d, p in self.db.q("SELECT doc_id, prints FROM documents")}
         if account_id is None:
             return found
-        return {d: p if self._allowed(account_id, d) or account_id in self.recipients(d) else [x for x in p if x >= 0]
+        open_now = {d for d, end in sharing.access(self, account_id).items() if end is None or end > self.clock()}
+        return {d: p if d in open_now or account_id in self.recipients(d) else [x for x in p if x >= 0]
                 for d, p in found.items()}
 
     def record_release(self, doc_id: str, account_id: int, session_id: str, issued_at: int | None = None,
-                       ack: Acknowledgement | None = None, recipient_key: bytes = b"") -> Receipt:
-        """Issue the signed receipt into the central log, under the person's account."""
+                       ack: Acknowledgement | None = None, recipient_key: bytes = b"", also=None) -> Receipt:
+        """Issue the signed receipt into the central log, under the person's account; `also` runs in the same transaction."""
         if self.distributor is None:
             raise CentralError("server has no distributor signing key")
 
@@ -760,10 +766,15 @@ class Central:
             if ack and any(json.loads(d)["session_id"] == session_id for (d,) in self.db.q(
                     "SELECT detail FROM events WHERE kind='document.released' AND account_id=? AND doc_id=?", (account_id, doc_id))):
                 raise CentralError("this session was already used")     # one signature, one release
-            r = issue(self.log, self.distributor, doc_id.encode(), session_id.encode(),
-                      int(self.clock()) if issued_at is None else issued_at, ack, recipient_key)
+            try:
+                r = issue(self.log, self.distributor, doc_id.encode(), session_id.encode(),
+                          int(self.clock()) if issued_at is None else issued_at, ack, recipient_key)
+            except ReceiptError as e:
+                raise CentralError(str(e)) from e
             self._append("document.released", r.entry(), {"session_id": session_id, "receipt": receipt_json(r)},
                          account_id=account_id, doc_id=doc_id, appended=True)
+            if also:
+                also(r)
             return r
         return self._tx(go)
 
@@ -872,7 +883,7 @@ class Central:
         return {"name": name, "role": role, "created_at": made,
                 "devices": [{k: d[k] for k in ("device_id", "label", "revoked", "last_seen", "answer")}
                             for d in self.devices() if d["account_id"] == account_id],
-                "events": self.timeline(account_id), "mail": mail.mine(self, account_id),
+                "events": self.timeline(account_id), "mail": mail.mine(self, account_id), **sharing.mine(self, account_id),
                 "not_included": "notes the security team wrote about an open case; ask the contact in the notice"}
 
     def privacy_request(self, account_id: int, kind: str, text: str = "") -> int:
@@ -905,6 +916,7 @@ class Central:
                 self.db.q("UPDATE events SET entry=? WHERE idx=?", (self.log.leaf_hash(bytes(entry)), i))
                 self.db.q("DELETE FROM renewals WHERE idx=?", (i,))
             self.db.q("DELETE FROM web_copies WHERE idx=?", (i,))
+            self.db.q("DELETE FROM key_requests WHERE idx=?", (i,))
         if rows:
             self._event("privacy.erased", {"entries": rows, "why": why})
         return len(rows)
@@ -943,6 +955,8 @@ class Central:
                 rows = [i for i, a, d in self.db.q("SELECT idx, account_id, detail FROM events WHERE erased=0 ORDER BY idx")
                         if a == account_id or self._names(json.loads(d), account_id)]
             mail.forget(self, account_id, now)
+            sharing.forget(self, account_id)
+            keyrequests.forget(self, account_id)
             self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
             self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
             self.db.q("UPDATE devices SET revoked=1, label='erased', last_seen=NULL WHERE account_id=?", (account_id,))
@@ -1064,7 +1078,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("finding.device", "finding.public", "finding.reported", "finding.identified", "access.denied", "mail.blocked")
+    ALERT_KINDS = ("finding.device", "finding.public", "finding.reported", "finding.identified", "access.denied", "mail.blocked", "key.refused")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
@@ -1356,6 +1370,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return 404, {"error": "not found"}
             if parts and parts[0] == "soc":
                 return 403, {"error": "SOC team only"}   # the admin key and device keys are not SOC keys
+            if (user or admin) and parts[:1] == ["key-requests"]:
+                return keyrequests.route(central, k, None if admin else user, method, parts[1:], self._body)
+            if user and method == "GET" and parts == ["me", "keys"]:
+                return [{"key_id": i, "alg": a, "kem_alg": ka, "delivery_key_id": key_id(ka, bytes(kk)).hex(), "added_at": at} for i, a, ka, kk, at in
+                        central.db.q("SELECT key_id, alg, kem_alg, kem_key, added_at FROM recipient_keys WHERE account_id=? ORDER BY added_at", (user,))]
             if user and method == "GET" and parts == ["files"]:
                 return central.files_for(user)
             if user and method == "GET" and len(parts) == 2 and parts[0] == "files":
@@ -1388,6 +1407,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return central.accounts()
             if method == "GET" and parts == ["mail-domain"]:
                 return {"domain": mail.domain(central)}
+            if parts[:1] == ["groups"] or (parts[:1] == ["documents"] and parts[2:3] == ["access"]):
+                return sharing.route(central, method, parts, self._body)
             if method == "GET" and parts == ["documents"]:
                 return central.documents()
             if method == "GET" and parts == ["devices"]:

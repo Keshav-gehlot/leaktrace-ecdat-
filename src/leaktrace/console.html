@@ -78,9 +78,19 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <div id="released" class="slot" hidden></div></section>
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="add"><h2>Add a document</h2>
     <form id="adddoc"><label>ID<input name="docid" required></label><label>Title<input name="title" required></label>
-    <label class="full">Roles that may open it<input name="roles" placeholder="finance, board"></label>
+    <label class="full">Roles that may open it<input name="roles" placeholder="finance, board. Groups, people and end dates: Sharing, afterwards"></label>
     <div class="drop full"><span>Drop the file here, or choose one</span><input type="file" name="f" required aria-label="File"></div><button>Add document</button></form>
     <p class="soft">Copies are recognised in PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, up to 24 MB.</p></section>
+
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="share"><h2>Share a document</h2>
+    <form id="share"><label>Document<select name="doc" required></select></label><label>With<select name="kind"><option value="role">A role</option><option value="group">A group</option><option value="person">A person</option></select></label>
+    <label id="shareword">Role<input name="role" required maxlength="80" list="roles" placeholder="finance"><datalist id="roles"></datalist></label><label id="sharewho" hidden><span>Group</span><select name="who"></select></label>
+    <label>Until (empty: no end)<input type="datetime-local" name="ends"></label><button>Share</button></form>
+    <p class="soft">When the time is over, nobody can open the document through this share any more, also not in a mail. A copy somebody saved before that stays with them.</p></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="share"><h2>Who may open what</h2><div id="shares" class="scroll stack"></div></section>
+
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="requests"><div class="head"><h2>Key requests</h2><div class="row"><span id="gatestate"></span><span id="gateonly"></span></div></div>
+    <p class="soft">A person signs for a document with their own keys. When enough witnesses have signed the log that holds the receipt, the gate releases the document's key to them. Your own releases under Release a document are logged, but do not wait.</p><div id="gatelist"></div></section>
 
   <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="web"><p class="soft">LeakTrace reads these public pages on a schedule and compares them with the protected documents. It never signs in, keeps to each site's robots.txt and waits between two requests. Pages built with JavaScript, private groups and anything behind a sign-in cannot be read.</p><div id="webbody"></div></section>
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="web"><h2>Add to the list</h2>
@@ -112,6 +122,12 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
   <section class="card wide" data-view="settings" data-for="admin" data-tab="people"><h2>Add a person</h2>
     <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><label>LeakTrace address<input name="address" placeholder="made from the name"></label><button>Add person</button></form></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="people"><h2>People</h2><div id="people" class="scroll stack"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="groups"><h2>Make a group</h2>
+    <form id="addgroup"><label>Name<input name="group" required maxlength="80" placeholder="Audit 2027"></label><button>Make group</button></form>
+    <p class="soft">Share a document with a group, and everybody in it may open it. A membership can end by itself, for a project or a temporary worker.</p></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="groups"><h2>Add somebody</h2>
+    <form id="addmember"><label>Group<select name="group" required></select></label><label>Person<select name="acc" required></select></label><label>Until (empty: no end)<input type="datetime-local" name="ends"></label><button>Add to group</button></form></section>
+  <section class="wide stacked" id="groups" data-view="settings" data-for="admin" data-tab="groups"></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="devices"><h2>Add a device</h2>
     <form id="adddev"><label>Person<select name="acc" required></select></label><label>Device name<input name="label" required placeholder="laptop, phone"></label><button>Add device</button></form><div id="added"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="devices"><h2>Devices</h2><div id="devices" class="scroll stack"></div></section>
@@ -133,6 +149,12 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <div class="row"><button type="button" id="write">Write a message</button><div class="seg" style="--n:2;--at:0" id="boxes"><button type="button" id="inbox">Inbox</button><button type="button" id="sent">Sent</button></div></div>
     <div id="postbox"><div id="mailbox"></div><div id="letter"></div></div></section>
   <section class="card wide" data-view="files" data-for="person soc"><h2>Files you may open</h2><div id="files"></div></section>
+  <section class="card wide" data-view="requests" data-for="person soc"><h2>Your keys</h2><p id="nokeys" class="bad" hidden>This page needs https, or the server on this computer, before a browser allows keys. Use the leaktrace program instead: leaktrace keys, then leaktrace open --keys.</p><div id="keystate" class="stacked" style="--gap:12px"></div>
+    <form id="makekeys" hidden><label>Passphrase, 12 characters or more<input type="password" name="one" required minlength="12" autocomplete="new-password"></label><label>The same again<input type="password" name="two" required minlength="12" autocomplete="new-password"></label><button>Make my keys</button></form>
+    <form id="restorekeys" hidden><div class="drop full"><span>Your backup file</span><input type="file" name="f" accept=".json" required aria-label="Your backup file"></div><label>Its passphrase<input type="password" name="pass" required autocomplete="current-password"></label><button class="quiet">Load backup</button></form></section>
+  <section class="card wide" data-view="requests" data-for="person soc"><h2>Ask for a document</h2><p class="soft" id="onlyway"></p>
+    <form id="askkey" hidden><label>Document<select name="doc" required></select></label><button>Sign and ask</button></form></section>
+  <section class="card wide" data-view="requests" data-for="person soc"><h2>Your requests</h2><div id="requestlist"></div></section>
   <section class="card" data-view="log evidence" data-for="out declined person soc admin device" data-tab="verify"><h2>Verify a receipt</h2>
     <form id="verify"><div class="drop full"><span>Drop a receipt here (JSON), or choose one</span><input type="file" name="f" accept=".json" required aria-label="Receipt file (JSON)"></div><button>Verify</button></form>
     <ul id="checks" class="checks" hidden></ul></section>
@@ -169,6 +191,9 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
 <script src="/web/icons.js"></script>
 <script src="/web/look.js"></script>
 <script src="/web/forensics.js"></script>
+<script src="/web/pq.min.js"></script>
+<script src="/web/keys.js"></script>
+<script src="/web/keyrequests.js"></script>
 <script>
 "use strict";
 let token = sessionStorage.getItem("lt-token") || "", kind = "", route = {view: "", id: "", q: {}}, quietly = 0;
@@ -182,12 +207,12 @@ const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what ha
   ["crypto", "Cryptographic Inventory", "admin soc", "The algorithms this server is built on, what each protects here, and how long it can be relied on."],
   ["audit", "Audit Workspace", "admin soc", "The log itself: what was recorded, what was checked, and what the check found."],
   ["settings", "System Settings", "admin", "People, devices, the privacy notice and the addresses for internal mail."],
-  ["mail", "Mail", "person soc", "Messages and files between people on this server."], ["files", "Files", "person soc", "Documents your role may open. Every opening leaves a receipt."], ["report", "Report a copy", "person", "Hand in a file you think is a copy of a protected document."],
+  ["mail", "Mail", "person soc", "Messages and files between people on this server."], ["files", "Files", "person soc", "Documents shared with you. Every opening leaves a receipt."], ["requests", "Key requests", "person soc", "Sign for a document with your own keys. The key comes when the witnesses have seen it in the log."], ["report", "Report a copy", "person", "Hand in a file you think is a copy of a protected document."],
   ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
-const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
+const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
   crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
-  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["devices", "Devices"], ["privacy", "Privacy"], ["addresses", "Addresses"]]};
-const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit};
+  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["addresses", "Addresses"]]};
+const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests};
 
 // ---- messages and questions ----
 function say(text, bad) {
@@ -202,11 +227,11 @@ const home = d => d.addEventListener("close", () => { const t = $("toast"); if (
 all("dialog").forEach(home);
 function ask(q) {
   const d = $("ask"), f = $("qform").elements; $("qtitle").textContent = q.title; $("qtext").textContent = q.text || ""; $("qtext").hidden = !q.text;
-  $("qfield").hidden = !q.field; $("qfield").firstChild.textContent = q.field || ""; f.value.value = q.value || ""; f.value.required = !!q.field;
+  $("qfield").hidden = !q.field; $("qfield").firstChild.textContent = q.field || ""; f.value.type = q.type || "text"; f.value.value = q.value || ""; f.value.required = !!q.field && !q.optional;
   $("qtick").hidden = !q.tick; $("qtick").lastChild.textContent = q.tick || ""; f.tick.checked = false; $("qyes").textContent = q.yes; $("qyes").className = q.danger ? "danger" : "";
   return new Promise(done => {
     let got = null; $("qform").onsubmit = e => { e.preventDefault(); got = {value: f.value.value.trim(), tick: f.tick.checked}; d.close(); };
-    $("qno").onclick = () => d.close(); d.onclose = () => done(got); d.showModal(); if (q.field) f.value.select(); else if (q.danger) $("qno").focus();
+    $("qno").onclick = () => d.close(); d.onclose = () => done(got); d.showModal(); if (q.field) f.value.select?.(); else if (q.danger) $("qno").focus();
   });
 }
 /* something shown a single time, such as a token: it stays until the person closes it */
@@ -393,11 +418,11 @@ function showHome() {
   $("steps").replaceChildren(...steps.map(([text, ok, v]) => { const li = el("li"), a = el("a", null, ok ? "done" : ""), d = el("span", null, "dot"); if (ok) { d.append(had && !were.includes(text) ? tick() : icon("check", "i tick")); } a.href = v; a.append(d, el("span", text)); li.append(a); return li; }));
 }
 async function showAdmin() {
-  const [people, docs, end] = await Promise.all([api("/accounts"), api("/documents"), api("/mail-domain"), showPrivacy(), showEvidence()]);
+  const [people, docs, end, groups] = await Promise.all([api("/accounts"), api("/documents"), api("/mail-domain"), api("/groups"), showPrivacy(), showEvidence()]);
   $("domain").elements.domain.value = end.domain;
   const gone = p => p.name === "erased " + p.account_id, r = $("release").elements;
   r.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id)));
-  for (const s of [r.acc, $("adddev").elements.acc]) s.replaceChildren(...people.filter(p => !gone(p)).map(p => new Option(p.name, p.account_id)));
+  for (const s of [r.acc, $("adddev").elements.acc, $("addmember").elements.acc]) s.replaceChildren(...people.filter(p => !gone(p)).map(p => new Option(p.name, p.account_id)));
   table($("people"), ["ID", "Name", "Role", "LeakTrace address", ""], people.map(p => gone(p) ? [p.account_id, "erased", "", "", ""] : [p.account_id, el("strong", p.name), p.role || "none", p.address, row(
     button("Change address", async () => { const a = await ask({title: "New address for " + p.name, field: "Address", value: p.address, yes: "Change address"}); if (a) { await api("/accounts/" + p.account_id + "/address", {address: a.value}); await showAdmin(); await showLog(); say("Address changed."); } }),
     button("New token", async () => { const t = await api("/accounts/" + p.account_id + "/token", {}); once("Token for " + p.name, "It is shown only once and works like a password. Give it to this person only.", t.token); }),
@@ -407,8 +432,33 @@ async function showAdmin() {
       const got = await api("/accounts/" + p.account_id + "/erase", {now: a.tick}); await showAdmin(); await showLog();
       say("Erased " + got.erased + " records. " + got.left_until_their_keeping_time + " stay until their keeping time ends.");
     }, null, "quiet danger"))]), "Nobody yet. Add a person above.", "people");
-  Object.assign(facts, {people: people.filter(p => !gone(p)).length, docs: docs.length, names: docs.map(d => d.doc_id)}); showHome();
+  Object.assign(facts, {people: people.filter(p => !gone(p)).length, docs: docs.length, names: docs.map(d => d.doc_id)}); showHome(); showSharing(people.filter(p => !gone(p)), docs, groups);
 }
+/* times are typed and shown in the person's own time zone, and sent as seconds */
+const seconds = v => v ? Math.floor(new Date(v).getTime() / 1000) : null, typed = t => { if (t == null) return ""; const d = new Date(t * 1000); return new Date(t * 1000 - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const newEnd = async (title, ends) => ask({title, text: "Leave it empty for no end.", field: "Until", type: "datetime-local", optional: true, value: typed(ends), yes: "Save"});
+const ending = x => x.ended ? pill("Ended " + brief(x.ends), "", "historical") : x.ends == null ? "no end" : pill("Until " + brief(x.ends), "wait");
+let sharers = {};
+function showSharing(people, docs, groups) {
+  const s = $("share").elements, keep = s.doc.value, done = async text => { await showAdmin(); await showLog(); say(text); };
+  s.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id))); if (keep) s.doc.value = keep;
+  $("roles").replaceChildren(...[...new Set([...people.map(p => p.role), ...docs.flatMap(d => d.shared.filter(x => x.kind === "role").map(x => x.who))])].filter(Boolean).sort().map(x => new Option(x)));
+  sharers = {group: groups.map(g => new Option(g.name, g.group_id)), person: people.map(p => new Option(p.name, p.account_id))}; whom();
+  table($("shares"), ["Document", "Shared with", "Until", ""], docs.flatMap(d => d.shared.map(x => { const w = el("span", null, "row"), at = "/documents/" + encodeURIComponent(d.doc_id) + "/access"; w.append(icon({role: "layers", group: "people", person: "recipient"}[x.kind]), el("span", WITH[x.kind], "soft"), el("strong", x.name)); return [about("doc:" + d.doc_id, d.doc_id, "plain mono"), w, ending(x), row(
+    button("Change end", async () => { const a = await newEnd(d.doc_id + " for " + x.name, x.ends); if (a) { await api(at, {kind: x.kind, who: x.who, ends: seconds(a.value)}); await done("End changed."); } }),
+    button("Stop sharing", async () => { await api(at + "/remove", {kind: x.kind, who: x.who}); await done("No longer shared with " + x.name + "."); }, null, "quiet danger"))]; })), "No document is shared yet.", "people");
+  const m = $("addmember").elements.group, was = m.value; m.replaceChildren(...groups.map(g => new Option(g.name, g.group_id))); if (was) m.value = was;
+  $("groups").replaceChildren(...groups.map(g => {
+    const c = el("section", null, "card"), h = el("div", null, "head"), t = el("div", null, "scroll stack"), at = "/groups/" + g.group_id;
+    h.append(el("h2", g.name), button("Delete group", async () => { if (await ask({title: "Delete " + g.name + "?", text: "Its members can no longer open " + (g.documents.length ? g.documents.join(", ") : "what is shared with it") + " through this group.", yes: "Delete group", danger: true})) { await api(at + "/delete", {}); await done("Group deleted."); } }, null, "quiet danger"));
+    table(t, ["Name", "Member", ""], g.members.map(x => [el("strong", x.name), ending(x), row(
+      button("Change end", async () => { const a = await newEnd(x.name + " in " + g.name, x.ends); if (a) { await api(at + "/members", {account_id: x.account_id, ends: seconds(a.value)}); await done("End changed."); } }),
+      button("Take out", async () => { await api(at + "/members/remove", {account_id: x.account_id}); await done(x.name + " is no longer in " + g.name + "."); }, null, "quiet danger"))]), "Nobody is in this group yet.", "people");
+    c.append(h, el("p", g.documents.length ? "May open " + g.documents.join(", ") : "Nothing is shared with this group yet.", "soft"), t); return c;
+  }));
+}
+function whom() { const s = $("share").elements, k = s.kind.value, word_ = k !== "role"; $("shareword").hidden = word_; s.role.required = !word_; $("sharewho").hidden = !word_; s.who.required = word_; $("sharewho").firstChild.textContent = WITH[k]; s.who.replaceChildren(...(sharers[k] || [])); }
+$("share").elements.kind.onchange = whom;
 /* the receipt comes out of its slot and is stamped */
 function receipt(box, r, extra) {
   const s = el("div", null, "slip"), dl = el("dl"), stamp = shape("svg", {viewBox: "0 0 64 64", class: "stamp", "aria-hidden": "true"}), c = shape("circle", {cx: 32, cy: 32, r: 29}), i = shape("circle", {cx: 32, cy: 32, r: 23, "stroke-dasharray": "2.500 3.500"}), p = shape("path", {d: "M21 33l8 8 15-17", "stroke-width": 3.500, "stroke-linecap": "round", "stroke-linejoin": "round"});
@@ -420,11 +470,11 @@ function receipt(box, r, extra) {
 
 // ---- person ----
 async function showFiles() {
-  const files = await api("/files"), box = el("div", null, "tiles");
-  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); t.append(icon("files"), h, button("Open", async () => {
+  const [files, gate] = await Promise.all([api("/files"), api("/key-requests")]), box = el("div", null, "tiles");
+  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); if (f.ends != null) h.append(ending(f)); t.append(icon("files"), h); if (!f.ended) t.append(gate.only_way ? button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock") : button("Open", async () => {
     const g = await api("/files/" + encodeURIComponent(f.doc_id)); unpack(g); await showLog(); say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
   }, "save")); return t; }));
-  $("files").replaceChildren(files.length ? box : nothing("No files are shared with your role.", "files"));
+  $("files").replaceChildren(files.length ? box : nothing("No files are shared with you.", "files"));
 }
 const names = ps => ps.map(p => p.address ? p.name + " <" + p.address + ">" : p.name).join(", ");
 const bytes = n => n < 1024 ? n + " bytes" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
@@ -507,7 +557,7 @@ async function refresh() {
   if (!inside) { enter([...all("#door .in>*,#door form>*")], 8, 40); move("#door .pic", {opacity: {from: 0}, duration: 700, ease: soft}); }
   all(inside ? "#rail .mark circle" : "#door .mark circle").forEach(c => draw([c], {duration: 640, delay: 80})); mark();
 }
-const forget = () => { token = kind = ""; sessionStorage.removeItem("lt-token"); history.replaceState(null, "", location.pathname); };
+const forget = () => { lockKeys(); token = kind = ""; sessionStorage.removeItem("lt-token"); history.replaceState(null, "", location.pathname); };
 async function signIn(t) {
   token = t;
   try { kind = (await api("/whoami")).kind; sessionStorage.setItem("lt-token", t); }
@@ -580,6 +630,24 @@ on("addweb", async (f, form) => {
 $("addweb").elements.kind.onchange = () => { const f = $("addweb").elements, k = f.kind.value, s = k === "search"; $("webaddress").firstChild.textContent = s ? "Words to search for" : "Address"; f.address.placeholder = {site: "https://forum.example", page: "https://files.example/report.pdf", search: "\"Project Falcon\" budget"}[k]; f.address.type = s ? "text" : "url"; $("webpages").hidden = k === "page"; f.terms.required = !s; $("webterms").hidden = s; $("websearch").hidden = !s; };
 on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
 on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
+on("share", async f => { await api("/documents/" + encodeURIComponent(f.doc.value) + "/access", {kind: f.kind.value, who: f.kind.value === "role" ? f.role.value.trim() : f.who.value, ends: seconds(f.ends.value)}); f.role.value = f.ends.value = ""; await showAdmin(); await showLog(); say("Shared."); });
+on("makekeys", async (f, form) => {
+  if (f.one.value !== f.two.value) throw new Error("the two passphrases are different"); const keys = await Keys.make(), id = Keys.hex(keys.id); keep(id, await Keys.lock(keys, f.one.value));
+  try { const got = await api("/me/keys", Keys.enrolment(keys)); if (got.key_id !== id) throw new Error("the server enrolled a different key"); } catch (e) { keep(id); throw e; }
+  unlocked = keys; form.reset(); await openRequests(); await showLog(); say("Your keys are ready. Save a backup now: nobody else can restore them.");
+});
+on("restorekeys", async (f, form) => {
+  let blob; try { blob = JSON.parse(await f.f.files[0].text()); } catch { throw new Error("this is not a backup of LeakTrace keys"); } const keys = await Keys.unlock(blob, f.pass.value), id = Keys.hex(keys.id);
+  if (!enrolled.some(k => k.key_id === id)) throw new Error("these keys are not enrolled for you"); keep(id, blob); unlocked = keys; form.reset(); await openRequests(); say("Your keys are in this browser again.");
+});
+on("askkey", async f => {
+  const keys = await myKeys(); if (!keys) return; const d = (await api("/trust")).distributor, asked = {doc: f.doc.value, session: Keys.hex(Keys.random(16)), at: Math.floor(Date.now() / 1000)};
+  asked.ack = Keys.acknowledge(keys, asked.doc, asked.session, asked.at, await Keys.keyId(d.alg, Keys.unhex(d.public_key)));
+  const got = await api("/key-requests", {doc_id: asked.doc, session_id: asked.session, issued_at: asked.at, ack: asked.ack});
+  if (!await Keys.genuine(got.receipt, asked, d)) throw new Error("the server's receipt is not for what you signed"); await openRequests(); await showLog(); say("Signed. Your receipt is entry " + got.request + " in the log.");
+});
+on("addgroup", async (f, form) => { await api("/groups", {name: f.group.value}); form.reset(); await showAdmin(); await showLog(); say("Group made. Add people to it below."); });
+on("addmember", async f => { const who = f.acc.selectedOptions[0].text; await api("/groups/" + f.group.value + "/members", {account_id: +f.acc.value, ends: seconds(f.ends.value)}); f.ends.value = ""; await showAdmin(); await showLog(); say(who + " is in the group."); });
 on("report", async (f, form) => {
   const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
   form.reset(); await showLog(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");

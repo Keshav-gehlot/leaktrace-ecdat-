@@ -5,16 +5,19 @@
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const when = t => new Date(t * 1000).toLocaleString();
+const brief = t => new Date(t * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
 const stamp = t => { const e = el("time", when(t)); e.dateTime = new Date(t * 1000).toISOString(); return e; };
-const WORDS = {"account.created": "Person added", "account.address": "Address changed", "account.role": "Role changed", "keys.enrolled": "Signing keys added", "user.token_issued": "Sign-in token made", "user.password_set": "Password set", "user.tokens_revoked": "Signed out",
-  "document.registered": "Document added", "document.roles": "Roles of a document changed", "document.released": "Document handed over", "device.enrolled": "Device added", "device.revoked": "Device removed", "access.denied": "Access refused",
+const WORDS = {"account.created": "Person added", "account.address": "Address changed", "account.role": "Role changed", "keys.enrolled": "Signing keys added", "key.released": "Document key released", "key.refused": "Document key refused", "key.policy": "Way of giving documents out changed", "user.token_issued": "Sign-in token made", "user.password_set": "Password set", "user.tokens_revoked": "Signed out",
+  "document.registered": "Document added", "document.roles": "Roles of a document changed", "document.shared": "Document shared", "document.unshared": "Sharing stopped", "group.created": "Group made", "group.deleted": "Group deleted", "group.member": "Added to a group", "group.member_left": "Taken out of a group", "document.released": "Document handed over", "device.enrolled": "Device added", "device.revoked": "Device removed", "access.denied": "Access refused",
   "finding.device": "Copy found on a device", "finding.public": "Copy found on a public page", "finding.reported": "Copy handed in", "finding.identified": "Test mark read", "report.received": "Handed in a copy",
   "web.added": "Public web: added to the list", "web.removed": "Public web: taken off the list", "web.gone": "Copy no longer on a public page", "web.copy_opened": "Kept copy of a public page opened",
   "mail.sent": "Mail sent", "mail.received": "Mail received", "mail.file_saved": "File saved from mail", "mail.blocked": "Mail stopped", "mail.domain": "Mail addresses changed", "evidence.renewed": "Evidence renewed", "evidence.policy": "Algorithm dates set",
   "privacy.policy": "Privacy notice set", "notice.answered": "Answer to the privacy notice", "privacy.request": "Privacy request", "privacy.reply": "Answer to a privacy request", "privacy.erased": "Personal data erased", "witness.added": "Witness added",
   "soc.viewed": "Looked at by the security team", "soc.case": "Case note", "audit.checked": "Whole log checked", "log.head": "Log head signed"};
+/* with whom a document is shared, and until when (sharing.py) */
+const WITH = {role: "Role", group: "Group", person: "Person"}, until = t => t == null ? "no end" : "until " + brief(t);
 const word = k => { const w = WORDS[k] || String(k || "entry").replace(/[._]/g, " "); return w[0].toUpperCase() + w.slice(1); };
-const group = k => k === "document.released" ? "out" : /^finding\.|^mail\.blocked/.test(k || "") ? "find" : "rest";
+const group = k => k === "document.released" || k === "key.released" ? "out" : /^finding\.|^mail\.blocked/.test(k || "") ? "find" : "rest";
 /* the only four states a record can have, each the result of a check (workspaces.py) */
 const STATES = {verified: ["Verified", "good"], pending: ["Pending", "wait"], failed: ["Failed", "wrong"], historical: ["Historical", ""]};
 

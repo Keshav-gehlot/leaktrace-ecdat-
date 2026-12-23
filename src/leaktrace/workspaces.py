@@ -25,7 +25,7 @@ from pathlib import Path
 
 from ecdat.nist import SOURCE, URL, transition, words
 
-from . import evidence, pins
+from . import evidence, pins, sharing
 from .inventory import depends_on
 from .merkle import MerkleLog, verify_consistency, verify_inclusion
 from .receipts import key_id, verify_acknowledged, verify_signature
@@ -34,10 +34,12 @@ from .witness import verify_tree_head, verify_witnessed
 NEWEST = 2000            # records per answer; older ones are asked for with `before`
 HEADS = 60
 
-CATEGORY = {"document.registered": "registration", "document.roles": "registration", "document.released": "release",
+CATEGORY = {"document.registered": "registration", "document.roles": "sharing", "document.shared": "sharing",
+            "document.unshared": "sharing", "group.created": "sharing", "group.deleted": "sharing", "group.member": "sharing", "group.member_left": "sharing",
+            "document.released": "release",
             "finding.device": "attribution", "finding.public": "attribution", "finding.reported": "attribution", "finding.identified": "attribution",
             "report.received": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
-            "keys.enrolled": "keys", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
+            "keys.enrolled": "keys", "key.released": "release", "key.refused": "access", "key.policy": "protection", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
             "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
             "web.copy_opened": "access", "soc.viewed": "access", "soc.case": "investigation"}
 
@@ -233,13 +235,11 @@ def documents(central) -> list[dict]:
     for doc, kind, n in central.db.q("SELECT doc_id, kind, COUNT(*) FROM events WHERE doc_id IS NOT NULL GROUP BY doc_id, kind"):
         count.setdefault(doc, {})[kind] = n
     first = dict(central.db.q("SELECT doc_id, idx FROM events WHERE kind='document.registered' AND doc_id IS NOT NULL"))
-    kept, roles = {d for (d,) in central.db.q("SELECT doc_id FROM files")}, {}
-    for d, r in central.db.q("SELECT doc_id, role FROM document_roles ORDER BY role"):
-        roles.setdefault(d, []).append(r)
+    kept, shared = {d for (d,) in central.db.q("SELECT doc_id FROM files")}, sharing.shares(central)
     out = []
     for doc, title, prints, at in central.db.q("SELECT doc_id, title, prints, registered_at FROM documents ORDER BY registered_at DESC, doc_id"):
         n, marks = count.get(doc, {}), json.loads(prints)
-        out.append({"doc_id": doc, "title": title, "at": at, "roles": roles.get(doc, []), "record": first.get(doc), "stored": doc in kept, "marks": len(marks),
+        out.append({"doc_id": doc, "title": title, "at": at, "shared": shared.get(doc, []), "record": first.get(doc), "stored": doc in kept, "marks": len(marks),
                     "fingerprint": hashlib.sha384(prints.encode()).hexdigest() if marks else "", "releases": n.get("document.released", 0),
                     "findings": sum(v for a, v in n.items() if a.startswith("finding.") and a != "finding.identified")})
     return out
@@ -273,7 +273,7 @@ def graph(central, k: int, doc: str = "", person: int = 0, newest: int = 300) ->
 
     def document(d: str) -> str:
         info = docs[d]
-        i = node(f"doc:{d}", "document", d, title=info["title"], record=info["record"], roles=info["roles"], releases=info["releases"], findings=info["findings"])
+        i = node(f"doc:{d}", "document", d, title=info["title"], record=info["record"], releases=info["releases"], findings=info["findings"])
         if info["marks"] and f"print:{d}" not in nodes:
             f = node(f"print:{d}", "fingerprint", info["fingerprint"][:10], hash=info["fingerprint"], marks=info["marks"], doc_id=d)
             edge(i, f, "has the fingerprint", "structural", "Made from the document's text when it was registered.", info["record"])

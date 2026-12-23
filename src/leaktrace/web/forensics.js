@@ -24,10 +24,10 @@ const iso = t => { const d = new Date(t * 1000); return d.getFullYear() + "-" + 
 const many = (n, one, more = one + "s") => n.toLocaleString() + " " + (n === 1 ? one : more);
 
 // ---- what a record says, in words ----
-const CATEGORIES = {registration: "Registration", release: "Release", attribution: "Attribution", verification: "Verification", protection: "Protection and renewal", keys: "Keys", access: "Access", investigation: "Investigation", mail: "Mail", privacy: "Privacy", administration: "Administration"};
-const CATICON = {registration: "document", release: "copyof", attribution: "finding", verification: "verification", protection: "renew", keys: "crypto", access: "eye", investigation: "investigations", mail: "mail", privacy: "privacy", administration: "settings"};
+const CATEGORIES = {registration: "Registration", sharing: "Sharing", release: "Release", attribution: "Attribution", verification: "Verification", protection: "Protection and renewal", keys: "Keys", access: "Access", investigation: "Investigation", mail: "Mail", privacy: "Privacy", administration: "Administration"};
+const CATICON = {registration: "document", sharing: "people", release: "copyof", attribution: "finding", verification: "verification", protection: "renew", keys: "crypto", access: "eye", investigation: "investigations", mail: "mail", privacy: "privacy", administration: "settings"};
 const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened"]);
-const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head", "web.gone"]);
+const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head", "web.gone", "key.released", "key.refused"]);
 /* who did it. The account of a record is often the person it is about, not the one who acted */
 function actor(e) {
   if (e.state === "historical") return "erased";
@@ -43,12 +43,19 @@ function says(e) {
   switch (e.kind) {
     case "log.head": return "over " + many(e.id, "entry", "entries") + (e.witnesses.length ? ", signed by " + e.witnesses.join(", ") : ", no witness yet");
     case "document.registered": return [d.title, d.fingerprinted === false ? "no fingerprint: too little text" : "fingerprint made"].filter(Boolean).join(", ");
+    case "document.roles": return (d.roles || []).join(", ") || "nobody";
+    case "document.shared": case "document.unshared": return (WITH[d.kind] || "").toLowerCase() + " " + (d.kind === "person" ? e.name || d.who : d.name || d.who) + (e.kind === "document.shared" ? ", " + until(d.ends) : "");
+    case "group.created": case "group.deleted": case "group.member_left": return d.name || "";
+    case "group.member": return [d.name, until(d.ends)].filter(Boolean).join(", ");
     case "document.released": return "to " + (e.name || "a person") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
     case "web.added": case "web.removed": return [{site: "whole site", page: "one page", search: "web search"}[d.watch], d.address].filter(Boolean).join(", ");
     case "web.gone": return d.source || "";
     case "web.copy_opened": return "finding " + d.finding;
     case "finding.identified": return "test only, never evidence";
+    case "key.released": return "for entry " + d.request + ", after " + many(d.witnesses, "witness", "witnesses") + " signed" + (d.time > 1 ? ", collected for the " + d.time + (d.time === 2 ? "nd" : "rd") + " time" : "");
+    case "key.refused": return "for entry " + d.request + ": " + d.why;
+    case "key.policy": return d.only_way ? "only after the witnesses signed" : "also without waiting";
     case "evidence.renewed": return many((d.entries || []).length, "receipt") + " signed again with " + (d.alg || "").toUpperCase();
     case "audit.checked": return d.ok ? "everything fits" : "problems found";
     case "witness.added": return d.label || "";
@@ -57,7 +64,7 @@ function says(e) {
     case "soc.viewed": return [d.what, d.target].filter(x => x != null && x !== "").join(" ");
     case "soc.case": return [d.status, d.note].filter(Boolean).join(": ");
     case "notice.answered": return d.answer || "";
-    case "access.denied": return d.why || d.reason || "";
+    case "access.denied": return {ended: "the access had ended", "not shared": "not shared with them"}[d.why] || d.why || "";
     default: return "";
   }
 }
@@ -364,15 +371,17 @@ function showOutside(dl, outside) {
 // ---- evidence register ----
 async function openEvidence() {
   if (route.q.tab === "web") return openWeb();
+  if (route.q.tab === "requests") return openGateDesk();
   if ((route.q.tab || "register") !== "register") return;
   await fill($("ebody"), async () => {
     const docs = await fetched("documents", "documents"), paint = () => {
-      const q = (route.q.q || "").toLowerCase(), hit = docs.filter(d => (!q || (d.doc_id + " " + d.title + " " + d.fingerprint + " " + d.roles.join(" ")).toLowerCase().includes(q)) && (!route.q.found || (route.q.found === "yes") === d.findings > 0)), t = el("div", null, "scroll stack"); t.id = "regtable";
+      const q = (route.q.q || "").toLowerCase(), hit = docs.filter(d => (!q || (d.doc_id + " " + d.title + " " + d.fingerprint + " " + d.shared.map(s => s.name).join(" ")).toLowerCase().includes(q)) && (!route.q.found || (route.q.found === "yes") === d.findings > 0)), t = el("div", null, "scroll stack"); t.id = "regtable";
       table(t, ["Document", "Title", "Fingerprint", "Lifecycle", "Copies", "Findings", "Registered"], hit.map(d => [about("doc:" + d.doc_id, d.doc_id, "plain mono"), d.title, d.marks ? short(d.fingerprint) : pill("None: too little text", "wait"), stages(d), d.releases, d.findings ? pill(String(d.findings), "lead", "finding") : "0", stamp(d.at)]), docs.length ? "No document fits these filters." : "No document is registered yet.", "document");
       found($("efilters"), many(hit.length, "document")); $("ebody").replaceChildren(t);
     }; filters($("efilters"), [["q", "Search", "search"], ["found", "With findings", [["yes", "Yes"], ["no", "No"]]]], paint); paint();
   });
 }
+function sharedWith(all_) { if (!all_.length) return "nobody"; const box = el("div", null, "lines"); box.append(...all_.map(s => { const r = el("span", null, "row"); r.append(el("span", WITH[s.kind] + " " + s.name), s.ended ? pill("Ended " + brief(s.ends), "", "historical") : el("span", until(s.ends), "soft")); return r; })); return box; }
 function stages(d) { const ol = el("ol", null, "stages"), s = (text, did, cls = "") => { const li = el("li", null, (did ? "did " : "") + cls); li.append(icon(did ? "check" : "alone"), text); return li; }; ol.append(s("Registered", true), s("Fingerprinted", d.marks > 0), s("Released", d.releases > 0), ...(d.findings ? [s("Found again", true, "lead")] : [])); return ol; }
 
 // ---- overview ----
@@ -418,7 +427,7 @@ async function details(ref, focus) {
       const h = (await theRecords()).heads.find(h => h.id === +id) || (await fetched("audit", "audit")).heads.find(h => h.id === +id); if (!h) throw new Error("this head is not among the newest ones"); const dl = el("dl"); list(dl, [["Signed", stamp(h.at)], ["Covers", "entries 0 to " + (h.id - 1)], ["Root", el("code", h.root)], ["Algorithm", about("alg:" + h.algorithm.toUpperCase(), h.algorithm.toUpperCase(), "plain mono")], ["Signed with", about("key:" + h.key_id, h.key_id.slice(0, 16) + "…", "plain mono")], ["Witnesses", h.witnesses.join(", ") || "none"]]);
       show("Verification", "Log head over " + many(h.id, "entry", "entries"), statePill(h.state), [el("p", h.why, "soft"), part("Head", dl), part("Checks made just now", checks([{check: "The server's signature verifies", ok: h.signed}, {check: "This log still gives the root that was signed", ok: h.fits}, {check: "Enough witnesses signed it", ok: h.state === "verified"}])), ways([link("audit", ref, {tab: "chain"}), "Signed heads"], [link("timeline", ref), "Timeline"])]);
     } else if (type === "doc") {
-      const [docs, r] = await Promise.all([fetched("documents", "documents"), theRecords()]), d = docs.find(d => d.doc_id === id); if (!d) throw new Error("no document with this ID"); const dl = el("dl"), es = r.records.filter(e => e.doc_id === id), finds = es.filter(e => /^finding\.(device|public|reported)$/.test(e.kind)); list(dl, [["ID", el("code", d.doc_id)], ["Registered", stamp(d.at)], ["May be opened by", d.roles.join(", ") || "nobody"], ["Stored", d.stored ? sealed() : "not on this server"], ["Copies", d.releases], ["Findings", d.findings]]);
+      const [docs, r] = await Promise.all([fetched("documents", "documents"), theRecords()]), d = docs.find(d => d.doc_id === id); if (!d) throw new Error("no document with this ID"); const dl = el("dl"), es = r.records.filter(e => e.doc_id === id), finds = es.filter(e => /^finding\.(device|public|reported)$/.test(e.kind)); list(dl, [["ID", el("code", d.doc_id)], ["Registered", stamp(d.at)], ["May be opened by", sharedWith(d.shared)], ["Stored", d.stored ? sealed() : "not on this server"], ["Copies", d.releases], ["Findings", d.findings]]);
       const fp = el("dl"); list(fp, d.marks ? [["Hash of it", el("code", d.fingerprint)], ["Marks", d.marks.toLocaleString() + " parts of the text"]] : [["State", "none: the file has too little text, so copies cannot be recognised"]]);
       const compare = finds.slice(-8).reverse().map(e => { const s = el("div", null, "share"), i = el("i"); i.style.setProperty("--v", e.detail.containment); s.append(i, el("span", Math.round(e.detail.containment * 100) + "%", "num")); const w = el("div"); w.append(about("entry:" + e.id, word(e.kind)), " ", el("time", when(e.at), "mute"), s); return w; });
       show("Document", d.title, stages(d), [part("Identity", dl), part("Fingerprint", fp), compare.length ? part("Copies found again, compared with the fingerprint", ...compare) : null, part("Watermark", el("p", "This version puts no watermark into released files. A test-only mark in plain text files exists for trying the flow and is never evidence.", "soft")), es.length ? part("On record", near(es.slice(-12).reverse())) : null, ways([link("timeline", ref, {doc: id}), "Timeline"], [link("graph", ref, {doc: id}), "Graph"], [link("audit", ref, {doc: id}), "Audit"])]);

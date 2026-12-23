@@ -26,13 +26,13 @@ the receipt body, so the key never travels in the clear and a wrap cannot be rep
 another receipt. It always needs check 6, and it wraps only to the ML-KEM key the recipient
 named in the acknowledgement: whoever relays the request cannot swap in a key of their own.
 
-Not here yet (AUTOPILOT queue): replay limits per session, and persistence of what was released.
+How often one release may be collected, and the record of it, is kept by the server (keyrequests.py).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Mapping, Sequence
+from typing import Iterator, Mapping, Sequence
 
 from .merkle import DEFAULT_HASHER, verify_inclusion
 from .pqcore import DEFAULT_KEM, WrappedKey, wrap
@@ -74,23 +74,27 @@ class KeyReleaseGate:
     hasher: object = DEFAULT_HASHER
     recipient_keys: Mapping[bytes, tuple[str, bytes]] | None = None   # enrolled: key ID -> (alg, public key)
 
+    def steps(self, req: ReleaseRequest) -> Iterator[tuple[str, bool]]:
+        """Each check in turn with its result, up to and including the first that fails."""
+        r, sth = req.receipt, req.sth
+        for reason, test in zip(REASONS, (
+                lambda: verify_signature(r, self.distributor_public_key),
+                lambda: r.document_id in self.document_keys,
+                lambda: verify_witnessed(sth, self.log_public_key, req.cosignatures, self.witness_keys, self.k),
+                lambda: 0 <= r.log_index < sth.tree_size,
+                lambda: verify_inclusion(self.hasher(b"\x00" + r.entry()), r.log_index, sth.tree_size, list(req.inclusion_proof),
+                                         sth.root, self.hasher),
+                lambda: self.recipient_keys is None or verify_acknowledged(r, self.recipient_keys))):
+            ok = bool(test())
+            yield reason, ok
+            if not ok:
+                return
+
     def check(self, req: ReleaseRequest) -> None:
         """Raises GateRefused with the first failed check; returns None if all pass."""
-        r, sth = req.receipt, req.sth
-        if not verify_signature(r, self.distributor_public_key):
-            raise GateRefused(REASONS[0])
-        if r.document_id not in self.document_keys:
-            raise GateRefused(REASONS[1])
-        if not verify_witnessed(sth, self.log_public_key, req.cosignatures, self.witness_keys, self.k):
-            raise GateRefused(REASONS[2])
-        if not 0 <= r.log_index < sth.tree_size:
-            raise GateRefused(REASONS[3])
-        leaf = self.hasher(b"\x00" + r.entry())
-        if not verify_inclusion(leaf, r.log_index, sth.tree_size, list(req.inclusion_proof),
-                                sth.root, self.hasher):
-            raise GateRefused(REASONS[4])
-        if self.recipient_keys is not None and not verify_acknowledged(r, self.recipient_keys):
-            raise GateRefused(REASONS[5])
+        for reason, ok in self.steps(req):
+            if not ok:
+                raise GateRefused(reason)
 
     def release(self, req: ReleaseRequest) -> bytes:
         """The document key, only if ``check`` passes."""

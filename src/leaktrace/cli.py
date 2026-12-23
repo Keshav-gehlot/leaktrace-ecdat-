@@ -207,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keys", default="leaktrace-witness")
     p.add_argument("--name", default="w1")
     p.add_argument("--register", action="store_true", help="register this witness first (admin token)")
+    p.add_argument("--every", type=int, default=0, metavar="SECONDS", help="keep running and sign whenever the log has grown")
     p = sub.add_parser("protect-keys", help="encrypt the key files in a folder (LEAKTRACE_KEY_PASSPHRASE)")
     p.add_argument("--keys", required=True)
     p = sub.add_parser("request", help="fetch the key-release gate inputs for one release")
@@ -276,6 +277,49 @@ def _my_keys(folder: Path, make: bool = False):
 def _open_plain(a) -> tuple[dict, bytes]:
     got = _http(a.server, _token("LEAKTRACE_TOKEN"), "GET", f"/files/{a.doc}")
     return got, base64.b64decode(got["content_b64"])
+
+
+def _cosign(a) -> int:
+    from .pqcore import MLDSASigner
+    from .witness_state import open_witness
+    signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
+    admin = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
+    http = lambda m, p, b: _http(a.server, admin, m, p, b)
+    if a.register:
+        http("POST", "/witnesses", {"alg": signer.alg, "public_key": signer.public_key().hex(), "label": a.name})
+    w = open_witness(Path(a.keys), a.name, signer, http("GET", "/log/key", None))
+    try:
+        print(json.dumps(cosign_remote(a.server, w, http)), flush=True)
+    finally:
+        if w.evidence:
+            print(f"WARNING: this log has shown two histories; both signed heads are kept in "
+                  f"{Path(a.keys) / (a.name + '.state.json')}", file=sys.stderr)
+    return 0
+
+
+def _keep_signing(a, wait=time.sleep) -> int:
+    """A witness that looks again every few seconds, so that key requests do not wait for somebody to sign by hand.
+    A log that shrank or shows two histories ends it: that needs a person."""
+    from .witness import WitnessError
+    every, seen = max(5, a.every), None
+    print(f"witness {a.name} looks every {every} seconds and signs when the log has grown; Ctrl+C ends it", flush=True)
+    while True:
+        try:
+            size = _http(a.server, "", "GET", "/log")["size"]
+            if size != seen:
+                _cosign(a)
+                a.register, seen = False, size
+        except WitnessError as e:
+            print(f"REFUSED: {e}. This witness signs nothing more until somebody has looked into it.", file=sys.stderr)
+            return 1
+        except OSError as e:        # the server is away or busy: look again later. A refusal (wrong token) will not get better
+            if isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429:
+                raise
+            print(f"not signed: {e}", file=sys.stderr, flush=True)
+        try:
+            wait(every)
+        except KeyboardInterrupt:
+            return 0
 
 
 def _open_signed(a) -> tuple[dict, bytes]:
@@ -349,20 +393,7 @@ def _run(a) -> int:
             _write(a.out, got["receipt"])
         print(json.dumps({"log_index": got["log_index"]}))
     elif a.cmd == "cosign":
-        from .pqcore import MLDSASigner
-        from .witness_state import open_witness
-        signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
-        admin = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
-        http = lambda m, p, b: _http(a.server, admin, m, p, b)
-        if a.register:
-            http("POST", "/witnesses", {"alg": signer.alg, "public_key": signer.public_key().hex(), "label": a.name})
-        w = open_witness(Path(a.keys), a.name, signer, http("GET", "/log/key", None))
-        try:
-            print(json.dumps(cosign_remote(a.server, w, http)))
-        finally:
-            if w.evidence:
-                print(f"WARNING: this log has shown two histories; both signed heads are kept in "
-                      f"{Path(a.keys) / (a.name + '.state.json')}", file=sys.stderr)
+        return _keep_signing(a) if a.every else _cosign(a)
     elif a.cmd == "protect-keys":
         from .keystore import protect
         done = protect(Path(a.keys))

@@ -84,6 +84,8 @@ dialog.side{margin:auto 0 0;width:100%;max-width:none;height:auto;max-height:86d
 @media (prefers-reduced-motion:reduce){*,::before,::after,::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 @media (forced-colors:active){.card,button,.tag{border:1px solid}}
 /* two or three short lines in one cell */
-.lines{display:grid;gap:4px;justify-items:start;overflow-wrap:anywhere}.lines summary{cursor:pointer;color:var(--accent)}.lines ul{margin:6px 0 0;padding-left:18px}
+.ask{padding:18px 0;border-top:1px solid var(--line)}.ask:first-child{border:0;padding-top:4px}.ask h3{margin:0}.gate{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}
+.gate li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center}.gate li.notreached{color:var(--mute)}.gate .good{color:var(--accent)}.gate .wait{color:var(--warn)}.gate .wrong{color:var(--bad)}
+.stacked{display:grid;gap:var(--gap,20px)}.lines{display:grid;gap:4px;justify-items:start;overflow-wrap:anywhere}.lines summary{cursor:pointer;color:var(--accent)}.lines ul{margin:6px 0 0;padding-left:18px}
 /* an address or a hash is shown character by character, never with joined signs */
 code,.mono,.code,kbd{font-variant-ligatures:none}td a.mono{word-break:break-all}
