@@ -65,6 +65,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   every refusal is logged on the person's timeline):
     GET  /files                 files this person's role may open
     GET  /files/<doc_id>        -> {"filename", "content_b64", "receipt"}; 403 if the role may not
+    GET  /files/<doc_id>/view?page=<n>&session=<id>   one page as a picture with the person's name on it (viewer.py)
     POST /me/keys               {"alg", "public_key", "kem_alg", "kem_key", "signature"}  enrol one's own public keys
     POST /files/<doc_id>        {"session_id", "issued_at", "ack"}  the same open, signed by the person too; the copy
                                 comes back encrypted to their own delivery key (`leaktrace open --keys`)
@@ -147,7 +148,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, sharing, testmark, update, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -160,6 +161,7 @@ from .receipts import (KEY_ID_LEN, VERIFIERS, Acknowledgement, Receipt, ReceiptE
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
 TAG = b"leaktrace/central/event/v2"
+VIEW_SECONDS = 12 * 3600      # after that, looking at a document again leaves a new receipt
 MAX_SKEW = 300   # seconds a person's clock may differ when they sign for a release
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
@@ -194,7 +196,7 @@ CREATE TABLE IF NOT EXISTS user_tokens(id {pk}, account_id INTEGER NOT NULL REFE
 CREATE TABLE IF NOT EXISTS document_roles(doc_id TEXT NOT NULL REFERENCES documents(doc_id), role TEXT NOT NULL,
   PRIMARY KEY (doc_id, role));
 CREATE TABLE IF NOT EXISTS shares(doc_id TEXT NOT NULL REFERENCES documents(doc_id), kind TEXT NOT NULL, who TEXT NOT NULL, ends BIGINT,
-  PRIMARY KEY (doc_id, kind, who));
+  look_only INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (doc_id, kind, who));
 CREATE TABLE IF NOT EXISTS key_requests(idx BIGINT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), doc_id TEXT NOT NULL,
   asked_at BIGINT NOT NULL, times INTEGER NOT NULL DEFAULT 0, last_at BIGINT);
 CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
@@ -412,6 +414,7 @@ class Central:
         self.pins: dict[str, list] = {}         # store: the pins it held when last asked
         self.pin_trouble: dict[str, str] = {}
         self.services: list[str] = []  # other companies this server gives personal data or document IDs to
+        self.views: dict[tuple, tuple[float, int]] = {}     # (person, document, session) that looks at pages now: since when, log entry
         self.updates = None                 # update.Relay: newest version of the programs, or None when switched off
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
@@ -427,6 +430,7 @@ class Central:
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
         mail.give_missing(self)
+        sharing.add_look_only(self)
         sharing.move_old_roles(self)
 
     def _refuse_personal_data_in_log(self) -> None:
@@ -720,14 +724,35 @@ class Central:
             raise CentralError("the acknowledgement names another delivery key")
         return public_key, kem_alg, kem_key
 
-    def _stored(self, account_id: int, doc_id: str, session_id: str, held: bool = False) -> tuple[str, bytes]:
-        """The stored file, if this person may open it now; a refusal is logged. `held`: for a key request."""
+    def view_page(self, account_id: int, doc_id: str, session_id: str, page: int) -> dict:
+        """One page as a picture with the person's name on it (viewer.py); the first one of a session leaves a receipt."""
+        if not viewer.ready():
+            raise CentralError("this server cannot show pages: the extra packages for it are missing (docs/SERVICES.md)")
+        session = "view:" + session_id
+        filename, content = self._stored(account_id, doc_id, session, look=True)
+        try:
+            picture, pages, shown_as, note = viewer.draw(content, filename, page)
+        except viewer.CannotShow as e:
+            raise CentralError(str(e)) from e
+        now, mine = self.clock(), (account_id, doc_id, session_id)
+        self.views = {k: v for k, v in self.views.items() if now - v[0] < VIEW_SECONDS}
+        if mine not in self.views:
+            self.views[mine] = now, self.record_release(doc_id, account_id, session).log_index
+        index = self.views[mine][1]
+        name = self.db.q("SELECT name FROM accounts WHERE id=?", (account_id,))[0][0]
+        png = viewer.stamp(picture, *viewer.labels(name, account_id, now, index))
+        return {"page": page, "pages": pages, "png_b64": base64.b64encode(png).decode(), "shown_as": shown_as, "note": note, "log_index": index,
+                "ends": sharing.access(self, account_id, doc_id, look=True).get(doc_id)}
+
+    def _stored(self, account_id: int, doc_id: str, session_id: str, held: bool = False, look: bool = False) -> tuple[str, bytes]:
+        """The stored file, if this person may open it now; a refusal is logged. `held`: for a key request; `look`: to show its pages."""
         self._account(account_id)
         self._document(doc_id)
-        if why := sharing.refusal(self, account_id, doc_id):
+        if why := sharing.refusal(self, account_id, doc_id, look):
             self._tx(lambda: self._event("access.denied", {"session_id": session_id, "why": why},
                                          account_id=account_id, doc_id=doc_id))
-            raise AccessDenied("your access to this document has ended" if why == "ended" else "this document is not shared with you")
+            raise AccessDenied({"ended": "your access to this document has ended", "look only": "you may look at this document in the console, but not save it"}
+                               .get(why, "this document is not shared with you"))
         if not held and keyrequests.only_way(self):
             raise CentralError("documents are given out only after the witnesses signed: use Key requests in the console")
         row = self.db.q("SELECT filename, wrapped_key, ciphertext FROM files WHERE doc_id=?", (doc_id,))
@@ -1411,6 +1436,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                         central.db.q("SELECT key_id, alg, kem_alg, kem_key, added_at FROM recipient_keys WHERE account_id=? ORDER BY added_at", (user,))]
             if user and method == "GET" and parts == ["files"]:
                 return central.files_for(user)
+            if user and method == "GET" and len(parts) == 3 and parts[::2] == ["files", "view"]:
+                return central.view_page(user, parts[1], str(qs.get("session", [secrets.token_hex(8)])[0])[:80], int(qs.get("page", ["1"])[0]))
             if user and method == "GET" and len(parts) == 2 and parts[0] == "files":
                 r, name, content = central.fetch_file(user, parts[1], qs.get("session", [secrets.token_hex(8)])[0])
                 return {"filename": name, "content_b64": base64.b64encode(content).decode(),

@@ -152,6 +152,8 @@ if [ "$1" = 0 ]; then
 %postun
 {AFTER_REMOVING}
 %files
+%dir /opt/leaktrace
+%dir /var/lib/leaktrace
 %dir %attr(1733, root, root) "/var/lib/leaktrace/{LINUX[package][0]}"
 {listed}
 """, encoding="utf-8")

@@ -3,6 +3,7 @@
 A share ends by itself: every opening asks `access`, and the server's clock decides. A time limit stops
 new openings, also of mails and attachments that carry the document. It cannot take back a copy that
 somebody already saved, and no share protects against a person who may open the document.
+With `look_only` no file is handed out at all: the person sees the pages in the console (viewer.py).
 
     GET  /groups                              groups with their members
     POST /groups                              {"name"}
@@ -10,7 +11,7 @@ somebody already saved, and no share protects against a person who may open the 
     POST /groups/<id>/members/remove          {"account_id"}
     POST /groups/<id>/delete                  its shares end with it
     GET  /documents/<id>/access               the shares of one document
-    POST /documents/<id>/access               {"kind": "role" | "group" | "person", "who", "ends"}   share, or change the end
+    POST /documents/<id>/access               {"kind": "role" | "group" | "person", "who", "ends", "look_only"?: true}   share, or change it
     POST /documents/<id>/access/remove        {"kind", "who"}
 All for the administrator. `ends` is a time in seconds since 1970, or null for no end. Every change is an event in the log.
 """
@@ -31,6 +32,14 @@ def move_old_roles(c) -> None:
         c.db.commit()
 
 
+def add_look_only(c) -> None:
+    """Until 23 Dec 2026 every share let people save the file."""
+    there = c.db.q("SELECT 1 FROM information_schema.columns WHERE table_name='shares' AND column_name='look_only' AND table_schema=current_schema()"
+                   if c.db.pg else "SELECT 1 FROM pragma_table_info('shares') WHERE name='look_only'")
+    if not there:
+        c.db.q("ALTER TABLE shares ADD COLUMN look_only INTEGER NOT NULL DEFAULT 0")
+
+
 def _error(text: str):
     from .central import CentralError
     return CentralError(text)
@@ -44,34 +53,36 @@ def _end(c, ends) -> int | None:
     return ends
 
 
-def access(c, account_id: int, doc_id: str | None = None) -> dict[str, int | None]:
+def access(c, account_id: int, doc_id: str | None = None, look: bool = False) -> dict[str, int | None]:
     """Until when this person may open each document that is or was shared with them; None: without an end.
+    Shares that only let them look at it count only with `look`.
     A share through a group ends with the membership or the share, whichever comes first; of several shares the longest counts."""
     out: dict[str, int | None] = {}
-    for doc, one, two in c.db.q(
-            "SELECT s.doc_id, s.ends, s.ends FROM shares s JOIN accounts a ON s.kind='role' AND s.who=a.role AND a.role<>'' WHERE a.id=? "
-            "UNION ALL SELECT doc_id, ends, ends FROM shares WHERE kind='person' AND who=? "
-            "UNION ALL SELECT s.doc_id, s.ends, m.ends FROM shares s JOIN group_members m ON s.kind='group' AND s.who=CAST(m.group_id AS TEXT) "
+    for doc, one, two, only in c.db.q(
+            "SELECT s.doc_id, s.ends, s.ends, s.look_only FROM shares s JOIN accounts a ON s.kind='role' AND s.who=a.role AND a.role<>'' WHERE a.id=? "
+            "UNION ALL SELECT doc_id, ends, ends, look_only FROM shares WHERE kind='person' AND who=? "
+            "UNION ALL SELECT s.doc_id, s.ends, m.ends, s.look_only FROM shares s JOIN group_members m ON s.kind='group' AND s.who=CAST(m.group_id AS TEXT) "
             "WHERE m.account_id=?", (account_id, str(account_id), account_id)):
-        if doc_id is None or doc == doc_id:
+        if (doc_id is None or doc == doc_id) and (look or not only):
             end = min((e for e in (one, two) if e is not None), default=None)
             out[doc] = None if end is None or (doc in out and out[doc] is None) else max(end, out.get(doc) or 0)
     return out
 
 
-def refusal(c, account_id: int, doc_id: str) -> str:
-    """"" when this person may open the document now, else why not."""
-    ends = access(c, account_id, doc_id)
-    if doc_id not in ends:
-        return "not shared"
-    return "" if ends[doc_id] is None or c.clock() < ends[doc_id] else "ended"
+def refusal(c, account_id: int, doc_id: str, look: bool = False) -> str:
+    """"" when this person may open the document now (with `look`: look at it in the console), else why not."""
+    ends = access(c, account_id, doc_id, look)
+    why = "not shared" if doc_id not in ends else "" if ends[doc_id] is None or c.clock() < ends[doc_id] else "ended"
+    return "look only" if why and not look and not refusal(c, account_id, doc_id, look=True) else why
 
 
 def files_for(c, account_id: int) -> list[dict]:
     """What a person sees under their files. One that ended stays in the list, so nobody has to wonder where it went."""
-    ends, now = access(c, account_id), c.clock()
-    return [{"doc_id": d, "title": t, "filename": f, "ends": ends[d], "ended": ends[d] is not None and ends[d] <= now} for d, t, f in
-            c.db.q("SELECT d.doc_id, d.title, f.filename FROM documents d JOIN files f ON f.doc_id = d.doc_id ORDER BY d.doc_id") if d in ends]
+    full, looks, now = access(c, account_id), access(c, account_id, look=True), c.clock()
+    over = lambda ends, d: ends[d] is not None and ends[d] <= now       # noqa: E731
+    only = {d: d not in full or (over(full, d) and not over(looks, d)) for d in looks}
+    return [{"doc_id": d, "title": t, "filename": f, "ends": (looks if only[d] else full)[d], "ended": over(looks if only[d] else full, d), "look_only": only[d]}
+            for d, t, f in c.db.q("SELECT d.doc_id, d.title, f.filename FROM documents d JOIN files f ON f.doc_id = d.doc_id ORDER BY d.doc_id") if d in looks]
 
 
 # --- documents ---
@@ -80,8 +91,9 @@ def shares(c) -> dict[str, list[dict]]:
     names = {"person": {str(i): n for i, n in c.db.q("SELECT id, name FROM accounts")},
              "group": {str(i): n for i, n in c.db.q("SELECT id, name FROM people_groups")}}
     now, out = c.clock(), {}
-    for d, k, w, e in c.db.q("SELECT doc_id, kind, who, ends FROM shares ORDER BY kind DESC, who"):
-        out.setdefault(d, []).append({"kind": k, "who": w, "name": names.get(k, {}).get(w, w), "ends": e, "ended": e is not None and e <= now})
+    for d, k, w, e, only in c.db.q("SELECT doc_id, kind, who, ends, look_only FROM shares ORDER BY kind DESC, who"):
+        out.setdefault(d, []).append({"kind": k, "who": w, "name": names.get(k, {}).get(w, w), "ends": e, "ended": e is not None and e <= now,
+                                      "look_only": bool(only)})
     return out
 
 
@@ -92,15 +104,15 @@ def set_roles(c, doc_id: str, roles: list[str]) -> None:
         c.db.q("INSERT INTO shares(doc_id, kind, who) VALUES (?,'role',?)", (doc_id, role))
 
 
-def share(c, doc_id: str, kind: str, who: str, ends=None) -> None:
+def share(c, doc_id: str, kind: str, who: str, ends=None, look_only: bool = False) -> None:
     who, ends = str(who).strip(), _end(c, ends)
 
     def go():
         c._document(doc_id)
         name = _exists(c, kind, who)
         c.db.q("DELETE FROM shares WHERE doc_id=? AND kind=? AND who=?", (doc_id, kind, who))
-        c.db.q("INSERT INTO shares(doc_id, kind, who, ends) VALUES (?,?,?,?)", (doc_id, kind, who, ends))
-        c._event("document.shared", {"kind": kind, "who": who, **name, "ends": ends}, account_id=int(who) if kind == "person" else None, doc_id=doc_id)
+        c.db.q("INSERT INTO shares(doc_id, kind, who, ends, look_only) VALUES (?,?,?,?,?)", (doc_id, kind, who, ends, int(look_only)))
+        c._event("document.shared", {"kind": kind, "who": who, **name, "ends": ends, "look_only": look_only}, account_id=int(who) if kind == "person" else None, doc_id=doc_id)
     c._tx(go)
 
 
@@ -206,8 +218,8 @@ def mine(c, account_id: int) -> dict:
     """For a person's copy of their own data."""
     return {"groups": [{"name": n, "ends": e} for n, e in c.db.q(
         "SELECT g.name, m.ends FROM group_members m JOIN people_groups g ON g.id = m.group_id WHERE m.account_id=? ORDER BY g.name", (account_id,))],
-        "shared_with_me": [{"doc_id": d, "ends": e} for d, e in c.db.q(
-            "SELECT doc_id, ends FROM shares WHERE kind='person' AND who=? ORDER BY doc_id", (str(account_id),))]}
+        "shared_with_me": [{"doc_id": d, "ends": e, "look_only": bool(only)} for d, e, only in c.db.q(
+            "SELECT doc_id, ends, look_only FROM shares WHERE kind='person' AND who=? ORDER BY doc_id", (str(account_id),))]}
 
 
 def route(c, method: str, parts: list[str], body) -> dict | list | tuple:
@@ -230,7 +242,7 @@ def route(c, method: str, parts: list[str], body) -> dict | list | tuple:
             delete_group(c, int(parts[1]))
             return {"deleted": True}
         if len(parts) == 3 and parts[::2] == ["documents", "access"]:
-            share(c, parts[1], str(b.get("kind", "")), str(b.get("who", "")), b.get("ends"))
+            share(c, parts[1], str(b.get("kind", "")), str(b.get("who", "")), b.get("ends"), b.get("look_only") is True)
             return {"saved": True}
         if len(parts) == 4 and parts[0] == "documents" and parts[2:] == ["access", "remove"]:
             unshare(c, parts[1], str(b.get("kind", "")), str(b.get("who", "")))

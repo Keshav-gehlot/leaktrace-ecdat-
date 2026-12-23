@@ -46,10 +46,10 @@ function says(e) {
     case "log.head": return "over " + many(e.id, "entry", "entries") + (e.witnesses.length ? ", signed by " + e.witnesses.join(", ") : ", no witness yet");
     case "document.registered": return [d.title, d.fingerprinted === false ? "no fingerprint: too little text" : "fingerprint made"].filter(Boolean).join(", ");
     case "document.roles": return (d.roles || []).join(", ") || "nobody";
-    case "document.shared": case "document.unshared": return (WITH[d.kind] || "").toLowerCase() + " " + (d.kind === "person" ? e.name || d.who : d.name || d.who) + (e.kind === "document.shared" ? ", " + until(d.ends) : "");
+    case "document.shared": case "document.unshared": return (WITH[d.kind] || "").toLowerCase() + " " + (d.kind === "person" ? e.name || d.who : d.name || d.who) + (e.kind === "document.shared" ? (d.look_only ? ", to look at only" : "") + ", " + until(d.ends) : "");
     case "group.created": case "group.deleted": case "group.member_left": return d.name || "";
     case "group.member": return [d.name, until(d.ends)].filter(Boolean).join(", ");
-    case "document.released": return "to " + (e.name || "a person") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
+    case "document.released": return "to " + (e.name || "a person") + (d.looked ? ", to look at only" : "") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
     case "finding.mail": return [pct, "to " + (d.outside || []).join(", ")].join(", ");
     case "finding.drive": return [pct, d.path, d.reach === "anyone" ? "anyone with the link can open it" : "shared with " + (d.outside || []).join(", ")].filter(Boolean).join(", ");
@@ -71,7 +71,7 @@ function says(e) {
     case "soc.viewed": return [d.what, d.target].filter(x => x != null && x !== "").join(" ");
     case "soc.case": return [d.status, d.note].filter(Boolean).join(": ");
     case "notice.answered": return d.answer || "";
-    case "access.denied": return {ended: "the access had ended", "not shared": "not shared with them"}[d.why] || d.why || "";
+    case "access.denied": return {ended: "the access had ended", "look only": "may only look at it", "not shared": "not shared with them"}[d.why] || d.why || "";
     default: return "";
   }
 }
@@ -388,7 +388,7 @@ async function openEvidence() {
     }; filters($("efilters"), [["q", "Search", "search"], ["found", "With findings", [["yes", "Yes"], ["no", "No"]]]], paint); paint();
   });
 }
-function sharedWith(all_) { if (!all_.length) return "nobody"; const box = el("div", null, "lines"); box.append(...all_.map(s => { const r = el("span", null, "row"); r.append(el("span", WITH[s.kind] + " " + s.name), s.ended ? pill("Ended " + brief(s.ends), "", "historical") : el("span", until(s.ends), "soft")); return r; })); return box; }
+function sharedWith(all_) { if (!all_.length) return "nobody"; const box = el("div", null, "lines"); box.append(...all_.map(s => { const r = el("span", null, "row"); r.append(el("span", WITH[s.kind] + " " + s.name), s.look_only ? pill("Look only", "", "eye") : "", s.ended ? pill("Ended " + brief(s.ends), "", "historical") : el("span", until(s.ends), "soft")); return r; })); return box; }
 function stages(d) { const ol = el("ol", null, "stages"), s = (text, did, cls = "") => { const li = el("li", null, (did ? "did " : "") + cls); li.append(icon(did ? "check" : "alone"), text); return li; }; ol.append(s("Registered", true), s("Fingerprinted", d.marks > 0), s("Released", d.releases > 0), ...(d.findings ? [s("Found again", true, "lead")] : [])); return ol; }
 
 // ---- overview ----

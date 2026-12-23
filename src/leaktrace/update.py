@@ -301,7 +301,10 @@ def in_use(program: Path) -> bool:
 
 
 # Runs after the program has ended. It starts the program again in every case: if the installer failed, the old one.
+# The pause lets the program end by itself: what the installer has to close gets a Ctrl+C, and so does everything else
+# in the same console window. (`timeout` does not work without a keyboard, so `ping` does the waiting.)
 _WINDOWS = """@echo off
+ping -n 6 127.0.0.1 >nul
 "%LEAKTRACE_SETUP%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="%~dp0install.log"
 start "LeakTrace" /min "%LEAKTRACE_PROGRAM%" %LEAKTRACE_WORD%
 """

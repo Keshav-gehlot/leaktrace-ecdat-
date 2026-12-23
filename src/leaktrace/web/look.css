@@ -89,3 +89,8 @@ dialog.side{margin:auto 0 0;width:100%;max-width:none;height:auto;max-height:86d
 .stacked{display:grid;gap:var(--gap,20px)}.lines{display:grid;gap:4px;justify-items:start;overflow-wrap:anywhere}.lines summary{cursor:pointer;color:var(--accent)}.lines ul{margin:6px 0 0;padding-left:18px}
 /* an address or a hash is shown character by character, never with joined signs */
 code,.mono,.code,kbd{font-variant-ligatures:none}td a.mono{word-break:break-all}
+/* pages to look at (viewer.js) */
+#viewer{width:min(1080px,calc(100% - 24px));height:calc(100dvh - 24px);max-height:none;padding:14px 18px;grid-template-rows:auto 1fr auto;gap:10px}#viewer[open]{display:grid}
+#viewer .head{margin:0}#vcount{min-width:9ch;text-align:center;font-variant-numeric:tabular-nums}#vnote{margin:0}
+#vbox{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--deep,#080d0f);display:grid;justify-items:center;align-items:start}#vpage{width:min(100%,1000px);height:auto;transition:opacity .15s}#vpage:not([src]){visibility:hidden}#vbox.loading #vpage{opacity:.45}
+

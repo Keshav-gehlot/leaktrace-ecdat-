@@ -85,8 +85,9 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="share"><h2>Share a document</h2>
     <form id="share"><label>Document<select name="doc" required></select></label><label>With<select name="kind"><option value="role">A role</option><option value="group">A group</option><option value="person">A person</option></select></label>
     <label id="shareword">Role<input name="role" required maxlength="80" list="roles" placeholder="finance"><datalist id="roles"></datalist></label><label id="sharewho" hidden><span>Group</span><select name="who"></select></label>
+    <label>They may<select name="look"><option value="">open and save the file</option><option value="look">only look at it here</option></select></label>
     <label>Until (empty: no end)<input type="datetime-local" name="ends"></label><button>Share</button></form>
-    <p class="soft">When the time is over, nobody can open the document through this share any more, also not in a mail. A copy somebody saved before that stays with them.</p></section>
+    <p class="soft">When the time is over, nobody can open the document through this share any more, also not in a mail. A file somebody saved before that stays with them. If you let them only look, no file leaves the server: they see pages with their own name on them. A screen can still be photographed.</p></section>
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="share"><h2>Who may open what</h2><div id="shares" class="scroll stack"></div></section>
 
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="requests"><div class="head"><h2>Key requests</h2><div class="row"><span id="gatestate"></span><span id="gateonly"></span></div></div>
@@ -192,6 +193,8 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
 <dialog id="ask" aria-labelledby="qtitle"><form class="pad" id="qform" style="grid-template-columns:1fr"><h2 id="qtitle"></h2><p id="qtext"></p><label id="qfield"><span></span><input name="value"></label><label id="qtick" class="check"><input type="checkbox" name="tick"><span></span></label>
   <div class="row"><button id="qyes"></button><button type="button" class="quiet" id="qno">Cancel</button></div></form></dialog>
 <dialog id="once" aria-labelledby="otitle"><div class="pad"><h2 id="otitle"></h2><p id="otext"></p><textarea class="code" id="ovalue" readonly rows="3"></textarea><div class="row" id="obar"></div></div></dialog>
+<dialog id="viewer" aria-labelledby="vtitle"><div class="head"><h2 id="vtitle"></h2><div class="row"><button type="button" class="quiet" id="vback">Back</button><span id="vcount" role="status"></span><button type="button" class="quiet" id="vnext">Next</button><button type="button" class="quiet" id="vclose">Close</button></div></div>
+  <div id="vbox" tabindex="0"><img id="vpage" alt="" draggable="false"></div><p class="soft" id="vnote"></p></dialog>
 <dialog id="palette" aria-label="Search and commands"><input id="q" placeholder="Go to a page or do something" aria-label="Search" role="combobox" aria-expanded="true" aria-controls="hits" autocomplete="off" spellcheck="false"><ul id="hits" role="listbox"></ul></dialog>
 
 <script src="/web/anime.umd.min.js"></script>
@@ -202,6 +205,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
 <script src="/web/keys.js"></script>
 <script src="/web/keyrequests.js"></script>
 <script src="/web/accounts.js"></script>
+<script src="/web/viewer.js"></script>
 <script>
 "use strict";
 let token = sessionStorage.getItem("lt-token") || "", kind = "", route = {view: "", id: "", q: {}}, quietly = 0;
@@ -461,8 +465,8 @@ function showSharing(people, docs, groups) {
   s.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id))); if (keep) s.doc.value = keep;
   $("roles").replaceChildren(...[...new Set([...people.map(p => p.role), ...docs.flatMap(d => d.shared.filter(x => x.kind === "role").map(x => x.who))])].filter(Boolean).sort().map(x => new Option(x)));
   sharers = {group: groups.map(g => new Option(g.name, g.group_id)), person: people.map(p => new Option(p.name, p.account_id))}; whom();
-  table($("shares"), ["Document", "Shared with", "Until", ""], docs.flatMap(d => d.shared.map(x => { const w = el("span", null, "row"), at = "/documents/" + encodeURIComponent(d.doc_id) + "/access"; w.append(icon({role: "layers", group: "people", person: "recipient"}[x.kind]), el("span", WITH[x.kind], "soft"), el("strong", x.name)); return [about("doc:" + d.doc_id, d.doc_id, "plain mono"), w, ending(x), row(
-    button("Change end", async () => { const a = await newEnd(d.doc_id + " for " + x.name, x.ends); if (a) { await api(at, {kind: x.kind, who: x.who, ends: seconds(a.value)}); await done("End changed."); } }),
+  table($("shares"), ["Document", "Shared with", "Until", ""], docs.flatMap(d => d.shared.map(x => { const w = el("span", null, "row"), at = "/documents/" + encodeURIComponent(d.doc_id) + "/access"; w.append(icon({role: "layers", group: "people", person: "recipient"}[x.kind]), el("span", WITH[x.kind], "soft"), el("strong", x.name)); if (x.look_only) w.append(pill("Look only", "", "eye")); return [about("doc:" + d.doc_id, d.doc_id, "plain mono"), w, ending(x), row(
+    button("Change end", async () => { const a = await newEnd(d.doc_id + " for " + x.name, x.ends); if (a) { await api(at, {kind: x.kind, who: x.who, ends: seconds(a.value), look_only: x.look_only}); await done("End changed."); } }),
     button("Stop sharing", async () => { await api(at + "/remove", {kind: x.kind, who: x.who}); await done("No longer shared with " + x.name + "."); }, null, "quiet danger"))]; })), "No document is shared yet.", "people");
   const m = $("addmember").elements.group, was = m.value; m.replaceChildren(...groups.map(g => new Option(g.name, g.group_id))); if (was) m.value = was;
   $("groups").replaceChildren(...groups.map(g => {
@@ -488,7 +492,7 @@ function receipt(box, r, extra) {
 // ---- person ----
 async function showFiles() {
   const [files, gate] = await Promise.all([api("/files"), api("/key-requests")]), box = el("div", null, "tiles");
-  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); if (f.ends != null) h.append(ending(f)); t.append(icon("files"), h); if (!f.ended) t.append(gate.only_way ? button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock") : button("Open", async () => {
+  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); if (f.ends != null) h.append(ending(f)); t.append(icon("files"), h); if (!f.ended) t.append(f.look_only ? (gate.only_way ? el("span", "Looking is switched off: documents are given out only by key request.", "soft") : button("Look", async () => lookAt(f), "eye")) : gate.only_way ? button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock") : button("Open", async () => {
     const g = await api("/files/" + encodeURIComponent(f.doc_id)); unpack(g); await showLog(); say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
   }, "save")); return t; }));
   $("files").replaceChildren(files.length ? box : nothing("No files are shared with you.", "files"));
@@ -648,7 +652,7 @@ on("addweb", async (f, form) => {
 $("addweb").elements.kind.onchange = () => { const f = $("addweb").elements, k = f.kind.value, s = k === "search"; $("webaddress").firstChild.textContent = s ? "Words to search for" : "Address"; f.address.placeholder = {site: "https://forum.example", page: "https://files.example/report.pdf", search: "\"Project Falcon\" budget"}[k]; f.address.type = s ? "text" : "url"; $("webpages").hidden = k === "page"; f.terms.required = !s; $("webterms").hidden = s; $("websearch").hidden = !s; };
 on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
 on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
-on("share", async f => { await api("/documents/" + encodeURIComponent(f.doc.value) + "/access", {kind: f.kind.value, who: f.kind.value === "role" ? f.role.value.trim() : f.who.value, ends: seconds(f.ends.value)}); f.role.value = f.ends.value = ""; await showAdmin(); await showLog(); say("Shared."); });
+on("share", async f => { await api("/documents/" + encodeURIComponent(f.doc.value) + "/access", {kind: f.kind.value, who: f.kind.value === "role" ? f.role.value.trim() : f.who.value, ends: seconds(f.ends.value), look_only: f.look.value === "look"}); f.role.value = f.ends.value = f.look.value = ""; await showAdmin(); await showLog(); say("Shared."); });
 on("mailboxform", async (f, form) => { const got = await api("/connections/mailbox", {address: f.address.value, password: f.pass.value}); form.reset(); await openAccounts(); await showLog(); say("Connected: " + got.address + ". The first look starts now."); });
 on("makekeys", async (f, form) => {
   if (f.one.value !== f.two.value) throw new Error("the two passphrases are different"); const keys = await Keys.make(), id = Keys.hex(keys.id); keep(id, await Keys.lock(keys, f.one.value));

@@ -201,7 +201,9 @@ def main() -> None:
         if not WINDOWS and not MAC and not Path("/run/systemd/system").is_dir():
             print("no systemd here: this script starts the update service", flush=True)
             threading.Thread(target=by_hand, args=(done,), daemon=True).start()
-        srv = subprocess.Popen([str(SERVER), *options], stdin=subprocess.DEVNULL, stdout=errors, stderr=errors, env=env | {"PYTHONUNBUFFERED": "1"})
+        # on Windows in a window of its own, as after a double-click: the installer sends Ctrl+C to the whole window
+        srv = subprocess.Popen([str(SERVER), *options], stdin=subprocess.DEVNULL, stdout=errors, stderr=errors, env=env | {"PYTHONUNBUFFERED": "1"},
+                               creationflags=subprocess.CREATE_NEW_CONSOLE if WINDOWS else 0)
 
         def runs(new: str) -> bool:
             try:

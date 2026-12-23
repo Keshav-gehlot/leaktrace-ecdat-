@@ -151,6 +151,7 @@ def _shown(detail: dict) -> dict:
     d = {k: v for k, v in detail.items() if k not in ("receipt", "dates", "policy")}
     if "receipt" in detail:
         d["algorithm"], d["signed_by_person"] = detail["receipt"]["alg"], "ack" in detail["receipt"]
+        d["looked"] = str(detail.get("session_id", "")).startswith("view:")
     return d
 
 

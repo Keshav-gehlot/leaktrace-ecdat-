@@ -34,7 +34,7 @@ def build(name: str, entry: Path, *options: str) -> None:
 def licences() -> str:
     """The licence texts of everything that is packed into the programs; most ask to be passed on with it."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    todo = project["dependencies"] + project["optional-dependencies"]["postgres"] + project["optional-dependencies"]["mongodb"]
+    todo = project["dependencies"] + project["optional-dependencies"]["postgres"] + project["optional-dependencies"]["mongodb"] + project["optional-dependencies"]["view"]
     found, out = {}, ["LeakTrace contains the software below. The parts under the LGPL (slh-dsa, psycopg) can be exchanged for other versions\n"
                       "by building the programs again from LeakTrace's source with scripts/build_apps.py."]
     while todo:
@@ -69,8 +69,8 @@ def main() -> None:
     # the .py files go in as data too: the demo's last step scans LeakTrace's own source
     data = [x for f in ("*.py", "console.html", "chain3d.html") for x in ("--add-data", f"{SRC / f}{os.pathsep}leaktrace")]
     data += [x for d in ("three", "web") for x in ("--add-data", f"{SRC / d}{os.pathsep}leaktrace/{d}")]
-    # PostgreSQL (Neon) and MongoDB are optional for people who run the source; the built server has both
-    stores = ["--collect-all", "psycopg", "--collect-all", "psycopg_binary", "--collect-submodules", "pymongo", "--collect-submodules", "dns"]
+    # PostgreSQL (Neon), MongoDB and the page viewer are optional for people who run the source; the built server has them
+    stores = ["--collect-all", "psycopg", "--collect-all", "psycopg_binary", "--collect-submodules", "pymongo", "--collect-submodules", "dns", "--collect-all", "pypdfium2", "--collect-all", "pypdfium2_raw"]
     todo = [("leaktrace", SRC / "__main__.py", "--onefile", "--console", *hidden, *mypyc, *data, *stores),
             # a macOS app is a folder (LeakTrace-Agent.app); elsewhere it is one file
             ("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile", *mypyc)]

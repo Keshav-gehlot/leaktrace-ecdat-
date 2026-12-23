@@ -35,7 +35,7 @@ def test_one_person_may_open_a_document_until_a_time(c):
     assert not opens(c, c.eve)
     sharing.share(c, "PLAN", "person", c.eve, t + DAY)
     assert opens(c, c.eve) and not opens(c, c.ben)
-    assert c.files_for(c.eve) == [{"doc_id": "PLAN", "title": "Plan", "filename": "PLAN.txt", "ends": t + DAY, "ended": False}]
+    assert c.files_for(c.eve) == [{"doc_id": "PLAN", "title": "Plan", "filename": "PLAN.txt", "ends": t + DAY, "ended": False, "look_only": False}]
     c.clock.now = t + DAY - 1
     assert opens(c, c.eve)
     c.clock.now = t + DAY                                                  # nobody has to do anything at that moment
@@ -98,7 +98,7 @@ def test_shares_that_make_no_sense_are_refused(c):
                  lambda: sharing.add_member(c, g, c.ben, t), lambda: sharing.remove_member(c, g, c.ben), lambda: sharing.delete_group(c, 99)):
         with pytest.raises(ValueError):
             call()
-    assert c.documents()[0]["shared"] == [{"kind": "role", "who": "finance", "name": "finance", "ends": None, "ended": False}]
+    assert c.documents()[0]["shared"] == [{"kind": "role", "who": "finance", "name": "finance", "ends": None, "ended": False, "look_only": False}]
 
 
 def test_mail_follows_the_end_of_a_share(c):
@@ -131,7 +131,7 @@ def test_an_erased_person_leaves_groups_and_shares(c):
     sharing.add_member(c, g, c.eve)
     sharing.share(c, "PLAN", "person", c.eve)
     assert c.my_data(c.eve)["groups"] == [{"name": "Auditors", "ends": None}]
-    assert c.my_data(c.eve)["shared_with_me"] == [{"doc_id": "PLAN", "ends": None}]
+    assert c.my_data(c.eve)["shared_with_me"] == [{"doc_id": "PLAN", "ends": None, "look_only": False}]
     c.erase_account(c.eve, now=True)
     assert sharing.groups(c)[0]["members"] == [] and [s["kind"] for s in c.documents()[0]["shared"]] == ["role"]
     assert not any(e["detail"].get("who") == str(c.eve) for a in (c.asha, c.ben) for e in c.timeline(a)) and c.verify_log()
