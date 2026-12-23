@@ -30,7 +30,7 @@ Each accepted head needs k of n cosignatures, with **2k − n > f**, so any two 
 | Cosign only after checking consistency with the last head | yes, `witness.Witness.cosign` |
 | Never cosign two roots for one size | yes, refused and kept as evidence |
 | Keep every head signed | partly: `leaktrace cosign` keeps the last head only |
-| Gossip heads between witnesses | not built |
+| Compare heads between witnesses | `leaktrace cosign --share PLACE --compare PLACE`; two states that do not fit are kept as proof, and the witness stops. It works only if the server cannot keep the notes from arriving |
 | Keep signing, so that nobody waits | `leaktrace cosign --every SECONDS`; it stops for good when the log shrank or forked |
 
 `witness.quorum_ok(n, k, f)` checks the inequality. With f = 1: n = 3 needs k = 3; n = 4 needs k = 3; n = 5 needs k = 4.
@@ -124,4 +124,4 @@ The candidate of direction 5 with a mark made of words and the witnesses as deal
 One recipient alone can remove it by taking the character spacing out of the file, by retyping or by text recognition. The answer is then "inconclusive" for everybody. Leaving the mark in while changing who it names needs the codeword of an honest dealer's segment (docs/paper/EMBEDDING_PROTOCOL.md; argued, not proved).
 
 ## Open
-Embedding protocol; opening protocol (who holds the codeword opening, what happens on refusal: with dealers, a dealer can open its segment without the recipient); game-based proof and its review by an applied cryptographer; gossip, availability and recovery of witnesses.
+Embedding protocol; opening protocol (who holds the codeword opening, what happens on refusal: with dealers, a dealer can open its segment without the recipient); game-based proof and its review by an applied cryptographer; availability and recovery of witnesses.

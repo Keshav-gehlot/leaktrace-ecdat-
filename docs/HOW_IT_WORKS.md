@@ -106,6 +106,10 @@ The console has four workspaces. Every line in them is a stored record, and "rec
 - **Cryptographic Inventory:** which algorithms are in use and until when.
 - **Audit Workspace:** every entry of the log with the result of its check. **Checks** tests them all again.
 
+**Evidence package:** from a finding or a document the team can save one file with the log entries, their proofs and the signatures. Somebody
+else can check it without the server and its database. The check gives ten points, each *passed*, *failed* or *not checked*, and uses only
+keys that person noted themself. It shows who received the document, never who leaked it.
+
 A 3D view shows the log as a chain. Each look at a person's data by the security team is recorded on the analyst's own timeline.
 
 ## 6. Mail
@@ -137,7 +141,7 @@ Details: [PRIVACY.md](PRIVACY.md).
 | Document keys on their way to a person | ML-KEM-1024, HKDF-SHA-256 and AES-256-GCM |
 | Documents, mail and found web pages on the server | AES-256-GCM |
 | Links between apps and server | TLS 1.3, with a separate key for every device |
-| The log | A hash tree with SHA-384, signed by witnesses |
+| The log | A hash tree with SHA-384, signed by witnesses. They can compare notes, which exposes a server that shows them different logs |
 | Renewed evidence, and the signature on updates | SLH-DSA, which rests on hash functions only |
 
 The server keeps its database and keys in one folder (`%LOCALAPPDATA%\LeakTrace` on Windows). Back this folder up, and keep it

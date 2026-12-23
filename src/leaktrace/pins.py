@@ -70,6 +70,9 @@ class CloudflareD1:
                 self._q(sql)
             self.ready = True
         self._q(D1_PUT, log, str(length), value)
+        return self.read(log)
+
+    def read(self, log: str) -> list[dict]:
         return self._q(D1_GET, log)
 
 
@@ -81,17 +84,23 @@ class MongoDB:
             raise ValueError("LEAKTRACE_MONGODB must start with mongodb+srv:// or mongodb://")
         self.address, self.connect, self.pins = address, connect, None
 
-    def exchange(self, log: str, length: int, value: str) -> list[dict]:
+    def _connected(self):
         if self.pins is None:
             if self.connect is None:
                 from pymongo import MongoClient  # optional dependency: pip install -e ".[mongodb]"
                 self.connect = MongoClient
             self.pins = self.connect(self.address, serverSelectionTimeoutMS=20000, appname="LeakTrace")["leaktrace"]["pins"]
+        return self.pins
+
+    def exchange(self, log: str, length: int, value: str) -> list[dict]:
         # the store's clock sets the time, and what is there already stays as it is
         now = {"$toLong": {"$divide": [{"$toLong": "$$NOW"}, 1000]}}
-        self.pins.update_one({"_id": f"{log}/{length}"}, [{"$set": {
+        self._connected().update_one({"_id": f"{log}/{length}"}, [{"$set": {
             "log": log, "length": length, "value": {"$ifNull": ["$value", value]}, "held_since": {"$ifNull": ["$held_since", now]}}}], upsert=True)
-        return list(self.pins.find({"log": log}, {"_id": 0}).sort("length", 1))
+        return self.read(log)
+
+    def read(self, log: str) -> list[dict]:
+        return list(self._connected().find({"log": log}, {"_id": 0}).sort("length", 1))
 
 
 def from_env(env: Mapping[str, str]) -> list:
@@ -101,6 +110,12 @@ def from_env(env: Mapping[str, str]) -> list:
     if address := env.get("LEAKTRACE_MONGODB", "").strip():
         stores.append(MongoDB(address))
     return stores
+
+
+def fetch(stores: list, log: str) -> list[dict]:
+    """The pins of one log, read from the stores directly by somebody who does not run the server (`leaktrace pins`)."""
+    return [{"store": s.name, "log": log, "length": int(r["length"]), "value": str(r["value"]), "held_since": int(r["held_since"])}
+            for s in stores for r in s.read(log)]
 
 
 def _digests(central) -> list[bytes]:

@@ -161,3 +161,24 @@ def test_server_showing_a_second_history_is_caught_and_the_evidence_kept(flow, t
     assert "two roots signed" in err and "two histories" in err
     (a, b), = json.loads((tmp / "wkeys" / "w1.state.json").read_text())["evidence"]
     assert a["tree_size"] == b["tree_size"] == size and a["root"] != b["root"]
+
+
+def test_witnesses_compare_their_notes_and_find_a_server_with_two_logs(flow, capsys):
+    url, alice, tmp = flow
+    (tmp / "shared").mkdir()
+    witness = lambda server, name: main(["cosign", "--server", server, "--keys", name, "--name", name, "--register", "--share", "shared", "--compare", "shared"])  # noqa: E731
+    assert witness(url, "w2") == 0
+    assert main(["release", "--server", url, "--doc", "DOC-A", "--account", str(alice)]) == 0
+    assert witness(url, "w3") == 0
+    out = capsys.readouterr().out
+    assert "w2 (key " in out and "saw the same log" in out and "back" in out
+    # the same log key, another log: each witness alone sees nothing wrong
+    srv, other = serve(tmp, "other.db")
+    try:
+        for i in range(12):
+            _http(other, ADMIN, "POST", "/accounts", {"name": f"Person {i}"})
+        assert witness(other, "w4") == 1
+    finally:
+        srv.shutdown()
+    err = capsys.readouterr().err
+    assert "grew out of" in err and "both are kept" in err

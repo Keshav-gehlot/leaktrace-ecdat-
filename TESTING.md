@@ -302,6 +302,15 @@ python scripts/dba_check.py "postgresql://user@localhost:5432/postgres"
 It makes a test database of its own, changes 24 things behind the server's back, one after the other, and says who notices. No line may say "nobody".
 On SQLite by hand: change a person's `role` in `leaktrace.db` with any database program, then run `leaktrace records`. It names the row, and the person's files stay closed.
 
+## 6g. Evidence package and witnesses that compare notes
+```bash
+leaktrace trust --server $S
+leaktrace package --server $S --finding N              # administrator's or security team's token; or: --doc DOC-A
+leaktrace verify --package finding-N.ltp --k 1         # stop the server first, if you like: it is not needed
+mkdir shared && leaktrace cosign --server $S --keys w1 --name w1 --share shared --compare shared
+```
+Change one letter in the package's `entries.jsonl` and check again: point 1 fails, and point 3 names the entry even if the list of parts is made to fit.
+
 ## 7. Renewal, anchoring and the inventory
 ```bash
 python scripts/integration_experiment.py             # must end "ALL PASS"

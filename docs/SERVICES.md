@@ -54,6 +54,10 @@ What this does not prove:
 - The console shows what the store answered to this server. For a dispute, read the rows from the store itself.
 - A store shows that a log state existed at a time, not that what the log says is true.
 
+**Reading the pins without the server:** give somebody who does not run the server a key of their own that may only read (Cloudflare: **Account > D1 > Read**; MongoDB: a user
+with the role `read` on this database). They put it into the same two or three variables on their own computer and run `leaktrace pins`. The result, `pins.json`, is what
+`leaktrace verify --package … --pins pins.json` compares an evidence package with.
+
 ## Firecrawl: web search for the public web watch
 `LEAKTRACE_FIRECRAWL_KEY=` your API key. **Evidence Management**, **Public web** then offers **Web search**. The words you type go to
 Firecrawl, which answers with addresses. LeakTrace reads those pages itself, by the same rules as every other page.

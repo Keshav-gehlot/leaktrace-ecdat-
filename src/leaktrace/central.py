@@ -34,6 +34,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     GET  /forensics/records[?before=N] | /records/<n> | /documents | /graph[?doc=|person=] | /crypto | /cbom | /audit
                                 for the administrator and role "soc": every record with the result of its check (workspaces.py)
     POST /forensics/check       every check over the whole log; the result is an entry in the log itself
+    POST /forensics/package     {"finding": n or "doc": id, "person", "copy", "to"}   evidence that is checked without this server (package.py)
     POST /accounts              {"name", "role", "address"?}  -> {"account_id"}; the address is made from the name if not given
     POST /accounts/<id>/address {"address"}                a person's address in LeakTrace's own mail (mail.py)
     GET  /mail-domain, POST /mail-domain {"domain"}        what the addresses end in
@@ -161,10 +162,9 @@ from .network import link_key
 from .pqcore import KEM, wrap
 from .receipts import (KEY_ID_LEN, VERIFIERS, Acknowledgement, Receipt, ReceiptError, issue, key_id, verify_acknowledged,
                        verify_signature)
-from .wire import MAX_SKEW, AccessDenied, CentralError, _open, _seal, ack_from, ack_json, cosig_from, cosig_json, enrol_message, receipt_from, receipt_json, sth_from, sth_json  # noqa: F401
+from .wire import MAX_SKEW, AccessDenied, CentralError, _open, _seal, ack_from, ack_json, cosig_from, cosig_json, enrol_message, entry_bytes, receipt_from, receipt_json, sth_from, sth_json  # noqa: F401
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
-TAG = b"leaktrace/central/event/v2"
 VIEW_SECONDS = 12 * 3600      # after that, looking at a document again leaves a new receipt
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
@@ -504,11 +504,7 @@ class Central:
             self._to_alert.append((kind, doc_id, index))
         return index
 
-    @staticmethod
-    def _entry(salt: bytes, kind: str, at: int, account_id, device_id, doc_id, detail: dict, state: str | None = None) -> bytes:
-        body = json.dumps({"kind": kind, "at": at, "account_id": account_id, "device_id": device_id,
-                           "doc_id": doc_id, "detail": detail} | ({"state": state} if state else {}), sort_keys=True, separators=(",", ":"))
-        return TAG + hashlib.sha384(TAG + salt + body.encode()).digest()
+    _entry = staticmethod(entry_bytes)
 
     def _tx(self, fn):
         with self.lock:
@@ -650,7 +646,8 @@ class Central:
                 self.records.put("files", doc_id=doc_id, filename=filename or f"{doc_id}.txt", wrapped_key=_seal(self.master_key, file_key, doc_id.encode()),
                                  ciphertext=_seal(file_key, content, doc_id.encode()))
                 self.db.q("INSERT INTO rewrites(doc_id, prints) VALUES (?,?)", (doc_id, pairs))
-            self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)} | ({} if made is None else {"sealed": True}),
+            self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)}
+                        | ({"sealed": True} if made is not None else {"sha384": hashlib.sha384(content).hexdigest()} if content else {}),
                         doc_id=doc_id)
             also()
         self._tx(go)
@@ -1305,10 +1302,11 @@ class Central:
         return kid
 
     def trust(self) -> dict:
-        """Public keys a verifier pins once (`leaktrace trust`): distributor, log, witnesses."""
-        d, s = self.distributor, self.log_signer
+        """Public keys a verifier pins once (`leaktrace trust`): distributor, log, renewals, witnesses."""
+        d, s, r = self.distributor, self.log_signer, self.renewer
         return {"distributor": None if d is None else {"alg": d.alg, "public_key": d.public_key().hex()},
                 "log": None if s is None else {"alg": s.alg, "public_key": s.public_key().hex()},
+                "renewal": None if r is None else {"alg": r.alg, "public_key": r.public_key().hex()},
                 "witnesses": [{"key_id": k.hex(), "alg": a, "public_key": p.hex()}
                               for k, (a, p) in sorted(self.witness_keys().items())]}
 
@@ -1506,7 +1504,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             if parts[:1] == ["forensics"]:
                 if not admin and not (user and central.is_soc(user)):
                     return (403 if user or dev else 401), {"error": "administrator and SOC team only"}
-                return workspaces.route(central, k, None if admin else user, method, parts[1:], qs)
+                return workspaces.route(central, k, None if admin else user, method, parts[1:], qs, self._body)
             if parts[:1] == ["web"]:
                 if not admin and not (user and central.is_soc(user)):
                     return (403 if user or dev else 401), {"error": "administrator and SOC team only"}

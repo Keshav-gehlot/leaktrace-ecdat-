@@ -80,6 +80,17 @@ The administrator and the security team also have **Evidence Timeline**, **Attri
 and **Audit Workspace** in the console. "Pending" means recorded but not yet signed by enough witnesses; it turns to "Verified" after
 they sign (step 6 of section 1). **Audit Workspace**, **Checks** tests every record again.
 
+**To hand the evidence to somebody else,** open a finding or a document in **Evidence Timeline** and choose **Make package**. The file (`.ltp`) can be checked without
+this server and its database, on any computer that has `leaktrace` (from the server package or its zip):
+
+1. At the beginning, not when there is a dispute: `leaktrace trust --server http://SERVER:8750`. It writes the public keys to `trust.json`. Compare them with the people
+   who run the server and the witnesses, and keep the file.
+2. If the log is also held outside ([SERVICES.md](SERVICES.md)): `leaktrace pins`, run by somebody who does not run the server. It reads the outside stores directly.
+3. Check: `leaktrace verify --package finding-12.ltp --trust trust.json --pins pins.json --k 2`
+
+Every point ends as *passed*, *failed* or *not checked*. The file holds names, so pass it on only to people who may see them. `leaktrace package --to NUMBER` encrypts it
+to one person's own key. It shows who received the document, never who leaked it.
+
 ## 5. Send files with LeakTrace mail
 Everybody gets an address such as `anna@leaktrace.internal` when they are added. It works only between people of this
 server, not with Gmail or Outlook. Open **Mail** in the app. In the console, a person signs in with the token the administrator
@@ -132,6 +143,14 @@ Sealed mail from before a key was made cannot be opened with it. People who alre
 - Under **Evidence Management**, **Key requests**, the administrator can allow this way only. Then nothing opens directly any more.
 - Browsers allow this only on the server's own computer or over https ([TLS_DEPLOYMENT.md](TLS_DEPLOYMENT.md)). Elsewhere:
   `leaktrace keys` and `leaktrace open --keys`, while direct opening is allowed.
+
+**Several witnesses should compare notes.** A dishonest server could show each witness another log, and each of them alone would see nothing wrong. Give each one a place
+that all of them can read, such as a shared folder that the server's administrator does not control:
+
+```bash
+leaktrace cosign --server http://SERVER:8750 --name w1 --every 30 --share SHARED_FOLDER --compare SHARED_FOLDER
+```
+`--compare` also takes https addresses. A witness that finds two logs keeps both signed states as proof and stops signing. A note holds only the state of the log, nothing about people.
 
 ## 10. Connect work mail and Google Drive
 LeakTrace can look for protected documents in the mail people send outside and in Drive files that outsiders can open.

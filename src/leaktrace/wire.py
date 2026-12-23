@@ -5,6 +5,8 @@ may import it: tests/test_fetch.py runs the app's side with the server's modules
 
 from __future__ import annotations
 
+import hashlib
+import json
 import secrets
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -30,6 +32,16 @@ def _seal(key: bytes, plaintext: bytes, aad: bytes) -> bytes:
 
 def _open(key: bytes, sealed: bytes, aad: bytes) -> bytes:
     return AESGCM(key).decrypt(sealed[:12], sealed[12:], aad)
+
+
+ENTRY_TAG = b"leaktrace/central/event/v2"
+
+
+def entry_bytes(salt: bytes, kind: str, at: int, account_id, device_id, doc_id, detail: dict, state: str | None = None) -> bytes:
+    """What the log holds for a record: a salted hash, so that erasing the record leaves nothing that could be guessed."""
+    body = json.dumps({"kind": kind, "at": at, "account_id": account_id, "device_id": device_id,
+                       "doc_id": doc_id, "detail": detail} | ({"state": state} if state else {}), sort_keys=True, separators=(",", ":"))
+    return ENTRY_TAG + hashlib.sha384(ENTRY_TAG + salt + body.encode()).digest()
 
 
 # --- JSON forms of the signed objects -------------------------------------------

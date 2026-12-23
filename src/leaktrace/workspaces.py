@@ -25,7 +25,7 @@ from pathlib import Path
 
 from ecdat.nist import SOURCE, URL, transition, words
 
-from . import evidence, personal, pins, sharing
+from . import evidence, package, personal, pins, sharing
 from .inventory import depends_on
 from .merkle import MerkleLog, verify_consistency, verify_inclusion
 from .receipts import key_id, verify_acknowledged, verify_signature
@@ -36,7 +36,7 @@ HEADS = 60
 
 CATEGORY = {"document.registered": "registration", "document.roles": "sharing", "document.shared": "sharing",
             "document.unshared": "sharing", "group.created": "sharing", "group.deleted": "sharing", "group.member": "sharing", "group.member_left": "sharing",
-            "document.released": "release", "release.person": "release", "records.sealed": "protection", "records.changed": "protection", "records.accepted": "protection", "records.broken": "verification",
+            "document.released": "release", "release.person": "release", "package.made": "access", "records.sealed": "protection", "records.changed": "protection", "records.accepted": "protection", "records.broken": "verification",
             "finding.device": "attribution", "finding.public": "attribution", "finding.mail": "attribution", "finding.drive": "attribution", "drive.closed": "attribution", "finding.reported": "attribution", "finding.screen": "attribution", "finding.identified": "attribution", "hint.reworded": "attribution",
             "report.received": "attribution",
             "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "personal.together": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
@@ -520,7 +520,7 @@ def check(central, k: int, analyst: int | None = None) -> dict:
     return {"ok": ok, "record": idx, "at": int(central.clock()), "counts": count, "covered": basis.covered, "size": basis.size, "failed": failed[:100], "results": results}
 
 
-def route(central, k: int, analyst: int | None, method: str, parts: list[str], qs: dict):
+def route(central, k: int, analyst: int | None, method: str, parts: list[str], qs: dict, body=dict):
     """Requests under /forensics. analyst: the security team member who asks, whose look goes on their own timeline; None: the administrator."""
     def look(what: str, target=None) -> None:
         if analyst is not None:
@@ -528,6 +528,11 @@ def route(central, k: int, analyst: int | None, method: str, parts: list[str], q
     one = lambda name, default="": qs.get(name, [default])[0]
     if method == "POST" and parts == ["check"]:
         return check(central, k, analyst)
+    if method == "POST" and parts == ["package"]:
+        b = body()
+        number = lambda name: None if b.get(name) in (None, "") else int(b[name])       # noqa: E731
+        return package.make(central, k, number("finding"), str(b.get("doc", "")), number("person"), bool(b.get("copy")),
+                            analyst if b.get("to") == "me" else number("to"), analyst)
     if method != "GET":
         return 404, {"error": "not found"}
     if parts == ["state"]:      # says nothing about anybody, so it is not a look

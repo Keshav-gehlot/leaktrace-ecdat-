@@ -127,24 +127,26 @@ One file that somebody without LeakTrace's database can check:
 | `copies/` | the found copy, if the case needs it |
 | `READ_ME.txt` | what this package shows and what it cannot show |
 
-It is encrypted to the investigator's own key. Then:
+As built, `log/chain.json` holds the hash chain and `keys.json` the public keys. The package can be encrypted to one person's own key (`--to`). Making one goes into the log. Then:
 
 ```bash
-leaktrace verify --package case-12.ltp --trust trust.json --pins pins.json --k 2
+leaktrace verify --package finding-12.ltp --trust trust.json --pins pins.json --k 2
 ```
 
-`trust.json` holds the public keys, noted once at the beginning. `pins.json` is read from the outside stores directly. The verifier checks in this order:
+`trust.json` holds the public keys, noted once at the beginning. `pins.json` is read from the outside stores directly (`leaktrace pins`). The verifier checks in this order:
 
 1. every part matches the manifest,
 2. every key in the package is one from `trust.json`,
 3. every entry matches its content and its place in the log,
 4. enough witnesses signed that state,
-5. each receipt carries the server's signature and, separately, the person's,
-6. person and document match the entry that binds them,
-7. each renewal was made in time,
-8. the pins fit the hash chain.
+5. each receipt carries the server's signature,
+6. and, separately, the person's, with a key that was compared with that person,
+7. person and document match the entry that binds them,
+8. each renewal was made in time, by the server's dates or by one's own (`--dates`),
+9. the outside pins fit the hash chain and cover the receipts,
+10. the found copy is the file the finding was made with.
 
-Each point ends as *passed*, *failed* or *not checked*, with the reason. There is no overall "genuine". The last line always reads: "This shows who received the document. It does not show who leaked it."
+Each point ends as *passed*, *failed* or *not checked*, with the reason. There is no overall "genuine". The package says what was left out of it. The last line always reads: "This shows who received the document. It does not show who leaked it."
 
 ## 6. ECDAT
 
@@ -167,7 +169,7 @@ Each step can be used by itself, and the next one starts only when "done when" i
 | **0** | Close the gap: bind person and document to each release, compare tables with the log, fingerprints and sign-in keys in the log | **done, 24 December 2026:** `scripts/dba_check.py` prints no "nobody", and runs on every push |
 | **1** | Keep the hash tree's inner nodes; read only new entries; index | **done, 24 December 2026:** a new state of a log with 222,000 entries takes 0.014 ms and gives the same roots. The connection pool was tried, was slower, and belongs to step 2 |
 | **2** | FastAPI with the same paths, several processes | all existing tests pass on both servers, and a phone with the old app still works |
-| **3** | New relation tables, cases, evidence package, offline verifier | the verifier passes a good package with the database switched off, and names the fault in each changed one |
+| **3** | New relation tables, cases, evidence package, offline verifier | **package and verifier done, 24 December 2026:** the verifier passes a good package with the database switched off, and names the fault in each changed one (`tests/test_package.py`). The relation tables are open; a case is still a finding with its notes |
 | **4** | Object store | old files moved and compared; a locked file cannot be deleted through the store |
 | **5** | Outbox, Redis, workers | no job is lost when Redis or a worker is stopped in the middle |
 | **6** | ECDAT tables and daily renewal planning | an end date set today leads to the right renewals, and a removed index row does not hide one |

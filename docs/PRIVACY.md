@@ -111,6 +111,8 @@ Off by default. It works only after the administrator switched it on in the noti
 - **Updates:** the server asks GitHub for new versions and sends nothing about people. Devices ask only their own server.
 
 ## Known limits
+- An evidence package holds names, times and, if chosen, the found copy. Only the administrator and the security team can make one, and each one is written to the
+  log. A package that was handed out is not reached by an erasure: note who has it, encrypt it to the person it is for, and ask for its deletion when the case is closed.
 - Erasure covers LeakTrace's database. Backups, saved receipts and copies a person exported are
   outside it.
 - A signed receipt names a document and a session, not a person; the link to the person is a

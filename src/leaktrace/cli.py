@@ -10,6 +10,9 @@
     leaktrace records [--accept]                        on the server: was its database changed by somebody else?
     leaktrace request --server URL --index N --out request.json
     leaktrace verify  --trust trust.json --request request.json --k K
+    leaktrace package --server URL --finding N --out F  one file with the evidence behind a finding, or --doc D for a document
+    leaktrace pins    --trust trust.json --out pins.json    read the outside stores directly (their settings: docs/SERVICES.md)
+    leaktrace verify  --trust trust.json --package F --pins pins.json --k K    check it without the server
     leaktrace notice  --server URL [--answer agreed]    a person reads and answers the privacy notice
     leaktrace keys    --server URL --keys DIR           a person makes and enrols their own keys
     leaktrace open    --server URL --doc D --out FILE [--keys DIR]   a person opens a file their role allows;
@@ -284,6 +287,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", default="w1")
     p.add_argument("--register", action="store_true", help="register this witness first (admin token)")
     p.add_argument("--every", type=int, default=0, metavar="SECONDS", help="keep running and sign whenever the log has grown")
+    p.add_argument("--share", default="", metavar="PLACE", help="write a note with the newest signed state into this folder or file, for the other witnesses")
+    p.add_argument("--compare", nargs="*", default=[], metavar="PLACE", help="read the other witnesses' notes: a folder, files or https addresses. Shows a server that gives "
+                   "each witness another log")
     p = sub.add_parser("protect-keys", help="encrypt the key files in a folder (LEAKTRACE_KEY_PASSPHRASE)")
     p.add_argument("--keys", required=True)
     p = sub.add_parser("records", help="on the server's computer: list what was changed in the database outside LeakTrace")
@@ -295,9 +301,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--server", required=True)
     p.add_argument("--index", type=int, required=True)
     p.add_argument("--out", default="request.json")
-    p = sub.add_parser("verify", help="check a release offline against pinned keys")
+    p = sub.add_parser("package", help="write the evidence behind a finding or a document into one file that anybody can check (administrator or security team)")
+    p.add_argument("--server", required=True)
+    p.add_argument("--finding", type=int, help="number of the finding (its log entry)")
+    p.add_argument("--doc", default="", help="instead of a finding: all copies of this document")
+    p.add_argument("--person", type=int, help="only the copies that went to this person")
+    p.add_argument("--copy", action="store_true", help="put the found copy into it, if the server kept it")
+    p.add_argument("--to", type=int, help="encrypt it to this person's own key")
+    p.add_argument("--out", type=Path, help="default: the name the server gives it")
+    p = sub.add_parser("pins", help="read the log's pins from the outside stores directly, not from the server")
+    p.add_argument("--trust", default="trust.json")
+    p.add_argument("--out", default="pins.json")
+    p = sub.add_parser("verify", help="check a release or an evidence package offline against pinned keys")
     p.add_argument("--trust", default="trust.json")
     p.add_argument("--request", default="request.json")
+    p.add_argument("--package", type=Path, help="an evidence package (.ltp)")
+    p.add_argument("--pins", type=Path, help="with --package: what `leaktrace pins` wrote")
+    p.add_argument("--dates", type=Path, help='with --package: your own end dates, such as {"ML-DSA-87": "2040-12-31"}, instead of the server\'s')
+    p.add_argument("--keys", type=Path, help="with --package: your key folder, if the package was encrypted to you")
+    p.add_argument("--json", action="store_true", help="with --package: the result as JSON")
     p.add_argument("--k", type=int, required=True, help="witness cosignatures required")
     p = sub.add_parser("keys", help="make your own signing and delivery keys on this computer and enrol them")
     p.add_argument("--server", required=True)
@@ -376,11 +398,50 @@ def _cosign(a) -> int:
     w = open_witness(Path(a.keys), a.name, signer, http("GET", "/log/key", None))
     try:
         print(json.dumps(cosign_remote(a.server, w, http)), flush=True)
+        _notes(a, w)
     finally:
+        if w.unproven:
+            print(f"WARNING: this log could not show that two of its signed states belong together; both are kept in "
+                  f"{Path(a.keys) / (a.name + '.state.json')}", file=sys.stderr)
         if w.evidence:
             print(f"WARNING: this log has shown two histories; both signed heads are kept in "
                   f"{Path(a.keys) / (a.name + '.state.json')}", file=sys.stderr)
     return 0
+
+
+def _notes(a, w=None) -> None:
+    """Tell the other witnesses what this one saw, and compare it with what they saw."""
+    from .pqcore import MLDSASigner
+    from .witness import NoteError
+    from .witness_state import compare, open_witness, places, share
+    if not a.share and not a.compare:
+        return
+    if w is None:
+        w = open_witness(Path(a.keys), a.name, MLDSASigner(seed=_seed(Path(a.keys), a.name)), _http(a.server, "", "GET", "/log/key"))
+    own = None
+    if a.share:
+        try:
+            own = share(w, a.name, a.share)
+        except OSError as e:
+            print(f"the note was not written: {e}", file=sys.stderr, flush=True)
+
+    def prove(first: int, second: int):
+        try:
+            return [bytes.fromhex(p) for p in _http(a.server, "", "GET", f"/log/consistency?first={first}&second={second}")["proof"]]
+        except urllib.error.HTTPError as e:
+            if e.code >= 500 or e.code == 429:
+                raise
+            return None         # the server says it has no such state, although it signed it
+    told = a.__dict__.setdefault("told", {})
+    for place in places(a.compare, own):
+        try:
+            said = compare(w, place, prove, time.time())
+        except (NoteError, OSError) as e:
+            said = f"NOT COMPARED with {place}: {e}"
+        if told.get(place) != said:         # with --every: only what is new
+            print(said, flush=True)
+            told[place] = said
+    w.save(w)       # whose key signed the first note from each place
 
 
 def _give_halves(a, signer, state: dict, save) -> None:
@@ -424,14 +485,17 @@ def _keep_signing(a, wait=time.sleep) -> int:
     """A witness that looks again every few seconds, so that key requests do not wait for somebody to sign by hand.
     A log that shrank or shows two histories ends it: that needs a person."""
     from .witness import WitnessError
-    every, seen = max(5, a.every), None
+    every, seen, noted = max(5, a.every), None, 0.0
     print(f"witness {a.name} looks every {every} seconds and signs when the log has grown; Ctrl+C ends it", flush=True)
     while True:
         try:
             size = _http(a.server, "", "GET", "/log")["size"]
             if size != seen:
                 _cosign(a)
-                a.register, seen = False, size
+                a.register, seen, noted = False, size, time.monotonic()
+            elif time.monotonic() - noted > 60:     # the others may have written something new
+                noted = time.monotonic()
+                _notes(a)
             _draw(a)        # in every round: a person may be waiting although the log has not grown since the last try
         except WitnessError as e:
             print(f"REFUSED: {e}. This witness signs nothing more until somebody has looked into it.", file=sys.stderr)
@@ -521,11 +585,28 @@ def _mail(a, http) -> int:
     return 0
 
 
+def _verify_package(a) -> int:
+    from . import verify as offline
+    load = lambda p: json.loads(Path(p).read_text(encoding="utf-8")) if p else None      # noqa: E731
+    data = a.package.read_bytes()
+    try:
+        if data.startswith(offline.SEALED) and a.keys:
+            data = offline.unseal(data, fetch.my_keys(a.keys)[1])
+        report = offline.check(data, load(a.trust), load(a.pins), a.k, dates=load(a.dates))
+    except offline.NotAPackage as e:
+        print(f"NOTHING CHECKED: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=1) if a.json else offline.text(report))
+    return 1 if any(p["result"] == offline.FAILED for p in report["checks"]) else 0
+
+
 def _run(a) -> int:
     if a.cmd == "trust":
         got = _http(a.server, "", "GET", "/trust")
         old = Path(a.out)
-        if old.exists() and json.loads(old.read_text(encoding="utf-8")) != got:
+        had = json.loads(old.read_text(encoding="utf-8")) if old.exists() else {}
+        got = had | got if all(had[x] == got[x] for x in had.keys() & got.keys()) else got     # "people" is written by hand; "renewal" is new
+        if any(had[x] != got.get(x) for x in had):
             # pinning: a changed key is exactly what this file is there to catch
             print(f"REFUSED: the server's keys differ from {a.out}; check why before replacing it", file=sys.stderr)
             return 1
@@ -548,6 +629,29 @@ def _run(a) -> int:
     elif a.cmd == "request":
         _write(a.out, _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), "GET", f"/releases/{a.index}/request"))
         print(f"wrote {a.out}")
+    elif a.cmd == "package":
+        got = _http(a.server, os.environ.get("LEAKTRACE_TOKEN") or _token("LEAKTRACE_ADMIN_TOKEN"), "POST", "/forensics/package",
+                    {"finding": a.finding, "doc": a.doc, "person": a.person, "copy": a.copy, "to": a.to})
+        from .device import safe_name
+        out = a.out or Path(safe_name(got["filename"]))
+        if out.exists():
+            raise SystemExit(f"{out} exists already")
+        out.write_bytes(base64.b64decode(got["content_b64"]))
+        print(f"wrote {out} with {got['entries']} log entries\nSHA-384 {got['sha384']}")
+        for x in got["left_out"]:
+            print(f"left out: {x}")
+    elif a.cmd == "pins":
+        from . import pins
+        from .receipts import key_id
+        log = json.loads(Path(a.trust).read_text(encoding="utf-8"))["log"]
+        stores = pins.from_env(os.environ)
+        if not stores:
+            raise SystemExit("set LEAKTRACE_CLOUDFLARE_D1 and LEAKTRACE_CLOUDFLARE_TOKEN, or LEAKTRACE_MONGODB (docs/SERVICES.md); a key that may only read is enough")
+        got = pins.fetch(stores, key_id(log["alg"], bytes.fromhex(log["public_key"])).hex())
+        _write(a.out, got)
+        print(f"wrote {len(got)} pin(s) to {a.out}")
+    elif a.cmd == "verify" and a.package:
+        return _verify_package(a)
     elif a.cmd == "verify":
         why = verify(json.loads(Path(a.trust).read_text(encoding="utf-8")),
                      json.loads(Path(a.request).read_text(encoding="utf-8")), a.k)

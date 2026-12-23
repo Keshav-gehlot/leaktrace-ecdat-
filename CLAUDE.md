@@ -77,9 +77,10 @@ project is, what is decided, what is built, what is open, and the rules.
 |---|---|
 | `leaktrace/merkle.py` | RFC 9162 Merkle log, inclusion + consistency proofs, SHA-384 default (SHA-256 selectable) |
 | `leaktrace/records.py` | marks (HMAC-SHA-384 under the server's key) on every row the server acts on and on every log row, digests of the tables in the log; a row without a fitting mark counts for nothing; hourly check, `leaktrace records [--accept]`. New writes to these tables go through `records.put/change/drop`, never through SQL of their own |
+| `leaktrace/package.py`, `verify.py` | evidence package (.ltp, a zip): log entries with proofs, heads, chain, keys, renewals, found copy; `leaktrace package`, `pins`, `verify --package`. `verify.py` trusts only trust.json and pins.json, must not import the server, and never says "genuine": ten points, passed / failed / not checked |
 | `leaktrace/receipts.py` | per-session signed release receipts in the log; `verify_logged`; optional acknowledgement signed by the recipient (`acknowledge`, `verify_acknowledged`). Without it a receipt is no evidence about a person |
 | `leaktrace/witness.py` | signed tree heads, k-of-n witness cosigning, refuses rollback and forks, keeps equivocation evidence |
-| `leaktrace/witness_state.py` | witness memory across runs: pinned log key, last head, fork evidence; saved before a cosignature leaves |
+| `leaktrace/witness_state.py` | witness memory across runs: pinned log key, last head, fork evidence; saved before a cosignature leaves; notes for the other witnesses (`cosign --share --compare`) |
 | `leaktrace/keystore.py` | key files, encrypted when `LEAKTRACE_KEY_PASSPHRASE` is set; `leaktrace protect-keys` converts a folder |
 | `leaktrace/gate.py` | key-release gate: receipt signature, known document, witnessed head, index in tree, inclusion proof, recipient acknowledgement; wraps the key with ML-KEM only to the key the recipient named |
 | `leaktrace/pqcore.py` | ML-DSA, ML-KEM, SLH-DSA, HKDF, AES-GCM wrappers + ACVP vectors |
@@ -156,7 +157,7 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** the watermark in the product (only the research prototype exists; needs direction 5 adopted and reviewed); ECDAT against IBM CBOMkit on independently labelled code (first run: docs/ECDAT_VS_CBOMKIT.md).
-- **Architecture (docs/architecture/, 23 Dec 2026; Keshav's go-ahead to fill the gaps the same day):** PostgreSQL = authority on relations, never on whether evidence is genuine. Steps 0 (marks and digests, `records.py`) and 1 (fast log) are done; the next is step 3 (evidence package and offline verifier); step 2 replaces the web server and waits until after Review 1.
+- **Architecture (docs/architecture/, 23 Dec 2026; Keshav's go-ahead to fill the gaps the same day):** PostgreSQL = authority on relations, never on whether evidence is genuine. Steps 0 (marks and digests, `records.py`) and 1 (fast log) are done, and of step 3 the evidence package with its offline verifier; the new relation tables and step 4 onwards are open; step 2 replaces the web server and waits until after Review 1.
 - **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; connected accounts tried
   with a real Google client, Microsoft 365 and shared drives; notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac; personal copies tried with real people (docs/PERSONAL_TEST.md); the update key; the Android app registered with Google,
