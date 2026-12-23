@@ -16,8 +16,8 @@ import org.json.JSONObject;
 
 /**
  * Installs the newer version that the person's LeakTrace server offers. Android itself refuses a file that another
- * key signed than this app, or that is older. From Android 12 on it asks nobody for an app that updates itself;
- * before that the person confirms once, from a notification.
+ * key signed than this app, or that is older. From Android 12 on it asks nobody for an app that updates itself, once
+ * the person has allowed it ("Install unknown apps"); otherwise the person confirms each version, from a notification.
  */
 public class Update extends BroadcastReceiver {
     private static final String RESULT = "org.leaktrace.agent.UPDATE_RESULT";
@@ -30,12 +30,19 @@ public class Update extends BroadcastReceiver {
         }
     }
 
+    /** Whether the person has allowed this app to install its own updates. */
+    static boolean allowed(Context c) {
+        return c.getPackageManager().canRequestPackageInstalls();
+    }
+
     /** Called from the background check. Installing ends this app, so never while the person is using it. */
     static void look(Context c) {
         if (MainActivity.open) return;
         JSONObject got = Core.call(c, "update", version(c));
+        if (!got.optBoolean("ok")) android.util.Log.w("leaktrace", "no look for an update: " + got.optString("error"));
         if (!got.optBoolean("ok") || got.isNull("value") || MainActivity.open) return;
         try {
+            android.util.Log.i("leaktrace", "a newer version is handed to Android");
             install(c, new File(got.optString("value")));
         } catch (IOException | SecurityException e) {       // no room, or not allowed on this phone: tried again later
             android.util.Log.w("leaktrace", "the update could not be installed", e);

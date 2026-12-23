@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import viewer
 from .agent import Agent, _http, on_battery
 from .central import Central, cosign_remote, make_server
 from .gate import KeyReleaseGate
@@ -90,6 +91,14 @@ def main(argv: list[str] | None = None) -> None:
             step("finance user downloads the finance file (signed receipt)", code == 200 and "receipt" in got)
             step("sales user is refused", call(url, "/files/DOC-A", tb)[0] == 403)
 
+            admin("POST", "/documents/DOC-A/access", {"kind": "person", "who": bob, "look_only": True})
+            code, page = call(url, "/files/DOC-A/view?page=1", tb)
+            if viewer.ready():
+                step("sales user may now look at a page, but not save the file", code == 200 and page["png_b64"].startswith("iVBOR")
+                     and call(url, "/files/DOC-A", tb)[0] == 403)
+            else:
+                print("SKIP looking at pages: pypdfium2 and Pillow are not installed", flush=True)
+
             admin("POST", "/witnesses", {"alg": w1.alg, "public_key": w1.public_key().hex(), "label": "w1"})
             witness = Witness(w1, bytes.fromhex(admin("GET", "/log/key")["public_key"]))
             step("witness cosigns the central log", cosign_remote(url, witness, admin) == {"accepted": True})
@@ -113,7 +122,7 @@ def main(argv: list[str] | None = None) -> None:
             step("SOC test-only check names Alice from an excerpt", code == 200 and idn["accounts"] == [alice])
             kinds = [a["kind"] for a in call(url, "/soc/alerts", ts)[1]]
             step("SOC alert feed shows refusal, device finding, identification",
-                 kinds == ["access.denied", "finding.device", "finding.identified"])
+                 list(dict.fromkeys(kinds)) == ["access.denied", "finding.device", "finding.identified"])
             step("SOC cannot administer", call(url, "/accounts", ts, "POST", {"name": "Eve"})[0] == 401)
             step("log integrity check passes", call(url, "/soc/integrity", ts)[1]["log_ok"] is True)
         finally:

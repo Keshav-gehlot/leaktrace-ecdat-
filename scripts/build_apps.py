@@ -47,7 +47,7 @@ def licences() -> str:
             continue
         todo += [r for r in d.requires or [] if "extra ==" not in r or (extra and re.search(rf"extra == .{extra}\b", r))]
     texts = {f"{d.name} {d.version}": [d.locate_file(f).read_text(encoding="utf-8", errors="replace") for f in d.files or []
-                                       if re.search(r"licen[cs]e|copying|notice", f.name, re.I)] for d in found.values()}
+                                       if re.search(r"licen[cs]e|copying|notice", f.as_posix(), re.I) and f.suffix not in (".py", ".pyc", ".pyi")] for d in found.values()}
     python = [p for d in (sysconfig.get_path("stdlib"), sys.base_prefix) if (p := Path(d) / "LICENSE.txt").is_file()]
     texts["Python " + sys.version.split()[0]] = [p.read_text(encoding="utf-8", errors="replace") for p in python[:1]]
     texts["Fonts, icons and scripts of the console"] = [(SRC / f).read_text(encoding="utf-8") for f in ("web/LICENSES.txt", "three/LICENSE")]
@@ -73,7 +73,8 @@ def main() -> None:
     stores = ["--collect-all", "psycopg", "--collect-all", "psycopg_binary", "--collect-submodules", "pymongo", "--collect-submodules", "dns", "--collect-all", "pypdfium2", "--collect-all", "pypdfium2_raw"]
     todo = [("leaktrace", SRC / "__main__.py", "--onefile", "--console", *hidden, *mypyc, *data, *stores),
             # a macOS app is a folder (LeakTrace-Agent.app); elsewhere it is one file
-            ("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile", *mypyc)]
+            ("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile", *mypyc,
+             "--exclude-module", "PIL")]       # only the server draws pictures; customtkinter takes PIL along where it is installed
     if sys.platform == "darwin":        # the part that installs updates as root lies outside both apps, where only root can change it
         todo.append(("leaktrace-update", SRC / "update.py", "--onefile", "--console", *mypyc))
     with ThreadPoolExecutor() as pool:

@@ -239,6 +239,13 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         adb("shell", "input", "keyevent", "HOME")
         push("second.txt", TEXT + " end", "Documents")
         background("the background job reports a copy with the app closed", 2)
+        adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+        tap("Allow automatic updates", "Button")
+        tap("Allow from this source")
+        wait("the person allows updates once", lambda: "allow" in adb("shell", "appops", "get", APP, "REQUEST_INSTALL_PACKAGES", check=False), 30)
+        adb("shell", "input", "keyevent", "BACK")
+        wait("the app does not ask for it again", lambda: find("Mail", "Button") is not None and find("Allow automatic updates") is None, 30)
+        adb("shell", "input", "keyevent", "HOME")
         print("file access before the restart:", access(), flush=True)
         adb("shell", "svc", "power", "reboot", check=False)     # as with the power button; "adb reboot" is like pulling the battery
         time.sleep(20)
@@ -286,7 +293,8 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         # also into the build log, which is easier to reach than the screenshots
         print("On the screen:", [(n.get("class", "").rsplit(".", 1)[-1], n.get("bounds"), n.get("text")[:1500])
                                  for n in nodes() if n.get("text")], flush=True)
-        print("\n".join([x for x in log.splitlines() if re.search(r"leaktrace|python|chaquo|FATAL", x, re.I) and "NodeInfoDumper" not in x][-40:]), flush=True)
+        print("Notifications:", re.findall(r"android\.(?:title|text)=\S+ \((.*)\)", adb("shell", "dumpsys", "notification", "--noredact", check=False)), flush=True)
+        print("\n".join([x for x in log.splitlines() if re.search(r"leaktrace|python|chaquo|FATAL|PackageInstaller", x, re.I) and not re.search("NodeInfoDumper|executeRunCommand", x)][-60:]), flush=True)
         raise
     finally:
         srv.terminate()

@@ -361,6 +361,8 @@ public class MainActivity extends Activity {
             add(card, 16);
             String notice = s.optString("notice");
             mail = button("Mail", true, () -> showMail("inbox", null));
+            updates = button("Allow automatic updates", () -> startActivity(
+                    new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
             button("Check now", () -> { CheckJob.now(this); say("A check was asked for. The state above changes when it ends."); });
             button("Read the notice", () -> read("Terms and privacy notice", notice));
             mine();
@@ -374,7 +376,9 @@ public class MainActivity extends Activity {
         ui.change(facts.get("State"), (state.isEmpty() ? "" : Character.toUpperCase(state.charAt(0)) + state.substring(1)) + (why.isEmpty() ? "" : ". " + why));
         ui.change(facts.get("Last check"), at == 0 ? "not yet" : DateUtils.formatDateTime(this, at * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
         ui.change(facts.get("Files read last time"), String.valueOf(last == null ? 0 : last.optInt("read")));
-        ui.change(facts.get("Version"), Update.version(this));
+        boolean may = Update.allowed(this);
+        updates.setVisibility(may ? View.GONE : View.VISIBLE);
+        ui.change(facts.get("Version"), Update.version(this) + (may ? "" : ". Android asks you before each update."));
         ui.change(facts.get("Matching files reported"), String.valueOf(now == null ? 0 : now.optInt("found")));
         int unread = now == null ? 0 : now.optInt("unread");
         String label = unread == 0 ? "Mail" : "Mail (" + unread + " new)";
@@ -386,7 +390,7 @@ public class MainActivity extends Activity {
     private static final int ATTACH = 2, SAVE = 3;
     private static final long MOST = 23L << 20;         // as in device.py
     private final List<File> attached = new ArrayList<>();
-    private Button mail;
+    private Button mail, updates;
     private String box = "inbox";
     private File fetched;           // a saved file waits here until the person has said where it goes
     private Runnable listAttached = () -> { };
