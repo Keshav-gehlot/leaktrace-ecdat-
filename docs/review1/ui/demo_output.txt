@@ -3,13 +3,13 @@
     OK      keys generated: ML-DSA-87 for distributor, operator and witnesses; ML-KEM-1024 for the recipient
 
 [2] Distributor encrypts the document with AES-256-GCM; the gate holds the key
-    OK      ciphertext 53 bytes, sha256 184cd6daa5147018...
+    OK      ciphertext 53 bytes, sha256 8d2d883f0e73344a...
 
 [3] Release to a recipient: signed receipt appended to the log
     OK      receipt at log index 3, log size 4
 
 [4] Operator signs the tree head; witnesses check it and cosign
-    OK      tree size 4, root 2cfb67a1cd1c6c86..., cosigned by 2 of 3 (one offline)
+    OK      tree size 4, root 3cc1102ded65b728..., cosigned by 2 of 3 (one offline)
 
 [5] Recipient asks for the key with receipt + witnessed head + inclusion proof
     OK      all five checks passed; key released wrapped to Alice (ML-KEM-1024, 1568-byte ciphertext)

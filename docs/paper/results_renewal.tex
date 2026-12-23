@@ -1,0 +1,23 @@
+\subsection{First Renewal Run}\label{sec:renewalrun}
+\ResRenewalStamp{} We ran the renewal prototype on \ResRenewalRuns{} generated archives of \ResRenewalRecords{} records each. The deadlines are illustrative and do not come from any standard. Table~\ref{tab:renewal} compares the planner with fixed schedules. A record-year is \emph{uncovered} when the record can no longer be verified in that year. Records issued under an algorithm that had already expired cannot be saved by any strategy and are left out of the last two columns (\ResRenewalExcluded{} per archive on average).
+
+\begin{table}[t]
+\caption{\ResRenewalStamp{} Renewal strategies on generated archives. Mean and 95\% confidence interval over \ResRenewalRuns{} runs of \ResRenewalRecords{} records; no interval means every run gave the same value.}\label{tab:renewal}
+\centering\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & & Contents & Signa- & Uncovered & Records ever\\
+Strategy & Renewals & re-read & tures & record-years & uncovered\\
+\midrule
+No renewal & \ResRenewalNoneLinks & \ResRenewalNoneReads & \ResRenewalNoneSigs & \ResRenewalNoneGap & \ResRenewalNoneLost\\
+Re-sign, 3 years & \ResRenewalStampThreeLinks & \ResRenewalStampThreeReads & \ResRenewalStampThreeSigs & \ResRenewalStampThreeGap & \ResRenewalStampThreeLost\\
+Re-hash, 3 years & \ResRenewalRehashThreeLinks & \ResRenewalRehashThreeReads & \ResRenewalRehashThreeSigs & \ResRenewalRehashThreeGap & \ResRenewalRehashThreeLost\\
+Re-hash, yearly & \ResRenewalRehashOneLinks & \ResRenewalRehashOneReads & \ResRenewalRehashOneSigs & \ResRenewalRehashOneGap & \ResRenewalRehashOneLost\\
+Planner & \ResRenewalPlannerLinks & \ResRenewalPlannerReads & \ResRenewalPlannerSigs & \ResRenewalPlannerGap & \ResRenewalPlannerLost\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Two strategies left nothing uncovered: re-hashing everything every year, and the planner. The yearly schedule needed \ResRenewalRatioLinks{} times as many renewals, \ResRenewalRatioReads{} times as many content reads and \ResRenewalRatioSigs{} times as many signatures. Three facts limit what this shows. The planner uses the deadlines to choose which records to renew, while the schedules use them only to choose the new hash function, so part of the difference follows from the setup; a schedule that also acts on the deadlines is the fairer baseline. \TBM{deadline-aware schedule.} The check that finds uncovered records shares code with the planner. The archives are generated, and the intervals describe variation between them, not real archives.
