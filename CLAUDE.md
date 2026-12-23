@@ -145,7 +145,8 @@ tests on PostgreSQL 16. Push to main only when CI is green.
 
 Review 1 numbers come from the tests: after adding tests, map each new test in
 `scripts/review1_testcases.py` (CASES) and run it to regenerate docs/review1/test_cases.md, then
-update the counts in docs/review1/*.md and re-export the .docx files with pandoc
+update the counts in docs/review1/*.md **and in the slides, handbook and validation form** (docs/review1/submission/, edited
+in place: they have no Markdown source; slides 3, 8, 10, 11, 12 and 14 hold numbers) and re-export the other .docx files with pandoc
 (command in AUTOPILOT.md / the nightly-run notes).
 
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)

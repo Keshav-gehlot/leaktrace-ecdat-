@@ -23,10 +23,10 @@
 | Action | Owner | Done when |
 |---|---|---|
 | State in the paper why category 5 was chosen (long evidence lifetime) | Team | Sentence in the paper's design section |
-| Evidence-dependency map and deadline-driven renewal planner (NOVELTY.md §7) | [Member] | Test for a record left uncovered at a deadline passes |
-| Split log, witnesses and gate into services with persistent state; integration tests | [Member] | Restart test and integration tests pass (TRL 4) |
-| ECDAT vs IBM CBOMkit on independent code, with 95% CIs | [Member] | Comparison table in the paper |
-| Web console for Screens 3–6 | [Member] | Console demo with the same checks |
+| Evidence-dependency map and deadline-driven renewal planner (NOVELTY.md §7): built early, to be accepted | [Member] | Test for a record left uncovered at a deadline passes |
+| Split log, witnesses and gate into services with persistent state; integration tests: server, witnesses and apps keep their state and run as separate programs since 22 Dec, the validation in the laboratory is open | [Member] | Restart test and integration tests pass (TRL 4) |
+| ECDAT vs IBM CBOMkit on code labelled by a second person, with 95% CIs | [Member] | Comparison table in the paper |
+| Web console for Screens 3–6: built early, to be accepted | [Member] | Console demo with the same checks |
 | Ask the supervisor for an applied-cryptographer reviewer | [Member] | Reviewer named |
 | Keep daily stand-ups in OneNote every working day | Scrum Master | No missing days in Sprint 2 |
 | CodeCarbon baseline on the team laptop | [Member] | Baseline row logged before Review 2 |
