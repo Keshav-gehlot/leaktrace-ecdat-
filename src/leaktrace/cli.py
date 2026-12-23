@@ -106,6 +106,11 @@ SERVICES = """# Optional services for this LeakTrace server. Take the # away fro
 # The console's address, if people open it at another one than http://127.0.0.1:8750:
 #LEAKTRACE_CONSOLE_URL=
 
+# Let people without an account hand in a copy they saw: the https address at which your proxy or tunnel shows that page.
+# It must lead to port 8752 of this computer, or to the port in the second line:
+#LEAKTRACE_HAND_IN_URL=
+#LEAKTRACE_HAND_IN_PORT=
+
 # Installed programs, here and on everybody's devices, fetch new versions by themselves. To switch that off:
 #LEAKTRACE_UPDATES=off
 """
@@ -185,11 +190,17 @@ def start(argv: list[str]) -> int:
         threading.Thread(target=devices.serve_forever, daemon=True).start()
         listeners.append(devices)
         where = ", ".join(central.device_urls)
+    outside = ""
+    if central.hand_in_url:
+        page = make_server(central, None, "127.0.0.1", int(os.environ.get("LEAKTRACE_HAND_IN_PORT") or 8752), public=True)
+        threading.Thread(target=page.serve_forever, daemon=True).start()
+        listeners.append(page)
+        outside = f"Page for people without an account: {central.hand_in_url}, which must lead to http://127.0.0.1:{page.server_address[1]}\n"
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     central.console_url = central.console_url or url.rstrip("/")
     keep_to_times(central)
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
-          f"Devices connect to: {where}\n"
+          f"Devices connect to: {where}\n{outside}"
           f"Database: {db_name(db)}\nKeys and settings: {a.home}\nPress Ctrl+C to stop.", flush=True)
     if not a.no_browser:
         webbrowser.open(url)

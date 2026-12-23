@@ -150,7 +150,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, ocr, personal, pins, privacy, reworded, screencode, sealed, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, personal, pins, privacy, reworded, screencode, sealed, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -174,6 +174,8 @@ KINDS_OF_FILE = {".html": "text/html; charset=utf-8", ".js": "text/javascript; c
 # the pages and what they are made of: a fixed list, read once, so no request can name another file
 PAGES = {"/": CONSOLE, "/3d": VIEW} | {"/" + f.relative_to(CONSOLE.parent).as_posix(): f for d in ("web", "three") for f in sorted(CONSOLE.with_name(d).rglob("*"))
                                        if f.suffix in KINDS_OF_FILE}
+PAGES["/hand-in"] = PAGES.pop("/web/handin.html")
+HAND_IN = {"/": PAGES["/hand-in"]} | {p: PAGES[p] for p in ("/hand-in", *("/web/" + f for f in ("handin.js", "look.css", "look.js", "icons.js", "anime.umd.min.js", "geist.woff2", "jetbrains-mono.woff2")))}
 
 _TABLES = """
 CREATE TABLE IF NOT EXISTS accounts(id {pk}, name TEXT NOT NULL UNIQUE,
@@ -216,6 +218,10 @@ CREATE TABLE IF NOT EXISTS personal_fits(copy INTEGER NOT NULL, draw INTEGER NOT
 CREATE TABLE IF NOT EXISTS witness_boxes(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL, public_key {blob} NOT NULL, signature {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS sealed_docs(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), halves TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sealed_halves(request BIGINT NOT NULL, witness TEXT NOT NULL, wrapped TEXT NOT NULL, PRIMARY KEY (request, witness));
+CREATE TABLE IF NOT EXISTS hand_in_links(id {pk}, name TEXT NOT NULL, secret_hash TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL, ends BIGINT,
+  ended INTEGER NOT NULL DEFAULT 0, received INTEGER NOT NULL DEFAULT 0, last BIGINT);
+CREATE TABLE IF NOT EXISTS hand_in_waiting(id {pk}, link INTEGER NOT NULL REFERENCES hand_in_links(id), at BIGINT NOT NULL, sealed {blob} NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER NOT NULL REFERENCES people_groups(id),
   account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT, PRIMARY KEY (group_id, account_id));
@@ -440,7 +446,8 @@ class Central:
         self.web_key = ""              # Firecrawl's API key, for the web search (webwatch.py)
         self.web_wake, self.web_running = threading.Event(), set()
         self.google: tuple[str, str] | None = None      # live accounts (connect.py): OAuth client, mail server, where the console is
-        self.imap_host = self.console_url = ""
+        self.imap_host = self.console_url = self.hand_in_url = ""
+        self.hand_in_wake = threading.Event()
         self.google_web, self.imap = connect.web, None
         self.oauth: dict[str, tuple] = {}               # questions to Google that wait for their answer
         self.accounts_wake, self.accounts_running = threading.Event(), set()
@@ -1032,7 +1039,7 @@ class Central:
         held = {alert for alert, notes in self._cases().items() if notes[-1]["status"] == "investigating"}
         held |= {i for i, d in self.db.q("SELECT idx, detail FROM events WHERE kind='soc.case' AND erased=0")
                  if json.loads(d)["alert"] in held}
-        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'finding.reported', 'hint.reworded', 'personal.compared'))"
+        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'report.received', 'finding.reported', 'hint.reworded', 'personal.compared'))"
         rows = self.db.q(sql + (" AND account_id=?" if account_id else "") + " ORDER BY idx", (account_id,) if account_id else ())
         return [i for i, at, kind in rows if i not in held
                 and at + 86400 * p["evidence_days" if kind == "document.released" else "keep_days"] <= now]
@@ -1115,15 +1122,16 @@ class Central:
         return [{"log_index": i, "at": at, "kind": k, "device_id": d, "doc_id": doc, "detail": json.loads(det)}
                 for i, at, k, d, doc, det in rows]
 
-    def reported_copy(self, reporter: int | None, content: bytes, source: str) -> tuple[list[str], str]:
+    def reported_copy(self, reporter: int | None, content: bytes, source: str, apart: dict | None = None, via: dict = {}) -> tuple[list[str], str]:
         """A copy somebody saw and handed in (US-21). It goes through the same match as the
         crawler; only its hash is kept. A match is an unattributed finding: the reporter is
         named in the detail, never as the account the finding is about. Returns the documents it
-        matches and, when some of it could not be read, why."""
+        matches and, when some of it could not be read, why. `apart`: what another process already read in it, and
+        `via` the link it came with, for a copy from somebody without an account (handin.py)."""
         hints: dict[str, tuple[float, str]] = {}
         read: list[tuple[bytes, str]] = []
-        best, why = self.compare(content, time.monotonic() + 120, passages=True, hints=hints, read=read)
-        codes, shown = screencode.issued(self), {}           # a photo of a page that somebody could only look at
+        best, why = self.compare(content, time.monotonic() + 120, passages=True, hints=hints, read=read, apart=apart)
+        codes, shown = None if apart else screencode.issued(self), {view: sha for sha, views in (apart or {"views": []})["views"] for view in views}           # a photo of a page that somebody could only look at
         end = time.monotonic() + 60
         for part, text in read if codes else ():
             for view in screencode.find(text, codes) or (screencode.read(part, codes, end - time.monotonic()) if ocr.is_picture(part) else ()):
@@ -1132,51 +1140,58 @@ class Central:
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
 
         def go():
-            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}
+            self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)} | via
                         | ({"codes": len(shown)} if shown else {}) | ({"unreadable": why} if why else {}), account_id=reporter)
             for doc_id, (close, part_sha) in hits:
                 self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
-                                                 "seen_at": int(self.clock()), "reported_by": reporter}
+                                                 "seen_at": int(self.clock()), "reported_by": reporter} | via
                             | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
             for doc_id, (share, part_sha) in hints.items():
                 self._event("hint.reworded", {"sha384": part_sha, "share": round(share, 3), "source": source, "seen_at": int(self.clock()),
-                                              "reported_by": reporter} | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
+                                              "reported_by": reporter} | via | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
             for view, part_sha in shown.items():
                 who, doc_id = self.db.q("SELECT account_id, doc_id FROM events WHERE idx=?", (view,))[0]
                 self._event("finding.screen", {"sha384": part_sha, "view": view, "source": source, "seen_at": int(self.clock()), "reported_by": reporter}
-                            | ({"inside": sha} if part_sha != sha else {}), account_id=who, doc_id=doc_id)
+                            | via | ({"inside": sha} if part_sha != sha else {}), account_id=who, doc_id=doc_id)
         self._tx(go)
         hits += [(d, ()) for d in dict.fromkeys(self.db.q("SELECT doc_id FROM events WHERE idx=?", (v,))[0][0] for v in shown) if d not in best]
         return [doc_id for doc_id, _ in hits], why
 
     def compare(self, content: bytes, end: float, passages: bool = False, hints: dict | None = None,
-                read: list | None = None) -> tuple[dict[str, tuple[float, str]], str]:
+                read: list | None = None, apart: dict | None = None) -> tuple[dict[str, tuple[float, str]], str]:
         """Protected documents in a file somebody gave the server, each with how closely it matches and the
         hash of the part that did, and why some of it could not be read. The files in a mail or archive
         are compared one by one, until time.monotonic() passes `end`. With `passages`, one long passage is
         enough: somebody can hand in a web page or a thread with the copy in the middle of it. `hints` is filled
-        with the documents it may only be a rewrite of (reworded.py), `read` with every part and its text."""
+        with the documents it may only be a rewrite of (reworded.py), `read` with every part and its text. With `apart`
+        (webwatch.read_apart) the file itself is not opened here."""
         best: dict[str, tuple[float, str]] = {}
-        failed, parts = [], inside(content)
+        failed, parts = [apart["why"]] if apart and apart["why"] else [], [] if apart else inside(content)
         index, rewrites = Index.load(self.prints()), reworded.index(self) if hints is not None else None
-        for part in parts:
-            try:
-                if isinstance(part, Unreadable):
-                    raise part
-                if time.monotonic() > end:           # photos take seconds each
-                    raise Unreadable("reading it all took too long")
-                if read is not None:
-                    read.append((part, ""))
-                text, sha = text_of(part, ocr=True), hashlib.sha384(part).hexdigest()
-                if read is not None:
-                    read[-1] = part, text
-                for m in (index.match_inside if passages else index.match)(text):
-                    best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, sha))
-                if hints is not None and rewrites:
-                    for d, share in rewrites.possible(text):
-                        hints[d] = max(hints.get(d, (0, "")), (share, sha))
-            except Unreadable as e:
-                failed.append(str(e))
+
+        def texts():
+            yield from apart["parts"] if apart else ()
+            for part in parts:
+                try:
+                    if isinstance(part, Unreadable):
+                        raise part
+                    if time.monotonic() > end:           # photos take seconds each
+                        raise Unreadable("reading it all took too long")
+                    if read is not None:
+                        read.append((part, ""))
+                    text = text_of(part, ocr=True)
+                    if read is not None:
+                        read[-1] = part, text
+                except Unreadable as e:
+                    failed.append(str(e))
+                else:
+                    yield text, hashlib.sha384(part).hexdigest()
+        for text, sha in texts():
+            for m in (index.match_inside if passages else index.match)(text):
+                best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, sha))
+            if hints is not None and rewrites:
+                for d, share in rewrites.possible(text):
+                    hints[d] = max(hints.get(d, (0, "")), (share, sha))
         for d in best.keys() & (hints or {}).keys():
             del hints[d]
         why = ", ".join(dict.fromkeys(failed))
@@ -1356,12 +1371,15 @@ class Central:
 
 
 def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.1", port: int = 0,
-                k: int = 1) -> ThreadingHTTPServer:
-    """`admin_token` None: no admin and no console on this listener (used for the one devices reach)."""
+                k: int = 1, public: bool = False) -> ThreadingHTTPServer:
+    """`admin_token` None: no admin and no console on this listener (used for the one devices reach).
+    `public`: only the page for people without an account who hand in a copy (handin.py)."""
     if admin_token is not None and len(admin_token) < 16:
         raise CentralError("admin token must be at least 16 characters")
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 60 if public else None        # strangers cannot hold a connection open for ever
+
         def log_message(self, *a):  # no request bodies or tokens in stderr
             pass
 
@@ -1423,6 +1441,10 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
         def _route(self, method: str):
             u = urlsplit(self.path)
             parts, qs = [unquote(p) for p in u.path.split("/") if p], parse_qs(u.query)       # an ID may hold a space or a slash
+            if parts[:1] == ["hand-in"]:
+                return handin.route(central, not public and self._admin(), method, parts[1:], self._token(), self._body, lambda: self._body(MAX_UPLOAD))
+            if public:
+                return 404, {"error": "not found"}
             # open routes: witnesses are checked by signature
             if method == "GET" and parts == ["log"]:
                 return {"size": central.log.size, "root": central.log.root().hex()}
@@ -1667,8 +1689,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self._send(200, out)
 
         def do_GET(self):
-            page = PAGES.get(urlsplit(self.path).path)
-            if page and admin_token is not None:
+            page = (HAND_IN if public else PAGES).get(urlsplit(self.path).path)
+            if page and (public or admin_token is not None):
                 return self._page(page)
             self._handle("GET")
 
@@ -1703,6 +1725,9 @@ def central_from_folder(db: str, keys: Path) -> Central:
     central.stores = pins.from_env(os.environ)
     central.web_key = os.environ.get("LEAKTRACE_FIRECRAWL_KEY", "").strip()
     connect.from_env(central, os.environ)
+    central.hand_in_url = os.environ.get("LEAKTRACE_HAND_IN_URL", "").strip()
+    if central.hand_in_url and not central.hand_in_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise ValueError("LEAKTRACE_HAND_IN_URL must start with https://, because people send files to it")
     if os.environ.get("LEAKTRACE_UPDATES", "").strip().lower() not in ("off", "no", "0"):
         central.updates = update.Relay(keys.absolute().parent / "leaktrace-updates")
     host = urlsplit(db).hostname if central.db.pg else None
@@ -1719,6 +1744,7 @@ def keep_to_times(central: Central, every: float = 86400) -> None:
     pins.keep(central)
     webwatch.keep(central)
     connect.keep(central)
+    handin.keep(central)
     threading.Thread(target=evidence.own_inventory, daemon=True).start()       # ready before the first look at it
 
     def loop():

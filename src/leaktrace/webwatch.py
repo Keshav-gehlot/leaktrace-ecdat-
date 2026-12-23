@@ -460,18 +460,24 @@ def texts(reply: Reply) -> tuple[list[tuple[str, str]], str]:
 
 
 def _read_apart(data: bytes) -> tuple[list[tuple[str, str]], str]:
+    got = read_apart(data)
+    return got["parts"], got["why"]
+
+
+def read_apart(data: bytes, codes=None) -> dict:
     """Files from strangers are opened in a process of their own: one that hangs or takes all memory is
-    ended, and the server goes on."""
-    here = str(Path(__file__).parents[1])
-    command = [sys.executable, "read"] if getattr(sys, "frozen", False) else [
-        sys.executable, "-c", f"import sys; sys.path[0] = {here!r}; from leaktrace.extract import main; main()"]
+    ended, and the server goes on. Answers the text and hash of every part, why some was not read, and with
+    `codes` (screencode.Issued) which views the parts are photos of."""
+    here, more = str(Path(__file__).parents[1]), ["--codes"] if codes else []
+    command = [sys.executable, "read", *more] if getattr(sys, "frozen", False) else [
+        sys.executable, "-c", f"import sys; sys.path[0] = {here!r}; from leaktrace.extract import main; main({more})"]
     try:
-        done = subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=SECONDS + 30,
+        done = subprocess.run(command, input=(json.dumps(codes.codes).encode() + b"\n" if codes else b"") + data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=SECONDS + (90 if codes else 30),
                               cwd=tempfile.gettempdir(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         got = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, ValueError, OSError) as e:
         raise Unreadable("the file could not be read in time or broke its reader") from e
-    return [tuple(p) for p in got["parts"]], got["why"]
+    return got | {"parts": [tuple(p) for p in got["parts"]]}
 
 
 # --- one visit ---------------------------------------------------------------------------

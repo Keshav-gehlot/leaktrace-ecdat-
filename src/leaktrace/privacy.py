@@ -138,7 +138,8 @@ def notice(p: dict) -> dict:
             "A document you may only look at is shown as pictures of its pages. Your name, the time and a code are on every page. If a photo "
             "or screenshot of such a page is handed in, the code shows whose view it was.",
             "You can hand in a copy you came across, for example in a chat. LeakTrace itself never looks into your chats. The server "
-            "compares what you hand in with the protected documents and does not keep it.",
+            "compares what you hand in with the protected documents and does not keep it. The organisation can also give people outside a "
+            "link to hand in a copy; their names are not recorded.",
             f"It looks for copies on public web pages that {org} chooses. There it never signs in, and it does not read private "
             "accounts, groups or messages.",
             *does,

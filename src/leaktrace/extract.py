@@ -29,6 +29,7 @@ import logging
 import re
 import struct
 import sys
+import time
 import zipfile
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
@@ -602,13 +603,18 @@ def _rtf(data: bytes, limit: int) -> Iterator[str]:
 
 def main(argv: list[str] | None = None) -> None:
     """`leaktrace read`: a file on standard input, its texts as JSON on standard output. The public web watch
-    runs it as a process of its own, because files from strangers can hang a reader or ask for all memory."""
+    runs it as a process of its own, because files from strangers can hang a reader or ask for all memory.
+    With --codes the first line holds the codes of look-only pages (screencode.py), and pictures are searched for them."""
     import hashlib
     import json
     import os
     import threading
 
-    end = threading.Timer(60, os._exit, (3,))
+    codes = None
+    if (sys.argv[1:] if argv is None else argv) == ["--codes"]:
+        from . import screencode
+        codes = screencode.Issued(json.loads(sys.stdin.buffer.readline()))
+    end = threading.Timer(120 if codes else 60, os._exit, (3,))
     end.daemon = True
     end.start()
     try:
@@ -616,18 +622,25 @@ def main(argv: list[str] | None = None) -> None:
         resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 ** 3,) * 2)
     except (ImportError, ValueError, OSError):       # Windows has no such limit, macOS does not keep to it
         pass
-    texts, why, parts = [], [], inside(sys.stdin.buffer.read())
+    texts, why, views, parts, start = [], [], [], inside(sys.stdin.buffer.read()), time.monotonic()
     for part in parts:
+        text = ""
         try:
             if isinstance(part, Unreadable):
                 raise part
-            texts.append((text_of(part, ocr=True), hashlib.sha384(part).hexdigest()))
+            text = text_of(part, ocr=True)
+            texts.append((text, hashlib.sha384(part).hexdigest()))
         except Unreadable as e:
             why.append(str(e))
+        if codes and isinstance(part, bytes):
+            from . import ocr
+            seen = screencode.find(text, codes) or (screencode.read(part, codes, start + 80 - time.monotonic()) if ocr.is_picture(part) and time.monotonic() < start + 75 else ())
+            if seen:
+                views.append((hashlib.sha384(part).hexdigest(), sorted(seen)))
     note = ", ".join(dict.fromkeys(why))
     if why and len(parts) > 1:
         note = f"{len(why)} of the {len(parts)} parts of this file were not read ({note})"
-    json.dump({"parts": texts, "why": note}, sys.stdout)
+    json.dump({"parts": texts, "why": note, "views": views}, sys.stdout)
     sys.stdout.flush()
 
 

@@ -183,6 +183,10 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
   <section class="card wide" data-view="report evidence" data-for="person soc admin" data-tab="report"><h2>Hand in a copy you found</h2>
     <form id="report"><div class="drop full"><span>Drop the file or photo you found here, or choose it</span><input type="file" name="f" aria-label="File you found"></div><label class="full">Or type the code you can read on a photo of a page<input name="code" placeholder="TRFU-KFXR-CHKA" autocomplete="off" spellcheck="false"></label><label class="full">Where you saw it<input name="source" required></label><button>Report copy</button></form>
     <p class="soft">Only the file's hash is kept, not the file.</p></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="report"><h2>Links for people without an account</h2>
+    <p>For a customer, a former colleague or a security researcher who saw a copy where LeakTrace cannot look. Whoever has the link can hand in files, photos and text, and nothing else. They never learn whether it matched.</p>
+    <form id="addlink"><label>Who or what the link is for<input name="name" required maxlength="120" placeholder="Suppliers"></label><label>Works until (optional)<input type="date" name="ends"></label><button>Make link</button></form>
+    <p class="soft" id="linkhint"></p><div id="links"></div></section>
   <section class="card" data-view="me" data-for="person soc"><h2>Your sign-in</h2>
     <form id="password"><label class="full secret">Old password, if you have one<input type="password" name="old" autocomplete="current-password"></label>
     <label class="full secret">New password (15 characters or more)<input type="password" name="new" minlength="15" required autocomplete="new-password"></label><div class="len full" id="len"><i></i></div><button>Save password</button></form>
@@ -692,6 +696,18 @@ on("askkey", async f => {
 });
 on("addgroup", async (f, form) => { await api("/groups", {name: f.group.value}); form.reset(); await showAdmin(); await showLog(); say("Group made. Add people to it below."); });
 on("addmember", async f => { const who = f.acc.selectedOptions[0].text; await api("/groups/" + f.group.value + "/members", {account_id: +f.acc.value, ends: seconds(f.ends.value)}); f.ends.value = ""; await showAdmin(); await showLog(); say(who + " is in the group."); });
+async function openLinks() {
+  if (kind !== "admin") return;
+  const r = await api("/hand-in/links"), t = el("div", null, "scroll stack");
+  $("linkhint").textContent = r.outside ? "The links lead to " + r.address + "." : "These links work only on this computer so far, because no address for the page is set. docs/SERVICES.md says how to let people outside reach it, and only it.";
+  table(t, ["Link", "For", "State", "Handed in", "Last", ""], r.links.map(x => [x.link, x.name, x.state === "open" ? pill(x.ends ? "Open, " + until(x.ends) : "Open", "good") : pill(x.state === "ended" ? "Ended" : "Over since " + brief(x.ends), "", "historical"),
+    x.received + (x.waiting ? ", " + x.waiting + " not compared yet" : ""), x.last ? stamp(x.last) : "", x.state === "open" ? button("End link", async () => { if (await ask({title: "End this link?", text: "Nobody can hand in anything with it any more. What came in stays.", yes: "End link", danger: true})) { await api("/hand-in/links/" + x.link + "/end", {}); await openLinks(); say("The link has ended."); } }, null, "quiet danger") : ""]), "No links yet.", "send");
+  $("links").replaceChildren(t);
+}
+on("addlink", async (f, form) => {
+  const got = await api("/hand-in/links", {name: f.name.value, ends: f.ends.value ? Math.floor(new Date(f.ends.value + "T23:59:59") / 1000) : null}); form.reset(); await openLinks();
+  once("The link", "Copy it now: it is shown only once. Give it only to the people it is for.", got.address);
+});
 on("report", async (f, form) => {
   if (!f.f.files[0] && !f.code.value.trim()) throw new Error("choose a file, or type the code you can read on the page");
   const got = await api("/findings/reported", {...(f.f.files[0] ? {content_b64: await b64(f.f.files[0])} : {text: f.code.value.trim()}), source: f.source.value});

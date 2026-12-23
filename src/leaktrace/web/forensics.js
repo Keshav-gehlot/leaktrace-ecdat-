@@ -35,6 +35,7 @@ function actor(e) {
   if (e.kind === "finding.device") return "Device agent" + (e.device ? " on " + e.device : "");
   if (e.kind === "finding.public" || (e.kind === "hint.reworded" && !("reported_by" in (e.detail || {})))) return "Public web scan";
   if (e.kind === "finding.mail" || e.kind === "finding.drive") return "Connected account";
+  if (e.kind === "report.received" && e.detail?.via) return "Somebody with the link \u201c" + e.detail.via + "\u201d";
   if (SERVER.has(e.kind)) return "LeakTrace server";
   if (SELF.has(e.kind)) return e.name || "Administration";
   return "Administration";
@@ -63,6 +64,7 @@ function says(e) {
     case "drive.closed": return "finding " + d.finding + ": " + d.why;
     case "account.connected": return [d.address, (d.reads || []).map(p => READS[p]).join(" and ")].filter(Boolean).join(", ");
     case "account.disconnected": return [d.address, d.why].filter(Boolean).join(", ");
+    case "handin.link": case "handin.ended": return d.name || "";
     case "web.added": case "web.removed": return [{site: "whole site", page: "one page", search: "web search"}[d.watch], d.address].filter(Boolean).join(", ");
     case "web.gone": return d.source || "";
     case "web.copy_opened": return "finding " + d.finding;
@@ -389,6 +391,7 @@ async function openEvidence() {
   if (route.q.tab === "web") return openWeb();
   if (route.q.tab === "requests") return openGateDesk();
   if (route.q.tab === "personal") return openPersonal();
+  if (route.q.tab === "report") return openLinks();
   if ((route.q.tab || "register") !== "register") return;
   await fill($("ebody"), async () => {
     const docs = await fetched("documents", "documents"), paint = () => {
