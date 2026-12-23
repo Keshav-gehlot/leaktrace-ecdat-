@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -167,8 +168,15 @@ def main() -> None:
 
         def api(path, body=None):
             req = urllib.request.Request(url + path, None if body is None else json.dumps(body).encode(), {"Authorization": f"Bearer {admin}"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                return json.loads(r.read())
+            for _ in range(40):         # a server that was just replaced starts again by itself: some seconds without an answer
+                try:
+                    with urllib.request.urlopen(req, timeout=20) as r:
+                        return json.loads(r.read())
+                except urllib.error.HTTPError:
+                    raise
+                except OSError:
+                    time.sleep(1)
+            raise SystemExit(f"FAIL the server does not answer: {path}")
         api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
         alice = api("/accounts", {"name": "Alice"})["account_id"]
         api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
@@ -206,10 +214,7 @@ def main() -> None:
                                creationflags=subprocess.CREATE_NEW_CONSOLE if WINDOWS else 0)
 
         def runs(new: str) -> bool:
-            try:
-                return api("/updates")["installed"] == new
-            except OSError:                     # it is just being replaced
-                return False
+            return api("/updates")["installed"] == new
         wait("the server updates itself and goes on with its database", lambda: runs(version), 150)
         background(env)
         wait("the device app updates itself and goes on", lambda: person.status().get("version") == version, 150)
