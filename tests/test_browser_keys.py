@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -21,10 +22,13 @@ pytestmark = pytest.mark.skipif(not NODE or int(subprocess.run([NODE, "-p", "pro
 
 def js(code: str, given=None):
     """Run a piece of JavaScript with the two files loaded; what it returns comes back."""
-    whole = (WEB / "pq.min.js").read_text() + "\n" + (WEB / "keys.js").read_text() + f"""
+    whole = (WEB / "pq.min.js").read_text(encoding="utf-8") + "\n" + (WEB / "keys.js").read_text(encoding="utf-8") + f"""
 const given = JSON.parse(require("fs").readFileSync(0, "utf8")), {{hex, unhex}} = Keys;
 (async () => {{ {code} }})().then(x => console.log(JSON.stringify(x)), e => {{ console.log(JSON.stringify({{error: e.message}})); }});"""
-    out = subprocess.run([NODE, "-e", whole], input=json.dumps(given), capture_output=True, text=True, timeout=60)
+    with tempfile.TemporaryDirectory() as d:        # as a file: a command line on Windows holds at most 32,767 characters
+        script = Path(d) / "test.cjs"
+        script.write_text(whole, encoding="utf-8")
+        out = subprocess.run([NODE, str(script)], input=json.dumps(given), capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr[-800:]
     return json.loads(out.stdout)
 
