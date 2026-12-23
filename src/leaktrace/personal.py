@@ -17,6 +17,8 @@ from a fit, the witness signs which key it sent the draw to, and it keeps the li
 never seen the witness believes the server about who that is. The server and a witness together can make one up, unless there are several witnesses who draw
 (``dealers``). What the witnesses send travels through the server encrypted to the person's ML-KEM key, so unlike in the paper's
 model the draw is hidden only as long as ML-KEM holds. Whoever swaps the wordings again, or rewrites the text, removes the mark.
+Two people who compare their copies and mix them do not get away in a document with at least TWO places: one of them still fits
+(accusation.one_of_two has the proof). With fewer places, or three people, they may.
 
     GET  /personal                    administrator, soc: the documents, who has a copy, what was compared
     POST /personal/<doc>/places       administrator: {"own": [["wording", "other"], ...]}: what could be swapped; changes nothing
@@ -36,7 +38,7 @@ import time
 from collections import defaultdict
 
 from . import embedding, opening, sealed, sharing, wording
-from .accusation import GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, false_accusation_bound, judge, mark_commitment, parameters, threshold_for
+from .accusation import GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, false_accusation_bound, judge, mark_commitment, one_of_two, parameters, threshold_for
 from .extract import Unreadable, inside, text_of
 from .lettermark import MarkError, Skeleton
 from .pqcore import WrappedKey, wrap
@@ -46,6 +48,7 @@ TAG = b"leaktrace/personal/v1"
 RATE = 1e-3                     # the chance of ever naming somebody whose copy it is not, for one document, as long as
 RECEIPTS, COPIES = 100, 10      # at most so many copies are given out and so many files compared
 LEAST = 32                      # places for each witness that draws
+TWO = 176                       # places from which one of two people who compare their copies is still found, in 99.5 of 100 cases (accusation.one_of_two)
 RAW = ("personal.rule", "personal.package")     # logged as they are, not as a salted hash, so that a judge can use the proofs
 MOST = 2000
 
@@ -108,7 +111,7 @@ def suggest(c, doc_id: str, own) -> dict:
         found = wording.places(c.kept_file(doc_id)[1], own)
     except MarkError as e:
         raise _wrong(str(e)) from e
-    return {"places": [vars(p) for p in found], "needed": LEAST, "witnesses": len(c.witness_keys())}
+    return {"places": [vars(p) for p in found], "needed": LEAST, "for_two": TWO, "witnesses": len(c.witness_keys())}
 
 
 def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
@@ -133,7 +136,7 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
     bias = [P_ONE // 2] * len(versions)
     package, keys = embedding.publish(doc_id.encode(), versions)
     release = opening.Release(skeleton, package, "wording")
-    params = parameters(doc_id.encode(), 1, bias, threshold_for(bias, RATE, 2 * RECEIPTS * COPIES, dealers), dealers, (dealers - 1) // 2)
+    params = parameters(doc_id.encode(), 2 if dealers == 1 and len(bias) >= TWO else 1, bias, threshold_for(bias, RATE, 2 * RECEIPTS * COPIES, dealers), dealers, (dealers - 1) // 2)
     kept = _central()._seal(c.master_key, json.dumps({"params": _params_json(params), "release": _release_json(release), "keys": _pairs(keys)}).encode(),
                               TAG + doc_id.encode())
     drawn_by = [k.hex() for k in list(c.witness_keys())[:dealers]]
@@ -145,7 +148,8 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
         c.db.q("INSERT INTO personal_docs(doc_id, sealed, params_idx, dealers, made_at) VALUES (?,?,?,?,?)",
                (doc_id, kept, idx, json.dumps(drawn_by), int(c.clock())))
     c._tx(go)
-    return {"places": len(versions), "bound": false_accusation_bound(params, 2 * RECEIPTS * COPIES)}
+    return {"places": len(versions), "bound": false_accusation_bound(params, 2 * RECEIPTS * COPIES), "leakers": params.coalition} | (
+        {"one_of_two": one_of_two(len(bias), params.threshold)} if params.coalition == 2 else {})
 
 
 # --- a person's copy ---
@@ -419,7 +423,7 @@ def overview(c) -> dict:
                            "people": [{"account_id": a, "name": names.get(a, ""), "result": "fits" if any(f for _, f in fs) else
                                        "waiting" if any(f is None for _, f in fs) else "does not fit"} for a, fs in by_person.items()]})
         out.append({"doc_id": doc, "title": title, "made_at": made, "places": p["places"], "needed": p["threshold"] / SCALE / 2 + p["places"] / p["segments"] / 2,
-                    "dealers": len(json.loads(dealers)), "given_out": sum(r is not None for *_, r in draws),
+                    "dealers": len(json.loads(dealers)), "leakers": p["coalition"], "for_two": TWO, "given_out": sum(r is not None for *_, r in draws),
                     "waiting": sum(a is not None and r is None for _, a, r in draws), "drawn": len(draws),
                     "most": RECEIPTS, "copies": copies, "most_copies": COPIES})
     return {"documents": out, "rate": RATE, "allowed": bool((c.policy() or {}).get("personal_copies")), "witnesses": len(c.witness_keys()), "experimental": True}

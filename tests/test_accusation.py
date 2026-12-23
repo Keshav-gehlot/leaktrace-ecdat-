@@ -208,3 +208,17 @@ def test_bad_accusation_input_is_refused(bad):
             score([5], [2], [1])
         else:
             Parameters(**(ok | change[bad]))
+
+
+def test_one_of_two_people_is_over_the_threshold_however_they_choose():
+    from leaktrace.accusation import P_ONE, SCALE, one_of_two, score, threshold_for
+    n, rng = 176, random.Random(4)
+    bias = [P_ONE // 2] * n
+    limit = threshold_for(bias, 1e-3, 2000)
+    assert .995 < one_of_two(n, limit) < 1 and one_of_two(64, threshold_for(bias[:64], 1e-3, 2000)) < .01
+    assert one_of_two(3, 1 * SCALE) == .5 and one_of_two(3, 3 * SCALE) == 0        # counted by hand: 2 or 3 of 3 alike, and never more than 3
+    for choose in (lambda a, b, i: rng.choice((a, b)), lambda a, b, i: a if i % 7 else b, lambda a, b, i: min(a, b), lambda a, b, i: (a, b)[i > n // 2]):
+        a, b = ([rng.randrange(2) for _ in range(n)] for _ in range(2))
+        found = [choose(x, y, i) for i, (x, y) in enumerate(zip(a, b))]
+        alike = sum(x == y for x, y in zip(a, b))
+        assert score(bias, a, found) + score(bias, b, found) == 2 * alike * SCALE       # the step of the proof

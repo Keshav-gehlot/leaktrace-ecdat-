@@ -38,18 +38,18 @@ def turn(c, w=W1, state=None, change=lambda b: b):
     return personal.witness_turn(w, ID(w), c.state if state is None else state, lambda s: json.dumps(s), lambda b: personal.route(c, False, False, None, "POST", ["witness"], lambda: change(b), None))
 
 
-def give(c, who, draw=turn, session="s1", dealers=(W1,)):
+def give(c, who, draw=turn, session="s1", dealers=(W1,), doc="PLAN"):
     """One person's whole way to their copy, as `leaktrace open --keys` goes it."""
     key = key_id(who.sign.alg, who.sign.public_key()).hex()
-    assert not personal.ask(c, who.id, "PLAN", key)["ready"]
+    assert not personal.ask(c, who.id, doc, key)["ready"]
     draw(c)
-    got = personal.ask(c, who.id, "PLAN", key)
-    _, shares, mark = personal.receive(got, "PLAN", who.box, {ID(w).hex(): (w.alg, w.public_key()) for w in dealers})
+    got = personal.ask(c, who.id, doc, key)
+    _, shares, mark = personal.receive(got, doc, who.box, {ID(w).hex(): (w.alg, w.public_key()) for w in dealers})
     now = int(c.clock())
-    ack = acknowledge(who.sign, b"PLAN", session.encode(), now, ID(DIST), who.box.alg, who.box.public_key(), mark)
-    n = keyrequests.ask(c, who.id, "PLAN", session, now, ack)["request"]
+    ack = acknowledge(who.sign, doc.encode(), session.encode(), now, ID(DIST), who.box.alg, who.box.public_key(), mark)
+    n = keyrequests.ask(c, who.id, doc, session, now, ack)["request"]
     cosign(c)
-    return personal.finish(who.open(keyrequests.release(c, who.id, n, 1)), "PLAN", shares)
+    return personal.finish(who.open(keyrequests.release(c, who.id, n, 1)), doc, shares)
 
 
 def results(c, copy=0):
@@ -72,6 +72,22 @@ def test_a_leaked_copy_leads_to_the_person_who_received_it_and_to_nobody_else(c)
     turn(c)
     assert set(results(c).values()) == {"does not fit"}
     assert c.verify_log()
+
+
+def test_two_people_who_mix_their_copies_do_not_get_away_in_a_long_document(c):
+    long = report(personal.TWO, 6)
+    c.register_document("LONG", "Long", long, roles=["finance"])
+    made = personal.switch_on(c, "LONG", list(range(personal.TWO)), [])
+    assert made["leakers"] == 2 and made["one_of_two"] >= .995 and made["bound"] <= personal.RATE
+    assert personal.switch_on(c, "PLAN", list(range(40)), [])["leakers"] == 1       # and a short one does not claim it
+    copies = [give(c, p, doc="LONG").decode().split("\n\n") for p in c.people]
+    rng = random.Random(8)
+    mixed = "\n\n".join(rng.choice(two) for two in zip(copies[0], copies[2]))       # Asha and Chitra, sentence by sentence
+    assert mixed.split("\n\n") not in copies
+    personal.compare(c, None, "LONG", mixed.encode(), "found")
+    turn(c)
+    got = {p["name"]: p["result"] for d in personal.overview(c)["documents"] if d["doc_id"] == "LONG" for p in d["copies"][0]["people"]}
+    assert "fits" in (got["Asha"], got["Chitra"]) and got["Ben"] == "does not fit"
 
 
 def test_three_witnesses_draw_and_one_of_them_cannot_steer_the_result(c):

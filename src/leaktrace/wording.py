@@ -1,8 +1,8 @@
 """RESEARCH PROTOTYPE: a recipient's mark made of words, for places where two wordings say the same.
 
-"for example" in one copy is "for instance" in another. Unlike shifted letters (``lettermark.py``) such a mark is still
+"for example" in one copy is "for instance" in another, "3 May 2026" is "May 3, 2026" and "40%" is "40 percent". Unlike shifted letters (``lettermark.py``) such a mark is still
 there after copying the text, clearing the formatting, retyping, or a photo with text recognition. It is gone when
-somebody rewrites the sentences, and two people who compare their copies see where they differ.
+somebody rewrites the sentences. Two people who compare their copies see where they differ (docs/PERSONAL_COPIES.md).
 
 The owner of the document decides: ``places`` lists what could be swapped, with the words around it, and only places the
 owner keeps are used (``prepare``). A wording that changes the meaning is a mistake no program notices.
@@ -40,7 +40,36 @@ per day > a day|per week > a week|e-mail = email|approximately = roughly|begin >
 entire > whole|in order to > to|whether or not > whether|on the other hand = by contrast|with the exception of = except for|the majority of = most of
 as well as > and|require > need|requires > needs|shortly after = soon after|shortly before = just before|previously > earlier|purchased > bought
 over the past > in the past|over the last > in the last|to date = so far
+each other = one another|anyone = anybody|everyone = everybody|someone = somebody|has to > must|such as > like|whilst > while
+together with = along with|largely > mostly|primarily > mainly|chiefly > mainly|particularly > especially|generally = in general|perhaps = maybe
+wholly > completely|demonstrates > shows|demonstrate > show|indicates > shows|indicate > show
+select = choose|selects = chooses|selected = chosen|various > different|numerous > many|commence > begin|commences > begins|utilize > use
+utilizes > uses|utilized > used|attempt to > try to|attempts to > tries to|attempted to > tried to|in the absence of > without
+with the help of = with the aid of|by means of > through|as though = as if|initially = at first|at the beginning of = at the start of
+in light of = in view of|for the purpose of > for|first of all > first|sometimes = at times|occasionally > sometimes|once again = once more
+in advance = beforehand|all of the > all the|both of the > both|outside of > outside|United Kingdom > UK|European Union > EU
+United Nations > UN|kilometres > km|kilometers > km|kilograms > kg|possibly > perhaps
 """.replace("\n", "|").strip("|").split("|")))
+# The same number, date or word in another form, where the words next to it allow that.
+_SMALL = "two three four five six seven eight nine ten eleven twelve".split()
+_MONTH = "(January|February|March|April|May|June|July|August|September|October|November|December)"
+_LEAD = r"(?<![\w.,:/$\u20ac\u00a3#%-])(?<!\b[Aa] )(?<!\b[Aa]n )"
+_FORMS = tuple((re.compile(p), other) for p, other in (
+    (_LEAD + rf"(\d\d?) {_MONTH} (\d{{4}})(?![\w-])", lambda m: f"{m[2]} {m[1]}, {m[3]}"),
+    (_LEAD + rf"{_MONTH} (\d\d?), (\d{{4}})(?![\w-])", lambda m: f"{m[2]} {m[1]} {m[3]}"),
+    (_LEAD + r"(\d+(?:\.\d+)?) ?%(?!\w)", lambda m: f"{m[1]} percent"),
+    (_LEAD + r"(\d+(?:\.\d+)?) per ?cent(?!\w)", lambda m: f"{m[1]}%"),
+    (r"(?<![\w.,:/-])\d\d?,\d{3}(?![\w,-]|\.\d)", lambda m: m[0].replace(",", "")),
+    (_LEAD + rf"({'|'.join(_SMALL)})(?= [a-z]{{4,}})(?! (?:hundred|thousand|million|billion|trillion|dozen|percent|times)\b)", lambda m: str(_SMALL.index(m[1]) + 2)),
+    (r"(?<=[a-z] )(?<!\b[Aa] )(?<!\b[Aa]n )([2-9]|1[0-2])(?= [a-z]{4,})(?! (?:hundred|thousand|million|billion|trillion|dozen|percent|times)\b)", lambda m: _SMALL[int(m[1]) - 2]),
+    (r"(?<![\w-])(about|around)(?= \d)", lambda m: "around" if m[1] == "about" else "about"),
+    (r"(?<![\w-])([Hh]owever|[Nn]evertheless)(?=,)", lambda m: {"h": "nevertheless", "H": "Nevertheless", "n": "however", "N": "However"}[m[1][0]]),
+    (r"(?<![\w-])(each|every)(?= [a-z]{4,})(?! (?:other|have|were|will|with|time|from|must|should|would|could|into)\b)", lambda m: "every" if m[1] == "each" else "each"),
+))
+# "Section 2 applies" and "two or three days" stay as they are
+_NAMED = re.compile(r"\b(?:pages?|sections?|articles?|clauses?|tables?|figures?|chapters?|parts?|steps?|items?|no|numbers?|levels?|versions?|paragraphs?|annex|appendix|phases?|types?|"
+                    r"category|grades?|class|groups?|questions?|points?|rooms?|rules?|schedules?|stages?|tiers?|units?|lots?|day|week|months?|year|minus|plus|times|over|by|"
+                    rf"(?:{'|'.join(_SMALL)}|one|\d+) (?:or|to|and)) $", re.I)
 AROUND = 6              # so many words on each side of a place are compared to find it again
 APART = 4               # at least so many words between two places
 _OWN = re.compile(r"[^\W_](?:[\w '\u2019,-]{0,58}[^\W_])?")
@@ -63,7 +92,8 @@ def _load(data: bytes) -> tuple[bool, str]:
     if data[:4] == b"PK\x03\x04":
         return True, _xml(data)
     try:
-        if data.lstrip()[:5].lower().startswith((b"%pdf-", b"{\\rtf", b"<")):         # text to a computer, not to a reader
+        start = data.lstrip()[:12].lower()      # a skeleton may begin with a gap
+        if start.startswith((b"%pdf-", b"{\\rtf", b"<")) and start != b"<?leaktrace ":      # text to a computer, not to a reader
             raise MarkError("a mark made of words needs a Word file (.docx) or plain text")
         return False, data.decode("utf-8")
     except UnicodeDecodeError as e:
@@ -83,9 +113,9 @@ def _options(own: Iterable[tuple[str, str]]) -> dict[str, str]:
         out.setdefault(a.casefold(), b)
         out.setdefault(b.casefold(), a)
     for a, b, both in PAIRS:
-        out.setdefault(a, b)
+        out.setdefault(a.casefold(), b)
         if both:
-            out.setdefault(b, a)
+            out.setdefault(b.casefold(), a)
     return out
 
 
@@ -96,10 +126,15 @@ def _find(word: bool, text: str, own: Iterable[tuple[str, str]]) -> list[tuple[i
     out, last = [], None
     for part in _SHOWN.finditer(text) if word else [None]:
         start, inside = (part.start(2), part.group(2)) if part else (0, text)
-        for m in any_of.finditer(inside):
-            here, other = m.group(), options[m.group().casefold()]
-            if here[0].isupper():
-                other = other[0].upper() + other[1:]
+        found = [(m, None) for m in any_of.finditer(inside)] + [(m, form(m)) for p, form in _FORMS for m in p.finditer(inside)]
+        for m, other in sorted(found, key=lambda x: (x[0].start(), -x[0].end())):
+            here = m.group()
+            if other is None:
+                other = options[here.casefold()]
+                if here[0].isupper():
+                    other = other[0].upper() + other[1:]
+            elif (here in _SMALL or other in _SMALL) and _NAMED.search(inside[max(0, m.start() - 40):m.start()]):
+                continue
             if re.search(r"\ban? $", inside[max(0, m.start() - 4):m.start()], re.I) and (here[0].lower() in "aeiou") != (other[0].lower() in "aeiou"):
                 continue                        # "a sufficient" cannot become "a enough"
             at = start + m.start()

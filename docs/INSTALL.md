@@ -144,7 +144,7 @@ Sections 12 and 13 use the command line. On Windows open PowerShell in the folde
 
 ## 12. Personal copies (experimental)
 Each person gets the document in a slightly different wording, so that a copy found later can be compared with what everybody received.
-Word and plain text, English wordings built in, others by hand.
+Word and plain text, English wordings, numbers and dates built in, others by hand.
 
 1. **System Settings**, **Privacy**: tick personal copies and save. Everybody is asked to answer the new notice.
 2. Keep the witness of section 1 running: it draws the wordings, and the server never learns them.
@@ -153,7 +153,8 @@ Word and plain text, English wordings built in, others by hand.
 5. Found a copy? **Compare a copy you found** on the same page. The witness answers within its next round.
 
 A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
-text removes the mark, and so do two people who compare their copies.
+text removes the mark. With 176 places or more, about 10,000 words, one of two people who mix their copies is still found
+([what was measured](PERSONAL_COPIES.md)).
 
 ## 13. Sealed documents and mail
 The server's operator cannot read these alone. Tick sealed documents and mail under **System Settings**, **Privacy** first.

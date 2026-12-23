@@ -36,7 +36,7 @@ function showPlaces(doc, own, r) {
     const keep_ = ticks.map(l => l.firstChild).filter(i => i.checked).map(i => +i.value);
     if (!await ask({title: "Give " + doc + " out as personal copies?", text: "From now on it can only be opened with: leaktrace open --keys. This cannot be undone for this document. Copies people already have stay as they are.", yes: "Give out personal copies"})) return;
     await api("/personal/" + encodeURIComponent(doc), {keep: keep_, own, dealers: +sel.value}); box.replaceChildren(); offered = null; await openPersonal(); await showLog(); say("Done. Each person now gets the document in a wording of their own.");
-  }, "copyof", ""), tell = () => { const n = ticks.filter(l => l.firstChild.checked).length, need = r.needed * +sel.value; count.textContent = n + " places chosen, at least " + need + " needed."; go_.disabled = n < need; };
+  }, "copyof", ""), tell = () => { const n = ticks.filter(l => l.firstChild.checked).length, need = r.needed * +sel.value, two = +sel.value === 1; count.textContent = n + " places chosen, at least " + need + " needed." + (n < need || !two ? "" : n >= r.for_two ? " Enough to find one of two people even if they compare their copies and mix them." : " From " + r.for_two + " places on, one of two people who compare their copies is found too."); go_.disabled = n < need; };
   box.replaceChildren(el("h3", "Read these places"), el("p", "Some people get the first wording, some the second. Take out every place where the two do not mean exactly the same.", "soft"), ...(ticks.length ? ticks : [nothing("No place in this document can be swapped. Add wordings of your own.", "document")]), row(wrap), count, row(go_));
   box.onchange = tell; tell();
 }

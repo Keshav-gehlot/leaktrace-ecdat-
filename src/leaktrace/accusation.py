@@ -188,6 +188,18 @@ def false_accusation_bound(params: Parameters, trials: int = 1) -> float:
     return min(1.0, trials * total)
 
 
+def one_of_two(places: int, threshold: int) -> float:
+    """Least chance that somebody is over the threshold when two people make a copy out of their two, for a bias of 1/2.
+
+    Proof. At every place the copy holds what one of the two received. With a bias of 1/2 a match scores 1 and a mismatch
+    -1, so where the two received the same both score 1, and where they differ one scores 1 and the other -1. Their scores
+    add up to twice the number of places where they received the same, so one of them has at least that number, whatever
+    they chose. That number is binomial(places, 1/2), and it was drawn before they saw anything. Places that are missing
+    from the copy count for nobody: each can lower it by one. Nothing is claimed for three people, or for swapped and
+    rewritten places, where the copy holds what neither received."""
+    return sum(math.comb(places, k) for k in range(threshold // SCALE + 1, places + 1)) / 2 ** places
+
+
 def threshold_for(bias: Sequence[int], false_rate: float, trials: int = 1, segments: int = 1) -> int:
     """A threshold for which ``false_accusation_bound`` stays at or below ``false_rate``."""
     if not 0 < false_rate < 1 or trials < 1 or segments < 1 or not bias or len(bias) % segments:

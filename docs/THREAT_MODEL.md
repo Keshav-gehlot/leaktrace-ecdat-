@@ -94,8 +94,9 @@ Mail is encrypted in the database with a key the server holds. The server's oper
 The candidate of direction 5 with a mark made of words and the witnesses as dealers. Differences to the paper's model:
 - A witness's draw reaches the person through the server, encrypted with ML-KEM. It stays hidden only as long as ML-KEM holds, so forward non-frameability is **not** claimed for it.
 - With one witness who draws, the server and that witness together can name an innocent person. Several (`dealers`) are possible, but each needs at least 32 places.
-- The computed bound of 0.001 covers a server that acts alone and one leaker. It is a standard argument that nobody outside the project has reviewed.
-- One person removes the mark by rewriting or by swapping the wordings; two people find the places by comparing. The answer is then "no fit".
+- The computed bound of 0.001 covers a server that acts alone. It is a standard argument that nobody outside the project has reviewed.
+- One person removes the mark by rewriting or by swapping the wordings. The answer is then "no fit".
+- Two people who compare their copies and mix them: from 176 places on, one of them still fits in at least 99.5 of 100 cases (docs/PERSONAL_COPIES.md). In shorter documents, or with three people, they may get away.
 - The owner must keep only places where both wordings mean the same. A program cannot see that a contract changed its meaning.
 
 ## The letter mark (research prototype, not in the product)

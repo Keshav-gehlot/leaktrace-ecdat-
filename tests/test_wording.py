@@ -71,3 +71,19 @@ def test_a_swap_never_breaks_a_or_an():
     assert wording.places(b"There is a sufficient reserve in the old depot.") == []
     [p] = wording.places(b"There is sufficient reserve in the old depot.")
     assert (p.here, p.other) == ("sufficient", "enough")
+
+
+def test_numbers_and_dates_change_their_form_only_where_that_reads_well():
+    swaps = lambda text: [(p.here, p.other) for p in wording.places(text.encode())]
+    assert swaps("The board met on 3 May 2026 in the old town hall and spent 12,500 rupees on tea for all.") == [("3 May 2026", "May 3, 2026"), ("12,500", "12500")]
+    assert swaps("On May 3, 2026 the council of the town spent 40% of it, then waited for seven days.") == [("May 3, 2026", "3 May 2026"), ("40%", "40 percent"), ("seven", "7")]
+    assert swaps("It lasted 7 days in the hot summer, and about 50 people came to see the hall. However, some visitors paid.") == [("7", "seven"), ("about", "around"), ("However", "Nevertheless")]
+    for as_it_is in ("Section 2 applies here.", "It takes two or three days.", "It takes 2 to 3 days.", "Two hundred people came.", "It cost 5 million rupees.", "Version 2.4 is out.",
+                     "They would have to wait.", "They paid each other.", "A two year plan.", "Call 022-555 now.", "It weighs 5 kg."):
+        assert not [x for x in swaps(as_it_is) if x[0] != "each other"], as_it_is
+
+
+def test_a_text_may_begin_with_a_place():
+    text = "However, nobody in the whole town had seen the letter before noon."
+    skeleton, versions, copy = personal(text.encode(), [1])
+    assert copy.decode().startswith("Nevertheless, nobody") and wording.read(skeleton, versions, copy.decode()) == [1]
