@@ -239,6 +239,8 @@ def main() -> None:
             srv_copy = subprocess.run(["pgrep", "-f", "LeakTrace-Agent --background"], capture_output=True, text=True).stdout.split()
             print("background processes before removing:", len(srv_copy), flush=True)
         remove(env)
+        if WINDOWS:             # the uninstaller closed the server, after the app had told it; its database is read with the built program
+            srv = subprocess.Popen([str(ROOT / "release" / SERVER.name), *options], stdin=subprocess.DEVNULL, stdout=errors, stderr=errors, env=env)
         wait("removing it withdraws at the server", lambda: any(d["answer"] == "withdrawn" for d in events("notice.answered")), 150)
         wait("nothing of it is left", lambda: not any(p.exists() for p in (AGENT, SERVER, *SHOWN)), 30)
         if MAC:

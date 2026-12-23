@@ -240,6 +240,10 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         push("second.txt", TEXT + " end", "Documents")
         background("the background job reports a copy with the app closed", 2)
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+        for _ in range(4):                          # it is still on the page with the sent mail
+            time.sleep(2)
+            if find("LeakTrace is active") is None:
+                adb("shell", "input", "keyevent", "BACK")
         tap("Allow automatic updates", "Button")
         tap("Allow from this source")
         wait("the person allows updates once", lambda: "allow" in adb("shell", "appops", "get", APP, "REQUEST_INSTALL_PACKAGES", check=False), 30)

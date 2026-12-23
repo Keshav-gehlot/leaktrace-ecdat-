@@ -37,6 +37,7 @@ from leaktrace.device import Device, Refused, default_roots, save_from_mail
 from leaktrace.privacy import as_text
 
 EVERY = 30 * 60      # seconds between background checks
+RETRY = 60           # seconds until the next check when the server did not answer; twice as long after each further one
 TICK = 2.0           # how soon the background process notices "Check now" or a withdrawal
 
 
@@ -152,7 +153,7 @@ def background(home: Path, every: float = EVERY) -> int:
     lock = only_one(home)
     if lock is None:
         return 0
-    own, file, me, ask = update.Program(), "same", update.installed(), 0.0
+    own, file, me, ask, away = update.Program(), "same", update.installed(), 0.0, 0
     if me:
         dev.note(version=me["version"], update="")
         try:                            # the installer of this version has done its work
@@ -173,7 +174,8 @@ def background(home: Path, every: float = EVERY) -> int:
                 state = "error"
             if state == "notice changed":
                 launch()
-            end = time.monotonic() + every
+            away = away + 1 if state == "offline" else 0         # a server that restarts is back soon, one at the office only later
+            end = time.monotonic() + (min(every, RETRY * 2 ** min(away - 1, 20)) if away else every)
             while time.monotonic() < end and dev.agreed and not now.exists() and (file := own.state()) == "same":
                 if update.able(me) and time.monotonic() >= ask:
                     ask = time.monotonic() + update.EVERY

@@ -287,6 +287,36 @@ def test_background_process_runs_once_and_ends_after_withdrawal(net, monkeypatch
     assert not t.is_alive()
 
 
+def test_a_server_that_was_away_for_a_moment_is_asked_again_soon(net, monkeypatch):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    monkeypatch.setattr(desk, "TICK", 0.01)
+    monkeypatch.setattr(desk, "RETRY", 0.05)
+    monkeypatch.setattr(desk, "lowest_priority", lambda: None)
+    monkeypatch.setattr(desk, "on_battery", lambda: False)
+    monkeypatch.setattr(desk, "default_roots", lambda: [down])
+    asked, real = [], Device.check
+
+    def check(self, *a, **k):
+        asked.append(time.monotonic())
+        return self.note(state="offline", why="") if len(asked) < 4 else real(self, *a, **k)
+    monkeypatch.setattr(Device, "check", check)
+    t = threading.Thread(target=desk.background, args=(app.home,))          # half an hour between two checks
+    t.start()
+    try:
+        for _ in range(1000):
+            if found(c, alice):
+                break
+            t.join(0.01)
+        assert len(found(c, alice)) == 1 and len(asked) == 4
+        assert asked[3] - asked[2] > asked[1] - asked[0]                    # less and less often
+    finally:
+        Device(app.home).stop()
+        t.join(10)
+    assert not t.is_alive()
+
+
 def _built(desk, monkeypatch, tmp_path, app, down):
     """The background process as it runs in a built program, whose file the test can replace or remove."""
     exe, entries, started = tmp_path / "LeakTrace-Agent", [], []
