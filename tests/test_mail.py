@@ -369,8 +369,8 @@ def test_a_broken_connection_does_not_send_twice(c, tmp_path):
         import leaktrace.device as d
         real, tried = d.request, []
 
-        def request(u, cfg, method, path, body=None, timeout=20):
-            out = real(u, cfg, method, path, body, timeout)
+        def request(u, cfg, method, path, body=None, timeout=20, into=None):
+            out = real(u, cfg, method, path, body, timeout, into)
             if method == "POST":
                 tried.append(u)
                 raise OSError("reset")          # the server has it, but the answer is lost
