@@ -108,9 +108,11 @@ Mail is encrypted in the database with a key the server holds. The server's oper
 The candidate of direction 5 with a mark made of words and the witnesses as dealers. Differences to the paper's model:
 - A witness's draw reaches the person through the server, encrypted with ML-KEM. It stays hidden only as long as ML-KEM holds, so forward non-frameability is **not** claimed for it.
 - With one witness who draws, the server and that witness together can name an innocent person. Several (`dealers`) are possible, but each needs at least 32 places.
-- The computed bound of 0.001 covers a server that acts alone. It is a standard argument that nobody outside the project has reviewed.
+- The bound of 0.001 covers a server that acts alone. Its counting is proven and machine-checked (`proofs/`); the steps around it are argued by hand and nobody outside the project has reviewed either (docs/PERSONAL_COPIES_PROOF.md).
+- The witness must keep its memory. One that is set back to an old copy of its state would compare draws again that the server already knows something about.
 - One person removes the mark by rewriting or by swapping the wordings. The answer is then "no fit".
-- Two people who compare their copies and mix them: from 176 places on, one of them still fits in at least 99.5 of 100 cases (docs/PERSONAL_COPIES.md). In shorter documents, or with three people, they may get away.
+- People who compare their copies and mix them are reported in at least 995 of 1,000 cases: two of them together from 83 places on, one of the two alone from 160, three together from 204. Below that, with other changes on top, or with four people, they may get away.
+- A report about several people says that at least one of their copies was used. An innocent person can stand in it beside a leaker. It rests on the witness's signature, because opening the draws would expose the innocent ones.
 - The owner must keep only places where both wordings mean the same. A program cannot see that a contract changed its meaning.
 
 ## The letter mark (research prototype, not in the product)

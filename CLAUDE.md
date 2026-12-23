@@ -101,7 +101,7 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/fetch.py`, `wire.py` | opens documents and sealed mail with a person's own keys on their own computer (desktop app, command line); refuses a changed key. `wire.py` = formats shared with the server: nothing the app uses may import `central.py`, because the app is packed without the server's pages |
 | `leaktrace/handin.py`, `web/handin.*` | links for people without an account to hand in a copy; public only on a port of its own (`LEAKTRACE_HAND_IN_URL`) that serves nothing else; never says whether it matched |
 | `leaktrace/reworded.py` | hint (never a finding) at texts that say the same in other words (six languages; Dutch weak) and at translations by names and numbers (most are missed); handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
-| `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
+| `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses; finds one, two or three people who mix theirs (83/160/204 places). The counting is proven and machine-checked (`proofs/`, `scripts/personal_proof.py`, docs/PERSONAL_COPIES_PROOF.md), not reviewed. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
 | `leaktrace/sealed.py` | sealed documents (half of the key with a witness, which runs the gate itself) and sealed mail (to the people's own keys); off until the notice says so; `sealed_only` makes the server refuse everything else |
 | `leaktrace/update.py`, `scripts/update_key.py` | automatic updates after a push to main: list of files signed with SLH-DSA, checked on every device; off until Keshav makes the key (docs/INSTALL.md, Updates). Publisher signing prepared, never run: docs/SIGNING.md |
 | `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
@@ -132,7 +132,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (946 on 23 Dec 2026; 1204 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (956 on 24 Dec 2026; 1219 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -157,7 +157,7 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 - **Code:** the watermark in the product (only the research prototype exists; needs direction 5 adopted and reviewed); ECDAT against IBM CBOMkit on independently labelled code (first run: docs/ECDAT_VS_CBOMKIT.md).
 - **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; connected accounts tried
   with a real Google client, Microsoft 365 and shared drives; notice in Indian
-  languages and a lawyer's review of it; the app tried on real phones and a real Mac; the update key; the Android app registered with Google,
+  languages and a lawyer's review of it; the app tried on real phones and a real Mac; personal copies tried with real people (docs/PERSONAL_TEST.md); the update key; the Android app registered with Google,
   which blocks unknown makers from 2027 on, country by country (docs/SIGNING.md).
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".

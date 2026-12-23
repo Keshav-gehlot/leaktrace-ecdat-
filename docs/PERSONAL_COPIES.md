@@ -1,14 +1,14 @@
-# Personal copies: what was measured, what is argued, and what a reviewer should check
+# Personal copies: what was measured
 
 **Experimental and off by default. No cryptographer has reviewed any of this. A fit is a lead to one person's copy, never proof of who leaked it.**
-How to use them: [INSTALL.md, section 12](INSTALL.md). Code: `src/leaktrace/wording.py`, `personal.py`, `accusation.py`.
+How to use them: [INSTALL.md, section 12](INSTALL.md). What is proven: [PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md). Code: `src/leaktrace/wording.py`, `personal.py`, `accusation.py`.
 
 Each person gets the document in a wording of their own, for example "for instance" where another copy says "for example". A witness
 draws the wordings, so the server does not know them.
 
 ## How many places a text has
 
-Measured on 23 December 2026 with `scripts/personal_experiment.py` on public texts nobody made for LeakTrace (Brown corpus). A place
+Measured on 23 and 24 December 2026 with `scripts/personal_experiment.py` on public texts nobody made for LeakTrace (Brown corpus). A place
 is a word, date, number or percentage that can be written in two ways. These are the program's suggestions. An owner will take some
 out, so count on fewer.
 
@@ -21,50 +21,47 @@ out, so count on fewer.
 ## Does a found copy lead to somebody?
 
 [SYNTHETIC] The texts are real, the 20 people for each document are simulated, and so is what they did with their copies. Each number is how often
-somebody who leaked was named, in 100 simulated leaks.
+somebody who leaked was reported in 100 simulated leaks. In brackets: how many of these reports named two or three people together.
 
-| What was leaked | 64 places | 100 places | 176 places | 256 places | places not read |
-|---|---|---|---|---|---|
-| one person, whole copy | 100 of 100 | 100 of 100 | 100 of 100 | 100 of 100 | 0% |
-| one person, retyped with mistakes | 100 of 100 | 100 of 100 | 100 of 100 | 100 of 100 | 1% |
-| one person, half of the text | 44 of 100 | 84 of 100 | 99 of 100 | 100 of 100 | 41% |
-| two people, each place by chance | 16 of 100 | 65 of 100 | 100 of 100 | 100 of 100 | 0% |
-| two people, first half and second half | 11 of 100 | 63 of 100 | 100 of 100 | 100 of 100 | 0% |
-| two people, retyped with mistakes | 17 of 100 | 68 of 100 | 100 of 100 | 100 of 100 | 1% |
+| What was leaked | 50 places | 83 places | 160 places | 204 places | 300 places | places not read |
+|---|---|---|---|---|---|---|
+| one person, whole copy | 100 (0) | 100 (0) | 100 (0) | 100 (0) | 100 (0) | 0% |
+| one person, retyped with mistakes | 100 (0) | 100 (0) | 100 (0) | 100 (0) | 100 (0) | 1% |
+| one person, half of the text | 64 (0) | 85 (3) | 100 (0) | 100 (1) | 100 (0) | 39% |
+| one person, one place in five swapped | 19 (0) | 70 (0) | 100 (0) | 100 (0) | 100 (0) | 0% |
+| two people, each place by chance | 18 (12) | 100 (39) | 100 (0) | 100 (0) | 100 (0) | 0% |
+| two people, first half and second half | 16 (11) | 100 (50) | 100 (0) | 100 (0) | 100 (0) | 0% |
+| two people, retyped with mistakes | 16 (5) | 100 (37) | 100 (0) | 100 (0) | 100 (0) | 1% |
+| three people, each place by chance | 1 (0) | 21 (13) | 90 (39) | 99 (26) | 100 (0) | 0% |
+| three people, what the fewest received | 0 (0) | 0 (0) | 84 (84) | 100 (100) | 100 (100) | 0% |
+| three people, retyped with mistakes | 0 (0) | 0 (0) | 78 (78) | 100 (100) | 100 (100) | 1% |
 
-Innocent people named: 0 of 44,400. The calculated limit below is what protects them, not this count.
+In none of these 5,000 documents was anybody reported unless a named copy was really used. In 4 of them somebody innocent stood beside a leaker in a report about several people.
 
-**In short:** from 176 places on, about 10,000 words of ordinary English, one of two people who compare their copies and mix them is still
-found. The administrator sees this limit while choosing the places.
+**In short**, for one witness and ordinary English:
+- from **83 places**, about 4,700 words, two people who mix their copies are found, often only together;
+- from **160 places**, about 9,100 words, one of the two is found alone;
+- from **204 places**, about 11,600 words, three people who mix their copies are found, often only together.
+
+The administrator sees these limits while choosing the places. That they hold for *every* way of mixing is proven: [PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md).
+There it also says what was checked by a machine, what only by hand, and what a reviewer should look at first.
+
+## What a report means
+
+- **One name:** the copy given to this person was used. It does not say who passed it on.
+- **Two or three names:** at least one of these copies was used. **The others may have nothing to do with it.**
+- **Not compared:** an earlier file already told the server something about that copy, so a fit now would prove nothing.
 
 ## What still defeats it
 
-- **Rewriting** the sentences, or swapping the wordings again: the list of word pairs is public. One person alone can do that.
-- **Three or more people** who mix their copies. The rule makes no promise for them.
+- **Rewriting** the text. The list of word pairs is public, so one person can also swap wordings at random. Up to a limit that does not help them: at 100 places a single person is still found with
+  24 of them changed.
+- **Four or more people** who mix their copies.
 - **A short text**, or a short part of a long one.
-- **The server together with the one witness** that draws: they can make up a fit. With 3 or 5 witnesses that draw, they need more than one of them,
-  but then every witness needs 176 places of its own and the promise for two leakers is not made.
+- **The server together with the one witness** that draws: they can make up a fit. With 3 or 5 witnesses that draw, they need more than one of them. But then every witness needs its own places, and
+  people who mix their copies may stay unnoticed.
 
-## The claims, for a reviewer
-
-Notation: *n* places; every person's draw is *n* independent fair bits, committed to in the log before the document is given out; *f* is what a found copy
-says, with "not readable" allowed. A match scores +1, a mismatch −1, an unreadable place 0. *Z* is the threshold, fixed in the log before the first copy.
-
-1. **An innocent person is named with probability at most 0.001 for each document.** At most 100 copies are given out and 10 files compared; the witness counts both itself. For
-   one draw and one file chosen without knowledge of it, the score is a sum of at most *n* fair ±1 values. A Chernoff bound on that, times 2 · 100 · 10, is kept
-   below 0.001 by the choice of *Z* (`accusation.threshold_for`, `false_accusation_bound`).
-2. **One of two people who mix their copies is named with probability at least 0.995 from 176 places on**, whatever they choose at each place, if the whole text is found. Where both
-   received the same wording, both score +1. Where they differ, one scores +1 and the other −1. The two scores add up to twice the number of places
-   where they received the same, so one of them has at least that number, and it is binomial(*n*, ½) (`accusation.one_of_two`, exact sum).
-3. **The server alone learns no draw** before a fit, as long as ML-KEM holds and the person's computer knows the real witness.
-
-**Please try to break these assumptions:**
-- Is what the server and the leakers choose really independent of an innocent person's draw? The server sees who asked and when, the commitments, the masked keys, and
-  whether each comparison gave a fit.
-- Can the server choose the places, the rule or the order of answers so that it learns bits of a draw? The witness fixes one rule for each document and refuses a weaker one.
-- Is the factor 2 for "the person reports whether opening worked" enough?
-- Claim 2 needs that a found copy holds only wordings that one of the two received. How badly does it fail when they also swap a share of the other places?
-- Is the opening of a fitting draw enough for an outsider to check the result with only the log?
+**Not done:** a review by a cryptographer, and a test with real people. How to do the second: [PERSONAL_TEST.md](PERSONAL_TEST.md).
 
 The longer description of the protocol is in [paper/EMBEDDING_PROTOCOL.md](paper/EMBEDDING_PROTOCOL.md), direction 5. Personal copies are a weaker variant of it: the draw travels under ML-KEM, so they are
 **not** forward non-frameable.

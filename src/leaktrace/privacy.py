@@ -122,7 +122,8 @@ def notice(p: dict) -> dict:
                         "who sent it to whom, when, and its size. What is in it cannot be read here.")
     if p.get("personal_copies"):
         does.append("Some documents are given out as personal copies: small things in the wording differ from person to person. If a copy is found, its wording "
-                    "is compared with what each person received. This is an experiment. A match is a lead for a person to check, not proof.")
+                    "is compared with what each person received, and with what two or three people received together, in case they mixed their copies. Then all of them "
+                    "are named, although some may have nothing to do with it. This is an experiment. A match is a lead for a person to check, not proof.")
         recorded.append("For a personal copy: that you received one, and a value (commitment) that hides which wording it has. The wording itself is kept by the "
                         "witnesses, on other computers and without your name, and is shown to the security team only if a found copy fits it.")
     sections = [

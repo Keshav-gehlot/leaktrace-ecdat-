@@ -16,3 +16,11 @@ android/wheels/
 *.apk
 *.keystore
 shots/
+# what the Coq proof checker writes beside proofs/*.v
+*.vo
+*.vok
+*.vos
+*.glob
+.*.aux
+.lia.cache
+.nia.cache

@@ -55,7 +55,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-32 | Installed programs shall update themselves to a version whose signature they checked, and to nothing else. | US-37 | US-37 AC1–6 | Prototype; built, installed and updated in CI; not switched on, the project's key does not exist yet |
 | FR-33 | A document shall be shown without handing out the file, and a photo of a page shall lead back to the look it was taken at. | US-38 | US-38 AC1–6 | Prototype; a screen can still be photographed; the code was measured on simulated photos only (`docs/LOOK_ONLY_CODES.md`) |
 | FR-34 | Text that says the same as a protected document in other words shall give a hint, kept apart from findings. | US-39 | US-39 AC1–5 | Prototype; six languages, weak for Dutch and for translations; measured in `docs/REWORDED_TEXT.md` |
-| FR-35 | Copies shall differ in wording from person to person, so that a found copy gives a lead. | US-40 | US-40 AC1–6 | Experimental, off by default: not reviewed, simulated recipients only, removed by rewriting |
+| FR-35 | Copies shall differ in wording from person to person, so that a found copy gives a lead. | US-40 | US-40 AC1–7 | Experimental, off by default: counting proven and machine-checked, not reviewed, simulated recipients only, removed by rewriting |
 | FR-36 | Documents and mail shall be protected so that the server cannot read them alone. | US-41 | US-41 AC1–7 | Prototype, off by default; server and witness together can open a document |
 
 ## 4. Non-functional requirements

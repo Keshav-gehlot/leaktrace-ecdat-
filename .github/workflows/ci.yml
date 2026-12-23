@@ -41,6 +41,16 @@ jobs:
         env:
           LEAKTRACE_TEST_PG: postgresql://postgres@localhost:5432/postgres
           LEAKTRACE_TEST_MONGO: mongodb://localhost:27017
+  proofs:          # personal copies: the machine-checked proof, its numbers and the simulation (docs/PERSONAL_COPIES_PROOF.md)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends coq
+      - run: pip install -e .
+      - run: python scripts/personal_proof.py
   windows:
     runs-on: windows-latest
     steps:

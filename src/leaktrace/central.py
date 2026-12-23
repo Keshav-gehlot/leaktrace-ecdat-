@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS personal_copies(id {pk}, doc_id TEXT NOT NULL REFEREN
 CREATE TABLE IF NOT EXISTS personal_answers(copy INTEGER NOT NULL REFERENCES personal_copies(id), draw INTEGER NOT NULL REFERENCES personal_draws(id),
   segment INTEGER NOT NULL, opened TEXT NOT NULL, PRIMARY KEY (copy, draw, segment));
 CREATE TABLE IF NOT EXISTS personal_fits(copy INTEGER NOT NULL, draw INTEGER NOT NULL, idx BIGINT NOT NULL, PRIMARY KEY (copy, draw));
+CREATE TABLE IF NOT EXISTS personal_groups(copy INTEGER PRIMARY KEY REFERENCES personal_copies(id), draws TEXT NOT NULL, alike INTEGER NOT NULL, slips INTEGER NOT NULL, signed TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS witness_boxes(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL, public_key {blob} NOT NULL, signature {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS sealed_docs(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), halves TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sealed_halves(request BIGINT NOT NULL, witness TEXT NOT NULL, wrapped TEXT NOT NULL, PRIMARY KEY (request, witness));
@@ -1157,7 +1158,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("personal.fits", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.screen", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
+    ALERT_KINDS = ("personal.fits", "personal.together", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.screen", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:

@@ -85,7 +85,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 38 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
 | 39 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
 | 47 | `wording.py` | A mark made of words: "for example" in one copy, "for instance" in another | Research, candidate |
-| 48 | `personal.py` | Personal copies on the server, with witnesses who draw the wordings; off by default | Experimental, a lead and never proof |
+| 48 | `personal.py` | Personal copies on the server, with witnesses who draw the wordings; finds one, two or three people who mix theirs; off by default | Experimental, a lead and never proof; counting proven in `proofs/`, not reviewed |
 | 40 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
 
 ## 8. Demo and self-check
@@ -95,7 +95,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 42 | `smoke.py` | One command that checks the whole system | Working |
 
 ## Not built yet
-- A per-person watermark that counts as evidence. Personal copies are in the product as an experiment: nobody outside the
+- A per-person watermark that counts as evidence. Personal copies are in the product as an experiment: their counting is proven ([PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md)), but nobody outside the
   project has reviewed them, real photos and prints are not measured, and rewriting the text removes the mark. So LeakTrace
   still shows that a copy exists and who had received the document, not who leaked it.
 - A fair comparison of ECDAT with IBM CBOMkit on code labelled by somebody else. A first comparison on CBOMkit's own

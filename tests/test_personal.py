@@ -10,7 +10,7 @@ from test_keyrequests import Person, cosign, kinds
 from test_mail import Clock, http
 from test_wording import report
 
-from leaktrace import fetch, keyrequests, personal, workspaces
+from leaktrace import embedding, fetch, keyrequests, personal, workspaces
 from leaktrace.accusation import AccusationError
 from leaktrace.central import AccessDenied, Central, CentralError, make_server
 from leaktrace.cli import main
@@ -26,6 +26,7 @@ ID = lambda w: key_id(w.alg, w.public_key())
 def c(dbpath, monkeypatch):  # noqa: F811
     c = Central(dbpath, clock=Clock(), distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
     monkeypatch.setattr(personal.time, "time", c.clock)
+    monkeypatch.setattr(embedding.secrets, "randbelow", random.Random(11).randrange)       # the same draws in every run: what is promised holds in 995 of 1,000 cases, not always
     c.set_policy(POLICY | {"personal_copies": True})
     c.people = [Person(c, name, "finance", n) for n, name in enumerate(("Asha", "Ben", "Chitra"), 1)]
     c.register_document("PLAN", "Plan", report(40), roles=["finance"])
@@ -70,15 +71,33 @@ def test_a_leaked_copy_leads_to_the_person_who_received_it_and_to_nobody_else(c)
     assert kinds(c).count("personal.fits") == 1 and turn(c) == 0
     personal.compare(c, None, "PLAN", report(40).encode(), "the original")
     turn(c)
-    assert set(results(c).values()) == {"does not fit"}
+    assert results(c) == {"Asha": "does not fit", "Ben": "not compared", "Chitra": "does not fit"}      # Ben's draw is known now
     assert c.verify_log()
+
+
+def test_a_draw_that_was_opened_is_never_used_against_anybody_again(c):
+    personal.switch_on(c, "PLAN", list(range(40)), [])
+    ben = give(c, c.people[1])
+    personal.compare(c, None, "PLAN", ben, "found")
+    turn(c)
+    [(opened,)] = c.db.q("SELECT opened FROM personal_answers")
+    bits = json.loads(opened)["bits"]
+    forged = ("0" if bits[0] == "1" else "1") + bits[1:]                  # a server that knows the draw now makes up a second file
+    n = personal.compare(c, None, "PLAN", ben + b" ", "made up")["copy"]
+    c.db.q("UPDATE personal_copies SET found=? WHERE id=?", (forged, n))
+    turn(c)
+    assert results(c) == {"Ben": "not compared"} and results(c, 1) == {"Ben": "fits"} and kinds(c).count("personal.fits") == 1
+    c.db.q("DELETE FROM personal_answers")                                # asked again about the first file, it says the same as before
+    c.db.q("DELETE FROM personal_fits")
+    turn(c)
+    assert results(c, 1) == {"Ben": "fits"} and results(c) == {"Ben": "not compared"}
 
 
 def test_two_people_who_mix_their_copies_do_not_get_away_in_a_long_document(c):
     long = report(personal.TWO, 6)
     c.register_document("LONG", "Long", long, roles=["finance"])
     made = personal.switch_on(c, "LONG", list(range(personal.TWO)), [])
-    assert made["leakers"] == 2 and made["one_of_two"] >= .995 and made["bound"] <= personal.RATE
+    assert made["leakers"] == 2 and made["one_of_two"] >= .995 and made["bound"] <= personal.RATE and personal.TWO == 160
     assert personal.switch_on(c, "PLAN", list(range(40)), [])["leakers"] == 1       # and a short one does not claim it
     copies = [give(c, p, doc="LONG").decode().split("\n\n") for p in c.people]
     rng = random.Random(8)
@@ -88,6 +107,106 @@ def test_two_people_who_mix_their_copies_do_not_get_away_in_a_long_document(c):
     turn(c)
     got = {p["name"]: p["result"] for d in personal.overview(c)["documents"] if d["doc_id"] == "LONG" for p in d["copies"][0]["people"]}
     assert "fits" in (got["Asha"], got["Chitra"]) and got["Ben"] == "does not fit"
+
+
+def mix(c, doc, places, who, choose, seed=6):
+    """Everybody gets a copy of a document with so many places; some make one file out of theirs, sentence by sentence."""
+    c.register_document(doc, doc.title(), report(places, seed), roles=["finance"])
+    made = personal.switch_on(c, doc, list(range(places)), [])
+    copies = [give(c, p, doc=doc).decode().split("\n\n") for p in c.people]
+    mixed = "\n\n".join(choose([copies[i][k] for i in who]) for k in range(places))
+    personal.compare(c, None, doc, mixed.encode(), "found")
+    return made, mixed
+
+
+def of(c, doc, copy=0):
+    [d] = [d for d in personal.overview(c)["documents"] if d["doc_id"] == doc]
+    return d["copies"][copy]
+
+
+def fewest(said):
+    return min(said, key=said.count)
+
+
+def test_two_people_who_mix_a_short_text_are_reported_together(c):
+    rng = random.Random(3)
+    made, _ = mix(c, "MEMO", personal.PAIR, (0, 2), rng.choice)
+    assert made["leakers"] == 2 and "one_of_two" not in made and made["bound"] <= personal.RATE
+    turn(c)                                                               # everybody alone
+    got = of(c, "MEMO")
+    assert {p["result"] for p in got["people"]} == {"does not fit"} and got["together"]["waiting"] and not got["together"]["people"]
+    assert turn(c) == 1                                                   # then two and three at a time
+    got = of(c, "MEMO")
+    assert [p["name"] for p in got["together"]["people"]] == ["Asha", "Chitra"] and got["together"]["slips"] == 0 and not got["together"]["waiting"]
+    assert kinds(c).count("personal.together") == 2 and "personal.fits" not in kinds(c) and turn(c) == 0
+    assert not c.db.q("SELECT 1 FROM personal_answers WHERE opened != ''")          # no draw was opened: one of the two may be innocent
+    [(signed,)] = c.db.q("SELECT signed FROM personal_groups")
+    body = json.loads(signed)
+    assert personal.VERIFIERS[W1.alg](W1.public_key(), personal._signed(body), bytes.fromhex(body["signature"]))
+    # a dishonest server knows something about these draws now, so they are not used for another file; a new draw is
+    personal.compare(c, None, "MEMO", report(personal.PAIR, 6).encode(), "another")
+    turn(c)
+    assert {p["result"] for p in of(c, "MEMO")["people"]} == {"not compared"}
+    late = Person(c, "Dora", "finance", 7)
+    personal.compare(c, None, "MEMO", give(c, late, doc="MEMO"), "a third")
+    turn(c)
+    assert {p["name"]: p["result"] for p in of(c, "MEMO")["people"]} == {"Asha": "not compared", "Ben": "not compared", "Chitra": "not compared", "Dora": "fits"}
+    sam = c.create_account("Sam", c.SOC_ROLE)
+    assert [a["kind"] for a in c.soc_alerts(sam)].count("personal.together") == 2
+    rows = [i for i, kind in c.db.q("SELECT idx, kind FROM events") if kind == "personal.together"]
+    cosign(c)
+    assert {workspaces.record(c, 1, i)["state"] for i in rows} == {"verified"}
+    c.erase_account(c.people[0].id, now=True)
+    assert [p["name"] for p in of(c, "MEMO", 2)["together"]["people"]] == ["", "Chitra"] and c.verify_log()
+
+
+def test_three_people_who_mix_their_copies_are_reported_together(c):
+    others = [Person(c, name, "finance", n) for n, name in enumerate(("Dora", "Emil"), 4)]
+    c.people += others
+    made, _ = mix(c, "BOOK", personal.THREE, (0, 1, 3), fewest)
+    assert made["leakers"] == 3
+    turn(c)
+    turn(c)
+    got = of(c, "BOOK")
+    assert {p["result"] for p in got["people"]} == {"does not fit"}       # one by one, they get away with it
+    assert [p["name"] for p in got["together"]["people"]] == ["Asha", "Ben", "Dora"]
+    assert personal.THREE == 204 and personal.PAIR == 83
+
+
+def test_a_text_that_nobody_received_is_reported_for_no_group(c):
+    mix(c, "PLAIN", personal.THREE, (0,), lambda said: said[0])
+    turn(c)
+    assert {p["name"]: p["result"] for p in of(c, "PLAIN")["people"]} == {"Asha": "fits", "Ben": "does not fit", "Chitra": "does not fit"}
+    assert turn(c) == 0 and not of(c, "PLAIN")["together"]["people"]      # somebody fits alone: no groups are tried
+    personal.compare(c, None, "PLAIN", report(personal.THREE, 6).encode(), "the original")
+    turn(c)
+    assert turn(c) == 1
+    got = of(c, "PLAIN")["together"]
+    assert not got["people"] and not got["waiting"] and "personal.together" not in kinds(c)
+
+
+def test_a_group_is_only_taken_from_the_witness_and_only_if_it_meets_the_rule(c):
+    mix(c, "MEMO", personal.PAIR, (0, 2), random.Random(3).choice)
+    turn(c)
+    draws = [n for (n,) in c.db.q("SELECT id FROM personal_draws ORDER BY id")]
+    for change, why in ({"alike": 29}, "rule"), ({"slips": 9}, "rule"), ({"draws": draws[:1]}, "rule"), ({"draws": [draws[0]] * 2}, "rule"), ({"draws": [draws[0], 99]}, "rule"), ({"copy": 9}, "no such"):
+        with pytest.raises(CentralError, match=why):
+            turn(c, state=json.loads(json.dumps(c.state)), change=lambda b: personal_signed(b | change) if b["want"] == "together" else b)
+    with pytest.raises(AccessDenied, match="registered witness"):
+        turn(c, state=json.loads(json.dumps(c.state)), change=lambda b: b | {"alike": 60} if b["want"] == "together" else b)
+    assert not c.db.q("SELECT 1 FROM personal_groups")
+    # the witness itself: no group rule that is weaker, and none for more than three
+    rule = personal._params_json(personal._params(personal._load(c, "MEMO")["params"]))
+    box = c.people[0].box
+    for odds in ([10, rule["odds"][1]], [*rule["odds"], 2 ** 60]):
+        work = {"draws": [{"draw": 7, "segment": 0, "kem_alg": box.alg, "kem_key": box.public_key().hex(), "params": rule | {"odds": odds}}], "compare": []}
+        with pytest.raises(AccusationError, match="too weak"):
+            personal.witness_turn(W1, ID(W1), {}, lambda s: None, lambda b: work)
+
+
+def personal_signed(body):
+    body = {k: v for k, v in body.items() if k != "signature"}
+    return body | {"signature": W1.sign(personal._signed(body)).hex()}
 
 
 def test_three_witnesses_draw_and_one_of_them_cannot_steer_the_result(c):

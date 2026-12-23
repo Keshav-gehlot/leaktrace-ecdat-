@@ -290,6 +290,8 @@ Steps for the first three: docs/INSTALL.md, sections 8, 12 and 13. What to look 
 - **Sealed only:** adding a document in the console is refused, `leaktrace add --sealed` works.
 - **Sealed mail:** the administrator's copy of the database holds no readable text of it.
 - **Personal copy:** two people get different wordings; comparing one person's copy fits that person only. Copy the text into a new file first: it still fits.
+  Mix two copies of a document with 83 places or more sentence by sentence: both people are named together. Now compare any other file: "not compared". With real people: docs/PERSONAL_TEST.md.
+  The proof: `python scripts/personal_proof.py` (needs Coq for its first part).
 - **Rewritten text:** hand in a rewrite of a document of 150 words or more, or a translation with its names and numbers. A hint appears in the Evidence Timeline, no finding.
 - **Link for people without an account:** open it in a private window, hand in a copy, and see the finding about a minute later. The page itself never says whether it matched.
 

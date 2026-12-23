@@ -17,8 +17,11 @@ from a fit, the witness signs which key it sent the draw to, and it keeps the li
 never seen the witness believes the server about who that is. The server and a witness together can make one up, unless there are several witnesses who draw
 (``dealers``). What the witnesses send travels through the server encrypted to the person's ML-KEM key, so unlike in the paper's
 model the draw is hidden only as long as ML-KEM holds. Whoever swaps the wordings again, or rewrites the text, removes the mark.
-Two people who compare their copies and mix them do not get away in a document with at least TWO places: one of them still fits
-(accusation.one_of_two has the proof). With fewer places, or three people, they may.
+People who compare their copies and mix them: from TWO places on, one of two still fits alone. A witness that draws alone also
+compares two and three copies together: from PAIR places on two people, from THREE on three people are reported as a group, and
+at least one copy of a reported group was used. docs/PERSONAL_COPIES_PROOF.md has the proofs, proofs/ the machine-checked part.
+Once a draw was opened, or a group was reported, the server knows something about those draws. The witness never uses them against
+anybody again for another file.
 
     GET  /personal                    administrator, soc: the documents, who has a copy, what was compared
     POST /personal/<doc>/places       administrator: {"own": [["wording", "other"], ...]}: what could be swapped; changes nothing
@@ -38,7 +41,8 @@ import time
 from collections import defaultdict
 
 from . import embedding, opening, sealed, sharing, wording
-from .accusation import GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, false_accusation_bound, judge, mark_commitment, one_of_two, parameters, threshold_for
+from .accusation import (GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, by_chance, false_accusation_bound, group_bound, judge, mark_commitment, odds_for,
+                         one_of_two, parameters, score, threshold_for, together)
 from .extract import Unreadable, inside, text_of
 from .lettermark import MarkError, Skeleton
 from .pqcore import WrappedKey, wrap
@@ -49,9 +53,11 @@ TAG = b"leaktrace/personal/v1"
 RATE = 1e-3                     # the chance of ever naming somebody whose copy it is not, for one document, as long as
 RECEIPTS, COPIES = 100, 10      # at most so many copies are given out and so many files compared
 LEAST = 32                      # places for each witness that draws
-TWO = 176                       # places from which one of two people who compare their copies is still found, in 99.5 of 100 cases (accusation.one_of_two)
+# Places from which people who mix their copies are found in at least 99.5 of 100 cases, whatever they do (proofs/Numbers.v). One witness draws.
+PAIR, TWO, THREE = 83, 160, 204                 # two of them as a pair, one of the two alone, three of them as a group
 RAW = ("personal.rule", "personal.package")     # logged as they are, not as a salted hash, so that a judge can use the proofs
 MOST = 2000
+USED = "used"                   # in place of an opened draw: known since another file, so it was not compared
 
 
 def _wrong(text: str) -> Exception:
@@ -60,12 +66,18 @@ def _wrong(text: str) -> Exception:
 
 # --- what a document needs ---
 def _params(d: dict) -> Parameters:
-    return Parameters(d["document_id"].encode(), d["coalition"], (P_ONE // 2,) * d["places"], d["threshold"], bytes.fromhex(d["salt"]), d["segments"], d["faulty"])
+    return Parameters(d["document_id"].encode(), d["coalition"], (P_ONE // 2,) * d["places"], d["threshold"], bytes.fromhex(d["salt"]), d["segments"], d["faulty"],
+                      tuple(d.get("odds", ())))
 
 
 def _params_json(p: Parameters) -> dict:
     return {"document_id": p.document_id.decode(), "coalition": p.coalition, "places": len(p.bias), "threshold": p.threshold, "salt": p.salt.hex(),
-            "segments": p.segments, "faulty": p.faulty}
+            "segments": p.segments, "faulty": p.faulty} | ({"odds": list(p.odds)} if p.odds else {})
+
+
+def _bound(p: Parameters) -> float:
+    """The chance that ever anybody is reported for this document, alone or in a group, whose copy was not used."""
+    return false_accusation_bound(p, 2 * RECEIPTS * COPIES) + group_bound(p, RECEIPTS, COPIES)
 
 
 _pairs = lambda two: [[a.hex(), b.hex()] for a, b in two]
@@ -107,7 +119,7 @@ def suggest(c, doc_id: str, own) -> dict:
         found = wording.places(c.kept_file(doc_id)[1], own)
     except MarkError as e:
         raise _wrong(str(e)) from e
-    return {"places": [vars(p) for p in found], "needed": LEAST, "for_two": TWO, "witnesses": len(c.witness_keys())}
+    return {"places": [vars(p) for p in found], "needed": LEAST, "for_pair": PAIR, "for_two": TWO, "for_three": THREE, "witnesses": len(c.witness_keys())}
 
 
 def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
@@ -132,7 +144,9 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
     bias = [P_ONE // 2] * len(versions)
     package, keys = embedding.publish(doc_id.encode(), versions)
     release = opening.Release(skeleton, package, "wording")
-    params = parameters(doc_id.encode(), 2 if dealers == 1 and len(bias) >= TWO else 1, bias, threshold_for(bias, RATE, 2 * RECEIPTS * COPIES, dealers), dealers, (dealers - 1) // 2)
+    n, alone = len(bias), dealers == 1             # only a witness that draws alone holds whole copies and can compare them together
+    params = parameters(doc_id.encode(), 1 + (n >= PAIR) + (n >= THREE) if alone else 1, bias, threshold_for(bias, RATE / 2 if alone else RATE, 2 * RECEIPTS * COPIES, dealers),
+                        dealers, (dealers - 1) // 2, odds_for(RECEIPTS, COPIES, RATE / 2) if alone else ())
     kept = _seal(c.master_key, json.dumps({"params": _params_json(params), "release": _release_json(release), "keys": _pairs(keys)}).encode(),
                               TAG + doc_id.encode())
     drawn_by = [k.hex() for k in list(c.witness_keys())[:dealers]]
@@ -144,8 +158,7 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
         c.db.q("INSERT INTO personal_docs(doc_id, sealed, params_idx, dealers, made_at) VALUES (?,?,?,?,?)",
                (doc_id, kept, idx, json.dumps(drawn_by), int(c.clock())))
     c._tx(go)
-    return {"places": len(versions), "bound": false_accusation_bound(params, 2 * RECEIPTS * COPIES), "leakers": params.coalition} | (
-        {"one_of_two": one_of_two(len(bias), params.threshold)} if params.coalition == 2 else {})
+    return {"places": n, "bound": _bound(params), "leakers": params.coalition} | ({"one_of_two": one_of_two(n, params.threshold)} if alone and n >= TWO else {})
 
 
 # --- a person's copy ---
@@ -264,11 +277,20 @@ def witness_turn(signer, key: bytes, state: dict, save, send) -> int:
     post = lambda body: post_signed(signer, key, body, send)
     work, done = post({"want": "work"}), 0
     rules, drawn, seen = (state.setdefault(k, {}) for k in ("rules", "drawn", "seen"))
+    symbols = lambda text: [{"0": 0, "1": 1}.get(x) for x in text]
+
+    def count(doc: str, text: str) -> None:      # counted here too: a server that may try any number of files would hit a fit in the end
+        files = seen.setdefault(doc, [])
+        if text not in files:
+            if len(files) >= COPIES:
+                raise AccusationError(f"{COPIES} files were compared for {doc} already; this witness compares no more")
+            files.append(text)
+            save(state)
     for w in work["draws"]:
         params, name = _params(w["params"]), f"{w['draw']}/{w['segment']}"
         doc = params.document_id.decode()
         # one rule for each document, and a strict one: with a weak rule, or a new one for each person, the server could learn a draw
-        if doc not in rules and (params.bias != (P_ONE // 2,) * len(params.bias) or false_accusation_bound(params, 2 * RECEIPTS * COPIES) > RATE):
+        if doc not in rules and (params.bias != (P_ONE // 2,) * len(params.bias) or len(params.odds) > 2 or _bound(params) > RATE):
             raise AccusationError(f"the rule for {doc} is too weak; this witness draws nothing for it")
         if rules.setdefault(doc, params.commitment().hex()) != params.commitment().hex():
             raise AccusationError(f"the server changed the rule for {doc}; this witness draws nothing more for it")
@@ -291,16 +313,36 @@ def witness_turn(signer, key: bytes, state: dict, save, send) -> int:
         params, mine = _params(w["params"]), drawn.get(f"{w['draw']}/{w['segment']}")
         if not mine or rules.get(mine["document"]) != params.commitment().hex():
             continue
-        files = seen.setdefault(mine["document"], [])
-        if w["found"] not in files:         # counted here too: a server that may try any number of files would hit a fit in the end
-            if len(files) >= COPIES:
-                raise AccusationError(f"{COPIES} files were compared for {mine['document']} already; this witness compares no more")
-            files.append(w["found"])
+        segment = Segment(tuple(map(int, mine["bits"])), bytes.fromhex(mine["salt"]))
+        used = mine.get("used", w["found"]) != w["found"]         # known to the server since another file: a fit with this one would prove nothing
+        if used:
+            got = segment.commitment(params, w["segment"])
+        else:
+            count(mine["document"], w["found"])
+            got = opening.answer(params, w["segment"], segment, symbols(w["found"]))
+        if isinstance(got, Segment):
+            mine["used"] = w["found"]
             save(state)
-        found = [{"0": 0, "1": 1}.get(x) for x in w["found"]]
-        got = opening.answer(params, w["segment"], Segment(tuple(map(int, mine["bits"])), bytes.fromhex(mine["salt"])), found)
         post({"want": "compared", "copy": w["copy"], "draw": w["draw"], "segment": w["segment"], "commitment": got.hex() if isinstance(got, bytes) else "",
-              "opened": {"bits": mine["bits"], "salt": mine["salt"]} if isinstance(got, Segment) else None})
+              "opened": {"bits": mine["bits"], "salt": mine["salt"]} if isinstance(got, Segment) else None, "used": used})
+        done += 1
+    for w in work.get("together", ()):
+        params, mine = _params(w["params"]), {n: drawn.get(f"{n}/0") for n in w["draws"]}
+        doc = params.document_id.decode()
+        if not params.odds or rules.get(doc) != params.commitment().hex() or any(
+                not m or m["document"] != doc or m.get("used", w["found"]) != w["found"] for m in mine.values()):
+            continue
+        count(doc, w["found"])
+        found, words = symbols(w["found"]), {n: tuple(map(int, m["bits"])) for n, m in mine.items()}
+        alone = any(score(params.bias, x, found) > params.threshold for x in words.values())
+        best = None if alone else together(params, words, found)
+        if best:                                 # the answer says a little about every draw there is, so none of them is used for another file
+            for m in drawn.values():
+                if m["document"] == doc:
+                    m.setdefault("used", w["found"])
+            save(state)
+        names, alike, slips = best or ((), 0, 0)
+        post({"want": "together", "copy": w["copy"], "draws": list(names), "alike": alike, "slips": slips})
         done += 1
     return done
 
@@ -309,7 +351,7 @@ def _witness(c, b: dict) -> dict:
     key, _ = signed_by_witness(c, b)
     docs = {d: json.loads(w).index(key) for d, w in c.db.q("SELECT doc_id, dealers FROM personal_docs") if key in json.loads(w)}
     if b["want"] == "work":
-        rules, out = {d: _load(c, d)["params"] for d in docs}, {"draws": [], "compare": []}
+        rules, out = {d: _load(c, d)["params"] for d in docs}, {"draws": [], "compare": [], "together": []}
         for n, d, alg, kem in c.db.q("SELECT p.id, p.doc_id, r.kem_alg, r.kem_key FROM personal_draws p JOIN recipient_keys r ON r.key_id = p.key_id WHERE p.receipt IS NULL"):
             if d in docs and not c.db.q("SELECT 1 FROM personal_shares WHERE draw=? AND segment=?", (n, docs[d])):
                 out["draws"].append({"draw": n, "segment": docs[d], "params": rules[d], "kem_alg": alg, "kem_key": bytes(kem).hex()})
@@ -318,7 +360,11 @@ def _witness(c, b: dict) -> dict:
                 for (n,) in c.db.q("SELECT id FROM personal_draws WHERE doc_id=? AND receipt IS NOT NULL AND id NOT IN "
                                    "(SELECT draw FROM personal_answers WHERE copy=? AND segment=?)", (d, i, docs[d])):
                     out["compare"].append({"copy": i, "draw": n, "segment": docs[d], "params": rules[d], "found": found})
+                if draws := _to_group(c, d, i, rules[d]):
+                    out["together"].append({"copy": i, "draws": draws, "params": rules[d], "found": found})
         return out
+    if b["want"] == "together":
+        return _grouped(c, b, docs)
     draw, segment = int(b["draw"]), int(b["segment"])
     row = c.db.q("SELECT doc_id, account_id FROM personal_draws WHERE id=? AND account_id IS NOT NULL", (draw,))
     if not row or docs.get(row[0][0]) != segment:
@@ -337,8 +383,8 @@ def _witness(c, b: dict) -> dict:
         copy, (committed,) = int(b["copy"]), c.db.q("SELECT commitment FROM personal_shares WHERE draw=? AND segment=?", (draw, segment))[0]
         if not c.db.q("SELECT 1 FROM personal_copies p, personal_draws d WHERE p.id=? AND p.doc_id=? AND d.id=? AND d.receipt IS NOT NULL", (copy, doc, draw)):
             raise CentralError("no such copy")
-        opened = b.get("opened")
-        if opened:
+        opened, used = b.get("opened"), bool(b.get("used"))
+        if opened and not used:
             s = Segment(tuple(map(int, opened["bits"])), bytes.fromhex(opened["salt"]))
             if s.commitment(_params(_load(c, doc)["params"]), segment).hex() != committed:
                 raise CentralError("that is not what the witness committed to")
@@ -347,13 +393,45 @@ def _witness(c, b: dict) -> dict:
 
         def go():
             c.db.q("INSERT INTO personal_answers(copy, draw, segment, opened) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
-                   (copy, draw, segment, json.dumps({"bits": opened["bits"], "salt": opened["salt"]}) if opened else ""))
+                   (copy, draw, segment, USED if used else json.dumps({"bits": opened["bits"], "salt": opened["salt"]}) if opened else ""))
             if _fits(c, doc, copy, draw) and not c.db.q("SELECT 1 FROM personal_fits WHERE copy=? AND draw=?", (copy, draw)):
                 idx = c._event("personal.fits", {"copy": copy, "draw": draw, "experimental": True}, account_id=account, doc_id=doc)
                 c.db.q("INSERT INTO personal_fits(copy, draw, idx) VALUES (?,?,?)", (copy, draw, idx))
         c._tx(go)
         return {"kept": True}
     raise CentralError("unknown request")
+
+
+def _to_group(c, doc: str, copy: int, params: dict) -> list[int]:
+    """The draws to compare together with a copy: when every single one was compared, none fits, and it was not done yet."""
+    if not params.get("odds") or c.db.q("SELECT 1 FROM personal_groups WHERE copy=?", (copy,)) or c.db.q("SELECT 1 FROM personal_fits WHERE copy=?", (copy,)):
+        return []
+    rows = c.db.q("SELECT d.id, a.opened FROM personal_draws d LEFT JOIN personal_answers a ON a.draw = d.id AND a.copy=? WHERE d.doc_id=? AND d.receipt IS NOT NULL ORDER BY d.id", (copy, doc))
+    left = [n for n, opened in rows if opened == ""]
+    return left if len(left) > 1 and all(opened is not None for _, opened in rows) else []
+
+
+def _grouped(c, b: dict, docs: dict) -> dict:
+    """A witness's answer about copies compared together. The draws stay closed, so this rests on the witness's signature, which is kept."""
+    copy, draws, alike, slips = int(b["copy"]), sorted(map(int, b["draws"])), int(b["alike"]), int(b["slips"])
+    row = c.db.q("SELECT doc_id FROM personal_copies WHERE id=?", (copy,))
+    if not row or row[0][0] not in docs:
+        raise CentralError("no such copy")
+    doc = row[0][0]
+    odds = _params(_load(c, doc)["params"]).odds
+    account = {n: a for n, a in c.db.q("SELECT id, account_id FROM personal_draws WHERE doc_id=? AND receipt IS NOT NULL", (doc,))}
+    if draws and (not 2 <= len(set(draws)) == len(draws) <= len(odds) + 1 or not set(draws) <= account.keys() or not 0 <= slips <= alike <= MOST
+                  or by_chance(alike, slips, odds[len(draws) - 2])):
+        raise CentralError("that group does not meet the rule for this document")
+
+    def go():
+        if not odds or c.db.q("SELECT 1 FROM personal_groups WHERE copy=?", (copy,)):
+            return
+        c.db.q("INSERT INTO personal_groups(copy, draws, alike, slips, signed) VALUES (?,?,?,?,?)", (copy, json.dumps(draws), alike, slips, json.dumps(b)))
+        for a in sorted({account[n] for n in draws} - {None}):
+            c._event("personal.together", {"copy": copy, "people": len(draws), "alike": alike, "slips": slips, "experimental": True}, account_id=a, doc_id=doc)
+    c._tx(go)
+    return {"kept": True}
 
 
 # --- a leaked copy ---
@@ -394,7 +472,7 @@ def _fits(c, doc_id: str, copy: int, draw: int) -> bool | None:
                      "WHERE a.copy=? AND a.draw=? ORDER BY a.segment", (copy, draw))
     if len(answers) != params.segments:
         return None
-    parts = [Segment(tuple(map(int, json.loads(o)["bits"])), bytes.fromhex(json.loads(o)["salt"])) if o else bytes.fromhex(k) for _, o, k in answers]
+    parts = [Segment(tuple(map(int, json.loads(o)["bits"])), bytes.fromhex(json.loads(o)["salt"])) if o not in ("", USED) else bytes.fromhex(k) for _, o, k in answers]
     (receipt,), (found,) = (c.db.q(f"SELECT {what} FROM {table} WHERE id=?", (n,))[0] for what, table, n in
                             (("receipt", "personal_draws", draw), ("found", "personal_copies", copy)))
     r = receipt_from(json.loads(c.db.q("SELECT detail FROM events WHERE idx=?", (receipt,))[0][0])["receipt"])
@@ -411,15 +489,20 @@ def overview(c) -> dict:
         draws = c.db.q("SELECT id, account_id, receipt FROM personal_draws WHERE doc_id=? ORDER BY id", (doc,))
         copies = []
         for i, sha, source, found, at in c.db.q("SELECT id, sha384, source, found, at FROM personal_copies WHERE doc_id=? ORDER BY id DESC", (doc,)):
-            by_person = defaultdict(list)
+            by_person, used = defaultdict(set), {n for (n,) in c.db.q("SELECT draw FROM personal_answers WHERE copy=? AND opened=?", (i, USED))}
             for n, account, receipt in draws:
                 if receipt is not None:
-                    by_person[account].append((n, _fits(c, doc, i, n)))
+                    fits = _fits(c, doc, i, n)
+                    by_person[account].add("fits" if fits else "waiting" if fits is None else "not compared" if n in used else "does not fit")
+            group = c.db.q("SELECT draws, alike, slips FROM personal_groups WHERE copy=?", (i,))
+            who = {n: a for n, a, _ in draws}
             copies.append({"copy": i, "sha384": sha, "source": source, "at": at, "read": len(found) - found.count("-"), "of": len(found),
-                           "people": [{"account_id": a, "name": names.get(a, ""), "result": "fits" if any(f for _, f in fs) else
-                                       "waiting" if any(f is None for _, f in fs) else "does not fit"} for a, fs in by_person.items()]})
+                           "people": [{"account_id": a, "name": names.get(a, ""), "result": next(x for x in ("fits", "waiting", "not compared", "does not fit") if x in fs)} for a, fs in by_person.items()],
+                           "together": {"waiting": bool(_to_group(c, doc, i, p)), "alike": group[0][1] if group else 0, "slips": group[0][2] if group else 0,
+                                        "people": [{"account_id": a, "name": names.get(a, "")} for a in dict.fromkeys(who[n] for n in json.loads(group[0][0]))] if group else []}})
         out.append({"doc_id": doc, "title": title, "made_at": made, "places": p["places"], "needed": p["threshold"] / SCALE / 2 + p["places"] / p["segments"] / 2,
-                    "dealers": len(json.loads(dealers)), "leakers": p["coalition"], "for_two": TWO, "given_out": sum(r is not None for *_, r in draws),
+                    "changes": max(0, (p["places"] - p["threshold"] // SCALE - 1) // 2) if p["segments"] == 1 else None,
+                    "dealers": len(json.loads(dealers)), "leakers": p["coalition"], "given_out": sum(r is not None for *_, r in draws),
                     "waiting": sum(a is not None and r is None for _, a, r in draws), "drawn": len(draws),
                     "most": RECEIPTS, "copies": copies, "most_copies": COPIES})
     return {"documents": out, "rate": RATE, "allowed": bool((c.policy() or {}).get("personal_copies")), "witnesses": len(c.witness_keys()), "experimental": True}

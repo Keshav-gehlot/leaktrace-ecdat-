@@ -1,4 +1,4 @@
-"""Personal copies (wording.py, personal.py): does a found copy still lead to somebody when two people mix theirs?
+"""Personal copies (wording.py, personal.py): does a found copy still lead to somebody when two or three people mix theirs?
 
     python scripts/personal_experiment.py FOLDER [--fetch]
 
@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from leaktrace import personal, wording  # noqa: E402
-from leaktrace.accusation import P_ONE, score, threshold_for  # noqa: E402
+from leaktrace.accusation import P_ONE, odds_for, parameters, score, threshold_for, together  # noqa: E402
 
 BROWN = "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/brown.zip"
 KINDS = {"government": "h", "scholarly": "j", "press": "a"}
@@ -47,17 +47,27 @@ def retyped(text: str, rng) -> str:
     return "".join(out)
 
 
-HOW = {     # what the leaked copy says at each place, from what the two of them received
-    "one person, whole copy": lambda a, b, rng: a,
-    "one person, retyped with mistakes": lambda a, b, rng: a,
-    "one person, half of the text": lambda a, b, rng: a,
-    "two people, each place by chance": lambda a, b, rng: [rng.choice(x) for x in zip(a, b)],
-    "two people, first half and second half": lambda a, b, rng: a[:len(a) // 2] + b[len(b) // 2:],
-    "two people, retyped with mistakes": lambda a, b, rng: [rng.choice(x) for x in zip(a, b)],
+fewest = lambda said: min(said, key=said.count)
+HOW = {     # what the leaked copy says at each place, from what each of them received
+    "one person, whole copy": lambda a, b, c, rng: a,
+    "one person, retyped with mistakes": lambda a, b, c, rng: a,
+    "one person, half of the text": lambda a, b, c, rng: a,
+    "one person, one place in five swapped": lambda a, b, c, rng: [1 - x if rng.random() < .2 else x for x in a],
+    "two people, each place by chance": lambda a, b, c, rng: [rng.choice(x) for x in zip(a, b)],
+    "two people, first half and second half": lambda a, b, c, rng: a[:len(a) // 2] + b[len(b) // 2:],
+    "two people, retyped with mistakes": lambda a, b, c, rng: [rng.choice(x) for x in zip(a, b)],
+    "three people, each place by chance": lambda a, b, c, rng: [rng.choice(x) for x in zip(a, b, c)],
+    "three people, what the fewest received": lambda a, b, c, rng: [fewest(x) for x in zip(a, b, c)],
+    "three people, retyped with mistakes": lambda a, b, c, rng: [fewest(x) for x in zip(a, b, c)],
 }
 
 
-def one(job) -> tuple[bool, int, float]:
+def leakers(how: str) -> int:
+    return 1 + ["one", "two", "three"].index(how.split()[0])
+
+
+def one(job) -> tuple[str, bool, int, float]:
+    """(how somebody who leaked was reported: "alone", "group" or "", a report without any of them, innocent people named, share not read)"""
     folder, kind, places, how, seed = job
     rng, all_, parts = random.Random(f"{kind} {places} {how} {seed}"), list(texts(folder, kind)), []
     rng.shuffle(all_)
@@ -66,15 +76,16 @@ def one(job) -> tuple[bool, int, float]:
     skeleton, versions = wording.prepare("\n\n".join(parts).encode(), range(places))
     assert len(versions) == places
     bias = [P_ONE // 2] * len(versions)
-    limit = threshold_for(bias, personal.RATE, 2 * personal.RECEIPTS * personal.COPIES)
+    limit = threshold_for(bias, personal.RATE / 2, 2 * personal.RECEIPTS * personal.COPIES)
     drawn = [[rng.randrange(2) for _ in versions] for _ in range(PEOPLE)]
-    says = HOW[how](drawn[0], drawn[1], rng)
+    says = HOW[how](*drawn[:3], rng)
     copy = wording.assemble(skeleton, [v[b] for v, b in zip(versions, says)]).decode()
     copy = retyped(copy, rng) if "retyped" in how else copy[:len(copy) // 2] if "half of" in how else copy
     found = wording.read(skeleton, versions, copy)
-    named = [i for i, d in enumerate(drawn) if score(bias, d, found) > limit]
-    guilty = {0, 1} if how.startswith("two") else {0}
-    return bool(guilty & set(named)), len(set(named) - guilty), found.count(None) / len(found)
+    guilty, named = set(range(leakers(how))), {i for i, d in enumerate(drawn) if score(bias, d, found) > limit}
+    group = None if named else together(parameters(b"d", 1, bias, limit, odds=odds_for(personal.RECEIPTS, personal.COPIES, personal.RATE / 2)), dict(enumerate(drawn)), found)
+    named, kind = (set(group[0]), "group") if group else (named, "alone" if named else "")
+    return kind if guilty & named else "", bool(named) and not guilty & named, len(named - guilty), found.count(None) / len(found)
 
 
 def main() -> int:
@@ -88,19 +99,20 @@ def main() -> int:
         all_ = texts(folder, kind)
         words, n = sum(len(t.split()) for t in all_), sum(map(count, all_))
         print(f"| {kind} | {words:,} | {n:,} | {1000 * n / words:.1f} |")
-    sizes = (64, 100, personal.TWO, 256)
+    sizes = (50, personal.PAIR, personal.TWO, personal.THREE, 300)
+    print(f"\nEach number: how often somebody who leaked was reported in {ROUNDS} simulated leaks, and in brackets how many of these reports named a group.")
     print("\n| What was leaked | " + " | ".join(f"{n} places" for n in sizes) + " | places not read |\n|---|" + "---|" * (len(sizes) + 1))
-    wrong = total = 0
-    with ProcessPoolExecutor() as pool:
+    wrong = beside = total = 0
+    with ProcessPoolExecutor(3) as pool:
         for how in HOW:
             line, lost = [], []
             for n in sizes:
                 got = list(pool.map(one, [(folder, kind, n, how, s) for s in range(ROUNDS) for kind in [list(KINDS)[s % 3]]], chunksize=5))
-                line.append(f"{sum(g[0] for g in got)} of {ROUNDS}")
-                wrong, total = wrong + sum(g[1] for g in got), total + ROUNDS * (PEOPLE - (2 if how.startswith("two") else 1))
-                lost += [g[2] for g in got]
+                line.append(f"{sum(bool(g[0]) for g in got)} ({sum(g[0] == 'group' for g in got)})")
+                wrong, beside, total = wrong + sum(g[1] for g in got), beside + sum(g[2] for g in got), total + ROUNDS
+                lost += [g[3] for g in got]
             print(f"| {how} | " + " | ".join(line) + f" | {100 * sum(lost) / len(lost):.0f}% |", flush=True)
-    print(f"\nInnocent people named: {wrong} of {total:,}.")
+    print(f"\nReports in which nobody's copy was really used: {wrong} of {total:,} documents. Innocent people named beside somebody who leaked: {beside}.")
     return 0
 
 

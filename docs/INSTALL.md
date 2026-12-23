@@ -163,8 +163,9 @@ Word and plain text, English wordings, numbers and dates built in, others by han
 5. Found a copy? **Compare a copy you found** on the same page. The witness answers within its next round.
 
 A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
-text removes the mark. With 176 places or more, about 10,000 words, one of two people who mix their copies is still found
-([what was measured](PERSONAL_COPIES.md)).
+text removes the mark. With 83 places, about 4,700 words, two people who mix their copies are still found, with 204 places,
+about 11,600 words, three. If the answer names several people, at least one of their copies was used and the others may have nothing to do with it
+([what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md), [testing it with real people](PERSONAL_TEST.md)).
 
 ## 13. Sealed documents and mail
 The server's operator cannot read these alone. Tick sealed documents and mail under **System Settings**, **Privacy** first.

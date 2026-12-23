@@ -39,7 +39,7 @@ CATEGORY = {"document.registered": "registration", "document.roles": "sharing", 
             "document.released": "release",
             "finding.device": "attribution", "finding.public": "attribution", "finding.mail": "attribution", "finding.drive": "attribution", "drive.closed": "attribution", "finding.reported": "attribution", "finding.screen": "attribution", "finding.identified": "attribution", "hint.reworded": "attribution",
             "report.received": "attribution",
-            "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
+            "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "personal.together": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
             "keys.enrolled": "keys", "key.released": "release", "key.refused": "access", "key.policy": "protection", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
             "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
             "web.copy_opened": "access", "soc.viewed": "access", "soc.case": "investigation"}
