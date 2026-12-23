@@ -27,7 +27,8 @@ REPLY_DAYS = 30
 
 def policy_from(given: dict) -> dict:
     """The organisation's settings with defaults filled in; ValueError says what is missing or wrong."""
-    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions"}
+    from .connect import PARTS, domains
+    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains"}
     if unknown:
         raise ValueError(f"unknown privacy settings: {', '.join(sorted(unknown))}")
     p = {k: str(given.get(k) or default).strip()[:500] for k, default in _TEXT.items()}
@@ -40,6 +41,10 @@ def policy_from(given: dict) -> dict:
         raise ValueError("regions must name eu, in or both")
     if not p["organisation"] or not p["contact"]:
         raise ValueError("the notice needs the organisation's name and a contact")
+    p["accounts"] = [a for a in PARTS if a in (given.get("accounts") or ())]       # live mail and Drive accounts (connect.py)
+    p["work_domains"] = ", ".join(domains(str(given.get("work_domains") or "")))
+    if p["accounts"] and not p["work_domains"]:
+        raise ValueError("connected accounts need the organisation's own mail domains")
     return p
 
 
@@ -52,6 +57,10 @@ def warnings(p: dict) -> list[str]:
         out.append("EU: do a data protection impact assessment before monitoring staff (GDPR Article 35).")
         if "consent" in p["basis_eu"].lower():
             out.append("EU: consent is rarely valid between employer and employee (EDPB Guidelines 05/2020, paragraph 21).")
+        if p.get("accounts"):
+            out.append("EU: looking into work mail needs clear notice in advance, a reason that weighs enough, and no milder way to "
+                       "reach the same (European Court of Human Rights, Barbulescu v. Romania, 2017, paragraph 121). Write these down first, "
+                       "and ask your works council if you have one.")
     if not p["officer"]:
         out.append("No data protection officer is named. Check whether you must have one.")
     return out
@@ -67,6 +76,22 @@ def notice(p: dict) -> dict:
     if india:
         complain.append("In India, raise it with the contact above first; you can then complain to the Data Protection "
                         "Board of India. You may also name somebody to use your rights for you.")
+    accounts, work = p.get("accounts") or [], p.get("work_domains", "")
+    does, recorded = [], []
+    if "mail" in accounts:
+        does.append(f"If you connect your work mail account ({work}): the server looks at the messages you send from then on. It reads who a "
+                    f"message goes to, and opens it only if that is somebody outside {work}, to compare its text and files with the protected "
+                    "documents. It never opens mail you receive.")
+    if "drive" in accounts:
+        does.append(f"If you connect your work Google Drive ({work}): the server reads the list of the files you own, with their names and who "
+                    f"can open them. It opens a file only if somebody outside {work}, or anyone with the link, can open it.")
+    if accounts:
+        does.append("Connecting an account is your choice, and nothing else in LeakTrace depends on it. LeakTrace can only read there. You can "
+                    "disconnect at any time on your own page in the console. Never connect a private account.")
+        recorded.append("For an account you connected: its address, an encrypted permission to read it (from another mail server, the app password "
+                        "you typed, encrypted), when it was last looked at, and how many messages or files were opened. For each match: which protected "
+                        "document it is and how closely, a fingerprint (hash), when it was sent or found, the name of a file in Drive, and the "
+                        "domains, not the names, of the people outside. The messages and files themselves are not kept.")
     sections = [
         ("Who is responsible", [f"{org}. Contact: {p['contact']}.",
                                 *([f"Data protection officer: {p['officer']}."] if p["officer"] else [])]),
@@ -76,13 +101,15 @@ def notice(p: dict) -> dict:
             "Download and Documents. It does so in the background, also after a restart. The check happens on the device. "
             "Files that do not match stay there and are not reported.",
             "When you open a protected document through LeakTrace, that is recorded.",
-            f"It looks for copies on public web pages that {org} chooses. It never signs in anywhere and does not read private "
+            f"It looks for copies on public web pages that {org} chooses. There it never signs in, and it does not read private "
             "accounts, groups or messages.",
+            *does,
             f"It has its own mail. Your address there works only between people of {org}. Before a message is delivered, the "
             "server compares its text and files with the protected documents, and does not deliver it if somebody it is "
             "addressed to may not open one of them."]),
         ("What is recorded", [
-            "Your name, your role and the name given to this device.",
+            "Your name, your role, the groups you are in, the documents shared with you and until when, the public halves of your own "
+            "signing keys, and the name given to this device.",
             "Each protected document you open or are refused, and when. An administrator can also record that you were given "
             "one; that does not depend on your answer here.",
             "For each matching file: its name and folder, a fingerprint (hash) of the file, which protected document it "
@@ -90,9 +117,11 @@ def notice(p: dict) -> dict:
             "Mail in LeakTrace: your address, which others with an address can see together with your name; the messages and files "
             "you send or receive, stored encrypted; who sent them to whom and when; a fingerprint (hash) of each file; which "
             "messages you have read and which files you saved; and messages that were not delivered.",
+            *recorded,
             "When this device was last in contact, your answer to this notice, and requests you make."]),
         ("What is not recorded", [
-            "Outside LeakTrace's own mail: the contents of your files, messages, mail, calls, contacts, photos, location, browsing, passwords or typing."]),
+            ("Also from connected accounts: the contents of messages and files, and anything about the ones that do not match. " if accounts else "")
+            + "Outside LeakTrace's own mail: the contents of your files, messages, mail, calls, contacts, photos, location, browsing, passwords or typing."]),
         ("Legal ground", grounds),
         ("Your choice", [
             "You can say no. Then nothing is recorded from this device and you cannot open protected documents with "

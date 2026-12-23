@@ -567,15 +567,20 @@ class Walk:
         return [url for _, _, url in sorted(self.queue) if url not in self.done and url not in self.known]
 
 
-def matches(index: Index, reply: Reply) -> tuple[dict[str, tuple[Match, str]], str]:
-    """Protected documents in an answer, each with the hash of the part that holds it, and why some was not read."""
-    best: dict[str, tuple[Match, str]] = {}
-    parts, why = texts(reply)
+def best(index: Index, parts: Iterable[tuple[str, str]]) -> dict[str, tuple[Match, str]]:
+    """Protected documents in these texts, each with its closest match and the hash of the part that holds it."""
+    out: dict[str, tuple[Match, str]] = {}
     for text, sha in parts:
         for m in index.match_inside(text):
-            if m.doc_id not in best or (m.passage, -m.containment) < (best[m.doc_id][0].passage, -best[m.doc_id][0].containment):
-                best[m.doc_id] = (m, sha)
-    return best, why
+            if m.doc_id not in out or (m.passage, -m.containment) < (out[m.doc_id][0].passage, -out[m.doc_id][0].containment):
+                out[m.doc_id] = (m, sha)
+    return out
+
+
+def matches(index: Index, reply: Reply) -> tuple[dict[str, tuple[Match, str]], str]:
+    """Protected documents in an answer, and why some of it was not read."""
+    parts, why = texts(reply)
+    return best(index, parts), why
 
 
 def search(words: str, limit: int, key: str, post: Callable[[str, bytes, dict], bytes] | None = None) -> list[str]:

@@ -94,6 +94,15 @@ SERVICES = """# Optional services for this LeakTrace server. Take the # away fro
 
 # Web search for the public web watch, through Firecrawl (it sees the words you search for):
 #LEAKTRACE_FIRECRAWL_KEY=
+
+# Live work accounts that people connect themselves (first switch it on in the privacy notice).
+# Gmail and Google Drive, with an OAuth client of your organisation:
+#LEAKTRACE_GOOGLE_CLIENT_ID=
+#LEAKTRACE_GOOGLE_CLIENT_SECRET=
+# Another mail server, read over IMAP with TLS:
+#LEAKTRACE_IMAP_HOST=
+# The console's address, if people open it at another one than http://127.0.0.1:8750:
+#LEAKTRACE_CONSOLE_URL=
 """
 
 
@@ -159,8 +168,9 @@ def start(argv: list[str]) -> int:
         central.device_urls = [f"https://{x}:{port}" for x in [*a.address, *network.addresses()]]
         threading.Thread(target=devices.serve_forever, daemon=True).start()
         where = ", ".join(central.device_urls)
-    keep_to_times(central)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    central.console_url = central.console_url or url.rstrip("/")
+    keep_to_times(central)
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
           f"Devices connect to: {where}\n"
           f"Database: {db_name(db)}\nKeys and settings: {a.home}\nPress Ctrl+C to stop.", flush=True)

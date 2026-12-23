@@ -37,7 +37,7 @@ HEADS = 60
 CATEGORY = {"document.registered": "registration", "document.roles": "sharing", "document.shared": "sharing",
             "document.unshared": "sharing", "group.created": "sharing", "group.deleted": "sharing", "group.member": "sharing", "group.member_left": "sharing",
             "document.released": "release",
-            "finding.device": "attribution", "finding.public": "attribution", "finding.reported": "attribution", "finding.identified": "attribution",
+            "finding.device": "attribution", "finding.public": "attribution", "finding.mail": "attribution", "finding.drive": "attribution", "drive.closed": "attribution", "finding.reported": "attribution", "finding.identified": "attribution",
             "report.received": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
             "keys.enrolled": "keys", "key.released": "release", "key.refused": "access", "key.policy": "protection", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
             "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
@@ -266,7 +266,7 @@ def graph(central, k: int, doc: str = "", person: int = 0, newest: int = 300) ->
         where, args = " AND doc_id=?", (doc,)
     if person:
         where, args = where + " AND account_id=?", (*args, person)
-    rows = _rows(central, "WHERE erased=0 AND doc_id IS NOT NULL AND kind IN ('document.released', 'finding.device', 'finding.public', 'finding.reported', 'finding.identified')"
+    rows = _rows(central, "WHERE erased=0 AND doc_id IS NOT NULL AND kind IN ('document.released', 'finding.device', 'finding.public', 'finding.mail', 'finding.drive', 'finding.reported', 'finding.identified')"
                  + where + " ORDER BY idx DESC LIMIT ?", (*args, newest + 1))
     more, rows, keys = len(rows) > newest, rows[:newest], central.recipient_keys()
     key = central.distributor.public_key() if central.distributor else None

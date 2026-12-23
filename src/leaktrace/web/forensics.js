@@ -24,15 +24,17 @@ const iso = t => { const d = new Date(t * 1000); return d.getFullYear() + "-" + 
 const many = (n, one, more = one + "s") => n.toLocaleString() + " " + (n === 1 ? one : more);
 
 // ---- what a record says, in words ----
+const READS = {mail: "sent mail", drive: "Drive files"};
 const CATEGORIES = {registration: "Registration", sharing: "Sharing", release: "Release", attribution: "Attribution", verification: "Verification", protection: "Protection and renewal", keys: "Keys", access: "Access", investigation: "Investigation", mail: "Mail", privacy: "Privacy", administration: "Administration"};
 const CATICON = {registration: "document", sharing: "people", release: "copyof", attribution: "finding", verification: "verification", protection: "renew", keys: "crypto", access: "eye", investigation: "investigations", mail: "mail", privacy: "privacy", administration: "settings"};
-const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened"]);
-const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head", "web.gone", "key.released", "key.refused"]);
+const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "account.connected", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened"]);
+const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head", "web.gone", "key.released", "key.refused", "drive.closed", "account.disconnected"]);
 /* who did it. The account of a record is often the person it is about, not the one who acted */
 function actor(e) {
   if (e.state === "historical") return "erased";
   if (e.kind === "finding.device") return "Device agent" + (e.device ? " on " + e.device : "");
   if (e.kind === "finding.public") return "Public web scan";
+  if (e.kind === "finding.mail" || e.kind === "finding.drive") return "Connected account";
   if (SERVER.has(e.kind)) return "LeakTrace server";
   if (SELF.has(e.kind)) return e.name || "Administration";
   return "Administration";
@@ -49,6 +51,11 @@ function says(e) {
     case "group.member": return [d.name, until(d.ends)].filter(Boolean).join(", ");
     case "document.released": return "to " + (e.name || "a person") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
+    case "finding.mail": return [pct, "to " + (d.outside || []).join(", ")].join(", ");
+    case "finding.drive": return [pct, d.path, d.reach === "anyone" ? "anyone with the link can open it" : "shared with " + (d.outside || []).join(", ")].filter(Boolean).join(", ");
+    case "drive.closed": return "finding " + d.finding + ": " + d.why;
+    case "account.connected": return [d.address, (d.reads || []).map(p => READS[p]).join(" and ")].filter(Boolean).join(", ");
+    case "account.disconnected": return [d.address, d.why].filter(Boolean).join(", ");
     case "web.added": case "web.removed": return [{site: "whole site", page: "one page", search: "web search"}[d.watch], d.address].filter(Boolean).join(", ");
     case "web.gone": return d.source || "";
     case "web.copy_opened": return "finding " + d.finding;
@@ -72,7 +79,7 @@ const sealed = () => { const s = el("span", "encrypted with "); s.append(about("
 const PRIMITIVE = {ae: "authenticated encryption", kem: "key encapsulation", signature: "signature", hash: "hash", kdf: "key derivation", xof: "hash of any length", mac: "message authentication", pke: "public-key encryption"};
 const gap = m => (m.length === 1 ? "entry " : "entries ") + plainly(m);
 const plainly = v => Array.isArray(v) ? v.length > 12 ? v.slice(0, 12).join(", ") + " and " + (v.length - 12) + " more" : v.map(plainly).join(", ") : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => k.replace(/_/g, " ") + " " + plainly(x)).join(", ") : v === true ? "yes" : v === false ? "no" : String(v ?? "");
-const fields = d => Object.entries(d || {}).map(([k, v]) => [k[0].toUpperCase() + k.slice(1).replace(/_/g, " "), k === "seen_at" ? stamp(v) : typeof v === "string" && /^[0-9a-f]{33,}$/.test(v) ? short(v) : plainly(v)]);
+const fields = d => Object.entries(d || {}).map(([k, v]) => [k[0].toUpperCase() + k.slice(1).replace(/_/g, " "), (k === "seen_at" || k === "sent_at") && v ? stamp(v) : typeof v === "string" && /^[0-9a-f]{33,}$/.test(v) ? short(v) : plainly(v)]);
 /* records and signed heads in one order; a head stands right after the last entry it covers */
 function inOrder(r) {
   return r.all ??= [...r.records.map(e => ({...e, ref: "entry:" + e.id, at_: e.id})), ...r.heads.map(h => ({...h, ref: "head:" + h.id, at_: h.id - .5}))].sort((a, b) => a.at - b.at || a.at_ - b.at_);

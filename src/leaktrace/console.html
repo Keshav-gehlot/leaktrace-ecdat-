@@ -138,8 +138,12 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <label>Keep findings (days)<input name="keep_days" type="number" min="1" max="36500" required></label><label>Keep who received what (days)<input name="evidence_days" type="number" min="1" max="36500" required></label>
     <label>EU authority for complaints<input name="authority"></label><label>Others who see the data<input name="recipients" placeholder="nobody"></label><label>Sent to other countries<input name="transfers" placeholder="no"></label>
     <label class="full">Legal ground in the EU<input name="basis_eu"></label><label class="full">Legal ground in India<input name="basis_in"></label>
+    <label class="check full"><input type="checkbox" name="acc_mail"> People may connect their work mail account, so that the mail they send outside is compared</label>
+    <label class="check full"><input type="checkbox" name="acc_drive"> People may connect their work Google Drive, so that files open to outsiders are compared</label>
+    <label class="full">Your organisation's mail domains, needed for connected accounts<input name="work_domains" placeholder="example.org" spellcheck="false" autocapitalize="none"></label>
     <div class="row full"><button>Save notice</button><button type="button" class="quiet" id="preview">Read it</button></div></form>
     <div id="warnings"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="accounts"><h2>Connected accounts</h2><p class="soft">Each person decides for themself whether to connect their own work account. You see that it is connected and how often a copy was found, never what is in it.</p><div id="accountdesk" class="stacked"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="privacy"><h2>Privacy requests</h2><div id="requests" class="scroll stack"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="addresses"><h2>Addresses</h2>
     <form id="domain"><label>Addresses end in @<input name="domain" required spellcheck="false"></label><button class="quiet">Save ending</button></form>
@@ -166,6 +170,8 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <form id="password"><label class="full secret">Old password, if you have one<input type="password" name="old" autocomplete="current-password"></label>
     <label class="full secret">New password (15 characters or more)<input type="password" name="new" minlength="15" required autocomplete="new-password"></label><div class="len full" id="len"><i></i></div><button>Save password</button></form>
     <p class="soft">Then you can sign in with your LeakTrace address instead of a token. Four or five unrelated words are good.</p></section>
+  <section class="card wide" data-view="me" data-for="person soc"><h2>Work accounts</h2><div id="accounts" class="stacked"></div>
+    <form id="mailboxform" hidden><label>Work mail address<input type="email" name="address" required autocomplete="off"></label><label>App password, never your normal one<input type="password" name="pass" required autocomplete="off"></label><button class="quiet">Connect mailbox</button></form></section>
   <section class="card" data-view="me" data-for="person soc"><h2>Your privacy</h2>
     <p class="soft">See what is stored about you, ask for its erasure, or stop.</p>
     <div class="row"><button type="button" class="quiet" id="mydata" data-i="save">Save my data</button><button type="button" class="quiet" id="mynotice" data-i="privacy">Read the notice</button>
@@ -194,6 +200,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
 <script src="/web/pq.min.js"></script>
 <script src="/web/keys.js"></script>
 <script src="/web/keyrequests.js"></script>
+<script src="/web/accounts.js"></script>
 <script>
 "use strict";
 let token = sessionStorage.getItem("lt-token") || "", kind = "", route = {view: "", id: "", q: {}}, quietly = 0;
@@ -211,8 +218,8 @@ const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what ha
   ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
 const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
   crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
-  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["addresses", "Addresses"]]};
-const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests};
+  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["addresses", "Addresses"]]};
+const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests, me: openAccounts};
 
 // ---- messages and questions ----
 function say(text, bad) {
@@ -307,7 +314,7 @@ function go(v, id = "", q = {}, still_here) {
   } else document.title = "LeakTrace console";
   $("tabs").hidden = !tabs.length || !kind; $("tabs").replaceChildren(...tabs.map(([t, text]) => { const a = to(link(v, "", {tab: t}), text); if (t === tab) a.setAttribute("aria-current", "page"); return a; })); { const a = $("tabs").querySelector("[aria-current]"); if (a) $("tabs").scrollLeft = a.offsetLeft - $("tabs").offsetLeft - 40; }
   if (id && OPEN[v]) details(id, !still_here); else shut(true);
-  OPEN[v]?.(); if (!changed_) return;
+  OPEN[v]?.(); if (tab === "accounts") run(openAccountDesk); if (!changed_) return;
   enter([...all("main>section:not([hidden])")], 6, 30); enter([...all("main>section:not([hidden]) :is(tbody tr,.tile,.steps li,.letters li)")].slice(0, 24), 5, 14);
   if (kind && !still_here && !id && v !== was.view) { scrollTo(0, 0); $("title").focus({preventScroll: true}); }
 }
@@ -375,7 +382,7 @@ async function showPrivacy() {
   const [p, devices, requests] = await Promise.all([api("/privacy/policy"), api("/devices"), api("/privacy/requests")]);
   const f = $("policy").elements, v = p.policy || {keep_days: 365, evidence_days: 1095};
   $("nopolicy").hidden = !!p.policy; $("preview").hidden = !p.policy;
-  for (const x of f) if (x.name && x.name !== "regions") x.value = v[x.name] ?? "";
+  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
   if (v.regions) f.regions.value = v.regions.join(",");
   $("preview").onclick = () => readNotice(p.notice, false);
   $("warnings").replaceChildren(...p.warnings.map(w => el("p", w, "soft")));
@@ -555,6 +562,7 @@ async function refresh() {
   if (kind === "admin" && !moved) go("settings", "", {}, true); const here = route; await showLog(); if (route === here && !moved) go(start.view, start.id, start.q, true); else await OPEN[route.view]?.();
   if (kind === "admin") await showPrivacy();
   if (!inside) { enter([...all("#door .in>*,#door form>*")], 8, 40); move("#door .pic", {opacity: {from: 0}, duration: 700, ease: soft}); }
+  if (inside) run(finishConnecting);
   all(inside ? "#rail .mark circle" : "#door .mark circle").forEach(c => draw([c], {duration: 640, delay: 80})); mark();
 }
 const forget = () => { lockKeys(); token = kind = ""; sessionStorage.removeItem("lt-token"); history.replaceState(null, "", location.pathname); };
@@ -585,8 +593,8 @@ $("inbox").onclick = () => run(() => showMail("inbox")); $("sent").onclick = () 
 on("password", async (f, form) => { await api("/me/password", {old: f.old.value, new: f.new.value}); form.reset(); $("len").style.setProperty("--v", 0); say("Password saved. Next time you can sign in with " + $("myaddress").textContent + "."); });
 $("password").elements.new.oninput = e => { const n = [...e.target.value].length; $("len").style.setProperty("--v", Math.min(1, n / 15)); $("len").classList.toggle("enough", n >= 15); };
 on("policy", async f => {
-  const p = {regions: f.regions.value.split(",")};
-  for (const x of f) if (x.name && x.name !== "regions" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
+  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked)};
+  for (const x of f) if (x.name && x.name !== "regions" && x.type !== "checkbox" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
   await api("/privacy/policy", p); await showPrivacy(); showHome(); await showLog(); say("Saved. Everybody is asked to read and answer the new notice.");
 });
 on("adddev", async (f, form) => { const got = await api("/devices", {account_id: +f.acc.value, label: f.label.value.trim()}); form.reset(); await showPrivacy(); showHome(); await showLog();
@@ -631,6 +639,7 @@ $("addweb").elements.kind.onchange = () => { const f = $("addweb").elements, k =
 on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
 on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
 on("share", async f => { await api("/documents/" + encodeURIComponent(f.doc.value) + "/access", {kind: f.kind.value, who: f.kind.value === "role" ? f.role.value.trim() : f.who.value, ends: seconds(f.ends.value)}); f.role.value = f.ends.value = ""; await showAdmin(); await showLog(); say("Shared."); });
+on("mailboxform", async (f, form) => { const got = await api("/connections/mailbox", {address: f.address.value, password: f.pass.value}); form.reset(); await openAccounts(); await showLog(); say("Connected: " + got.address + ". The first look starts now."); });
 on("makekeys", async (f, form) => {
   if (f.one.value !== f.two.value) throw new Error("the two passphrases are different"); const keys = await Keys.make(), id = Keys.hex(keys.id); keep(id, await Keys.lock(keys, f.one.value));
   try { const got = await api("/me/keys", Keys.enrolment(keys)); if (got.key_id !== id) throw new Error("the server enrolled a different key"); } catch (e) { keep(id); throw e; }

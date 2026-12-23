@@ -43,6 +43,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /documents             {"doc_id", "title", "text" | "content_b64" + "filename", "roles": [...]}
                                 -> {"registered", "fingerprinted", "note"}; note says why LeakWatch cannot find copies of it
     POST /documents/<id>/roles  {"roles": [...]}        the roles that may open it, without an end
+    /connections                                      live work mail and Drive accounts (connect.py)
     /key-requests, /me/keys                            sign for a document and get its key after the witnesses signed (keyrequests.py)
     /groups, /documents/<id>/access                     share with roles, groups and people, until a date (sharing.py)
     POST /accounts/<id>/role    {"role"}
@@ -143,7 +144,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, evidence, keyrequests, mail, pins, privacy, sharing, testmark, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, sharing, testmark, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -212,6 +213,11 @@ CREATE TABLE IF NOT EXISTS watches(id {pk}, kind TEXT NOT NULL, address TEXT NOT
   added_at BIGINT NOT NULL, started BIGINT NOT NULL DEFAULT 0, finished BIGINT, result TEXT, UNIQUE (kind, address));
 CREATE TABLE IF NOT EXISTS web_pages(watch INTEGER NOT NULL REFERENCES watches(id), url TEXT NOT NULL, checked BIGINT NOT NULL DEFAULT 0,
   hits TEXT NOT NULL DEFAULT '{{}}', seen TEXT NOT NULL DEFAULT '{{}}', against TEXT NOT NULL DEFAULT '', PRIMARY KEY (watch, url));
+CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), kind TEXT NOT NULL,
+  address TEXT NOT NULL, parts TEXT NOT NULL, secret {blob} NOT NULL, state TEXT NOT NULL, added_at BIGINT NOT NULL, checked BIGINT NOT NULL DEFAULT 0,
+  trouble TEXT NOT NULL DEFAULT '', broken INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0, ended BIGINT);
+CREATE TABLE IF NOT EXISTS connected_items(connection TEXT NOT NULL, part TEXT NOT NULL, item TEXT NOT NULL, at BIGINT NOT NULL,
+  what TEXT NOT NULL, hits TEXT NOT NULL DEFAULT '{{}}', todo INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (connection, part, item));
 CREATE TABLE IF NOT EXISTS web_copies(idx BIGINT PRIMARY KEY, url TEXT NOT NULL, kind TEXT NOT NULL,
   wrapped_key {blob} NOT NULL, ciphertext {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS witnesses(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL,
@@ -408,6 +414,11 @@ class Central:
         self.tries: dict[str, tuple[int, float]] = {}   # address: wrong passwords so far, and when the next try may be (mail.py)
         self.web_key = ""              # Firecrawl's API key, for the web search (webwatch.py)
         self.web_wake, self.web_running = threading.Event(), set()
+        self.google: tuple[str, str] | None = None      # live accounts (connect.py): OAuth client, mail server, where the console is
+        self.imap_host = self.console_url = ""
+        self.google_web, self.imap = connect.web, None
+        self.oauth: dict[str, tuple] = {}               # questions to Google that wait for their answer
+        self.accounts_wake, self.accounts_running = threading.Event(), set()
         self._refuse_personal_data_in_log()
         self.log = self._load_log()
         self._refuse_legacy_key_ids()
@@ -816,6 +827,7 @@ class Central:
             self.db.q("DELETE FROM settings WHERE name='privacy'")
             self.db.q("INSERT INTO settings VALUES ('privacy', ?)", (json.dumps(p),))
             self._event("privacy.policy", {"policy": p, "version": privacy.notice(p)["version"]})
+            connect.policy_changed(self, p)
         self._tx(go)
         return self.warnings(p)
 
@@ -854,6 +866,8 @@ class Central:
             who = self._who(account_id, device_id)
             self.db.q("DELETE FROM notice_answers WHERE who=?", (who,))
             self.db.q("INSERT INTO notice_answers VALUES (?,?,?,?)", (who, current, answer, int(self.clock())))
+            if device_id is None and answer != "agreed":
+                connect.end(self, "the person did not agree to the privacy notice", account_id)
             return self._event("notice.answered", {"version": current, "answer": answer}, account_id=account_id,
                                device_id=device_id)
         return self._tx(go)
@@ -883,7 +897,7 @@ class Central:
         return {"name": name, "role": role, "created_at": made,
                 "devices": [{k: d[k] for k in ("device_id", "label", "revoked", "last_seen", "answer")}
                             for d in self.devices() if d["account_id"] == account_id],
-                "events": self.timeline(account_id), "mail": mail.mine(self, account_id), **sharing.mine(self, account_id),
+                "events": self.timeline(account_id), "mail": mail.mine(self, account_id), "connected_accounts": connect.mine(self, account_id), **sharing.mine(self, account_id),
                 "not_included": "notes the security team wrote about an open case; ask the contact in the notice"}
 
     def privacy_request(self, account_id: int, kind: str, text: str = "") -> int:
@@ -957,6 +971,7 @@ class Central:
             mail.forget(self, account_id, now)
             sharing.forget(self, account_id)
             keyrequests.forget(self, account_id)
+            connect.end(self, "erasure of a person", account_id)
             self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
             self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
             self.db.q("UPDATE devices SET revoked=1, label='erased', last_seen=NULL WHERE account_id=?", (account_id,))
@@ -1078,7 +1093,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("finding.device", "finding.public", "finding.reported", "finding.identified", "access.denied", "mail.blocked", "key.refused")
+    ALERT_KINDS = ("finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.identified", "access.denied", "mail.blocked", "key.refused")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
@@ -1372,6 +1387,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return 403, {"error": "SOC team only"}   # the admin key and device keys are not SOC keys
             if (user or admin) and parts[:1] == ["key-requests"]:
                 return keyrequests.route(central, k, None if admin else user, method, parts[1:], self._body)
+            if (user or admin) and parts[:1] == ["connections"]:
+                return connect.route(central, None if admin else user, method, parts[1:], self._body)
             if user and method == "GET" and parts == ["me", "keys"]:
                 return [{"key_id": i, "alg": a, "kem_alg": ka, "delivery_key_id": key_id(ka, bytes(kk)).hex(), "added_at": at} for i, a, ka, kk, at in
                         central.db.q("SELECT key_id, alg, kem_alg, kem_key, added_at FROM recipient_keys WHERE account_id=? ORDER BY added_at", (user,))]
@@ -1546,6 +1563,7 @@ def central_from_folder(db: str, keys: Path) -> Central:
     central.alert = alerts.from_env(os.environ)
     central.stores = pins.from_env(os.environ)
     central.web_key = os.environ.get("LEAKTRACE_FIRECRAWL_KEY", "").strip()
+    connect.from_env(central, os.environ)
     host = urlsplit(db).hostname if central.db.pg else None
     if host and host not in ("localhost", "127.0.0.1", "::1"):
         central.services.append(("Neon" if host.endswith(".neon.tech") else host) + " (stores the whole database)")
@@ -1555,10 +1573,11 @@ def central_from_folder(db: str, keys: Path) -> Central:
 
 
 def keep_to_times(central: Central, every: float = 86400) -> None:
-    """Erase what is past its keeping time now and once a day, pin the log outside once an hour, and visit
-    the public pages on the watch list when they are due."""
+    """Erase what is past its keeping time now and once a day, pin the log outside once an hour, and look at
+    the public pages and connected accounts that are due."""
     pins.keep(central)
     webwatch.keep(central)
+    connect.keep(central)
     threading.Thread(target=evidence.own_inventory, daemon=True).start()       # ready before the first look at it
 
     def loop():
@@ -1588,8 +1607,9 @@ def main(argv: list[str] | None = None) -> None:
     token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
     central = central_from_folder(a.db, Path(a.keys))
     central.device_urls = a.public_url
-    keep_to_times(central)
     srv = make_server(central, token, a.host, a.port, a.k)
+    central.console_url = central.console_url or f"http://127.0.0.1:{srv.server_address[1]}"
+    keep_to_times(central)
     print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {db_name(a.db)})")
     srv.serve_forever()
 
