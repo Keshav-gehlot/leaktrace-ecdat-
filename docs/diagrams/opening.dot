@@ -1,0 +1,13 @@
+// dot -Tpng -Gdpi=160 docs/diagrams/opening.dot -o docs/diagrams/opening.png
+digraph opening {
+  graph [rankdir=TB, fontname="Helvetica", ranksep=0.3, nodesep=0.5, bgcolor=white, margin=0.05];
+  node  [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor="#eef3f2", color="#397C78", fontcolor="#101719", width=4.4, margin="0.14,0.08"];
+  edge  [fontname="Helvetica", fontsize=10, color="#4a5b5e", fontcolor="#33464a"];
+  a [label="1. The person asks for a document and signs\nthe request with a key only they have"];
+  b [label="2. The server checks the rules, writes a signed receipt\nand adds it to the log"];
+  c [label="3. Witnesses check that the log only grew\nand sign its new state"];
+  d [label="4. The gate checks everything again: signature, document,\nwitnesses, place in the log, the person's signature"];
+  e [label="5. The document key goes out, locked so that\nonly this person's key opens it", fillcolor="#d3e6e3"];
+  n [label="Refused, with the reason;\nno key leaves", fillcolor="#f6dede", color="#C66F70", width=2.2];
+  a -> b -> c -> d; d -> e [label="  all checks pass"]; d -> n [label="one fails", constraint=true];
+}

@@ -1,0 +1,32 @@
+// dot -Tpng -Gdpi=160 docs/diagrams/parts.dot -o docs/diagrams/parts.png
+digraph parts {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, nodesep=0.28, ranksep=1.0, bgcolor=white, margin=0.05, splines=true];
+  node  [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor="#eef3f2", color="#397C78", fontcolor="#101719", margin="0.14,0.09", width=1.9];
+  edge  [fontname="Helvetica", fontsize=10, color="#4a5b5e", fontcolor="#33464a"];
+
+  subgraph cluster_people { label="People"; labelloc=b; margin=14; style="rounded"; color="#b6c0bd";
+    admin [label="Administrator\npeople, documents, rules"];
+    person [label="Person\nopens and sends files"];
+    soc [label="Security team\nlooks into findings"];
+  }
+  subgraph cluster_server { label="LeakTrace server"; labelloc=b; margin=14; style="rounded"; color="#397C78";
+    vault [label="Documents\nencrypted, with rules\nwho may open them"];
+    match [label="Matching\ncompares fingerprints", fillcolor="#f4e7dc", color="#A96F4C"];
+    log [label="Evidence log\nevery opening, refusal and\nfinding; it can only grow", fillcolor="#d3e6e3"];
+    ecdat [label="ECDAT\nsays which evidence\nmust be renewed, and when"];
+  }
+  subgraph cluster_places { label="Where copies are looked for"; labelloc=b; margin=14; style="rounded"; color="#A96F4C";
+    node [fillcolor="#f4e7dc", color="#A96F4C"];
+    dev [label="Device app\nWindows, Linux, Mac, Android"];
+    web [label="Public web pages\nchosen by the administrator"];
+    acc [label="Work accounts\nconnected by the person"];
+    hand [label="Copies that people hand in"];
+  }
+  wit [label="Witnesses\nsign that the log only grew", fillcolor="#d3e6e3"];
+  pins [label="Other companies' stores\nkeep a hash of the log (optional)", fillcolor="#d3e6e3"];
+
+  admin -> vault [label="adds"]; person -> vault [label="opens"]; soc -> match [dir=back];
+  vault -> match [constraint=false]; vault -> log [constraint=false]; match -> log [constraint=false]; ecdat -> log [constraint=false];
+  match -> dev [dir=both]; match -> web [dir=both]; match -> acc [dir=both]; match -> hand [dir=both];
+  log -> wit [dir=both]; log -> pins;
+}
