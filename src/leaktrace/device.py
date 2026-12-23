@@ -339,8 +339,11 @@ class Device:
             unread = self.unread_mail()
         except (OSError, Refused):      # it is only a number in the window; the next cycle asks again
             unread = self.status().get("unread", 0)
-        return self.note(unread=unread, state="waiting for mains power" if stats.get("skipped_battery") else "running",
-                         last=stats, why="")
+        if stats.get("skipped_battery"):
+            return self.note(unread=unread, state="waiting for mains power", last=stats, why="")
+        if (self.home / "queue.jsonl").exists():        # the server went away in the middle: ask again soon, not at the next full cycle
+            return self.note(unread=unread, state="offline", last=stats, why="a finding could not be sent yet")
+        return self.note(unread=unread, state="running", last=stats, why="")
 
 
 def default_roots(home: Path | None = None) -> list[Path]:

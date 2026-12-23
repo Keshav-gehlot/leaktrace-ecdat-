@@ -143,6 +143,23 @@ def test_withdrawing_stops_everything_at_once_even_offline(net):
     assert c.privacy_requests()[0]["kind"] == "erase"
 
 
+def test_a_finding_the_server_did_not_take_is_sent_again_soon(net, monkeypatch):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    (down / "copy.txt").write_text(synthetic_doc(1))
+    real = Device.call
+
+    def restarting(self, method, path, *a, **k):
+        if path == "/findings":
+            raise ConnectionRefusedError("the server is starting again")
+        return real(self, method, path, *a, **k)
+    monkeypatch.setattr(Device, "call", restarting)
+    out = app.check([down], **FAST)
+    assert out["state"] == "offline" and "not be sent" in out["why"] and found(c, alice) == []     # "offline": the background process asks again after a minute
+    monkeypatch.setattr(Device, "call", real)
+    assert app.check([down], **FAST)["state"] == "running" and len(found(c, alice)) == 1
+
+
 def test_withdrawing_in_the_middle_of_a_cycle_ends_it(net):
     c, alice, code, app, down = net
     for i in range(5):

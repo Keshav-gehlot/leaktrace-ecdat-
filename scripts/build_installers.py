@@ -4,7 +4,8 @@
 
 Windows: LeakTrace-Setup.exe (needs Inno Setup 6). Linux: .deb and .rpm, one for the device app and one
 for the server (needs dpkg-deb and rpmbuild). macOS: LeakTrace-<processor>.pkg (pkgbuild and productbuild
-come with the system). None is signed by a known publisher, so every system warns before the first start.
+come with the system). Without a certificate none is signed by a known publisher, so every system warns before the
+first start: docs/SIGNING.md. On a Mac LEAKTRACE_SIGN_APP and LEAKTRACE_SIGN_PKG name the two certificates.
 An installer never brings data with it, and removing the program never deletes the server's database and keys.
 
 Next to each program lies a small file that says which version it is and with which key its updates are signed
@@ -207,6 +208,8 @@ exit 0
             "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION}))
         for f in (app / "MacOS/open-server", server / "usr/local/bin/leaktrace"):
             f.chmod(0o755)
+        if who := os.environ.get("LEAKTRACE_SIGN_APP"):     # the other programs were signed when they were built
+            run("codesign", "--force", "--timestamp", "--options", "runtime", "--sign", who, app.parent)
         for name, root in (("agent", agent), ("server", server)):
             plist = tmp / f"{name}.plist"
             run("pkgbuild", "--analyze", "--root", root, plist)
@@ -231,7 +234,8 @@ exit 0
   <pkg-ref id="org.leaktrace.update" version="{VERSION}">updates.pkg</pkg-ref>
 </installer-gui-script>
 """, encoding="utf-8")
-        run("productbuild", "--distribution", tmp / "all.xml", "--package-path", tmp, OUT / f"LeakTrace-{arch}.pkg")
+        who = os.environ.get("LEAKTRACE_SIGN_PKG")
+        run("productbuild", "--distribution", tmp / "all.xml", "--package-path", tmp, *(("--sign", who, "--timestamp") if who else ()), OUT / f"LeakTrace-{arch}.pkg")
 
 
 def main() -> None:

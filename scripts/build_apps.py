@@ -4,8 +4,9 @@
 
 leaktrace (server, console and commands) and LeakTrace-Agent (the device app). PyInstaller cannot
 build for another system, so the Windows files come from Windows; .github/workflows/build.yml
-builds all three systems and the Android app. The programs are not signed by a known publisher:
-Windows and macOS warn before the first start.
+builds all three systems and the Android app. Without a certificate the programs are not signed by a known
+publisher, and Windows and macOS warn before the first start: docs/SIGNING.md. On a Mac LEAKTRACE_SIGN_APP names
+the certificate ("Developer ID Application: ...").
 """
 import importlib.metadata
 import importlib.util
@@ -26,6 +27,8 @@ SRC = ROOT / "src" / "leaktrace"
 def build(name: str, entry: Path, *options: str) -> None:
     work = ROOT / "build" / name          # one folder each, so that they can be built at the same time
     icon = ROOT / "scripts" / ("icon.icns" if sys.platform == "darwin" else "icon.ico")
+    if who := sys.platform == "darwin" and os.environ.get("LEAKTRACE_SIGN_APP"):      # signs the libraries inside the program too
+        options += ("--codesign-identity", who, "--osx-entitlements-file", str(ROOT / "scripts/installer/entitlements.plist"))
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name, "--distpath", str(ROOT / "release"),
                     "--workpath", str(work), "--specpath", str(work),
                     "--paths", str(ROOT / "src"), "--icon", str(icon), *options, str(entry)], check=True, env=os.environ | {"PYINSTALLER_CONFIG_DIR": str(work / "cache")})
