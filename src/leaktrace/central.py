@@ -649,7 +649,7 @@ class Central:
                 raise
             prints, note = [], note or "it has too little text"
         roles = sorted({str(x).strip() for x in roles if str(x).strip()})
-        pairs = reworded.prints(text, reworded.key(self)) if self.master_key and made is None else b""
+        pairs = reworded.prints(text if made is None else "", reworded.key(self)) if self.master_key else b""
 
         def go():
             try:
@@ -1128,7 +1128,7 @@ class Central:
         named in the detail, never as the account the finding is about. Returns the documents it
         matches and, when some of it could not be read, why. `apart`: what another process already read in it, and
         `via` the link it came with, for a copy from somebody without an account (handin.py)."""
-        hints: dict[str, tuple[float, str]] = {}
+        hints: dict[str, tuple[float, str, bool]] = {}
         read: list[tuple[bytes, str]] = []
         best, why = self.compare(content, time.monotonic() + 120, passages=True, hints=hints, read=read, apart=apart)
         codes, shown = None if apart else screencode.issued(self), {view: sha for sha, views in (apart or {"views": []})["views"] for view in views}           # a photo of a page that somebody could only look at
@@ -1146,8 +1146,8 @@ class Central:
                 self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
                                                  "seen_at": int(self.clock()), "reported_by": reporter} | via
                             | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
-            for doc_id, (share, part_sha) in hints.items():
-                self._event("hint.reworded", {"sha384": part_sha, "share": round(share, 3), "source": source, "seen_at": int(self.clock()),
+            for doc_id, (share, part_sha, translated) in hints.items():
+                self._event("hint.reworded", {"sha384": part_sha, "share": round(share, 3)} | ({"translated": True} if translated else {}) | {"source": source, "seen_at": int(self.clock()),
                                               "reported_by": reporter} | via | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
             for view, part_sha in shown.items():
                 who, doc_id = self.db.q("SELECT account_id, doc_id FROM events WHERE idx=?", (view,))[0]
@@ -1190,8 +1190,8 @@ class Central:
             for m in (index.match_inside if passages else index.match)(text):
                 best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, sha))
             if hints is not None and rewrites:
-                for d, share in rewrites.possible(text):
-                    hints[d] = max(hints.get(d, (0, "")), (share, sha))
+                for d, share, translated in rewrites.possible(text):
+                    hints[d] = max(hints.get(d, (0, "", False)), (share, sha, translated))
         for d in best.keys() & (hints or {}).keys():
             del hints[d]
         why = ", ".join(dict.fromkeys(failed))

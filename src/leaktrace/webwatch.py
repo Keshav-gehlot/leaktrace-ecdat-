@@ -589,9 +589,9 @@ def matches(index: Index, reply: Reply, rewrites: reworded.Index | None = None) 
     parts, why = texts(reply)
     out = best(index, parts)
     for text, sha in parts if rewrites else ():
-        for doc_id, share in rewrites.possible(text):
+        for doc_id, share, translated in rewrites.possible(text):
             if doc_id not in out or (out[doc_id][0].reworded and share > out[doc_id][0].containment):
-                out[doc_id] = (Match(doc_id, share, reworded=True), sha)
+                out[doc_id] = (Match(doc_id, share, reworded=True, translated=translated), sha)
     return out, why
 
 
@@ -759,7 +759,7 @@ def _write(c, watch: int, url: str, before: Mapping[str, int], now: Mapping[str,
                 continue
             whole = hashlib.sha384(reply.body).hexdigest()
             hits[doc_id] = i = c._event("hint.reworded" if m.reworded else "finding.public", {
-                "sha384": sha, "share" if m.reworded else "containment": round(m.containment, 3), "seen_at": int(c.clock()), "source": url[:2048]}
+                "sha384": sha, "share" if m.reworded else "containment": round(m.containment, 3), "seen_at": int(c.clock()), "source": url[:2048]} | ({"translated": True} if m.translated else {})
                 | ({"passage": True} if m.passage else {}) | ({"inside": whole} if sha != whole else {}), doc_id=doc_id)
             out["found"] += 1
             if c.master_key:

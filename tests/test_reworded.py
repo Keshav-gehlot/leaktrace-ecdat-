@@ -23,6 +23,13 @@ answers to Farida Merchant in future. Dealers around Nagpur and Surat hear of it
 its auditors. Lotus Rail buys what is left, 7,300 units, paying 51 million rupees; another 4 million go into the warranty reserve. Until
 there is an answer from the regulator, the board has any merger with Orbit Drives denied as a rumour. A letter to the union is ready at
 Legal, since Devraj Pillai, its spokesman, demanded guarantees following last summer's Coimbatore strike."""
+TRANSLATED = """Das Werk Kaveri in Hosur stellt den Wechselrichter A17 Ende März 2027 ein. Grund ist der Lieferant Tessel Magnetics, der für den
+Ferritkern nicht mehr 412, sondern 655 Rupien verlangt. Die Fertigung des kleineren A12 geht an das Werk in Pune, wo Farida Merchant die
+Nachtschicht mit 38 Technikern übernimmt. Den Händlern in Nagpur und Surat sagen wir es am 9. Februar, bevor die Prüfer von Brightwell
+kommen. Der Restbestand von 7.300 Geräten wird für 51 Millionen Rupien an Lotus Rail verkauft, und die Rückstellung für Garantien wächst
+um 4 Millionen. Der Vorstand will, dass das Gerücht über einen Zusammenschluss mit Orbit Drives bestritten wird, bis die Aufsicht
+geantwortet hat. Die Rechtsabteilung hat einen Brief an die Gewerkschaft vorbereitet, deren Sprecher Devraj Pillai nach dem Streik in
+Coimbatore im letzten Sommer Garantien verlangt hat."""
 OTHER = """Our plant in Hosur made more inverters this year than ever, and the suppliers delivered on time. The night shift was praised by the
 auditors, who looked at the warranty reserve and at the stock. Dealers asked for a cheaper model with a better fan. The board will discuss
 in summer whether a second hall is worth its price, and the union wants to talk about the canteen. Technicians from Pune visited us twice
@@ -49,23 +56,55 @@ def test_a_rewrite_is_no_match_but_a_possible_rewrite():
     letters.register("PLAN", PLAN)
     assert letters.match_inside(REWRITE) == []                              # that is the gap this module is for
     index = reworded.Index({"PLAN": reworded.prints(PLAN, KEY), "NOTE": reworded.prints(synthetic_doc(1), KEY)}, KEY)
-    assert [d for d, _ in index.possible(REWRITE)] == ["PLAN"] and index.possible(OTHER) == []
-    assert [d for d, _ in index.possible(OTHER + "\n" + REWRITE + "\n" + OTHER)] == ["PLAN"]
+    assert [(d, t) for d, _, t in index.possible(REWRITE)] == [("PLAN", False)] and index.possible(OTHER) == []
+    assert [d for d, *_ in index.possible(OTHER + "\n" + REWRITE + "\n" + OTHER)] == ["PLAN"]
     assert index.closest(PLAN)["PLAN"] == 1
 
 
-def test_short_texts_and_other_languages_are_not_judged():
-    german = ("Das Werk in Hosur baut den Wechselrichter A17 ab April nicht mehr, weil der Lieferant Tessel Magnetics den Preis für den Kern "
-              "erhöht hat, und die Händler in Nagpur und Surat erfahren es am 9. Februar. ") * 4
-    assert reworded.prints(PLAN[:300], KEY) == reworded.prints(german, KEY) == reworded.prints("", KEY) == b""
-    index = reworded.Index({"PLAN": reworded.prints(PLAN, KEY), "EMPTY": b""}, KEY)
-    assert index.closest(PLAN[:300]) == index.closest(german) == index.closest("") == {}
+def test_short_texts_and_languages_that_were_not_measured_are_not_judged():
+    swedish = ("Fabriken i Hosur slutar tillverka växelriktaren i april, eftersom leverantören har höjt priset på kärnan, och "
+               "återförsäljarna får veta det nästa vecka innan revisorerna kommer hit för att granska böckerna. ") * 6
+    nothing = reworded.prints("", KEY)
+    assert reworded.prints(PLAN[:200], KEY) == reworded.prints(swedish, KEY) == nothing and reworded.fits(nothing)
+    index = reworded.Index({"PLAN": reworded.prints(PLAN, KEY), "EMPTY": nothing, "OLD": b""}, KEY)
+    assert index.closest(PLAN[:300]) == index.closest(swedish) == index.closest("") == {} and set(index.docs) == set(index.names) == {"PLAN"}
+
+
+def test_a_rewrite_in_another_language_than_english():
+    rewrite = """Ende März 2027 baut Kaveri am Standort Hosur den letzten Wechselrichter vom Typ A17. Schuld hat Tessel Magnetics: Statt 412
+    will der Lieferant nun 655 Rupien je Ferritkern. Nach Pune wandert der kleinere A12, und Farida Merchant leitet dort künftig die Nachtschicht,
+    38 Techniker stark. Am 9. Februar erfahren es die Händler in Nagpur und Surat, also noch vor dem Besuch der Prüfer von Brightwell. Was übrig ist,
+    7.300 Geräte, kauft Lotus Rail für 51 Millionen Rupien; in die Rückstellung für Garantien fließen weitere 4 Millionen. Solange die Aufsicht
+    schweigt, lässt der Vorstand jedes Gerücht über einen Zusammenschluss mit Orbit Drives bestreiten. Ein Brief an die Gewerkschaft liegt in der
+    Rechtsabteilung bereit, weil ihr Sprecher Devraj Pillai seit dem Streik in Coimbatore Garantien fordert."""
+    index = reworded.Index({"PLAN": reworded.prints(TRANSLATED, KEY)}, KEY)
+    assert [(d, t) for d, _, t in index.possible(rewrite)] == [("PLAN", False)]
+
+
+def test_a_translation_is_noticed_by_its_names_and_numbers():
+    index = reworded.Index({"PLAN": reworded.prints(PLAN, KEY), "NOTE": reworded.prints(synthetic_doc(1), KEY)}, KEY)
+    [(doc, share, translated)] = index.possible(TRANSLATED)
+    assert (doc, translated) == ("PLAN", True) and share >= reworded.PART
+    back = reworded.Index({"PLAN": reworded.prints(TRANSLATED, KEY)}, KEY)
+    assert [(d, t) for d, _, t in back.possible(PLAN)] == [("PLAN", True)]
+    # the same names in the same language are no translation, and a table of numbers is no text
+    assert back.translated(TRANSLATED) == {}
+    assert list(reworded._names("\n".join(f"{n} {n * 7}" for n in range(111, 400)), KEY)) == []
+
+
+def test_names_and_numbers_are_taken_as_a_translator_leaves_them():
+    said = lambda t: [a for a in reworded._anchors(reworded._TOKEN.findall(t)) if a]  # noqa: E731
+    assert said("For 7,300 units") == said("les 7 300 pièces") == ["7300"] and said("Für 7.300 Stück")[0] == "7300"
+    assert said("we met Müller and Tomé") == ["muller", "tome"] and said("in 2027 we had 500 of 10 for 9") == []
+    assert said("the plant. Plant nine saw Brightwell. It left") == ["brightwell"]      # a word that only begins a sentence is no name
+    assert said("\u096b\u0967\u0968 units") == ["512"] and said("in Japan and Germany on Monday") == []
 
 
 def test_what_is_kept_cannot_be_read_without_the_key():
     one, two = reworded._numbers(reworded.prints(PLAN, KEY)), reworded._numbers(reworded.prints(PLAN, b"x" * 32))
-    assert one[0] == two[0] and not set(one[1 + one[0]:]) & set(two[1 + two[0]:])
-    assert reworded.Index({"PLAN": reworded.prints(PLAN, KEY)}, b"x" * 32).possible(PLAN) == []
+    start = 3 + one[1] + 2 * one[2]
+    assert one[:start] == two[:start] and one[1] and one[2] and not set(one[start:]) & set(two[start:])
+    assert reworded.Index({"PLAN": reworded.prints(PLAN, KEY)}, b"x" * 32).possible(PLAN) == [] == reworded.Index({"PLAN": reworded.prints(PLAN, KEY)}, b"x" * 32).possible(TRANSLATED)
 
 
 def test_a_file_that_is_handed_in_gives_a_hint_not_a_finding(c):
@@ -77,6 +116,12 @@ def test_a_file_that_is_handed_in_gives_a_hint_not_a_finding(c):
     assert [k for k, _ in kinds(c)] == ["hint.reworded", "finding.reported"]
     c.reported_copy(c.asha, OTHER.encode(), "")
     assert len(kinds(c)) == 2 and c.verify_log()
+
+
+def test_a_translation_that_is_handed_in_is_said_to_be_one(c):
+    assert c.reported_copy(c.asha, TRANSLATED.encode(), "a blog") == ([], "")
+    [(kind, d)] = kinds(c)
+    assert kind == "hint.reworded" and d["translated"] is True and d["source"] == "a blog"
 
 
 def test_hints_are_shown_apart_and_send_no_message(c):
@@ -104,14 +149,15 @@ def test_devices_never_get_the_pairs(c):
     assert held and not held & set(c.prints()["PLAN"])
 
 
-def test_documents_from_before_are_read_once(tmp_path):
+@pytest.mark.parametrize("gone", [True, False])
+def test_documents_from_before_are_read_once(tmp_path, gone):
     path = tmp_path / "old.db"
     Central(path, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32).register_document("PLAN", "Plan", PLAN)
     db = sqlite3.connect(path)
-    db.executescript("DROP TABLE rewrites;")
+    db.executescript("DROP TABLE rewrites;" if gone else "UPDATE rewrites SET prints=x'';")         # as an older version left it
     db.close()
     c = Central(path, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
-    assert [d for d, _ in reworded.index(c).possible(REWRITE)] == ["PLAN"]
+    assert [d for d, *_ in reworded.index(c).possible(REWRITE)] == ["PLAN"]
     assert c.db.q("SELECT COUNT(*) FROM rewrites") == [(1,)]
     assert reworded.index(c) is reworded.index(c)                           # kept, not built for every page
     c.register_document("NEXT", "Next", synthetic_doc(3))

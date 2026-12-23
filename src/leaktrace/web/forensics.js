@@ -58,7 +58,7 @@ function says(e) {
     case "personal.compared": return [d.read + " of " + d.of + " places read", d.source].filter(Boolean).join(", ");
     case "finding.screen": return "its code is that of the page shown to " + (e.name || "a person") + ", log entry " + d.view + (d.source ? ", " + d.source : "");
     case "personal.fits": return "the copy given to " + (e.name || "a person") + ", experimental, not proof";
-    case "hint.reworded": return "not a match: " + Math.round(d.share * 100) + "% of the word pairs of one passage" + (d.source ? ", " + d.source : "");
+    case "hint.reworded": return "not a match: " + (d.translated ? "perhaps a translation, " + Math.round(d.share * 100) + "% of the names and numbers of one passage that stand near each other" : Math.round(d.share * 100) + "% of the word pairs of one passage") + (d.source ? ", " + d.source : "");
     case "finding.mail": return [pct, "to " + (d.outside || []).join(", ")].join(", ");
     case "finding.drive": return [pct, d.path, d.reach === "anyone" ? "anyone with the link can open it" : "shared with " + (d.outside || []).join(", ")].filter(Boolean).join(", ");
     case "drive.closed": return "finding " + d.finding + ": " + d.why;
@@ -358,7 +358,7 @@ async function auditRecords() {
   });
 }
 const SCREEN = "The page carries a code that only this server can make, and the code belongs to this view. Whoever has seen that page can copy its code onto another picture, so ask before you conclude anything.";
-const HINT = "This text is no copy of the document. Some uncommon words stand near each other in both, which happens when a text is rewritten, and also when two people write about the same thing. Read both before you do anything.";
+const HINT = "This text is no copy of the document. Some uncommon words, or names and numbers, stand near each other in both. That happens when a text is rewritten or translated, and also when two people write about the same thing. Read both before you do anything.";
 const REPORT = "Each state is the result of a check made when this report was saved. A record in this report is not proof by itself: verify the log and its witnesses.";
 function exportJson(es, r) { save("leaktrace-audit-" + iso(Date.now() / 1000) + ".json", JSON.stringify({made: new Date().toISOString(), note: REPORT, log: {entries: r.size, covered_by_witnesses: r.covered, witnesses_needed: r.k, missing: r.missing}, filters: route.q, records: es.map(e => ({record: e.ref, time: new Date(e.at * 1000).toISOString(), category: e.category, operation: e.kind, by: actor(e), concerns: subject(e) || null, document: e.doc_id || null, detail: e.detail || {root: e.root, witnesses: e.witnesses}, integrity: e.state, reason: e.why}))}, null, 2), "application/json"); }
 function exportCsv(es, r) {
