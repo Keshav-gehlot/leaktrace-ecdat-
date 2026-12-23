@@ -170,12 +170,16 @@ def background(home: Path, every: float = EVERY) -> int:
                 time.sleep(TICK)
         if file == "same":
             dev.check([])               # tells the server about a withdrawal it has not heard of yet
-    if file == "removed":
-        return leave(home)
     if file == "updated":
         time.sleep(5 * TICK)            # until the new file is written to its end
-        launch("--background")
-    return 0
+        own = Program()
+        while own.now() is None and own.state() != "removed":       # removed right after the update
+            time.sleep(TICK)
+        if own.now() is not None:
+            launch("--background")
+            return 0
+        file = "removed"
+    return leave(home) if file == "removed" else 0
 
 
 # --- the window ---

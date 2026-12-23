@@ -57,11 +57,16 @@ def remove(env) -> None:
 
 
 def end(server: subprocess.Popen) -> None:
-    """A built program is two processes: ending only the first would leave the server running."""
+    """Nothing may stay behind: on Windows a process that was left over would keep the build step open."""
     if WINDOWS:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(server.pid)], capture_output=True)
+        for name in ("LeakTrace-Agent.exe", "leaktrace.exe"):
+            subprocess.run(["taskkill", "/F", "/T", "/IM", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     server.terminate()
     server.wait(20)
+
+
+def background(env) -> None:
+    subprocess.Popen([str(AGENT), "--background"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def wait(what: str, test, seconds: float = 90):
@@ -76,6 +81,7 @@ def wait(what: str, test, seconds: float = 90):
 
 def main() -> None:
     install()
+    print("installed", flush=True)
     missing = [str(p) for p in (AGENT, SERVER, *SHOWN) if not p.exists()]
     if missing:
         raise SystemExit(f"FAIL not installed: {missing}")
@@ -88,8 +94,12 @@ def main() -> None:
         (me / d).mkdir(parents=True)
     env = os.environ | {"HOME": str(me), "USERPROFILE": str(me), "LOCALAPPDATA": str(me / "local"), "XDG_CONFIG_HOME": str(me / "cfg")}
     where = me / "local" / "LeakTraceAgent" if WINDOWS else me / ".local/share/LeakTraceAgent"
-    srv = subprocess.Popen([str(SERVER), "start", "--no-browser", "--home", str(tmp / "server"), "--port", "0", "--device-port", "0"],
-                           stdout=subprocess.PIPE, text=True, env=os.environ | {"PYTHONUNBUFFERED": "1"})
+    # On Windows an update closes the installed programs, the server too, so there the source answers the device
+    server = [sys.executable, "-m", "leaktrace"] if WINDOWS else [str(SERVER)]
+    errors = open(tmp / "server.txt", "w")
+    srv = subprocess.Popen([*server, "start", "--no-browser", "--home", str(tmp / "server"), "--port", "0", "--device-port", "0"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
+                           env=os.environ | {"PYTHONUNBUFFERED": "1"} | ({"PYTHONPATH": str(ROOT / "src")} if WINDOWS else {}))
     try:
         url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
         admin = srv.stdout.readline().split(": ", 1)[1].strip()
@@ -111,14 +121,14 @@ def main() -> None:
         def look():
             (where / "check-now").touch()       # also on battery
         look()
-        subprocess.Popen([str(AGENT), "--background"], env=env)
+        background(env)
         wait("the installed device app finds the copy", lambda: events("finding.device"))
         assert default_roots(me), "no folders to check"
 
         install()                               # the same again, as an update does
         (me / "Documents" / "second.txt").write_text(TEXT + " end", encoding="utf-8")
         if WINDOWS:                             # the installer started it for the real user, not for this made-up one
-            subprocess.Popen([str(AGENT), "--background"], env=env)
+            background(env)
         look()
         wait("checks go on after an update", lambda: len(events("finding.device")) == 2)
 
@@ -134,12 +144,6 @@ def main() -> None:
         if not WINDOWS:
             srv_copy = subprocess.run(["pgrep", "-f", "LeakTrace-Agent --background"], capture_output=True, text=True).stdout.split()
             print("background processes before removing:", len(srv_copy), flush=True)
-        else:
-            end(srv)                            # the uninstaller closes it; the withdrawal needs a server that answers
-            srv = subprocess.Popen([sys.executable, "-m", "leaktrace", "start", "--no-browser", "--home", str(tmp / "server"), "--port", url.rsplit(":", 1)[1],
-                                    "--device-port", person.cfg["urls"][0].rsplit(":", 1)[1]], stdout=subprocess.PIPE, text=True,
-                                   env=os.environ | {"PYTHONUNBUFFERED": "1", "PYTHONPATH": str(ROOT / "src")})
-            srv.stdout.readline()
         remove(env)
         wait("removing it withdraws at the server", lambda: any(d["answer"] == "withdrawn" for d in events("notice.answered")), 150)
         wait("nothing of it is left", lambda: not any(p.exists() for p in (AGENT, SERVER, *SHOWN)), 30)
@@ -149,6 +153,8 @@ def main() -> None:
         print("PASS the server's database was kept\nALL PASS", flush=True)
     finally:
         end(srv)
+        errors.close()
+        print("what the server said:", (tmp / "server.txt").read_text(errors="replace")[-1500:], flush=True)
 
 
 if __name__ == "__main__":

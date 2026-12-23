@@ -337,6 +337,21 @@ def test_an_updated_program_takes_over_in_the_background(net, monkeypatch, tmp_p
     desk.only_one(app.home).close()                                       # and the way is free for the new one
 
 
+def test_removing_the_program_right_after_an_update_is_a_withdrawal_too(net, monkeypatch, tmp_path):
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    exe, entries, started, t = _built(desk, monkeypatch, tmp_path, app, down)
+    monkeypatch.setattr(desk, "TICK", 0.1)
+    (tmp_path / "new").write_bytes(b"version 2")
+    (tmp_path / "new").replace(exe)
+    time.sleep(0.3)                                                       # it saw the new file and waits for its end
+    exe.unlink()
+    t.join(20)
+    assert not t.is_alive() and started == [] and entries == [False]
+    assert not c.notice_ok(alice, 1) and not app.home.exists()
+
+
 def test_the_uninstaller_withdraws_and_keeps_what_the_server_was_not_told(net, monkeypatch, tmp_path):
     import leaktrace.device_app as desk
     c, alice, code, app, down = net

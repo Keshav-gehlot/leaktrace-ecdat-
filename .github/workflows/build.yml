@@ -40,6 +40,7 @@ jobs:
         run: python -m pytest -q
       - run: python scripts/build_installers.py
       - name: Install LeakTrace, use it, install it again and remove it
+        timeout-minutes: 12
         run: python scripts/installer_e2e.py
       - name: The same packages on Fedora
         if: runner.os == 'Linux'
