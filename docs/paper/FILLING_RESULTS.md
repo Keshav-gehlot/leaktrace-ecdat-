@@ -2,9 +2,11 @@
 
 Every number the paper will quote, the script that produces it, and its status. A value is typed into the paper only through generated files (convention agreed 20 Dec 2026).
 
+How a number reaches the paper: experiment script → committed data in `generated/` → `python scripts/paper_stats.py` → `generated/results.tex`, which redefines the `\Res…` macros of `results_defaults.tex`. Without it every macro prints "[not measured]". The [SYNTHETIC] stamp is written by the same script. `--check` (run by the test suite) fails when the paper's numbers and the data differ.
+
 | Paper value | Produced by | Output | Status |
 |---|---|---|---|
-| Renewal strategies: links, content reads, signatures, uncovered record-years | `scripts/renewal_experiment.py --records 300 --seeds 3` | `docs/paper/generated/renewal_synthetic.{md,csv}` | synthetic (illustrative deadlines) |
+| Renewal strategies: links, content reads, signatures, uncovered record-years | `scripts/renewal_experiment.py --records 300 --seeds 3` | `docs/paper/generated/renewal_synthetic.{md,csv}` → `results.tex` (in the paper: Table II and Section VIII-A) | synthetic (illustrative deadlines); mean and 95% t-interval over 3 archives |
 | Integration run: inventory → affected evidence → renewal → check | `scripts/integration_experiment.py --records 200` | `docs/paper/generated/integration_synthetic.md` | synthetic (illustrative deadline, simulated key compromise); shows the parts work together, not a paper result |
 | Record-only planner against the inventory planner, one component at risk at a time | `scripts/planner_baselines.py --records 200` | `docs/paper/generated/planner_baselines_synthetic.md` | synthetic (illustrative deadline); the two tie for every algorithm a receipt names |
 | Leakers caught, by code length, coalition size and flipped symbols, with wrong accusations capped at 1e-6 | `scripts/accusation_experiment.py --runs 200` | `docs/paper/generated/accusation_synthetic.md` | synthetic symbols; no document, watermark or decoder |

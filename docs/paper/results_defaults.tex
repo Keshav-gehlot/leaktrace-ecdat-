@@ -1,0 +1,38 @@
+% Every measured value the paper prints. Each one says "not measured" until
+% scripts/paper_stats.py redefines it in generated/results.tex. Never type a result into
+% the paper by hand; the register is FILLING_RESULTS.md.
+\newcommand{\NM}{\textcolor{red}{\textbf{[not measured]}}}
+\providecommand{\SYN}{\textcolor{red}{\textbf{[SYNTHETIC]}}}
+\newcommand{\ResRenewalStamp}{\NM}
+\newcommand{\ResRenewalRecords}{\NM}
+\newcommand{\ResRenewalRuns}{\NM}
+\newcommand{\ResRenewalExcluded}{\NM}
+\newcommand{\ResRenewalNoneLinks}{\NM}
+\newcommand{\ResRenewalNoneReads}{\NM}
+\newcommand{\ResRenewalNoneSigs}{\NM}
+\newcommand{\ResRenewalNoneGap}{\NM}
+\newcommand{\ResRenewalNoneLost}{\NM}
+\newcommand{\ResRenewalStampThreeLinks}{\NM}
+\newcommand{\ResRenewalStampThreeReads}{\NM}
+\newcommand{\ResRenewalStampThreeSigs}{\NM}
+\newcommand{\ResRenewalStampThreeGap}{\NM}
+\newcommand{\ResRenewalStampThreeLost}{\NM}
+\newcommand{\ResRenewalRehashThreeLinks}{\NM}
+\newcommand{\ResRenewalRehashThreeReads}{\NM}
+\newcommand{\ResRenewalRehashThreeSigs}{\NM}
+\newcommand{\ResRenewalRehashThreeGap}{\NM}
+\newcommand{\ResRenewalRehashThreeLost}{\NM}
+\newcommand{\ResRenewalRehashOneLinks}{\NM}
+\newcommand{\ResRenewalRehashOneReads}{\NM}
+\newcommand{\ResRenewalRehashOneSigs}{\NM}
+\newcommand{\ResRenewalRehashOneGap}{\NM}
+\newcommand{\ResRenewalRehashOneLost}{\NM}
+\newcommand{\ResRenewalPlannerLinks}{\NM}
+\newcommand{\ResRenewalPlannerReads}{\NM}
+\newcommand{\ResRenewalPlannerSigs}{\NM}
+\newcommand{\ResRenewalPlannerGap}{\NM}
+\newcommand{\ResRenewalPlannerLost}{\NM}
+\newcommand{\ResRenewalRatioLinks}{\NM}
+\newcommand{\ResRenewalRatioReads}{\NM}
+\newcommand{\ResRenewalRatioSigs}{\NM}
+\InputIfFileExists{generated/results.tex}{}{}

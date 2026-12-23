@@ -2,7 +2,7 @@
 
 Before the review: `pip install -e ".[dev]"` on the demo laptop, run `pytest -q` once (all pass; tests that need PostgreSQL, MongoDB, Tesseract or a C compiler are skipped where these are missing), and keep a recording of the demo as a backup in case the projector laptop fails.
 
-1. `pytest -q` → all passed (1268 test runs with everything installed). *Every acceptance criterion of Sprint 1 has a test. The post-quantum code is also checked against NIST's official ML-KEM, ML-DSA and SLH-DSA test vectors.*
+1. `pytest -q` → all passed (1319 test runs with everything installed). *Every acceptance criterion of Sprint 1 has a test. The post-quantum code is also checked against NIST's official ML-KEM, ML-DSA and SLH-DSA test vectors.*
 2. `python -m leaktrace.demo --out out/`, then walk through the seven steps:
    - [3] receipt at a log index. *The release is now public evidence.*
    - [4] tree head cosigned by 2 of 3 witnesses. *One witness is offline and it still works; the quorum is 2.*

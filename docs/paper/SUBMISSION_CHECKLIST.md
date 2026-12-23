@@ -34,3 +34,8 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - 2021+ reference rule (Keshav, 9 Dec 2026): applied 9 Dec 2026 – 22 of 38 printed references from 2021+, 15 pre-2021 kept as original sources, 1 undated software entry; see docs/REFERENCES.md. New references are metadata-checked only, not yet read in full.
 - Abstract 215 words (TIFS 150–250); symbols and the ECDAT abbreviation removed from the abstract on 3 Dec 2026.
 - Pre-registration: EXPERIMENT_PLAN.md drafted 3 Dec 2026; not frozen (Keshav fills the [Keshav: …] fields, then records date + commit).
+
+## Recorded 24 Dec 2026
+- Page counts: full 5, condensed 5 (both rebuilt, no undefined citations or references). The two versions still have the same length; the condensed target is 7–8 pages.
+- Abstract: about 235 words, still without abbreviations or equations; its last sentence now says what the prototype covers.
+- Results in the paper come only from `scripts/paper_stats.py`; the one result so far is synthetic and stamped.
