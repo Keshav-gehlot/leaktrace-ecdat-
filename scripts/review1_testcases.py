@@ -605,6 +605,7 @@ CASES = {
     "test_the_app_signs_with_keys_of_its_own_and_keeps_the_receipt": ("US-41", "AC6", "Document opened in the app", "Signed with keys made there, receipt kept"),
     "test_a_sealed_document_opens_in_the_app_once_a_witness_helps": ("US-41", "AC6", "Sealed document in the app with and without a witness", "Opens only with the witness's half"),
     "test_an_answer_that_is_not_what_was_signed_for_opens_nothing": ("US-41", "AC6", "Answer with another receipt, key or content", "Refused, nothing opened"),
+    "test_the_app_needs_nothing_of_the_server_s_program": ("US-41", "AC6", "App opens a document and a sealed message while the server's modules cannot be loaded", "Works, as in the installed app"),
     "test_a_page_to_look_at_comes_in_the_width_asked_for": ("US-38", "AC1", "Page 700 pixels wide; the file itself; somebody else's page", "Page in that width with a receipt; the others refused"),
     "test_a_device_gets_no_more_than_its_person_and_no_other_rights": ("US-41", "AC6", "Device asks for other people's documents and other pages", "Refused"),
     "test_sealed_mail_from_app_to_app": ("US-41", "AC3/AC6", "Sealed message with a file between two apps", "Read there; the server holds no readable text"),

@@ -30,7 +30,7 @@ class Refusal(ValueError):
 
 def my_keys(folder: Path, make: bool = False):
     """A person's own keys: ML-DSA to sign for releases, ML-KEM to receive the copies."""
-    from .central import _seed
+    from .keystore import seed as _seed
     from .pqcore import MLDSASigner, Recipient
     if not make and not folder.is_dir():
         raise Refusal(f"no keys in {folder}; make them with: leaktrace keys --keys {folder}")
@@ -39,7 +39,7 @@ def my_keys(folder: Path, make: bool = False):
 
 def enrol(http, folder: Path) -> str:
     """Make the keys if there are none, and tell the server their public half. Returns the key ID."""
-    from .central import enrol_message
+    from .wire import enrol_message
     from .receipts import key_id
     signer, box = my_keys(folder, make=True)
     keys = (signer.alg, signer.public_key(), box.alg, box.public_key())
@@ -57,7 +57,7 @@ def _not_yet(e: Exception) -> bool:
 
 def _checked(got: dict, doc: str, session: str, now: int, ack, trust: dict, box) -> tuple:
     """The receipt and the content, if the receipt is for exactly what was signed."""
-    from .central import _open, receipt_from
+    from .wire import _open, receipt_from
     from .pqcore import WrappedKey
     from .receipts import verify_signature
     r, w = receipt_from(got["receipt"]), got["sealed"]
@@ -80,7 +80,7 @@ def _sign(doc: str, signer, box, trust: dict, mark: bytes = b"") -> tuple[str, i
 
 def open_document(http, folder: Path, doc: str, say=lambda text: None) -> tuple[dict, bytes]:
     """Sign for exactly this release, check the receipt that comes back, decrypt the copy: (the server's answer, the content)."""
-    from .central import ack_json
+    from .wire import ack_json
     from .receipts import key_id
     signer, box = my_keys(folder)
     path = "/" + urllib.parse.quote(doc, safe="")
@@ -133,7 +133,7 @@ def _open_personal(http, folder: Path, doc: str, path: str, signer, box, trust: 
 
 def _by_request(http, doc: str, signer, box, trust: dict, mark: bytes = b"") -> tuple:
     """Sign for a document, wait until the witnesses have signed the log and the gate opens: (answer, receipt, what the server held)."""
-    from .central import ack_json
+    from .wire import ack_json
     session, now, ack = _sign(doc, signer, box, trust, mark)
     asked = http("POST", "/key-requests", {"doc_id": doc, "session_id": session, "issued_at": now, "ack": ack_json(ack)})
     for left in range(TRIES, -1, -1):

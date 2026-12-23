@@ -43,6 +43,7 @@ from .extract import Unreadable, inside, text_of
 from .lettermark import MarkError, Skeleton
 from .pqcore import WrappedKey, wrap
 from .receipts import VERIFIERS, _field
+from .wire import MAX_SKEW, AccessDenied, CentralError, _open, _seal, receipt_from
 
 TAG = b"leaktrace/personal/v1"
 RATE = 1e-3                     # the chance of ever naming somebody whose copy it is not, for one document, as long as
@@ -53,13 +54,8 @@ RAW = ("personal.rule", "personal.package")     # logged as they are, not as a s
 MOST = 2000
 
 
-def _central():
-    from . import central
-    return central
-
-
 def _wrong(text: str) -> Exception:
-    return _central().CentralError(text)
+    return CentralError(text)
 
 
 # --- what a document needs ---
@@ -100,7 +96,7 @@ def _load(c, doc_id: str) -> dict:
     row = c.db.q("SELECT sealed, params_idx, dealers FROM personal_docs WHERE doc_id=?", (doc_id,))
     if not row or not c.master_key:
         raise _wrong("this document has no personal copies")
-    d = json.loads(_central()._open(c.master_key, bytes(row[0][0]), TAG + doc_id.encode()))
+    d = json.loads(_open(c.master_key, bytes(row[0][0]), TAG + doc_id.encode()))
     return d | {"params_idx": row[0][1], "dealers": json.loads(row[0][2])}
 
 
@@ -137,7 +133,7 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
     package, keys = embedding.publish(doc_id.encode(), versions)
     release = opening.Release(skeleton, package, "wording")
     params = parameters(doc_id.encode(), 2 if dealers == 1 and len(bias) >= TWO else 1, bias, threshold_for(bias, RATE, 2 * RECEIPTS * COPIES, dealers), dealers, (dealers - 1) // 2)
-    kept = _central()._seal(c.master_key, json.dumps({"params": _params_json(params), "release": _release_json(release), "keys": _pairs(keys)}).encode(),
+    kept = _seal(c.master_key, json.dumps({"params": _params_json(params), "release": _release_json(release), "keys": _pairs(keys)}).encode(),
                               TAG + doc_id.encode())
     drawn_by = [k.hex() for k in list(c.witness_keys())[:dealers]]
 
@@ -159,7 +155,7 @@ def ask(c, account_id: int, doc_id: str, key: str) -> dict:
         c._document(doc_id)
         return {"personal": False, "sealed": sealed.on(c, doc_id)}
     if why := sharing.refusal(c, account_id, doc_id):
-        raise _central().AccessDenied(f"you may not open this document: {why}")
+        raise AccessDenied(f"you may not open this document: {why}")
     if not c.db.q("SELECT 1 FROM recipient_keys WHERE key_id=? AND account_id=?", (key, account_id)):
         raise _wrong("that signing key is not enrolled for you")
     d = _load(c, doc_id)
@@ -198,7 +194,7 @@ def copy_for(c, doc_id: str, receipt: int) -> bytes:
     row = c.db.q("SELECT id FROM personal_draws WHERE receipt=?", (receipt,))
     if not row:
         raise _wrong("this request was made before the document got personal copies; ask again")
-    pads = [_back(json.loads(_central()._open(c.master_key, bytes(p), TAG + b"pads"))) for (p,) in
+    pads = [_back(json.loads(_open(c.master_key, bytes(p), TAG + b"pads"))) for (p,) in
             c.db.q("SELECT pads FROM personal_shares WHERE draw=? ORDER BY segment", (row[0][0],))]
     return json.dumps(d["release"] | {"masked": _pairs(embedding.transfer(_back(d["keys"]), pads))}).encode()
 
@@ -224,7 +220,7 @@ def receive(got: dict, doc_id: str, box, witnesses: dict[str, tuple[str, bytes]]
         if name not in witnesses or not VERIFIERS[witnesses[name][0]](witnesses[name][1], _sent(where, box.public_key(), s), bytes.fromhex(s["signature"])):
             raise AccusationError("a witness this computer knows did not send this draw to your key. Tell your administrator")
         key = box.unwrap(WrappedKey(w["alg"], *(bytes.fromhex(w[f]) for f in ("kem_ciphertext", "nonce", "ciphertext"))), where)
-        d = json.loads(_central()._open(key, base64.b64decode(s["sealed_b64"]), where))
+        d = json.loads(_open(key, base64.b64decode(s["sealed_b64"]), where))
         shares.append(embedding.Share(Segment(tuple(map(int, d["bits"])), bytes.fromhex(d["salt"])), tuple(map(bytes.fromhex, d["pads"]))))
     return params, shares, embedding.accept(params, shares, [bytes.fromhex(s["commitment"]) for s in got["shares"]])
 
@@ -238,9 +234,9 @@ def finish(content: bytes, doc_id: str, shares: list[embedding.Share]) -> bytes:
 def witness_state(folder, name: str, seed: bytes):
     """(what this witness drew so far, a function that saves it): a file only the holder of the witness's key can read."""
     from .keystore import replace_private
-    m, path, key = _central(), folder / f"{name}.draws", hashlib.sha384(TAG + b"/state" + seed).digest()[:32]
-    state = json.loads(m._open(key, path.read_bytes(), TAG)) if path.exists() else {}
-    return state, lambda s: replace_private(path, m._seal(key, json.dumps(s).encode(), TAG))
+    path, key = folder / f"{name}.draws", hashlib.sha384(TAG + b"/state" + seed).digest()[:32]
+    state = json.loads(_open(key, path.read_bytes(), TAG)) if path.exists() else {}
+    return state, lambda s: replace_private(path, _seal(key, json.dumps(s).encode(), TAG))
 
 
 def _signed(body: dict, tag: bytes = TAG) -> bytes:
@@ -254,12 +250,12 @@ def post_signed(signer, key: bytes, body: dict, send, tag: bytes = TAG):
 
 def signed_by_witness(c, b: dict, tag: bytes = TAG) -> tuple[str, tuple[str, bytes]]:
     """(key ID, public key) of the registered witness who signed this request just now."""
-    m, key = _central(), str(b.get("witness", ""))
+    key = str(b.get("witness", ""))
     known = {k.hex(): v for k, v in c.witness_keys().items()}
     if key not in known or not VERIFIERS[known[key][0]](known[key][1], _signed(b, tag), bytes.fromhex(str(b.get("signature", "")))):
-        raise m.AccessDenied("not signed by a registered witness")
-    if abs(int(b["at"]) - c.clock()) > m.MAX_SKEW:
-        raise m.CentralError("this computer's clock differs too much from the server's")
+        raise AccessDenied("not signed by a registered witness")
+    if abs(int(b["at"]) - c.clock()) > MAX_SKEW:
+        raise CentralError("this computer's clock differs too much from the server's")
     return key, known[key]
 
 
@@ -286,7 +282,7 @@ def witness_turn(signer, key: bytes, state: dict, save, send) -> int:
         secret, where = secrets.token_bytes(32), _context(doc, w["draw"], w["segment"])
         wrapped = wrap(bytes.fromhex(w["kem_key"]), secret, where, w["kem_alg"])
         body = json.dumps(drawn[name] | {"pads": [p.hex() for p in share.pads]}).encode()
-        sent = {"commitment": commitment.hex(), "sealed_b64": base64.b64encode(_central()._seal(secret, body, where)).decode(),
+        sent = {"commitment": commitment.hex(), "sealed_b64": base64.b64encode(_seal(secret, body, where)).decode(),
                 "wrapped": {"alg": wrapped.alg, "kem_ciphertext": wrapped.kem_ciphertext.hex(), "nonce": wrapped.nonce.hex(), "ciphertext": wrapped.ciphertext.hex()}}
         sent["signature"] = signer.sign(_sent(where, bytes.fromhex(w["kem_key"]), sent)).hex()
         post({"want": "draw", "draw": w["draw"], "segment": w["segment"], "pads": _pairs(pads), "share": sent})
@@ -310,7 +306,7 @@ def witness_turn(signer, key: bytes, state: dict, save, send) -> int:
 
 
 def _witness(c, b: dict) -> dict:
-    m, (key, _) = _central(), signed_by_witness(c, b)
+    key, _ = signed_by_witness(c, b)
     docs = {d: json.loads(w).index(key) for d, w in c.db.q("SELECT doc_id, dealers FROM personal_docs") if key in json.loads(w)}
     if b["want"] == "work":
         rules, out = {d: _load(c, d)["params"] for d in docs}, {"draws": [], "compare": []}
@@ -326,28 +322,28 @@ def _witness(c, b: dict) -> dict:
     draw, segment = int(b["draw"]), int(b["segment"])
     row = c.db.q("SELECT doc_id, account_id FROM personal_draws WHERE id=? AND account_id IS NOT NULL", (draw,))
     if not row or docs.get(row[0][0]) != segment:
-        raise m.CentralError("that is not yours to draw or to compare")
+        raise CentralError("that is not yours to draw or to compare")
     doc, account = row[0]
     if b["want"] == "draw":
         sent = {k: b["share"][k] for k in ("commitment", "wrapped", "sealed_b64", "signature")}
         pads, commitment = _back(b["pads"]), bytes.fromhex(sent["commitment"])
         p = _load(c, doc)["params"]
         if len(pads) != p["places"] // p["segments"] or any(len(x) != embedding.KEY_LEN for two in pads for x in two) or len(commitment) != 48:
-            raise m.CentralError("the draw does not fit the document")
+            raise CentralError("the draw does not fit the document")
         c._tx(lambda: c.db.q("INSERT INTO personal_shares(draw, segment, commitment, pads, share) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
-                             (draw, segment, commitment.hex(), m._seal(c.master_key, json.dumps(b["pads"]).encode(), TAG + b"pads"), json.dumps(sent))))
+                             (draw, segment, commitment.hex(), _seal(c.master_key, json.dumps(b["pads"]).encode(), TAG + b"pads"), json.dumps(sent))))
         return {"kept": True}
     if b["want"] == "compared":
         copy, (committed,) = int(b["copy"]), c.db.q("SELECT commitment FROM personal_shares WHERE draw=? AND segment=?", (draw, segment))[0]
         if not c.db.q("SELECT 1 FROM personal_copies p, personal_draws d WHERE p.id=? AND p.doc_id=? AND d.id=? AND d.receipt IS NOT NULL", (copy, doc, draw)):
-            raise m.CentralError("no such copy")
+            raise CentralError("no such copy")
         opened = b.get("opened")
         if opened:
             s = Segment(tuple(map(int, opened["bits"])), bytes.fromhex(opened["salt"]))
             if s.commitment(_params(_load(c, doc)["params"]), segment).hex() != committed:
-                raise m.CentralError("that is not what the witness committed to")
+                raise CentralError("that is not what the witness committed to")
         elif b.get("commitment") != committed:
-            raise m.CentralError("that is not what the witness committed to")
+            raise CentralError("that is not what the witness committed to")
 
         def go():
             c.db.q("INSERT INTO personal_answers(copy, draw, segment, opened) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
@@ -357,7 +353,7 @@ def _witness(c, b: dict) -> dict:
                 c.db.q("INSERT INTO personal_fits(copy, draw, idx) VALUES (?,?,?)", (copy, draw, idx))
         c._tx(go)
         return {"kept": True}
-    raise m.CentralError("unknown request")
+    raise CentralError("unknown request")
 
 
 # --- a leaked copy ---
@@ -392,7 +388,7 @@ def compare(c, by: int | None, doc_id: str, content: bytes, source: str) -> dict
 
 def _fits(c, doc_id: str, copy: int, draw: int) -> bool | None:
     """None while a witness has not answered. Everything is checked against the log again, as an outsider would."""
-    d, m = _load(c, doc_id), _central()
+    d = _load(c, doc_id)
     params = _params(d["params"])
     answers = c.db.q("SELECT a.segment, a.opened, s.commitment FROM personal_answers a JOIN personal_shares s ON s.draw = a.draw AND s.segment = a.segment "
                      "WHERE a.copy=? AND a.draw=? ORDER BY a.segment", (copy, draw))
@@ -401,7 +397,7 @@ def _fits(c, doc_id: str, copy: int, draw: int) -> bool | None:
     parts = [Segment(tuple(map(int, json.loads(o)["bits"])), bytes.fromhex(json.loads(o)["salt"])) if o else bytes.fromhex(k) for _, o, k in answers]
     (receipt,), (found,) = (c.db.q(f"SELECT {what} FROM {table} WHERE id=?", (n,))[0] for what, table, n in
                             (("receipt", "personal_draws", draw), ("found", "personal_copies", copy)))
-    r = m.receipt_from(json.loads(c.db.q("SELECT detail FROM events WHERE idx=?", (receipt,))[0][0])["receipt"])
+    r = receipt_from(json.loads(c.db.q("SELECT detail FROM events WHERE idx=?", (receipt,))[0][0])["receipt"])
     size = c.log.size
     verdict, _ = judge(params, d["params_idx"], c.log.inclusion_proof(d["params_idx"], size), r, size, c.log.root(size), parts,
                        [{"0": 0, "1": 1}.get(x) for x in found], c.recipient_keys(), trials=2 * RECEIPTS * COPIES, false_rate=RATE)

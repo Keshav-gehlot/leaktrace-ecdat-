@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 23 December 2026: 46 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 23 December 2026: 47 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -43,7 +43,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 21 | `sharing.py` | Who may open what: shares with roles, groups and single people, each with or without an end | Working |
 | 22 | `keyrequests.py` | Key requests: signed by the person, released by the gate only after witnesses have signed the log | Working |
 | 44 | `viewer.py` | Shows a document as pictures with the person's name, so that no file leaves the server | Working; a screen can be photographed |
-| 49 | `fetch.py` | Opens documents and sealed mail with keys that stay on the person's computer, for the app and the command line | Working |
+| 49 | `fetch.py`, `wire.py` | Opens documents and sealed mail with keys that stay on the person's computer, for the app and the command line; the message formats the server and these programs share | Working |
 | 45 | `sealed.py` | Documents and mail that the server cannot read alone: half of each key lies with a witness | Working; not reviewed by a cryptographer |
 | 46 | `update.py` | Installs a new version after its signature was checked | Working in tests; needs the project's signing key |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |

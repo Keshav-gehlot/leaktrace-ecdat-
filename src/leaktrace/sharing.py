@@ -41,7 +41,7 @@ def add_look_only(c) -> None:
 
 
 def _error(text: str):
-    from .central import CentralError
+    from .wire import CentralError
     return CentralError(text)
 
 

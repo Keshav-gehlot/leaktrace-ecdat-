@@ -160,11 +160,11 @@ from .network import link_key
 from .pqcore import KEM, wrap
 from .receipts import (KEY_ID_LEN, VERIFIERS, Acknowledgement, Receipt, ReceiptError, issue, key_id, verify_acknowledged,
                        verify_signature)
+from .wire import MAX_SKEW, AccessDenied, CentralError, _open, _seal, ack_from, ack_json, cosig_from, cosig_json, enrol_message, receipt_from, receipt_json, sth_from, sth_json  # noqa: F401
 from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
 
 TAG = b"leaktrace/central/event/v2"
 VIEW_SECONDS = 12 * 3600      # after that, looking at a document again leaves a new receipt
-MAX_SKEW = 300   # seconds a person's clock may differ when they sign for a release
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 CONSOLE = Path(__file__).with_name("console.html")
@@ -256,75 +256,8 @@ CREATE TABLE IF NOT EXISTS cosignatures(tree_size BIGINT NOT NULL REFERENCES hea
 """
 
 
-class CentralError(ValueError):
-    pass
-
-
-class AccessDenied(PermissionError):
-    pass
-
-
-def _seal(key: bytes, plaintext: bytes, aad: bytes) -> bytes:
-    nonce = secrets.token_bytes(12)
-    return nonce + AESGCM(key).encrypt(nonce, plaintext, aad)
-
-
-def _open(key: bytes, sealed: bytes, aad: bytes) -> bytes:
-    return AESGCM(key).decrypt(sealed[:12], sealed[12:], aad)
-
-
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-# --- JSON forms of the signed objects -------------------------------------------
-def sth_json(s: SignedTreeHead) -> dict:
-    return {"tree_size": s.tree_size, "root": s.root.hex(), "timestamp": s.timestamp, "alg": s.alg,
-            "key_id": s.key_id.hex(), "signature": s.signature.hex()}
-
-
-def sth_from(d: dict) -> SignedTreeHead:
-    return SignedTreeHead(int(d["tree_size"]), bytes.fromhex(d["root"]), int(d["timestamp"]), str(d["alg"]),
-                          bytes.fromhex(d["key_id"]), bytes.fromhex(d["signature"]))
-
-
-def cosig_json(c: Cosignature) -> dict:
-    return {"alg": c.alg, "key_id": c.key_id.hex(), "signature": c.signature.hex()}
-
-
-def cosig_from(d: dict) -> Cosignature:
-    return Cosignature(str(d["alg"]), bytes.fromhex(d["key_id"]), bytes.fromhex(d["signature"]))
-
-
-_ACK_BYTES = ("key_id", "delivery_key_id", "mark_commitment", "signature")
-
-
-def ack_json(a: Acknowledgement) -> dict:
-    return {"alg": a.alg} | {f: getattr(a, f).hex() for f in _ACK_BYTES}
-
-
-def ack_from(d: dict) -> Acknowledgement:
-    return Acknowledgement(str(d["alg"]), *(bytes.fromhex(d[f]) for f in _ACK_BYTES))
-
-
-def receipt_json(r: Receipt) -> dict:
-    return {"document_id": r.document_id.decode(), "session_id": r.session_id.decode(), "issued_at": r.issued_at,
-            "log_index": r.log_index, "alg": r.alg, "key_id": r.key_id.hex(), "signature": r.signature.hex()} | (
-            {"ack": ack_json(r.ack)} if r.ack else {})
-
-
-def receipt_from(d: dict) -> Receipt:
-    return Receipt(d["document_id"].encode(), d["session_id"].encode(), int(d["issued_at"]), int(d["log_index"]),
-                   d["alg"], bytes.fromhex(d["key_id"]), bytes.fromhex(d["signature"]),
-                   ack_from(d["ack"]) if d.get("ack") else None)
-
-
-ENROL_TAG = b"leaktrace/enrol-keys/v1"
-
-
-def enrol_message(alg: str, public_key: bytes, kem_alg: str, kem_key: bytes) -> bytes:
-    """What a person signs to show the two keys are theirs: the signing key and the delivery key."""
-    return ENROL_TAG + b"".join(len(x).to_bytes(4, "big") + x for x in (alg.encode(), public_key, kem_alg.encode(), kem_key))
 
 
 class DatabaseGone(ConnectionError):

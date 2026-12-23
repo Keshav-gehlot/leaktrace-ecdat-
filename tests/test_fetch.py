@@ -2,6 +2,9 @@
 import base64
 import io
 import json
+import shutil
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -103,6 +106,25 @@ def test_an_answer_that_is_not_what_was_signed_for_opens_nothing(net, change):
         assert fetch.open_document(http, app.keys, "PLAN / 1")[1] == TEXT.encode()
     with pytest.raises(fetch.Refusal):
         fetch.open_document(http, app.keys, "PLAN / 1")
+
+
+def test_the_app_needs_nothing_of_the_server_s_program(net, tmp_path):
+    """The installed app is packed without the server's pages, so loading central.py there would fail."""
+    todo = """
+import sys
+from pathlib import Path
+for name in ("central", "mail", "handin", "webwatch", "keyrequests", "workspaces"):
+    sys.modules["leaktrace." + name] = None          # as if the server's program were not there
+from leaktrace import fetch, personal, sealed        # personal and sealed documents too
+from leaktrace.device import Device
+app = Device(Path(sys.argv[1]))
+print(app.open_document("PLAN / 1")[0])
+to = next(p["address"] for p in app.people() if p["name"] == "Asha")
+print(app.read_mail(app.send_mail([to], "To myself", "sealed words", [], seal=True))["text"])
+"""
+    shutil.copytree(net.app["Asha"].home, tmp_path / "copy")
+    r = subprocess.run([sys.executable, "-c", todo, str(tmp_path / "copy")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "sealed words" in r.stdout, r.stdout + r.stderr
 
 
 def test_a_page_to_look_at_comes_in_the_width_asked_for(net):

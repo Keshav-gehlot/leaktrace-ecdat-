@@ -98,7 +98,7 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/sharing.py` | shares of a document with a role, a group or one person, each with or without an end; tables `shares`, `people_groups`, `group_members` |
 | `leaktrace/keyrequests.py`, `web/keys.js`, `web/keyrequests.js` | key requests: signed in the browser with the person's own ML-DSA-87 key (`web/pq.min.js` = @noble/post-quantum 0.8.1, built by `scripts/bundle_pq.sh`), released by the gate after k witnesses signed; "only way" switch; the page comes from the server, so against a dishonest server it is no evidence |
 | `leaktrace/viewer.py`, `screencode.py` | documents a person may only look at: pages as pictures with their name and a code, no file leaves the server; a photo or typed code leads to the look (a lead; simulated photos only: docs/LOOK_ONLY_CODES.md) |
-| `leaktrace/fetch.py` | opens documents and sealed mail with a person's own keys on their own computer (desktop app, command line); refuses a changed key |
+| `leaktrace/fetch.py`, `wire.py` | opens documents and sealed mail with a person's own keys on their own computer (desktop app, command line); refuses a changed key. `wire.py` = formats shared with the server: nothing the app uses may import `central.py`, because the app is packed without the server's pages |
 | `leaktrace/handin.py`, `web/handin.*` | links for people without an account to hand in a copy; public only on a port of its own (`LEAKTRACE_HAND_IN_URL`) that serves nothing else; never says whether it matched |
 | `leaktrace/reworded.py` | hint (never a finding) at texts that say the same in other words (six languages; Dutch weak) and at translations by names and numbers (most are missed); handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
 | `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
@@ -132,7 +132,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (945 on 23 Dec 2026; 1203 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (946 on 23 Dec 2026; 1204 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

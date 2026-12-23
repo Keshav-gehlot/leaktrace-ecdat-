@@ -31,19 +31,15 @@ import time
 from .gate import GateRefused, KeyReleaseGate, ReleaseRequest
 from .pqcore import KEM, PQError, Recipient, WrappedKey, wrap
 from .receipts import VERIFIERS, _field, key_id
+from .wire import CentralError, _open, _seal, receipt_from
 
 TAG = b"leaktrace/sealed/v1"
 MAX_KEYS = 400                  # message keys in one mail
 MAX_MAIL = 22 * 1024 * 1024     # files are in base64 inside it, and it goes to the server in base64 again
 
 
-def _central():
-    from . import central
-    return central
-
-
 def _wrong(text: str) -> Exception:
-    return _central().CentralError(text)
+    return CentralError(text)
 
 
 def allowed(c) -> bool:
@@ -87,7 +83,7 @@ def seal(doc_id: str, content: bytes, boxes: dict[str, dict], known: dict[str, t
     if not good:
         raise PQError("no witness you trust has sent its delivery key yet; let one run (leaktrace cosign) and try again")
     key, theirs = secrets.token_bytes(32), secrets.token_bytes(32)
-    data = _central()._seal(key, content, TAG + doc_id.encode())
+    data = _seal(key, content, TAG + doc_id.encode())
     where = _half_for(doc_id, hashlib.sha384(data).digest())
     return {"content_b64": base64.b64encode(data).decode(), "half": bytes(a ^ b for a, b in zip(key, theirs)).hex(),
             "halves": {k: wrapped_json(wrap(bytes.fromhex(b["public_key"]), theirs, where, b["alg"])) for k, b in good.items()}}
@@ -99,7 +95,7 @@ def join(doc_id: str, package: bytes, halves: list[dict], box: Recipient, body: 
     for w in halves:
         try:
             theirs = box.unwrap(wrapped_from(w), body)
-            return _central()._open(bytes(a ^ b for a, b in zip(bytes.fromhex(d["half"]), theirs, strict=True)), base64.b64decode(d["content_b64"]), TAG + doc_id.encode())
+            return _open(bytes(a ^ b for a, b in zip(bytes.fromhex(d["half"]), theirs, strict=True)), base64.b64decode(d["content_b64"]), TAG + doc_id.encode())
         except Exception as e:  # noqa: BLE001  (one witness's wrong half must not hide another's right one)
             why = e
     raise PQError("the halves do not open this document") from why
@@ -193,7 +189,7 @@ def witness_turn(signer, box: Recipient, w, state: dict, save, send) -> tuple[in
         return 0, ["the key this server signs receipts with has changed; nothing is given until somebody has looked into it"]
     own, done = w.cosign(w.latest) if work["open"] else None, 0
     for o in work["open"]:
-        r, who = _central().receipt_from(o["receipt"]), o["recipient"]
+        r, who = receipt_from(o["receipt"]), o["recipient"]
         try:
             half = box.unwrap(wrapped_from(o["half"]), _half_for(r.document_id.decode(), bytes.fromhex(o["sha384"])))
             keys = {key_id(who["alg"], bytes.fromhex(who["public_key"])): (who["alg"], bytes.fromhex(who["public_key"]))}
@@ -223,7 +219,7 @@ def _mail_signed(sender: bytes, data: bytes, keys: dict[str, dict]) -> bytes:
 def seal_mail(signer, boxes: list[tuple[str, bytes]], message: dict) -> dict:
     """``boxes``: (alg, key) of everybody who shall read it, the sender included."""
     kid, key = key_id(signer.alg, signer.public_key()), secrets.token_bytes(32)
-    data = _central()._seal(key, json.dumps(message).encode(), _mail_context(kid))
+    data = _seal(key, json.dumps(message).encode(), _mail_context(kid))
     if len(data) > MAX_MAIL:
         raise PQError("too large to seal: a sealed message carries about 16 MB of files")
     where = _mail_context(kid) + hashlib.sha384(data).digest()
@@ -239,7 +235,7 @@ def open_mail(box: Recipient, sent: dict, sender: tuple[str, bytes]) -> dict:
     mine = sent["keys"].get(key_id(box.alg, box.public_key()).hex())
     if not mine:
         raise PQError("this message was not sealed for these keys")
-    return json.loads(_central()._open(box.unwrap(wrapped_from(mine), _mail_context(kid) + hashlib.sha384(data).digest()), data, _mail_context(kid)))
+    return json.loads(_open(box.unwrap(wrapped_from(mine), _mail_context(kid) + hashlib.sha384(data).digest()), data, _mail_context(kid)))
 
 
 def check_mail(c, me: int, ids, b: dict) -> tuple[dict, bytes]:
