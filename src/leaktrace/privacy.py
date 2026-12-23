@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 REGIONS = ("eu", "in")
 _TEXT = {"organisation": "", "contact": "", "officer": "", "authority": "", "recipients": "", "transfers": "",
@@ -23,11 +24,27 @@ _DAYS = {"keep_days": 365, "evidence_days": 1095}
 ANSWERS = ("agreed", "declined", "withdrawn")
 REQUESTS = ("access", "correct", "erase", "object", "complaint")
 REPLY_DAYS = 30
+PARTS = ("mail", "drive")            # what people can connect (connect.py)
+# whole domains that belong to nobody's organisation; one exact address there is allowed, for a test
+PUBLIC_MAIL = frozenset("gmail.com googlemail.com outlook.com hotmail.com live.com msn.com yahoo.com yahoo.co.in yahoo.in ymail.com icloud.com "
+                        "me.com mac.com aol.com proton.me protonmail.com pm.me gmx.com gmx.de gmx.net web.de mail.com rediffmail.com "
+                        "zohomail.com zohomail.in yandex.com yandex.ru mail.ru qq.com 163.com fastmail.com tutanota.com tuta.com".split())
+
+
+def domains(text: str) -> list[str]:
+    """'example.org, asha@gmail.com' as a list; ValueError for what is neither, and for public mail services."""
+    out = [d for d in re.split(r"[\s,;]+", text.lower()) if d]
+    for d in out:
+        host = d.rsplit("@", 1)[-1]
+        if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", host) or d.count("@") > 1 or d.startswith("@"):
+            raise ValueError(f"'{d}' is neither a domain such as example.org nor an address")
+        if d in PUBLIC_MAIL:
+            raise ValueError(f"{d} is for private accounts. Name your organisation's own domain, or single test addresses")
+    return list(dict.fromkeys(out))
 
 
 def policy_from(given: dict) -> dict:
     """The organisation's settings with defaults filled in; ValueError says what is missing or wrong."""
-    from .connect import PARTS, domains
     unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains"}
     if unknown:
         raise ValueError(f"unknown privacy settings: {', '.join(sorted(unknown))}")
@@ -100,6 +117,7 @@ def notice(p: dict) -> dict:
             "On a computer, it checks files in Downloads, Documents, Desktop and cloud folders; on an Android phone, only in "
             "Download and Documents. It does so in the background, also after a restart. The check happens on the device. "
             "Files that do not match stay there and are not reported.",
+            f"The app keeps itself up to date. It gets new versions from {org}'s server and installs only signed ones.",
             "When you open a protected document through LeakTrace, that is recorded.",
             f"It looks for copies on public web pages that {org} chooses. There it never signs in, and it does not read private "
             "accounts, groups or messages.",

@@ -1,4 +1,5 @@
-# Builds the programs people run and checks each one the way a person uses it.
+# Builds the programs people run and checks each one the way a person uses it. After a push to main, when every
+# test here and in ci.yml passed, the version is signed and published, and installed programs update to it.
 name: Build apps
 on:
   push:
@@ -8,6 +9,10 @@ on:
 permissions:
   contents: read
 jobs:
+  tests:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
   desktop:
     strategy:
       fail-fast: false
@@ -17,7 +22,7 @@ jobs:
           - {os: ubuntu-22.04, name: Linux}
           - {os: macos-latest, name: macOS}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,8 +44,8 @@ jobs:
         if: runner.os == 'macOS'
         run: python -m pytest -q
       - run: python scripts/build_installers.py
-      - name: Install LeakTrace, use it, install it again and remove it
-        timeout-minutes: 12
+      - name: Install LeakTrace, use it, install it again, let it update itself and remove it
+        timeout-minutes: 20
         run: python scripts/installer_e2e.py
       - name: The same packages on Fedora
         if: runner.os == 'Linux'
@@ -49,8 +54,9 @@ jobs:
             dnf install -y -q /in/*.rpm
             leaktrace smoke
             test -x /usr/bin/leaktrace-agent && test -f /usr/share/applications/leaktrace-agent.desktop
+            test "$(stat -c %a /var/lib/leaktrace/LeakTrace-Agent)" = 1733 && leaktrace apply-update
             dnf remove -y -q leaktrace-agent leaktrace-server
-            test ! -e /opt/leaktrace/leaktrace && echo "installed, used and removed"'
+            test ! -e /opt/leaktrace/leaktrace && test ! -e /var/lib/leaktrace && echo "installed, used and removed"'
       - name: The Windows installer's log
         if: always() && runner.os == 'Windows'
         run: Get-Content installers/setup.log -Tail 60 -ErrorAction SilentlyContinue; Remove-Item installers/setup.log -ErrorAction SilentlyContinue
@@ -80,6 +86,10 @@ jobs:
       # a second try, because a plugin download that fails once would lose the whole build
       - run: gradle -p android --no-daemon assembleRelease || (sleep 60 && gradle -p android --no-daemon --refresh-dependencies assembleRelease)
       - run: mkdir -p release && cp android/app/build/outputs/apk/release/app-release.apk release/LeakTrace-Agent.apk
+      - name: The next version, for the update test
+        run: |
+          GITHUB_RUN_NUMBER=$((GITHUB_RUN_NUMBER + 1)) gradle -p android --no-daemon assembleRelease
+          cp android/app/build/outputs/apk/release/app-release.apk newer.apk
       - run: pip install -e .
       - name: Let the emulator use hardware acceleration
         run: |
@@ -92,7 +102,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: python scripts/android_e2e.py release/LeakTrace-Agent.apk shots
+          script: python scripts/android_e2e.py release/LeakTrace-Agent.apk shots newer.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: screenshots-Android, path: shots/, if-no-files-found: ignore}
@@ -125,3 +135,43 @@ jobs:
           gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --prerelease --title "LeakTrace test build" --notes ""
           gh release edit test-build --draft --notes-file ../docs/INSTALL.md
           gh release upload test-build --clobber *
+
+  # Only this job sees the secret, only for the main branch, and only after everything above passed. Without the
+  # secret nothing is published, and installed programs stay as they are. How to make it: scripts/update_key.py.
+  publish:
+    needs: [tests, desktop, android]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: release
+    concurrency: {group: publish}
+    permissions:
+      contents: write
+    env:
+      LEAKTRACE_UPDATE_KEY: ${{ secrets.LEAKTRACE_UPDATE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: build-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with: {path: got}
+      - name: Sign and publish
+        run: |
+          [ -n "$LEAKTRACE_UPDATE_KEY" ] || { echo "::notice::There is no update key yet, so nothing is published."; exit 0; }
+          [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA" ] || { echo "a newer commit exists: its version will be published"; exit 0; }
+          mkdir out && cp got/installers-*/* out/
+          python scripts/update_key.py android "$RUNNER_TEMP/android.p12"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks "$RUNNER_TEMP/android.p12" --ks-type PKCS12 \
+            --ks-pass pass:leaktrace --out out/LeakTrace-Agent.apk got/LeakTrace-Android/LeakTrace-Agent.apk
+          rm -f "$RUNNER_TEMP/android.p12" out/*.idsig
+          version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])').$GITHUB_RUN_NUMBER"
+          python scripts/update_key.py sign out "$version" "$GITHUB_SHA"
+          # a draft until every file is there: nobody sees half a version
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "LeakTrace $version" --notes-file docs/INSTALL.md
+          gh release upload "$TAG" out/*
+          gh release edit "$TAG" --draft=false --latest

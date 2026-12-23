@@ -16,6 +16,7 @@ import subprocess
 import sys
 import sysconfig
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,10 +24,11 @@ SRC = ROOT / "src" / "leaktrace"
 
 
 def build(name: str, entry: Path, *options: str) -> None:
+    work = ROOT / "build" / name          # one folder each, so that they can be built at the same time
     icon = ROOT / "scripts" / ("icon.icns" if sys.platform == "darwin" else "icon.ico")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name, "--distpath", str(ROOT / "release"),
-                    "--workpath", str(ROOT / "build" / "pyinstaller"), "--specpath", str(ROOT / "build" / "pyinstaller"),
-                    "--paths", str(ROOT / "src"), "--icon", str(icon), *options, str(entry)], check=True)
+                    "--workpath", str(work), "--specpath", str(work),
+                    "--paths", str(ROOT / "src"), "--icon", str(icon), *options, str(entry)], check=True, env=os.environ | {"PYINSTALLER_CONFIG_DIR": str(work / "cache")})
 
 
 def licences() -> str:
@@ -69,9 +71,13 @@ def main() -> None:
     data += [x for d in ("three", "web") for x in ("--add-data", f"{SRC / d}{os.pathsep}leaktrace/{d}")]
     # PostgreSQL (Neon) and MongoDB are optional for people who run the source; the built server has both
     stores = ["--collect-all", "psycopg", "--collect-all", "psycopg_binary", "--collect-submodules", "pymongo", "--collect-submodules", "dns"]
-    build("leaktrace", SRC / "__main__.py", "--onefile", "--console", *hidden, *mypyc, *data, *stores)
-    # a macOS app is a folder (LeakTrace-Agent.app); elsewhere it is one file
-    build("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile")
+    todo = [("leaktrace", SRC / "__main__.py", "--onefile", "--console", *hidden, *mypyc, *data, *stores),
+            # a macOS app is a folder (LeakTrace-Agent.app); elsewhere it is one file
+            ("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile", *mypyc)]
+    if sys.platform == "darwin":        # the part that installs updates as root lies outside both apps, where only root can change it
+        todo.append(("leaktrace-update", SRC / "update.py", "--onefile", "--console", *mypyc))
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(lambda one: build(*one), todo))
     (ROOT / "release" / "LICENSES.txt").write_text(licences(), encoding="utf-8")
     for f in sorted((ROOT / "release").iterdir()):
         print("built", f)

@@ -294,7 +294,7 @@ def _built(desk, monkeypatch, tmp_path, app, down):
     monkeypatch.setattr(desk.sys, "frozen", True, raising=False)
     monkeypatch.setattr(desk.sys, "executable", str(exe))
     monkeypatch.setattr(desk, "TICK", 0.01)
-    monkeypatch.setattr(desk, "GONE", 0.2)
+    monkeypatch.setattr(desk.update, "GONE", 0.2)
     monkeypatch.setattr(desk, "lowest_priority", lambda: None)
     monkeypatch.setattr(desk, "default_roots", lambda: [down])
     monkeypatch.setattr(desk, "autostart", lambda on, cmd: entries.append(on))

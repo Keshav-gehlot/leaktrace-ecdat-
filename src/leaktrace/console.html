@@ -144,6 +144,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <div class="row full"><button>Save notice</button><button type="button" class="quiet" id="preview">Read it</button></div></form>
     <div id="warnings"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="accounts"><h2>Connected accounts</h2><p class="soft">Each person decides for themself whether to connect their own work account. You see that it is connected and how often a copy was found, never what is in it.</p><div id="accountdesk" class="stacked"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="updates"><h2>Updates</h2><p class="soft">A new version is built and tested on GitHub after each change to the main branch, and signed only if every test passed. The server looks for one every ten minutes. People's devices get it from this server.</p><dl id="updates"></dl></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="privacy"><h2>Privacy requests</h2><div id="requests" class="scroll stack"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="addresses"><h2>Addresses</h2>
     <form id="domain"><label>Addresses end in @<input name="domain" required spellcheck="false"></label><button class="quiet">Save ending</button></form>
@@ -218,7 +219,7 @@ const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what ha
   ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
 const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
   crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
-  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["addresses", "Addresses"]]};
+  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["updates", "Updates"], ["addresses", "Addresses"]]};
 const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests, me: openAccounts};
 
 // ---- messages and questions ----
@@ -314,13 +315,22 @@ function go(v, id = "", q = {}, still_here) {
   } else document.title = "LeakTrace console";
   $("tabs").hidden = !tabs.length || !kind; $("tabs").replaceChildren(...tabs.map(([t, text]) => { const a = to(link(v, "", {tab: t}), text); if (t === tab) a.setAttribute("aria-current", "page"); return a; })); { const a = $("tabs").querySelector("[aria-current]"); if (a) $("tabs").scrollLeft = a.offsetLeft - $("tabs").offsetLeft - 40; }
   if (id && OPEN[v]) details(id, !still_here); else shut(true);
-  OPEN[v]?.(); if (tab === "accounts") run(openAccountDesk); if (!changed_) return;
+  OPEN[v]?.(); if (tab === "accounts") run(openAccountDesk); if (tab === "updates") run(openUpdates); if (!changed_) return;
   enter([...all("main>section:not([hidden])")], 6, 30); enter([...all("main>section:not([hidden]) :is(tbody tr,.tile,.steps li,.letters li)")].slice(0, 24), 5, 14);
   if (kind && !still_here && !id && v !== was.view) { scrollTo(0, 0); $("title").focus({preventScroll: true}); }
 }
 function mark() { const a = $("nav").querySelector("[aria-current]"), m = $("here"); if (!a || !m) return; const small = innerWidth <= 900; m.style.height = small ? "" : a.offsetHeight + "px"; m.style.setProperty("--w", a.offsetWidth + "px"); m.style.transform = small ? `translateX(${a.offsetLeft}px)` : `translateY(${a.offsetTop}px)`; if (small) a.scrollIntoView({block: "nearest", inline: "center"}); }
 addEventListener("resize", mark); addEventListener("popstate", () => { if (kind) { const r = read(); go(r.view, r.id, r.q, true); } });
 function badge(id, n, bad) { const a = $("nav").querySelector(`[href="#${id}"]`); if (!a) return; const b = a.querySelector(".badge"); if (!n) { b?.remove(); return; } if (b) { b.textContent = n; return; } const x = el("span", n, "badge" + (bad ? " bad" : "")); a.append(x); pop(x); }
+
+async function openUpdates() {
+  const r = await api("/updates"), dl = $("updates");
+  if (!r.on) return list(dl, [["State", pill("Switched off in services.txt", "none")]]);
+  const news = r.newest && r.newest !== r.installed, state = !r.able ? pill("This server does not update itself: no installer with updates put it here", "none")
+    : r.why && !r.newest ? pill("No version could be fetched: " + r.why, "wait") : news ? pill("A newer version is being installed", "wait") : pill("Up to date", "good");
+  list(dl, [["State", state], ["This server", r.installed ? r.installed + " (commit " + r.commit.slice(0, 10) + ")" : "run without an installer"],
+    ["Newest version", r.newest ? r.newest + (r.made ? ", made " + new Date(r.made).toLocaleString() : "") : "none seen yet"], ["Last look", r.looked_at ? when(r.looked_at) : "not yet"]]);
+}
 
 // ---- the log ----
 /* the line at the top: how much of the log was checked, and with what result */

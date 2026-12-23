@@ -20,6 +20,7 @@ WizardStyle=modern
 ; the background check has no window to close it with; an update closes it and starts the new one
 CloseApplications=force
 RestartApplications=no
+SetupMutex=LeakTraceSetup
 
 [Types]
 Name: "both"; Description: "Both, to try LeakTrace on one computer"
@@ -37,6 +38,8 @@ Name: "desktop"; Description: "Icons on the desktop"; Flags: unchecked
 [Files]
 Source: "{#Root}\release\LeakTrace-Agent.exe"; DestDir: "{app}"; Components: agent; Flags: ignoreversion
 Source: "{#Root}\release\leaktrace.exe"; DestDir: "{app}"; Components: server; Flags: ignoreversion
+Source: "{#Facts}\LeakTrace-Agent.json"; DestDir: "{app}"; Components: agent; Flags: ignoreversion
+Source: "{#Facts}\leaktrace.json"; DestDir: "{app}"; Components: server; Flags: ignoreversion
 Source: "{#Root}\scripts\icon.ico"; DestDir: "{app}"; DestName: "leaktrace.ico"; Flags: ignoreversion
 Source: "{#Root}\release\LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 

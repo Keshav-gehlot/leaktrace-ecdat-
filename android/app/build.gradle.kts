@@ -3,11 +3,15 @@ plugins {
     id("com.chaquo.python")
 }
 
+// Every build gets a higher number, as the other installers do (scripts/build_installers.py).
+val run = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
+val base = Regex("^version = \"([\\d.]+)\"", RegexOption.MULTILINE).find(file("../../pyproject.toml").readText())!!.groupValues[1]
+
 // The app runs the same Python files as the desktop agent; only these are packed.
 val shared = layout.buildDirectory.dir("shared").get().asFile
 copy {
     from("../../src/leaktrace") {
-        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py",
+        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py", "update.py",
                 "web/LICENSES.txt")          // of the fonts and icons in res/
     }
     into(File(shared, "leaktrace"))
@@ -20,12 +24,13 @@ android {
         applicationId = "org.leaktrace.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = run
+        versionName = "$base.$run"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes {
-        // Signed with the build machine's debug key: good for installing by hand, not for a store.
+        // Signed with the build machine's debug key, which is another one on every machine: good for trying it by hand.
+        // Published versions are signed again with the project's own key (.github/workflows/build.yml).
         release { signingConfig = signingConfigs.getByName("debug") }
     }
     compileOptions {

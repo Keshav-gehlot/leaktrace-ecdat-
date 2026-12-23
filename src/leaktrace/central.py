@@ -106,6 +106,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     GET  /devices               devices with their notice answer and last contact
   admin token, evidence renewal (evidence.py) and pins outside the server (pins.py):
     GET  /evidence              ECDAT's inventory, the date of each algorithm, until when the receipts hold, outside pins
+    GET  /update, /update/<file> newest signed version of the programs, for devices (update.py); GET /updates its state, for the admin
     GET  /chain?last=N          kinds of the newest entries, signed heads, who holds them: data of the 3D view at /3d
     POST /evidence/policy       {"dates": {"ML-DSA-87": "YYYY-MM-DD", ...}, "cbom"?, "nist"?: true, "otherwise"?: "YYYY-MM-DD"}
                                 the administrator's dates; the last two fill in what "dates" leaves out
@@ -130,8 +131,10 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
+import shutil
 import sqlite3
 import sys
 import threading
@@ -144,7 +147,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, sharing, testmark, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, sharing, testmark, update, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -409,6 +412,7 @@ class Central:
         self.pins: dict[str, list] = {}         # store: the pins it held when last asked
         self.pin_trouble: dict[str, str] = {}
         self.services: list[str] = []  # other companies this server gives personal data or document IDs to
+        self.updates = None                 # update.Relay: newest version of the programs, or None when switched off
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
         self.tries: dict[str, tuple[int, float]] = {}   # address: wrong passwords so far, and when the next try may be (mail.py)
@@ -1257,6 +1261,14 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self.end_headers()
             self.wfile.write(data)
 
+        def _file(self, file: Path) -> None:
+            with file.open("rb") as f:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+                self.end_headers()
+                shutil.copyfileobj(f, self.wfile)
+
         def _page(self, file: Path) -> None:
             data = file.read_bytes()
             self.send_response(200)
@@ -1347,6 +1359,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if method == "POST" and parts == ["me", "requests"]:
                     b = self._body()
                     return {"log_index": central.privacy_request(me[0], str(b.get("kind", "")), str(b.get("text", "")))}
+                if dev and method == "GET" and parts[:1] == ["update"] and len(parts) < 3:      # says nothing about a person
+                    newest = central.updates
+                    if len(parts) == 1:
+                        return {"update": newest.look() if newest else None}
+                    return (newest.file(parts[1]) if newest else None) or (404, {"error": "no such update"})
                 if not central.notice_ok(*me):
                     self._body(MAX_UPLOAD)   # read what was sent, so the client gets this answer and not a reset
                     return 403, {"error": "read and answer the privacy notice first", "needs_notice": True}
@@ -1435,6 +1452,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return {"policy": p, "warnings": central.warnings(p) if p else [], "notice": privacy.notice(p) if p else None}
             if method == "GET" and parts == ["evidence"]:
                 return evidence.status(central) | {"outside": pins.report(central)}
+            if method == "GET" and parts == ["updates"]:
+                return central.updates.state() if central.updates else {"on": False}
             if method == "GET" and parts == ["chain"]:
                 return central.chain(k, int(qs.get("last", ["400"])[0]))
             if method == "GET" and parts == ["privacy", "requests"]:
@@ -1521,6 +1540,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             except Exception:       # a fault of the server: say so, and leave the details in its own window
                 traceback.print_exc()
                 return self._send(500, {"error": "the server had a fault; its window says more"})
+            if isinstance(out, Path):
+                return self._file(out)
             if isinstance(out, tuple):
                 return self._send(*out)
             self._send(200, out)
@@ -1552,8 +1573,6 @@ def cosign_remote(server: str, witness, http) -> dict:
 
 def central_from_folder(db: str, keys: Path) -> Central:
     """The server object with its signing and master keys from a key folder."""
-    import os
-
     from .pqcore import MLDSASigner, SLHDSASigner
     central = Central(db, distributor=MLDSASigner(seed=_seed(keys, "distributor")),
                       log_signer=MLDSASigner(seed=_seed(keys, "log")),
@@ -1564,6 +1583,8 @@ def central_from_folder(db: str, keys: Path) -> Central:
     central.stores = pins.from_env(os.environ)
     central.web_key = os.environ.get("LEAKTRACE_FIRECRAWL_KEY", "").strip()
     connect.from_env(central, os.environ)
+    if os.environ.get("LEAKTRACE_UPDATES", "").strip().lower() not in ("off", "no", "0"):
+        central.updates = update.Relay(keys.absolute().parent / "leaktrace-updates")
     host = urlsplit(db).hostname if central.db.pg else None
     if host and host not in ("localhost", "127.0.0.1", "::1"):
         central.services.append(("Neon" if host.endswith(".neon.tech") else host) + " (stores the whole database)")
@@ -1592,7 +1613,6 @@ def keep_to_times(central: Central, every: float = 86400) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     import argparse
-    import os
 
     ap = argparse.ArgumentParser(description="LeakTrace central server")
     ap.add_argument("--db", default=os.environ.get("LEAKTRACE_DB") or "leaktrace.db",

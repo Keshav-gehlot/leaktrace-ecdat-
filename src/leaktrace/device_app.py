@@ -13,6 +13,8 @@ and checks nothing until the new notice is agreed to.
 
 Removing the program is a withdrawal too: a background process whose program file is gone for a
 minute does the same as --leave. When an update replaced the file, it starts the new one.
+The background process also asks the person's server for updates (update.py) and installs them
+while the window is closed.
 """
 
 from __future__ import annotations
@@ -29,13 +31,13 @@ import threading
 import time
 from pathlib import Path
 
+from leaktrace import update
 from leaktrace.agent import lowest_priority, on_battery
 from leaktrace.device import Device, Refused, default_roots, save_from_mail
 from leaktrace.privacy import as_text
 
 EVERY = 30 * 60      # seconds between background checks
 TICK = 2.0           # how soon the background process notices "Check now" or a withdrawal
-GONE = 60            # seconds without its program file until the background process takes it as removed
 
 
 def home_dir() -> Path:
@@ -84,10 +86,10 @@ def launch(*args: str) -> None:
                      close_fds=True, env=env, **how)
 
 
-def only_one(home: Path):
-    """An open, locked file while this is the only background process; None when another one runs.
+def only_one(home: Path, name: str = "background.lock"):
+    """An open, locked file while this is the only background process (or window); None when another one runs.
     The system drops the lock when the process ends, however it ends."""
-    f = open(home / "background.lock", "a+b")
+    f = open(home / name, "a+b")
     try:
         if os.name == "nt":
             import msvcrt
@@ -100,32 +102,6 @@ def only_one(home: Path):
         f.close()
         return None
     return f
-
-
-class Program:
-    """The file this process came from: is it still the same, was it updated, or was the program removed?"""
-
-    def __init__(self) -> None:
-        self.missing = 0.0
-        self.mine = self.now()
-
-    @staticmethod
-    def now() -> tuple | None:
-        if not getattr(sys, "frozen", False):
-            return ()
-        try:
-            s = os.stat(sys.executable)
-        except FileNotFoundError:
-            return None
-        return s.st_ino, s.st_mtime_ns, s.st_size
-
-    def state(self) -> str:
-        now = self.now()
-        if now is None:         # an update can take the file away for a moment
-            self.missing = self.missing or time.monotonic()
-            return "removed" if time.monotonic() - self.missing >= GONE else "same"
-        self.missing = 0.0
-        return "same" if now == self.mine else "updated"
 
 
 def leave(home: Path, wait: float = 60) -> int:
@@ -145,12 +121,44 @@ def leave(home: Path, wait: float = 60) -> int:
     return 0
 
 
+def take_update(dev: Device, me: dict) -> bool:
+    """Install a newer version if the server has one. True: this process must end now and is started again."""
+    folder = dev.home / "update"
+    got = update.from_server(dev, me, folder)
+    if got is None:
+        return False
+    package, signed, version = got
+    server = Path(sys.executable).with_name("leaktrace.exe")
+    if os.name == "nt" and update.in_use(server):       # one installer brings both, and the server starts it when it is ready
+        return False
+    window = only_one(dev.home, "window.lock")
+    if window is None:                                  # the person may be writing a message: wait until it is closed
+        dev.note(update=version)
+        return False
+    window.close()
+    tries = update.Tries(folder)
+    if not tries.may(version):
+        return False
+    tries.count(version)
+    if os.name == "nt":
+        update.setup_windows(package, "--background", dict(os.environ))
+        return True
+    update.hand_over(package, signed)
+    return False
+
+
 def background(home: Path, every: float = EVERY) -> int:
     dev = Device(home)                  # makes the folder
     lock = only_one(home)
     if lock is None:
         return 0
-    own, file = Program(), "same"
+    own, file, me, ask = update.Program(), "same", update.installed(), 0.0
+    if me:
+        dev.note(version=me["version"], update="")
+        try:                            # the installer of this version has done its work
+            (home / "update" / me["package"]).unlink(missing_ok=True)
+        except OSError:                 # Windows, while it is still ending: next time
+            pass
     with lock:
         lowest_priority()
         now = home / "check-now"
@@ -167,12 +175,19 @@ def background(home: Path, every: float = EVERY) -> int:
                 launch()
             end = time.monotonic() + every
             while time.monotonic() < end and dev.agreed and not now.exists() and (file := own.state()) == "same":
+                if update.able(me) and time.monotonic() >= ask:
+                    ask = time.monotonic() + update.EVERY
+                    try:
+                        if take_update(dev, me):
+                            return 0
+                    except (OSError, ValueError, Refused) as e:     # no server or a damaged file: ask again later
+                        dev.note(no_update=str(e))
                 time.sleep(TICK)
         if file == "same":
             dev.check([])               # tells the server about a withdrawal it has not heard of yet
     if file == "updated":
         time.sleep(5 * TICK)            # until the new file is written to its end
-        own = Program()
+        own = update.Program()
         while own.now() is None and own.state() != "removed":       # removed right after the update
             time.sleep(TICK)
         if own.now() is not None:
@@ -197,6 +212,7 @@ class Window:
                 pass
         self.tk, self.ttk, self.kit = tk, ttk, look
         self.dev = Device(home)
+        self.open = only_one(home, "window.lock")       # no update while the window is open
         self.root = tk.Tk()
         self.root.title("LeakTrace Agent")
         self.look = look.Look(self.root, light=(home / "light").exists())
@@ -410,7 +426,7 @@ class Window:
         grid = card.put(self.tk.Frame(card, bg=self.c["card"]), grow=True)
         grid.columnconfigure(1, weight=1)
         facts = {}
-        for i, name in enumerate(("For", "Folders", "State", "Last contact or check", "Files read last time", "Matching files reported")):
+        for i, name in enumerate(("For", "Folders", "State", "Last contact or check", "Files read last time", "Matching files reported", "Version")):
             self.tk.Label(grid, text=name, font=self.look.text, bg=self.c["card"], fg=self.c["soft"], anchor="w").grid(row=i, column=0, sticky="nw", padx=(0, self.look.px(24)), pady=self.look.px(4))
             facts[name] = self.tk.Label(grid, font=self.look.data if i > 2 else self.look.text, bg=self.c["card"], fg=self.c["ink"], anchor="w", justify="left", wraplength=self.look.px(430))
             facts[name].grid(row=i, column=1, sticky="nw", pady=self.look.px(4))
@@ -450,6 +466,8 @@ class Window:
             show("Last contact or check", time.strftime("%d %b %Y, %H:%M", time.localtime(s["at"])) if s.get("at") else "not yet")
             show("Files read last time", last.get("read", 0))
             show("Matching files reported", s.get("found", 0))
+            show("Version", (s.get("version") or "not installed by an installer, so it does not update itself")
+                 + (f". Version {s['update']} is ready: it is installed when you close this window" if s.get("update") else ""))
             self.root.after(1500, tick)
         tick()
 
@@ -654,7 +672,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="LeakTrace-Agent", description="LeakTrace device app")
     ap.add_argument("--background", action="store_true", help="check in the background (started by the window)")
     ap.add_argument("--leave", action="store_true", help="stop, withdraw and forget this device")
+    ap.add_argument("--apply-update", action="store_true", help=argparse.SUPPRESS)      # run by the system's service, as root
     a = ap.parse_args(argv)
+    if a.apply_update:
+        return update.main()
     if a.leave:
         return leave(home_dir())
     if a.background:

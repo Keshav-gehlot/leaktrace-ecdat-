@@ -103,24 +103,31 @@ SERVICES = """# Optional services for this LeakTrace server. Take the # away fro
 #LEAKTRACE_IMAP_HOST=
 # The console's address, if people open it at another one than http://127.0.0.1:8750:
 #LEAKTRACE_CONSOLE_URL=
+
+# Installed programs, here and on everybody's devices, fetch new versions by themselves. To switch that off:
+#LEAKTRACE_UPDATES=off
 """
 
 
-def services(file: Path) -> None:
-    """Read NAME=VALUE lines into the environment; what is set there already wins. Makes the file if it is missing."""
+def services(file: Path) -> list[str]:
+    """Read NAME=VALUE lines into the environment; what is set there already wins. Makes the file if it is missing.
+    Returns the names it set."""
     if not file.exists():
         fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(SERVICES)
-        return
+        return []
+    new = []
     known = {line[1:].split("=")[0] for line in SERVICES.splitlines() if line.startswith("#LEAKTRACE_")}
     for n, line in enumerate(file.read_text(encoding="utf-8-sig").splitlines(), 1):
         name, eq, value = line.partition("=")
         if line.strip() and not line.lstrip().startswith("#"):
             if not eq or name.strip() not in known:
                 raise ValueError(f"line {n} is not one of the settings in this file")     # never the line itself: it may hold a password
-            if value.strip():
-                os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+            if value.strip() and name.strip() not in os.environ:
+                os.environ[name.strip()] = value.strip().strip("\"'")
+                new.append(name.strip())
+    return new
 
 
 def start(argv: list[str]) -> int:
@@ -129,7 +136,7 @@ def start(argv: list[str]) -> int:
     import threading
     import webbrowser
 
-    from . import network
+    from . import network, update
     from .central import CentralError, DatabaseGone, central_from_folder, db_name, keep_to_times, make_server
     default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "LeakTrace"
     ap = argparse.ArgumentParser(prog="leaktrace start", description=start.__doc__)
@@ -140,10 +147,15 @@ def start(argv: list[str]) -> int:
     ap.add_argument("--device-port", type=int, default=8751, help="port for enrolled devices")
     ap.add_argument("--no-devices", action="store_true", help="do not listen on the network")
     ap.add_argument("--address", action="append", default=[], help="another address devices can use for this computer")
+    again = os.environ.pop("LEAKTRACE_RESUME", "")      # set by update.serve: the options of the version before
+    if again:
+        was = json.loads(again)
+        os.chdir(was["folder"])
+        argv = was["options"] + ["--no-browser"] * ("--no-browser" not in was["options"])
     a = ap.parse_args(argv)
     a.home.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        services(a.home / "services.txt")
+        from_file = services(a.home / "services.txt")
     except ValueError as e:
         print(f"{a.home / 'services.txt'}: {e}", file=sys.stderr)
         return 1
@@ -158,7 +170,9 @@ def start(argv: list[str]) -> int:
     except (DatabaseGone, ValueError) as e:
         print(f"Cannot start: {e}. Check {a.home / 'services.txt'}.", file=sys.stderr)
         return 1
+    update.record(central, update.installed())
     srv = make_server(central, token, "127.0.0.1", a.port, a.k)
+    listeners = [srv]
     where = "off (--no-devices)" if a.no_devices else "off: this Python is older than 3.13; use the built program"
     if not a.no_devices and network.supported():
         central.link_secret = _seed(keys, "devices")
@@ -167,6 +181,7 @@ def start(argv: list[str]) -> int:
         port = devices.server_address[1]
         central.device_urls = [f"https://{x}:{port}" for x in [*a.address, *network.addresses()]]
         threading.Thread(target=devices.serve_forever, daemon=True).start()
+        listeners.append(devices)
         where = ", ".join(central.device_urls)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     central.console_url = central.console_url or url.rstrip("/")
@@ -176,14 +191,12 @@ def start(argv: list[str]) -> int:
           f"Database: {db_name(db)}\nKeys and settings: {a.home}\nPress Ctrl+C to stop.", flush=True)
     if not a.no_browser:
         webbrowser.open(url)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    update.serve(listeners, central.updates, argv, from_file)
     return 0
 
 
-OTHERS = {"read": "leaktrace.extract", "demo": "leaktrace.demo", "smoke": "leaktrace.smoke", "agent": "leaktrace.agent", "ecdat": "ecdat.__main__"}
+OTHERS = {"read": "leaktrace.extract", "demo": "leaktrace.demo", "smoke": "leaktrace.smoke", "agent": "leaktrace.agent", "ecdat": "ecdat.__main__",
+          "apply-update": "leaktrace.update"}      # the last one is run by the system's service, as root
 
 
 def main(argv: list[str] | None = None) -> int:

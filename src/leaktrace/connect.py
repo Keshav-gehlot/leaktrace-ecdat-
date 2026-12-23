@@ -51,8 +51,8 @@ from urllib.parse import quote, urlencode, urlsplit
 from . import webwatch
 from .extract import Unreadable
 from .leakwatch import Index
+from .privacy import PARTS, PUBLIC_MAIL, domains
 
-PARTS = ("mail", "drive")
 SCOPES = {"mail": "https://www.googleapis.com/auth/gmail.readonly", "drive": "https://www.googleapis.com/auth/drive.readonly"}
 SIGN_IN, TOKEN, REVOKE = "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke"
 GMAIL, DRIVE = "https://gmail.googleapis.com/gmail/v1/users/me", "https://www.googleapis.com/drive/v3"
@@ -66,10 +66,6 @@ OFFICE = "application/vnd.openxmlformats-officedocument."
 EXPORT = {"application/vnd.google-apps.document": OFFICE + "wordprocessingml.document",
           "application/vnd.google-apps.spreadsheet": OFFICE + "spreadsheetml.sheet",
           "application/vnd.google-apps.presentation": OFFICE + "presentationml.presentation"}
-# whole domains that belong to nobody's organisation; one exact address there is allowed, for a test
-PUBLIC_MAIL = frozenset("gmail.com googlemail.com outlook.com hotmail.com live.com msn.com yahoo.com yahoo.co.in yahoo.in ymail.com icloud.com "
-                        "me.com mac.com aol.com proton.me protonmail.com pm.me gmx.com gmx.de gmx.net web.de mail.com rediffmail.com "
-                        "zohomail.com zohomail.in yandex.com yandex.ru mail.ru qq.com 163.com fastmail.com tutanota.com tuta.com".split())
 Web = Callable[[str, str, Mapping[str, str], "bytes | None", int], "tuple[int, bytes]"]
 
 
@@ -86,18 +82,6 @@ class Ended(Exception):
 
 
 # --- whose accounts ---------------------------------------------------------------------
-def domains(text: str) -> list[str]:
-    """'example.org, asha@gmail.com' as a list; ValueError for what is neither, and for public mail services."""
-    out = [d for d in re.split(r"[\s,;]+", text.lower()) if d]
-    for d in out:
-        host = d.rsplit("@", 1)[-1]
-        if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", host) or d.count("@") > 1 or d.startswith("@"):
-            raise ValueError(f"'{d}' is neither a domain such as example.org nor an address")
-        if d in PUBLIC_MAIL:
-            raise ValueError(f"{d} is for private accounts. Name your organisation's own domain, or single test addresses")
-    return list(dict.fromkeys(out))
-
-
 def ours(address: str, work: Sequence[str]) -> bool:
     address = address.strip().lower()
     return address in work or address.rsplit("@", 1)[-1] in [d for d in work if "@" not in d]

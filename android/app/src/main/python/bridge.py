@@ -3,6 +3,7 @@ import json
 import time
 from pathlib import Path
 
+from leaktrace import update
 from leaktrace.device import Device, Refused
 from leaktrace.privacy import as_text
 
@@ -35,6 +36,15 @@ def _do(dev: Device, what: str, arg: str):
         # when the person pressed "Check now" the pauses that spare the battery are left out
         a = json.loads(arg)
         return dev.check(a["roots"], power=lambda: False, sleep=(lambda s: None) if a["now"] else time.sleep, limit=420)
+    if what == "update":            # the file of a newer version, if the server has one; Android checks who signed it
+        folder = dev.home / "update"
+        got, tries = update.from_server(dev, {"version": arg, "package": update.APK}, folder), update.Tries(folder)
+        if got is None:
+            (folder / update.APK).unlink(missing_ok=True)       # installed by now
+        elif tries.may(got[2]):
+            tries.count(got[2])
+            return str(got[0])
+        return None
     # LeakTrace's own mail
     if what == "mail":
         box, _, before = arg.partition("&before=")

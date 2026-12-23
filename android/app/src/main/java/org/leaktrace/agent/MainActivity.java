@@ -52,6 +52,8 @@ import org.json.JSONObject;
 
 /** Enrolment, the notice, what the app does and has recorded, LeakTrace's own mail, and the way out. */
 public class MainActivity extends Activity {
+    static volatile boolean open;       // on the screen now: no update meanwhile
+
     private interface Then { void run(Object value) throws JSONException; }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -128,12 +130,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        open = true;
         refresh();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        open = false;
         main.removeCallbacks(tick);
     }
 
@@ -350,8 +354,8 @@ public class MainActivity extends Activity {
             seal(true);
             LinearLayout card = ui.card();
             facts.clear();
-            for (String f : new String[] {"For", "Folders", "State", "Last check", "Files read last time", "Matching files reported"}) facts.put(f, ui.fact(card, f));
-            for (String f : new String[] {"Last check", "Files read last time", "Matching files reported"}) ui.data(facts.get(f));
+            for (String f : new String[] {"For", "Folders", "State", "Last check", "Files read last time", "Matching files reported", "Version"}) facts.put(f, ui.fact(card, f));
+            for (String f : new String[] {"Last check", "Files read last time", "Matching files reported", "Version"}) ui.data(facts.get(f));
             facts.get("For").setText(s.optString("for"));
             facts.get("Folders").setText("Download, Documents");
             add(card, 16);
@@ -370,6 +374,7 @@ public class MainActivity extends Activity {
         ui.change(facts.get("State"), (state.isEmpty() ? "" : Character.toUpperCase(state.charAt(0)) + state.substring(1)) + (why.isEmpty() ? "" : ". " + why));
         ui.change(facts.get("Last check"), at == 0 ? "not yet" : DateUtils.formatDateTime(this, at * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
         ui.change(facts.get("Files read last time"), String.valueOf(last == null ? 0 : last.optInt("read")));
+        ui.change(facts.get("Version"), Update.version(this));
         ui.change(facts.get("Matching files reported"), String.valueOf(now == null ? 0 : now.optInt("found")));
         int unread = now == null ? 0 : now.optInt("unread");
         String label = unread == 0 ? "Mail" : "Mail (" + unread + " new)";

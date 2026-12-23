@@ -1,22 +1,30 @@
 """Drive the Android app on an emulator or phone the way a person does, against a real `leaktrace start`.
 
-    python scripts/android_e2e.py APP.apk OUT
+    python scripts/android_e2e.py APP.apk OUT [NEWER.apk]
 
 Needs adb with one connected emulator (10.0.2.2 is this computer as the emulator sees it) and
 Python 3.13. Types the code, answers the notice, gives the file permission in the system's own
-settings, checks what the server received, restarts the device, and withdraws. Screenshots go to OUT.
+settings, checks what the server received, restarts the device, lets the app update itself to NEWER.apk (same signer, higher
+number), and withdraws. Screenshots go to OUT.
 """
+import http.server
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from desktop_e2e import FIGURES, TEXT, mail_from_bob, wait
+from installer_e2e import free_port
+from update_key import NAME, new
+from update_key import main as update_key
 
 APP = "org.leaktrace.agent"
 
@@ -97,10 +105,27 @@ def booted() -> bool:
     return adb("shell", "getprop", "sys.boot_completed", check=False).strip() == "1"
 
 
-def main(apk: str, out: Path) -> None:
+def version() -> str:
+    return re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", APP))[1]
+
+
+def offer(apk: str) -> str:
+    """Publish a version on this computer, as the build does on GitHub; the address for the server."""
+    folder = tempfile.mkdtemp()
+    shutil.copy(apk, Path(folder) / "LeakTrace-Agent.apk")
+    os.environ[NAME] = new()
+    number = ".".join([*version().split(".")[:-1], str(int(version().split(".")[-1]) + 1)])
+    update_key(["sign", folder, number, "0" * 40], beside=Path(folder) / "none")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), lambda *a: http.server.SimpleHTTPRequestHandler(*a, directory=folder))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}/"
+
+
+def main(apk: str, out: Path, newer: str = "") -> None:
     out.mkdir(parents=True, exist_ok=True)
-    srv = subprocess.Popen([sys.executable, "-u", "-m", "leaktrace", "start", "--no-browser", "--home", tempfile.mkdtemp(), "--port", "0",
-                            "--device-port", "0", "--address", "10.0.2.2"], stdout=subprocess.PIPE, text=True)
+    start = [sys.executable, "-u", "-m", "leaktrace", "start", "--no-browser", "--home", tempfile.mkdtemp(), "--port", str(free_port()),
+             "--device-port", str(free_port()), "--address", "10.0.2.2"]
+    srv = subprocess.Popen(start, stdout=subprocess.PIPE, text=True, env=os.environ | {"LEAKTRACE_UPDATES": "off"})
     try:
         url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
         admin = srv.stdout.readline().split(": ", 1)[1].strip()
@@ -223,6 +248,22 @@ def main(apk: str, out: Path) -> None:
         print("file access after the restart:", access(), flush=True)
         push("third.txt", TEXT + " third")
         background("the background job is still there after a restart, without opening the app", 3)
+        count = 3
+        if newer:
+            before = version()
+            srv.terminate()
+            srv.wait(20)
+            srv = subprocess.Popen(start, stdout=subprocess.PIPE, text=True, env=os.environ | {"LEAKTRACE_UPDATE_SOURCE": offer(newer)})
+            srv.stdout.readline()
+            def updated() -> bool:
+                adb("shell", "cmd", "jobscheduler", "run", "-f", APP, "1", check=False)
+                time.sleep(8)
+                return version() != before
+            wait("the app updates itself in the background, without a question", updated, 240)
+            print("version", before, "->", version(), "- file access:", access(), flush=True)
+            push("after.txt", TEXT + " after")
+            background("the new version goes on by itself: same agreement, same job", 4)
+            count = 4
         adb("shell", "cmd", "statusbar", "expand-notifications")
         time.sleep(2)
         shot(out / "5-notification.png")
@@ -235,7 +276,7 @@ def main(apk: str, out: Path) -> None:
         push("fourth.txt", TEXT + " fourth")
         answer = subprocess.run(["adb", "shell", "cmd", "jobscheduler", "run", "-f", APP, "1"], capture_output=True, text=True, timeout=60)
         time.sleep(8)
-        if len(events("finding.device")) != 3 or "Could not find job" not in answer.stdout + answer.stderr:
+        if len(events("finding.device")) != count or "Could not find job" not in answer.stdout + answer.stderr:
             raise SystemExit(f"FAIL still active after the withdrawal: {answer.stdout}{answer.stderr}")
         print("PASS the job is gone and nothing is recorded after the withdrawal\nALL PASS", flush=True)
     except BaseException:
@@ -252,4 +293,4 @@ def main(apk: str, out: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]))
+    main(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])

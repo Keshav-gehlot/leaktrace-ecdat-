@@ -3,20 +3,28 @@
     python scripts/installer_e2e.py            (for build machines: it installs and removes LeakTrace for real)
 
 Checks that the installed server passes its own end-to-end check, that the installed device app finds a copy in
-the background, that installing again on top keeps it going, and that removing the program withdraws at the server,
-leaves no program behind, and keeps the server's database.
+the background, that installing again on top keeps it going, that server and app update themselves to a newer signed
+version and go on, and that removing the program withdraws at the server, leaves no program behind, and keeps the
+server's database. The newer version is built here, signed with a key made up for this run, and comes from this computer.
+Without systemd (a container) the system's update service is started by this script instead; it says so.
 """
+import http.server
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+import update_key  # noqa: E402
+
+from leaktrace import update  # noqa: E402
 from leaktrace.device import Device, default_roots  # noqa: E402
 
 FILES = ROOT / "installers"
@@ -69,6 +77,58 @@ def background(env) -> None:
     subprocess.Popen([str(AGENT), "--background"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def stop_background() -> None:
+    if WINDOWS:
+        subprocess.run(["taskkill", "/F", "/T", "/IM", "LeakTrace-Agent.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.run(["pkill", "-f", "LeakTrace-Agent --background"])
+    time.sleep(2)
+
+
+def newer_version(folder: Path) -> str:
+    """Build installers with a higher number, sign them and offer them on this computer."""
+    folder.mkdir()
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a):
+            super().__init__(*a, directory=str(folder))
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    address = f"http://127.0.0.1:{srv.server_address[1]}/"
+    os.environ[update_key.NAME] = update_key.new()
+    number = str(int(os.environ.get("GITHUB_RUN_NUMBER", "0")) + 1)
+    public = update_key.public()
+    run(sys.executable, ROOT / "scripts/build_installers.py", folder, 
+        env=os.environ | {"GITHUB_RUN_NUMBER": number, "LEAKTRACE_UPDATE_PUBLIC": public, "LEAKTRACE_UPDATE_SOURCE": address}, stdout=subprocess.DEVNULL)
+    version = ".".join([*update.installed(SERVER)["version"].split(".")[:-1], number])
+    update_key.main(["sign", str(folder), version, "0" * 40], beside=folder / "none")       # not the project's own key
+    for program in (AGENT, SERVER):         # the installed programs trust this run's key and look here instead of at GitHub
+        facts = update._facts(program.resolve())
+        text = json.dumps(json.loads(facts.read_text()) | {"key": public, "source": address})
+        if WINDOWS:
+            facts.write_text(text)
+        else:
+            subprocess.run(["sudo", "tee", str(facts)], input=text, text=True, check=True, stdout=subprocess.DEVNULL)
+    return version
+
+
+def by_hand(stop: threading.Event) -> None:
+    """What systemd's path units do, for a computer without systemd."""
+    while not stop.wait(1):
+        for program, word in ((AGENT, "--apply-update"), (SERVER.resolve(), "apply-update")):
+            if any((update.SPOOL / program.name).glob("*.update")):
+                run("sudo", program, word)
+
+
 def wait(what: str, test, seconds: float = 90):
     until = time.monotonic() + seconds
     while time.monotonic() < until:
@@ -97,9 +157,10 @@ def main() -> None:
     # On Windows an update closes the installed programs, the server too, so there the source answers the device
     server = [sys.executable, "-m", "leaktrace"] if WINDOWS else [str(SERVER)]
     errors = open(tmp / "server.txt", "w")
-    srv = subprocess.Popen([*server, "start", "--no-browser", "--home", str(tmp / "server"), "--port", "0", "--device-port", "0"],
-                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
+    options = ["start", "--no-browser", "--home", str(tmp / "server"), "--port", str(free_port()), "--device-port", str(free_port())]
+    srv = subprocess.Popen([*server, *options], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
                            env=os.environ | {"PYTHONUNBUFFERED": "1"} | ({"PYTHONPATH": str(ROOT / "src")} if WINDOWS else {}))
+    done = threading.Event()
     try:
         url = srv.stdout.readline().split(": ", 1)[1].strip().rstrip("/")
         admin = srv.stdout.readline().split(": ", 1)[1].strip()
@@ -132,6 +193,32 @@ def main() -> None:
         look()
         wait("checks go on after an update", lambda: len(events("finding.device")) == 2)
 
+        version = newer_version(tmp / "newer")
+        print("made version", version, flush=True)
+        stop_background()
+        srv.terminate()
+        srv.wait(20)
+        if not WINDOWS and not MAC and not Path("/run/systemd/system").is_dir():
+            print("no systemd here: this script starts the update service", flush=True)
+            threading.Thread(target=by_hand, args=(done,), daemon=True).start()
+        srv = subprocess.Popen([str(SERVER), *options], stdin=subprocess.DEVNULL, stdout=errors, stderr=errors, env=env | {"PYTHONUNBUFFERED": "1"})
+
+        def runs(new: str) -> bool:
+            try:
+                return api("/updates")["installed"] == new
+            except OSError:                     # it is just being replaced
+                return False
+        wait("the server updates itself and goes on with its database", lambda: runs(version), 150)
+        background(env)
+        wait("the device app updates itself and goes on", lambda: person.status().get("version") == version, 150)
+        (me / "Desktop" / "third.txt").write_text(TEXT + " third", encoding="utf-8")
+        look()
+        wait("the updated app finds the next copy", lambda: len(events("finding.device")) == 3)
+        said = [r for r in api("/forensics/records")["records"] if r["kind"] == "server.version"]
+        if version not in json.dumps(said):
+            raise SystemExit(f"FAIL the log does not say which version runs: {said}")
+        print("PASS the log says which version runs", flush=True)
+
         if MAC:
             run("open", "/Applications/LeakTrace Server.app")
             def console():
@@ -147,14 +234,20 @@ def main() -> None:
         remove(env)
         wait("removing it withdraws at the server", lambda: any(d["answer"] == "withdrawn" for d in events("notice.answered")), 150)
         wait("nothing of it is left", lambda: not any(p.exists() for p in (AGENT, SERVER, *SHOWN)), 30)
+        if MAC:
+            run("sudo", "launchctl", "kickstart", "system/org.leaktrace.update")
+        wait("the update service is gone, too", lambda: not (update.MAC if MAC else update.SPOOL).exists() if not WINDOWS else True, 60)
         wait("the device is forgotten", lambda: not (where / "device.json").exists(), 60)
         if not (tmp / "server" / "leaktrace.db").exists():
             raise SystemExit("FAIL the server's database is gone")
         print("PASS the server's database was kept\nALL PASS", flush=True)
     finally:
+        done.set()
         end(srv)
         errors.close()
-        print("what the server said:", (tmp / "server.txt").read_text(errors="replace")[-1500:], flush=True)
+        said = [x for x in (tmp / "server.txt").read_text(errors="replace")[-3000:].splitlines() if "token" not in x.lower()]
+        print("what the server said:", *said, sep="\n", flush=True)
+        print("what the device app said:", {k: v for k, v in Device(where).status().items() if k != "last"}, flush=True)
 
 
 if __name__ == "__main__":

@@ -85,9 +85,11 @@ def save_from_mail(path: Path, content: bytes) -> None:
             pass
 
 
-def request(url: str, enrolment: dict, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
+def request(url: str, enrolment: dict, method: str, path: str, body: dict | None = None, timeout: float = 20,
+            into: tuple[Path, int] | None = None) -> dict:
     """One JSON request. With a link key the server must know the same key; without one, the usual
-    certificate authorities decide. Either way that is settled before the token is sent."""
+    certificate authorities decide. Either way that is settled before the token is sent.
+    `into`: the answer is a file; write it there, up to that many bytes."""
     u = urlsplit(url)
     if u.scheme == "http":
         conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
@@ -99,6 +101,13 @@ def request(url: str, enrolment: dict, method: str, path: str, body: dict | None
         conn.request(method, u.path + path, None if body is None else json.dumps(body).encode(),
                      {"Authorization": f"Bearer {enrolment['token']}", "Content-Type": "application/json"})
         r = conn.getresponse()
+        if into and r.status == 200:
+            with into[0].open("wb") as f:
+                left = into[1]
+                while (part := r.read(min(1 << 16, left + 1))) and left >= 0:
+                    f.write(part)
+                    left -= len(part)
+            return {}
         out = json.loads(r.read())
         if r.status != 200:
             raise Refused(r.status, out if isinstance(out, dict) else {})
@@ -157,13 +166,13 @@ class Device:
         self.cfg = self._read("device.json")
         return self.enrolled and bool(self.cfg.get("agreed"))
 
-    def call(self, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
+    def call(self, method: str, path: str, body: dict | None = None, timeout: float = 20, into: tuple[Path, int] | None = None) -> dict:
         """Ask the server, at the address that worked last time first."""
         last: Exception = OSError("this device is not enrolled")
         best = self._read("address.json").get("url")
         for u in sorted(self.cfg.get("urls", []), key=lambda x: x != best):
             try:
-                out = request(u, self.cfg, method, path, body, timeout)
+                out = request(u, self.cfg, method, path, body, timeout, into)
             except OSError as e:
                 last = e
                 continue
