@@ -17,14 +17,24 @@ There is no iPhone app: iOS lets no app check other apps' files in the backgroun
    Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**.
 2. The firewall asks once. Allow **private networks**, or phones and laptops cannot connect.
 3. The console opens in the browser. Copy the admin token from the black window and sign in.
-4. Fill in **Privacy notice** first (organisation and contact). Nobody can connect before that.
-5. Add a document under **Add a document**, and a person under **People**.
+4. Open **System Settings**, **Privacy** and fill in the notice first (organisation and contact). Nobody can connect before that.
+5. Add a person under **System Settings**, **People**, and a document under **Evidence Management**, **Add a document**.
+6. Start a witness, or every record stays "Pending". Open PowerShell in the folder of `leaktrace.exe` and run, with your token:
+
+   ```powershell
+   $env:LEAKTRACE_ADMIN_TOKEN = "PASTE-THE-ADMIN-TOKEN"
+   ```
+   ```powershell
+   .\leaktrace.exe cosign --server http://127.0.0.1:8750 --keys "$env:LOCALAPPDATA\LeakTrace-Witness" --name w1 --register
+   ```
+   Run the second line again later **without** `--register` (no token needed) to sign what was added since. A witness checks
+   that the log only grew. On your own computer it shows how it works; it is independent only when somebody else runs it.
 
 If you ran LeakTrace before 22 Dec 2026, the server refuses the old database, because names could
 not be erased from it. Move `%LOCALAPPDATA%\LeakTrace\leaktrace.db` away and start again.
 
 ## 2. Connect a Windows computer
-1. In the console: **Devices**, choose the person, name the device, **Add device**, **Copy code**.
+1. In the console: **System Settings**, **Devices**, choose the person, name the device, **Add device**, **Copy code**.
    The code works like a password and is shown once.
 2. On that computer (it can be the same one), start `LeakTrace-Agent.exe` and paste the code.
 3. The terms and privacy notice opens. Nothing is checked before you choose **I am 18 or older and I agree**.
@@ -52,14 +62,14 @@ A newer test build has a different signature: uninstall the old one first.
 The console shows findings on the person's **Timeline**, and as **Alerts** for a person with the
 role `soc`. A finding means "a matching file was seen", never "this person leaked it".
 
-The administrator and the security team also have **Evidence timeline**, **Attribution graph**, **Cryptographic inventory**
-and **Audit** in the console. "Pending" means recorded but not yet signed by enough witnesses; it turns to "Verified" after
-they sign. **Audit**, **Check the whole log** tests every record again.
+The administrator and the security team also have **Evidence Timeline**, **Attribution Graph**, **Cryptographic Inventory**
+and **Audit Workspace** in the console. "Pending" means recorded but not yet signed by enough witnesses; it turns to "Verified" after
+they sign (step 6 of section 1). **Audit Workspace**, **Checks** tests every record again.
 
 ## 5. Send files with LeakTrace mail
 Everybody gets an address such as `anna@leaktrace.internal` when they are added. It works only between people of this
 server, not with Gmail or Outlook. Open **Mail** in the app. In the console, a person signs in with the token the administrator
-made for them (**System settings**, **People**, **New token**), and can then set a password and sign in with address and password. A protected document reaches only people who may
+made for them (**System Settings**, **People**, **New token**), and can then set a password and sign in with address and password. A protected document reaches only people who may
 open it. The server compares files before delivery, so messages are not encrypted from end to end. The phone looks for new
 mail about once an hour.
 
