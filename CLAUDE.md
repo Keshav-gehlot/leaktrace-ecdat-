@@ -130,7 +130,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (910 on 23 Dec 2026; 1153 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (912 on 23 Dec 2026; 1157 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

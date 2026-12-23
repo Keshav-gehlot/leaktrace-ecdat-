@@ -627,6 +627,8 @@ CASES = {
     "test_an_office_file_keeps_its_look_when_libreoffice_is_there": ("US-38", "AC4", "Office files with and without LibreOffice", "Layout kept, or plain text and a note"),
     "test_over_the_network": ("US-38", "AC1", "Requests over HTTP", "Notice first; pages yes, file no"),
     "test_a_database_from_before_gets_the_new_column": ("US-38", "AC1", "Older database", "Old shares keep the right to save"),
+    "test_a_second_that_ends_while_an_entry_is_written_does_no_harm": ("US-12", "AC1", "Clock that moves on at every look", "Row and log entry hold the same time; the log verifies"),
+    "test_times_from_before_are_corrected_once_and_openly": ("US-12", "AC1", "Row one second later than its entry, from an older version; the same change made later", "Corrected once with an entry that says so; afterwards reported as a change"),
 }
 
 

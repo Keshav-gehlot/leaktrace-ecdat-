@@ -450,6 +450,26 @@ class Central:
         mail.give_missing(self)
         sharing.add_look_only(self)
         sharing.move_old_roles(self)
+        self._correct_times()
+
+    def _correct_times(self) -> None:
+        """Until 23 Dec 2026 the clock was read twice for an entry. When a second ended in between, the row says one second
+        more than its entry, and the check of the log fails although nobody changed anything. Such rows get the time that
+        their entry proves, once; the log itself stays as it is, and a new entry says which rows they were."""
+        if self.db.q("SELECT 1 FROM settings WHERE name='entry_times'"):
+            return
+
+        def go() -> None:
+            late = [idx for idx, at, kind, a, d, doc, det, entry, salt in self.db.q(
+                        "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt FROM events WHERE salt IS NOT NULL AND erased=0")
+                    if self._entry(bytes(salt), kind, at - 1, a, d, doc, json.loads(det)) == bytes(entry)]
+            for idx in late:
+                self.db.q("UPDATE events SET at=at-1 WHERE idx=?", (idx,))
+            if late:
+                self._event("log.times_corrected", {"entries": late})
+            self.db.q("DELETE FROM settings WHERE name='entry_times'")
+            self.db.q("INSERT INTO settings VALUES ('entry_times', 'checked')")
+        self._tx(go)
 
     def _refuse_personal_data_in_log(self) -> None:
         """Until 22 Dec 2026 log entries held names and file paths in the clear, which can never be erased."""
@@ -480,19 +500,19 @@ class Central:
 
     # --- the one write path: every change is an event in the DB and the log ---
     def _append(self, kind: str, entry: bytes, detail: dict, account_id=None, device_id=None, doc_id=None,
-                appended: bool = False, salt: bytes | None = None) -> int:
+                appended: bool = False, salt: bytes | None = None, at: int | None = None) -> int:
         idx = self.log.size - 1 if appended else self.log.size
         self.db.q("INSERT INTO events(idx, at, kind, account_id, device_id, doc_id, detail, entry, salt) "
                   "VALUES (?,?,?,?,?,?,?,?,?)",
-                  (idx, int(self.clock()), kind, account_id, device_id, doc_id, json.dumps(detail), entry, salt))
+                  (idx, int(self.clock()) if at is None else at, kind, account_id, device_id, doc_id, json.dumps(detail), entry, salt))
         if not appended:
             self.log.append(entry)
         return idx
 
     def _event(self, kind: str, detail: dict, account_id=None, device_id=None, doc_id=None) -> int:
-        salt = secrets.token_bytes(32)
-        entry = self._entry(salt, kind, int(self.clock()), account_id, device_id, doc_id, detail)
-        index = self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt)
+        salt, at = secrets.token_bytes(32), int(self.clock())       # read once: the row must say the time that is in the entry
+        entry = self._entry(salt, kind, at, account_id, device_id, doc_id, detail)
+        index = self._append(kind, entry, detail, account_id, device_id, doc_id, salt=salt, at=at)
         if self.alert and kind in alerts.WHERE:
             self._to_alert.append((kind, doc_id, index))
         return index

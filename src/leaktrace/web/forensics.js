@@ -53,6 +53,7 @@ function says(e) {
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
     case "personal.rule": case "personal.package": return many(d.places, "place") + ", drawn by " + many((d.dealers || []).length, "witness", "witnesses") + ", experimental";
     case "personal.asked": return "";
+    case "log.times_corrected": return many(d.entries.length, "record") + " said one second more than the log entry; the log was not changed";
     case "personal.compared": return [d.read + " of " + d.of + " places read", d.source].filter(Boolean).join(", ");
     case "personal.fits": return "the copy given to " + (e.name || "a person") + ", experimental, not proof";
     case "hint.reworded": return "not a match: " + Math.round(d.share * 100) + "% of the word pairs of one passage" + (d.source ? ", " + d.source : "");

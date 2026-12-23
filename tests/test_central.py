@@ -51,6 +51,35 @@ def central(dbpath):
     return open_central(dbpath)
 
 
+def test_a_second_that_ends_while_an_entry_is_written_does_no_harm(dbpath):
+    """A clock that has moved on at every look, as a real one does now and then."""
+    import itertools
+    ticks = itertools.count(1_800_000_000)
+    c = Central(dbpath, clock=lambda: next(ticks), distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    asha = c.create_account("Asha", "finance")
+    c.register_document("PLAN", "Plan", synthetic_doc(1), ["finance"])
+    c.record_release("PLAN", asha, "s")
+    c.reported_copy(asha, synthetic_doc(1).encode(), "a forum")
+    assert c.log.size >= 4 and c.verify_log()
+
+
+def test_times_from_before_are_corrected_once_and_openly(dbpath):
+    c = Central(dbpath, distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    for n in ("Asha", "Ben", "Chitra"):
+        c.create_account(n)
+    c.db.q("UPDATE events SET at=at+1 WHERE idx=1")             # what the old fault left behind
+    c.db.q("DELETE FROM settings WHERE name='entry_times'")
+    root = c.log.root()
+    assert not c.verify_log()
+    c = Central(dbpath, distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    assert c.verify_log() and c.log.size == 4 and c._load_log().root(3) == root
+    [(detail,)] = c.db.q("SELECT detail FROM events WHERE kind='log.times_corrected'")
+    assert json.loads(detail) == {"entries": [1]}
+    c.db.q("UPDATE events SET at=at+1 WHERE idx=2")             # from now on this is a change like any other
+    c = Central(dbpath, distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    assert not c.verify_log() and c.log.size == 4
+
+
 def test_everything_about_a_person_is_on_their_timeline(central):
     alice = central.create_account("Alice", "finance")
     bob = central.create_account("Bob")
