@@ -1,4 +1,5 @@
 """What the Java side of the Android app calls: one function, text in and JSON text out."""
+import base64
 import json
 import time
 from pathlib import Path
@@ -48,6 +49,14 @@ def _do(dev: Device, what: str, arg: str):
     if what == "hand_in":           # files as for mail_send
         a = json.loads(arg)
         return dev.hand_in(a["text"], [(Path(f).name.partition(" ")[2], Path(f)) for f in a["files"]], a["source"])
+    # documents: the phone shows the ones that may only be looked at. It has no keys to sign for the others (device.py)
+    if what == "documents":
+        return dev.documents()
+    if what == "look":              # the picture goes into a file in the app's own cache, the rest is the answer
+        a = json.loads(arg)
+        got = dev.page(a["doc"], a["session"], a["page"], a["width"])
+        Path(a["path"]).write_bytes(base64.b64decode(got.pop("png_b64")))
+        return got
     # LeakTrace's own mail
     if what == "mail":
         box, _, before = arg.partition("&before=")

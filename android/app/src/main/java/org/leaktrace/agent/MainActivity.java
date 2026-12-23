@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
@@ -26,9 +27,11 @@ import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -44,6 +47,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -214,6 +218,7 @@ public class MainActivity extends Activity {
     private boolean begin(String name, String title) {
         if (shown.equals(name)) return false;
         shown = name;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         page.removeAllViews();
         parts = 0;
         scroll.scrollTo(0, 0);
@@ -391,6 +396,7 @@ public class MainActivity extends Activity {
             add(card, 16);
             String notice = s.optString("notice");
             mail = button("Mail", true, () -> showMail("inbox", null));
+            button("Documents", this::documents);
             button("Hand in a copy", this::handIn);
             updates = button("Allow automatic updates", () -> startActivity(
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
@@ -638,6 +644,67 @@ public class MainActivity extends Activity {
         return e;
     }
 
+    // --- documents that may only be looked at ---
+    private void documents() {
+        mailPage("documents", "Documents");
+        message = line();
+        say("Fetching…");
+        ask("documents", "", v -> {
+            if (!shown.equals("mail documents")) return;
+            JSONArray all = (JSONArray) v;
+            say(all.length() == 0 ? "Nobody has shared a document with you." : "On the phone you can look at pages. To open and save a document, use the app on a computer.");
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject f = all.getJSONObject(i);
+                String title = f.getString("title"), doc = f.getString("doc_id");
+                String until = f.isNull("ends") ? "" : ", until " + DateUtils.formatDateTime(this, f.getLong("ends") * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME);
+                if (f.getBoolean("ended")) text(title + ": your time for it is over");
+                else if (f.getBoolean("look_only")) button("Look at " + title + until, () -> look(title, doc, UUID.randomUUID().toString().replace("-", ""), 1, false));
+                else text(title + ": open it on a computer" + until);
+            }
+            button("Back", this::home);
+        });
+    }
+
+    /** One page. Android leaves it out of screenshots, recordings and the list of recent apps. */
+    private void look(String title, String doc, String session, int number, boolean large) {
+        say("Fetching the page…");
+        File picture = room("page.png");
+        int wide = getResources().getDisplayMetrics().widthPixels * (large ? 2 : 1);
+        try {
+            ask("look", new JSONObject().put("doc", doc).put("session", session).put("page", number).put("width", Math.min(1240, wide)).put("path", picture.getPath()).toString(), v -> {
+                JSONObject p = (JSONObject) v;
+                shown = "";
+                mailPage("look", title);
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                ImageView sheet = new ImageView(this);
+                sheet.setImageBitmap(BitmapFactory.decodeFile(picture.getPath()));
+                picture.delete();
+                sheet.setAdjustViewBounds(true);
+                int at = p.getInt("page"), all = p.getInt("pages");
+                sheet.setContentDescription("Page " + at + " of " + all + " of " + title);
+                HorizontalScrollView side = new HorizontalScrollView(this);
+                side.addView(sheet, new ViewGroup.LayoutParams(wide - ui.px(large ? 0 : 48), ViewGroup.LayoutParams.WRAP_CONTENT));
+                add(side, 8);
+                text("Page " + at + " of " + all + ". " + (p.getString("note").isEmpty() ? "" : p.getString("note") + " ") + "Your name and a code are on it. That you looked is log entry " + p.getLong("log_index") + ".");
+                message = line();
+                if (at < all) button("Next page", true, () -> look(title, doc, session, at + 1, large));
+                if (at > 1) button("Previous page", () -> look(title, doc, session, at - 1, large));
+                button(large ? "Smaller" : "Larger", () -> look(title, doc, session, at, !large));
+                button("Close", () -> { clean(); documents(); });
+                if (!p.isNull("ends")) {
+                    String here = session;
+                    looking = here;
+                    main.postDelayed(() -> { if (shown.equals("mail look") && looking.equals(here)) { clean(); documents(); } },
+                            Math.max(0, p.getLong("ends") * 1000 - System.currentTimeMillis()));
+                }
+            });
+        } catch (JSONException e) {
+            say(e.toString());
+        }
+    }
+
+    private String looking = "";
+
     private void fetch(int id, int n) {
         try {
             fetched = room("fetched");
@@ -718,7 +785,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (shown.equals("mail list") || shown.equals("hand in")) home();
+        if (shown.equals("mail list") || shown.equals("hand in") || shown.equals("mail documents")) home();
+        else if (shown.equals("mail look")) { clean(); documents(); }
         else if (shown.startsWith("mail")) { clean(); showMail(box, null); }
         else super.onBackPressed();
     }

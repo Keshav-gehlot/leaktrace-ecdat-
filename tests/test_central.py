@@ -170,7 +170,7 @@ def test_a_document_whose_id_has_a_space_or_a_slash_opens_over_http(server, cent
     code, got = call(server, "/files/" + urllib.parse.quote("Plan 2027/b ü", safe=""), t)
     assert code == 200 and base64.b64decode(got["content_b64"]).endswith(b"text") and got["receipt"]["document_id"] == "Plan 2027/b ü"
     for sly in ("..%2F..%2Fcentral.py", "%2e%2e/central.py", "web/..%2f..%2fcentral.py"):
-        assert call(server, "/" + sly, t)[0] in (401, 404)
+        assert call(server, "/" + sly, t)[0] in (401, 403, 404)
 
 
 def agree(url, *tokens):

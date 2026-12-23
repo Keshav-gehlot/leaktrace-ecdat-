@@ -109,6 +109,12 @@ def version() -> str:
     return re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", APP))[1]
 
 
+def secure() -> bool:
+    """Whether the window of the app on the screen has Android's mark "not in screenshots"."""
+    windows = re.split(r"\n\s*Window #\d+ ", adb("shell", "dumpsys", "window", "windows"))
+    return any(re.search(r"\bSECURE\b", w) for w in windows if w.partition("\n")[0].find(f"{APP}/") >= 0)
+
+
 def offer(apk: str) -> str:
     """Publish a version on this computer, as the build does on GitHub; the address for the server."""
     folder = tempfile.mkdtemp()
@@ -138,6 +144,9 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
         alice = api("/accounts", {"name": "Alice"})["account_id"]
         api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
+        api("/documents", {"doc_id": "PAPER-2", "title": "Board paper", "text": "Only for the board. " * 40})
+        for doc, look in (("CONTRACT-1", False), ("PAPER-2", True)):
+            api(f"/documents/{doc}/access", {"kind": "person", "who": alice, "look_only": look})
         device = api("/devices", {"account_id": alice, "label": "test phone"})
         code = device["code"]
         bob, _ = mail_from_bob(api)
@@ -221,6 +230,22 @@ def main(apk: str, out: Path, newer: str = "") -> None:
             raise SystemExit(f"FAIL wrong answer: {back}")
         wait("the app shows what was sent", lambda: find("Re: Figures", "Button") is not None, 30)
         shot(out / "4e-sent.png")
+        tap("Back", "Button")
+        tap("Documents", "Button")
+        wait("the phone lists the person's documents", lambda: find("Supply contract: open it on a computer") is not None, 30)
+        shot(out / "4g-documents.png")
+        if secure():
+            raise SystemExit("FAIL this check would not notice a page without protection")
+        tap("Look at Board paper", "Button")
+        wait("the page is shown", lambda: any("Page 1 of 1 of Board paper" == n.get("content-desc") for n in nodes()), 60)
+        if not [e for e in events("document.released") if e["session_id"].startswith("view:")]:
+            raise SystemExit("FAIL looking left no receipt")
+        if not secure():
+            raise SystemExit("FAIL the page can be taken in a screenshot")
+        print("PASS Android leaves the page out of screenshots", flush=True)
+        shot(out / "4h-look-in-a-screenshot.png")
+        adb("shell", "input", "keyevent", "BACK")
+        wait("back to the list, and the protection ends", lambda: find("Look at Board paper", "Button") is not None and not secure(), 30)
 
         def background(what: str, count: int) -> None:
             def ran() -> bool:
