@@ -199,7 +199,8 @@ jobs:
           cd out && { sha256sum *; echo "# built from commit $SHA"; } > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt
           gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --prerelease --title "LeakTrace test build" --notes ""
           gh release edit test-build --draft --notes-file ../docs/INSTALL.md
-          gh release upload test-build --clobber *
+          # an upload can time out; try three times before the job fails
+          for wait in 10 30 0; do gh release upload test-build --clobber * && exit 0; sleep $wait; done; exit 1
 
   # Only this job sees the secret, only for the main branch, and only after everything above passed. Without the
   # secret nothing is published, and installed programs stay as they are. How to make it: scripts/update_key.py.
