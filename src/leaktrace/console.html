@@ -93,6 +93,18 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="requests"><div class="head"><h2>Key requests</h2><div class="row"><span id="gatestate"></span><span id="gateonly"></span></div></div>
     <p class="soft">A person signs for a document with their own keys. When enough witnesses have signed the log that holds the receipt, the gate releases the document's key to them. Your own releases under Release a document are logged, but do not wait.</p><div id="gatelist"></div></section>
 
+  <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="personal"><div class="head"><h2>Personal copies</h2><span class="pill wait">Experimental, not proof</span></div>
+    <p class="soft">Each person receives the document in a slightly different wording. When a copy is found, its wording is compared with what each person received. If it fits, the copy given to that person was used. It does not show who passed it on: a copy can be stolen, lent or left open. No cryptographer has reviewed the method, and whoever rewrites the text removes the mark.</p>
+    <div id="personalrule"></div><div id="personallist" class="stacked"></div></section>
+  <section class="card wide" id="personalfound" data-view="evidence" data-for="admin soc" data-tab="personal" hidden><h2>Compare a copy you found</h2>
+    <form id="personalcompare"><label>Document<select name="doc" required></select></label><label>Where you saw it<input name="source" required maxlength="2048"></label>
+    <div class="drop full"><span>Drop the file you found here, or choose it</span><input type="file" name="f" required aria-label="File you found"></div><button>Compare</button></form>
+    <p class="soft">The text is read from PDF, Office, web and text files, and from photos if Tesseract is installed. The file itself is not kept.</p></section>
+  <section class="card wide" id="personalnew" data-view="evidence" data-for="admin" data-tab="personal" hidden><h2>Give a document out as personal copies</h2>
+    <form id="personalplaces"><label>Document, Word or plain text<select name="doc" required></select></label>
+    <label class="full">Wordings of your own, one pair in each line (empty: only the built-in English ones)<textarea name="own" placeholder="the big hall = the large hall"></textarea></label><button class="quiet">Show the places</button></form>
+    <div id="placelist"></div></section>
+
   <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="web"><p class="soft">LeakTrace reads these public pages on a schedule and compares them with the protected documents. It never signs in, keeps to each site's robots.txt and waits between two requests. Pages built with JavaScript, private groups and anything behind a sign-in cannot be read.</p><div id="webbody"></div></section>
   <section class="card wide" data-view="evidence" data-for="admin" data-tab="web"><h2>Add to the list</h2>
     <form id="addweb"><label>What<select name="kind"><option value="site">Whole site</option><option value="page">One page or file</option><option value="search">Web search</option></select></label>
@@ -142,6 +154,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <label class="check full"><input type="checkbox" name="acc_mail"> People may connect their work mail account, so that the mail they send outside is compared</label>
     <label class="check full"><input type="checkbox" name="acc_drive"> People may connect their work Google Drive, so that files open to outsiders are compared</label>
     <label class="full">Your organisation's mail domains, needed for connected accounts<input name="work_domains" placeholder="example.org" spellcheck="false" autocapitalize="none"></label>
+    <label class="check full"><input type="checkbox" name="personal_copies"> Documents may be given out as personal copies, whose wording differs from person to person (experimental)</label>
     <div class="row full"><button>Save notice</button><button type="button" class="quiet" id="preview">Read it</button></div></form>
     <div id="warnings"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="accounts"><h2>Connected accounts</h2><p class="soft">Each person decides for themself whether to connect their own work account. You see that it is connected and how often a copy was found, never what is in it.</p><div id="accountdesk" class="stacked"></div></section>
@@ -205,6 +218,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
 <script src="/web/keys.js"></script>
 <script src="/web/keyrequests.js"></script>
 <script src="/web/accounts.js"></script>
+<script src="/web/personal.js"></script>
 <script src="/web/viewer.js"></script>
 <script>
 "use strict";
@@ -221,7 +235,7 @@ const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what ha
   ["settings", "System Settings", "admin", "People, devices, the privacy notice and the addresses for internal mail."],
   ["mail", "Mail", "person soc", "Messages and files between people on this server."], ["files", "Files", "person soc", "Documents shared with you. Every opening leaves a receipt."], ["requests", "Key requests", "person soc", "Sign for a document with your own keys. The key comes when the witnesses have seen it in the log."], ["report", "Report a copy", "person", "Hand in a file you think is a copy of a protected document."],
   ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
-const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
+const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["personal", "Personal copies"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
   crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
   audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["updates", "Updates"], ["addresses", "Addresses"]]};
 const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests, me: openAccounts};
@@ -396,7 +410,7 @@ async function showPrivacy() {
   const [p, devices, requests] = await Promise.all([api("/privacy/policy"), api("/devices"), api("/privacy/requests")]);
   const f = $("policy").elements, v = p.policy || {keep_days: 365, evidence_days: 1095};
   $("nopolicy").hidden = !!p.policy; $("preview").hidden = !p.policy;
-  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
+  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = x.name === "personal_copies" ? !!v.personal_copies : (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
   if (v.regions) f.regions.value = v.regions.join(",");
   $("preview").onclick = () => readNotice(p.notice, false);
   $("warnings").replaceChildren(...p.warnings.map(w => el("p", w, "soft")));
@@ -492,7 +506,7 @@ function receipt(box, r, extra) {
 // ---- person ----
 async function showFiles() {
   const [files, gate] = await Promise.all([api("/files"), api("/key-requests")]), box = el("div", null, "tiles");
-  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); if (f.ends != null) h.append(ending(f)); t.append(icon("files"), h); if (!f.ended) t.append(f.look_only ? (gate.only_way ? el("span", "Looking is switched off: documents are given out only by key request.", "soft") : button("Look", async () => lookAt(f), "eye")) : gate.only_way ? button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock") : button("Open", async () => {
+  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); if (f.ends != null) h.append(ending(f)); t.append(icon("files"), h); if (f.personal && !f.look_only && !f.ended) t.append(el("span", "Personal copy: your wording is slightly different from others. Open it on a computer:", "soft"), el("code", "leaktrace open --server " + location.origin + " --doc " + f.doc_id + " --keys KEYS --out FILE")); else if (!f.ended) t.append(f.look_only ? (gate.only_way ? el("span", "Looking is switched off: documents are given out only by key request.", "soft") : button("Look", async () => lookAt(f), "eye")) : gate.only_way ? button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock") : button("Open", async () => {
     const g = await api("/files/" + encodeURIComponent(f.doc_id)); unpack(g); await showLog(); say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
   }, "save")); return t; }));
   $("files").replaceChildren(files.length ? box : nothing("No files are shared with you.", "files"));
@@ -607,7 +621,7 @@ $("inbox").onclick = () => run(() => showMail("inbox")); $("sent").onclick = () 
 on("password", async (f, form) => { await api("/me/password", {old: f.old.value, new: f.new.value}); form.reset(); $("len").style.setProperty("--v", 0); say("Password saved. Next time you can sign in with " + $("myaddress").textContent + "."); });
 $("password").elements.new.oninput = e => { const n = [...e.target.value].length; $("len").style.setProperty("--v", Math.min(1, n / 15)); $("len").classList.toggle("enough", n >= 15); };
 on("policy", async f => {
-  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked)};
+  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked), personal_copies: f.personal_copies.checked};
   for (const x of f) if (x.name && x.name !== "regions" && x.type !== "checkbox" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
   await api("/privacy/policy", p); await showPrivacy(); showHome(); await showLog(); say("Saved. Everybody is asked to read and answer the new notice.");
 });
@@ -652,6 +666,10 @@ on("addweb", async (f, form) => {
 $("addweb").elements.kind.onchange = () => { const f = $("addweb").elements, k = f.kind.value, s = k === "search"; $("webaddress").firstChild.textContent = s ? "Words to search for" : "Address"; f.address.placeholder = {site: "https://forum.example", page: "https://files.example/report.pdf", search: "\"Project Falcon\" budget"}[k]; f.address.type = s ? "text" : "url"; $("webpages").hidden = k === "page"; f.terms.required = !s; $("webterms").hidden = s; $("websearch").hidden = !s; };
 on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
 on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
+on("personalplaces", async f => { const own = ownPairs(f.own.value); showPlaces(f.doc.value, own, await api("/personal/" + encodeURIComponent(f.doc.value) + "/places", {own})); });
+$("personalplaces").onchange = () => { offered = null; $("placelist").replaceChildren(); };
+on("personalcompare", async (f, form) => { const got = await api("/personal/" + encodeURIComponent(f.doc.value) + "/compare", {content_b64: await b64(f.f.files[0]), source: f.source.value}); form.reset(); await openPersonal(); await showLog();
+  say(got.read ? "Compared. " + got.read + " of " + got.of + " places could be read. The witnesses answer next." : "None of the places could be read in this file.", !got.read); });
 on("share", async f => { await api("/documents/" + encodeURIComponent(f.doc.value) + "/access", {kind: f.kind.value, who: f.kind.value === "role" ? f.role.value.trim() : f.who.value, ends: seconds(f.ends.value), look_only: f.look.value === "look"}); f.role.value = f.ends.value = f.look.value = ""; await showAdmin(); await showLog(); say("Shared."); });
 on("mailboxform", async (f, form) => { const got = await api("/connections/mailbox", {address: f.address.value, password: f.pass.value}); form.reset(); await openAccounts(); await showLog(); say("Connected: " + got.address + ". The first look starts now."); });
 on("makekeys", async (f, form) => {

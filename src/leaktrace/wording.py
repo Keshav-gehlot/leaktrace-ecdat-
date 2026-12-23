@@ -1,0 +1,187 @@
+"""RESEARCH PROTOTYPE: a recipient's mark made of words, for places where two wordings say the same.
+
+"for example" in one copy is "for instance" in another. Unlike shifted letters (``lettermark.py``) such a mark is still
+there after copying the text, clearing the formatting, retyping, or a photo with text recognition. It is gone when
+somebody rewrites the sentences, and two people who compare their copies see where they differ.
+
+The owner of the document decides: ``places`` lists what could be swapped, with the words around it, and only places the
+owner keeps are used (``prepare``). A wording that changes the meaning is a mistake no program notices.
+
+Files: Word (.docx) and plain text. ``read`` takes the plain text of a leaked copy in any format. Where the words around a
+place are missing or neither wording stands there, the symbol is None, never guessed.
+
+Not reviewed. Delivery and scoring are the candidate in docs/paper/EMBEDDING_PROTOCOL.md, direction 5.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from html import escape, unescape
+from typing import Collection, Iterable, Sequence
+
+from .lettermark import _TOKEN, MarkError, Skeleton, _with, _xml
+
+# (wording, other wording, whether the second may be swapped for the first as well)
+PAIRS = tuple((a.strip(), b.strip(), both == "=") for a, both, b in (re.split(r"\s([=>])\s", p) for p in """
+for example = for instance|in addition = additionally|because of = due to|prior to > before|subsequently = afterwards|therefore = consequently
+in the event of > in case of|at the moment > at present|currently = at present|with regard to = with respect to|in accordance with = in line with
+a number of > several|a large number of > many|as soon as possible = without delay|make sure that = ensure that|makes sure that = ensures that
+each month = every month|each year = every year|each day = every day|each week = every week|almost = nearly|often = frequently|rarely = seldom
+usually = normally|mainly = mostly|entirely = completely|quickly = rapidly|immediately = at once|at least one = one or more|no later than = not later than
+in total = altogether|especially > particularly|sufficient > enough|regarding = concerning|carry out = perform|carried out = performed
+carries out = performs|carrying out = performing|in spite of = despite|as a result = as a consequence|in most cases > mostly|is able to > can
+are able to > can|was able to > could|were able to > could|during the course of > during|in the course of > during|per cent = percent|toward = towards
+among = amongst|although > though|even though > although|upon > on|in the near future > soon|on a regular basis = regularly|on a daily basis > daily
+at the same time = simultaneously|more than > over|less than > under|close to > near|whereas > while|per year > a year|per month > a month
+per day > a day|per week > a week|e-mail = email|approximately = roughly|begin > start|begins > starts|obtain > get|assist > help|additional > further
+entire > whole|in order to > to|whether or not > whether|on the other hand = by contrast|with the exception of = except for|the majority of = most of
+as well as > and|require > need|requires > needs|shortly after = soon after|shortly before = just before|previously > earlier|purchased > bought
+over the past > in the past|over the last > in the last|to date = so far
+""".replace("\n", "|").strip("|").split("|")))
+AROUND = 6              # so many words on each side of a place are compared to find it again
+APART = 4               # at least so many words between two places
+_OWN = re.compile(r"[^\W_](?:[\w '\u2019,-]{0,58}[^\W_])?")
+_WORD = re.compile(r"[^\W_]+(?:['-][^\W_]+)*")
+_TAG = re.compile(r"<[^>]*>")
+_SHOWN = re.compile(r"(<w:t(?: [^>]*)?>)([^<]*)(?=</w:t>)")
+
+
+@dataclass(frozen=True)
+class Place:
+    n: int
+    before: str
+    here: str
+    other: str
+    after: str
+
+
+def _load(data: bytes) -> tuple[bool, str]:
+    """(whether it is a Word file, its text with or without tags)"""
+    if data[:4] == b"PK\x03\x04":
+        return True, _xml(data)
+    try:
+        if data.lstrip()[:5].lower().startswith((b"%pdf-", b"{\\rtf", b"<")):         # text to a computer, not to a reader
+            raise MarkError("a mark made of words needs a Word file (.docx) or plain text")
+        return False, data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise MarkError("a mark made of words needs a Word file (.docx) or plain text") from e
+
+
+def _store(data: bytes, word: bool, text: str) -> bytes:
+    return _with(data, text) if word else text.encode("utf-8")
+
+
+def _options(own: Iterable[tuple[str, str]]) -> dict[str, str]:
+    out = {}
+    for a, b in own:
+        a, b = a.strip(), b.strip()
+        if not _OWN.fullmatch(a) or not _OWN.fullmatch(b) or a.casefold() == b.casefold():
+            raise MarkError(f"not a pair of wordings: {a!r} and {b!r}. Use two different ones of letters, digits and spaces, up to 60 characters")
+        out.setdefault(a.casefold(), b)
+        out.setdefault(b.casefold(), a)
+    for a, b, both in PAIRS:
+        out.setdefault(a, b)
+        if both:
+            out.setdefault(b, a)
+    return out
+
+
+def _find(word: bool, text: str, own: Iterable[tuple[str, str]]) -> list[tuple[int, int, str, str]]:
+    """[(start, end, wording, other wording)] in the order of the text."""
+    options = _options(own)
+    any_of = re.compile(r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, options), key=len, reverse=True)) + r")(?![\w-])", re.I)
+    out, last = [], None
+    for part in _SHOWN.finditer(text) if word else [None]:
+        start, inside = (part.start(2), part.group(2)) if part else (0, text)
+        for m in any_of.finditer(inside):
+            here, other = m.group(), options[m.group().casefold()]
+            if here[0].isupper():
+                other = other[0].upper() + other[1:]
+            if re.search(r"\ban? $", inside[max(0, m.start() - 4):m.start()], re.I) and (here[0].lower() in "aeiou") != (other[0].lower() in "aeiou"):
+                continue                        # "a sufficient" cannot become "a enough"
+            at = start + m.start()
+            if last is not None and len(_words(_TAG.sub(" ", text[last:at]))) < APART:
+                continue
+            out.append((at, last := at + len(here), here, other))
+    return out
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(text.replace("\u2019", "'").replace("\u00ad", "").casefold())
+
+
+def places(data: bytes, own: Iterable[tuple[str, str]] = ()) -> list[Place]:
+    """What could be swapped, for the owner to look at. ``own`` are further pairs of wordings, tried first."""
+    word, text = _load(data)
+    plain = lambda s: " ".join(unescape(_TAG.sub(" ", s)).split())
+    return [Place(n, plain(re.sub(r"^[^<]*>", "", text[max(0, a - 400):a]))[-60:], here, other, plain(re.sub(r"<[^>]*$", "", text[b:b + 400]))[:60])
+            for n, (a, b, here, other) in enumerate(_find(word, text, own))]
+
+
+def prepare(data: bytes, keep: Collection[int] | None = None, own: Iterable[tuple[str, str]] = ()) -> tuple[Skeleton, list[tuple[bytes, bytes]]]:
+    """(the document with numbered gaps, both wordings of every gap): version 0 is what the document says. ``keep``: the numbers of ``places`` to use."""
+    word, text = _load(data)
+    if "<?leaktrace" in text:
+        raise MarkError("the document already has numbered gaps")
+    out, versions, end = [], [], 0
+    for n, (a, b, here, other) in enumerate(_find(word, text, own)):
+        if keep is None or n in keep:
+            out += [text[end:a], f"<?leaktrace {len(versions)}?>"]
+            versions.append((here.encode(), (escape(other, quote=False) if word else other).encode()))
+            end = b
+    return Skeleton(_store(data, word, "".join(out) + text[end:]), len(versions)), versions
+
+
+def _parts(skeleton: Skeleton, blocks: int) -> tuple[bool, str]:
+    word, text = _load(skeleton.data)
+    if not [int(n) for n in _TOKEN.findall(text)] == list(range(blocks)) == list(range(skeleton.positions)):
+        raise MarkError("the blocks do not fit the document")
+    return word, text
+
+
+def assemble(skeleton: Skeleton, blocks: Sequence[bytes]) -> bytes:
+    """Run by the recipient: the document in its own wording."""
+    word, text = _parts(skeleton, len(blocks))
+    return _store(skeleton.data, word, _TOKEN.sub(lambda m: blocks[int(m.group(1))].decode("utf-8"), text))
+
+
+def _like(a: str, b: str) -> float:
+    """1 for the same word, a little less for one with a letter misread by text recognition, else 0."""
+    if a == b:
+        return 1.0
+    close = difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() if len(a) > 3 and len(b) > 3 and abs(len(a) - len(b)) < 3 else 0.0
+    return close if close >= .75 else 0.0
+
+
+def read(skeleton: Skeleton, versions: Sequence[tuple[bytes, bytes]], copy: str) -> list[int | None]:
+    """The symbols in the text of a leaked copy: for every place which of the two wordings stands there between the same words, or None."""
+    word, text = _parts(skeleton, len(versions))
+    pieces = _TOKEN.split(text)[::2]
+    around = [_words(unescape(_TAG.sub(" ", p)) if word else p) for p in pieces]
+    theirs, where = _words(copy), defaultdict(list)
+    for i, two in enumerate(zip(theirs, theirs[1:])):
+        where[two].append(i)
+    out: list[int | None] = []
+    for before, after, pair in zip(around, around[1:], versions):
+        before, after = before[-AROUND:], after[:AROUND]
+        need = max(3, round(.6 * (len(before) + len(after))))
+        best = [0.0, 0.0]
+        for v, wording in enumerate(_words(unescape(w.decode("utf-8", "replace"))) for w in pair):
+            line, gap = [*before, *wording, *after], range(len(before), len(before) + len(wording))
+            starts = {i - k for k, two in enumerate(zip(line, line[1:])) if k not in gap or k + 1 not in gap for i in where[two]}
+            for s in starts:
+                if s + gap.start < 0 or s + gap.stop > len(theirs):
+                    continue
+                here = [_like(theirs[s + k], line[k]) for k in gap]
+                if not all(here):
+                    continue
+                same = [0 <= s + k < len(theirs) and _like(theirs[s + k], w) > 0 for k, w in enumerate(line)]
+                left, right = sum(same[:gap.start]), sum(same[gap.stop:])
+                if left + right >= need and (left or not before) and (right or not after):
+                    best[v] = max(best[v], left + right + min(here))
+        # "among" is like "amongst": the better one counts, and only if it is clearly better
+        out.append(None if abs(best[0] - best[1]) < .05 else int(best[1] > best[0]))
+    return out

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from ecdat.nist import SOURCE, URL, transition, words
 
-from . import evidence, pins, sharing
+from . import evidence, personal, pins, sharing
 from .inventory import depends_on
 from .merkle import MerkleLog, verify_consistency, verify_inclusion
 from .receipts import key_id, verify_acknowledged, verify_signature
@@ -38,7 +38,8 @@ CATEGORY = {"document.registered": "registration", "document.roles": "sharing", 
             "document.unshared": "sharing", "group.created": "sharing", "group.deleted": "sharing", "group.member": "sharing", "group.member_left": "sharing",
             "document.released": "release",
             "finding.device": "attribution", "finding.public": "attribution", "finding.mail": "attribution", "finding.drive": "attribution", "drive.closed": "attribution", "finding.reported": "attribution", "finding.identified": "attribution", "hint.reworded": "attribution",
-            "report.received": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
+            "report.received": "attribution",
+            "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
             "keys.enrolled": "keys", "key.released": "release", "key.refused": "access", "key.policy": "protection", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
             "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
             "web.copy_opened": "access", "soc.viewed": "access", "soc.case": "investigation"}
@@ -99,6 +100,8 @@ class Basis:
         if kind == "document.released":
             from .central import receipt_from
             same = receipt_from(detail["receipt"]).entry() == bytes(entry)
+        elif kind in personal.RAW:
+            same = personal.record(self.c, kind, doc) == (bytes(entry), detail)
         else:
             same = salt is not None and self.c._entry(bytes(salt), kind, at, account, device, doc, detail) == bytes(entry)
         return "" if same and idx not in self.moved else "The stored record no longer gives its log entry: it was changed after it was logged."
@@ -205,7 +208,8 @@ def record(central, k: int, idx: int) -> dict:
     logged = idx < n and verify_inclusion(leaf, idx, n, basis.log.inclusion_proof(idx), basis.log.root())
     checks = [("Its log entry is in the log at its number", logged, f"Inclusion proof over {n} entries." if logged else f"Entry {basis.missing[0]} before it is missing." if basis.missing else "")]
     if not gone:
-        checks.insert(0, ("The stored record gives its log entry", not basis.own(row), "The entry is a hash over the record and a random salt." if kind != "document.released" else "The entry is the signed receipt itself."))
+        checks.insert(0, ("The stored record gives its log entry", not basis.own(row), "The entry is the signed receipt itself." if kind == "document.released" else
+                          "The entry is the hashed rule or package itself, computed again from what is stored." if kind in personal.RAW else "The entry is a hash over the record and a random salt."))
     hole = next((h for h in basis.holes if h[0] <= idx < h[1]), None)
     checks.append(("Every root that was signed still fits here", hole is None, "" if hole is None else f"The root signed over {hole[1]} entries does not fit any more."))
     checks.append(("A log head signed by enough witnesses covers it", idx < basis.covered, f"{k} needed. Covered so far: {basis.covered} of {basis.size} entries."))
@@ -237,10 +241,11 @@ def documents(central) -> list[dict]:
         count.setdefault(doc, {})[kind] = n
     first = dict(central.db.q("SELECT doc_id, idx FROM events WHERE kind='document.registered' AND doc_id IS NOT NULL"))
     kept, shared = {d for (d,) in central.db.q("SELECT doc_id FROM files")}, sharing.shares(central)
+    own = {d for (d,) in central.db.q("SELECT doc_id FROM personal_docs")}
     out = []
     for doc, title, prints, at in central.db.q("SELECT doc_id, title, prints, registered_at FROM documents ORDER BY registered_at DESC, doc_id"):
         n, marks = count.get(doc, {}), json.loads(prints)
-        out.append({"doc_id": doc, "title": title, "at": at, "shared": shared.get(doc, []), "record": first.get(doc), "stored": doc in kept, "marks": len(marks),
+        out.append({"doc_id": doc, "title": title, "at": at, "shared": shared.get(doc, []), "record": first.get(doc), "stored": doc in kept, "personal": doc in own, "marks": len(marks),
                     "fingerprint": hashlib.sha384(prints.encode()).hexdigest() if marks else "", "releases": n.get("document.released", 0),
                     "findings": sum(v for a, v in n.items() if a.startswith("finding.") and a != "finding.identified")})
     return out

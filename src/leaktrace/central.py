@@ -45,6 +45,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /documents/<id>/roles  {"roles": [...]}        the roles that may open it, without an end
     /connections                                      live work mail and Drive accounts (connect.py)
     /key-requests, /me/keys                            sign for a document and get its key after the witnesses signed (keyrequests.py)
+    /personal                                          EXPERIMENTAL: personal copies, and comparing a leaked one (personal.py)
     /groups, /documents/<id>/access                     share with roles, groups and people, until a date (sharing.py)
     POST /accounts/<id>/role    {"role"}
     POST /accounts/<id>/token   -> {"token"} a person's own sign-in key (shown once)
@@ -148,7 +149,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, reworded, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, personal, pins, privacy, reworded, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -200,6 +201,17 @@ CREATE TABLE IF NOT EXISTS shares(doc_id TEXT NOT NULL REFERENCES documents(doc_
 CREATE TABLE IF NOT EXISTS rewrites(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), prints {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS key_requests(idx BIGINT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), doc_id TEXT NOT NULL,
   asked_at BIGINT NOT NULL, times INTEGER NOT NULL DEFAULT 0, last_at BIGINT);
+CREATE TABLE IF NOT EXISTS personal_docs(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), sealed {blob} NOT NULL, params_idx BIGINT NOT NULL,
+  dealers TEXT NOT NULL, made_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS personal_draws(id {pk}, doc_id TEXT NOT NULL REFERENCES personal_docs(doc_id), account_id INTEGER REFERENCES accounts(id),
+  key_id TEXT NOT NULL, asked_at BIGINT NOT NULL, receipt BIGINT);
+CREATE TABLE IF NOT EXISTS personal_shares(draw INTEGER NOT NULL REFERENCES personal_draws(id), segment INTEGER NOT NULL, commitment TEXT NOT NULL,
+  pads {blob} NOT NULL, share TEXT NOT NULL, PRIMARY KEY (draw, segment));
+CREATE TABLE IF NOT EXISTS personal_copies(id {pk}, doc_id TEXT NOT NULL REFERENCES personal_docs(doc_id), sha384 TEXT NOT NULL, source TEXT NOT NULL,
+  found TEXT NOT NULL, at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS personal_answers(copy INTEGER NOT NULL REFERENCES personal_copies(id), draw INTEGER NOT NULL REFERENCES personal_draws(id),
+  segment INTEGER NOT NULL, opened TEXT NOT NULL, PRIMARY KEY (copy, draw, segment));
+CREATE TABLE IF NOT EXISTS personal_fits(copy INTEGER NOT NULL, draw INTEGER NOT NULL, idx BIGINT NOT NULL, PRIMARY KEY (copy, draw));
 CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER NOT NULL REFERENCES people_groups(id),
   account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT, PRIMARY KEY (group_id, account_id));
@@ -523,6 +535,9 @@ class Central:
                 elif kind == "document.released":     # the entry is the signed receipt itself
                     if receipt_from(detail["receipt"]).entry() != bytes(entry):
                         return False
+                elif kind in personal.RAW:
+                    if personal.record(self, kind, doc) != (bytes(entry), detail):
+                        return False
                 elif (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail) != bytes(entry)):
                     return False
                 if gone:
@@ -759,6 +774,8 @@ class Central:
                                .get(why, "this document is not shared with you"))
         if not held and keyrequests.only_way(self):
             raise CentralError("documents are given out only after the witnesses signed: use Key requests in the console")
+        if not held and not look and personal.on(self, doc_id):
+            raise CentralError("this document is given out as personal copies. Open it on a computer with: leaktrace open --keys")
         return self.kept_file(doc_id)
 
     def kept_file(self, doc_id: str) -> tuple[str, bytes]:
@@ -959,6 +976,7 @@ class Central:
 
     def _wipe(self, rows: list[int], why: str) -> int:
         """Remove details, salt and the link to a person; the log entries stay and say nothing any more."""
+        personal.wiped(self, rows)
         for i in rows:
             self.db.q("UPDATE events SET account_id=NULL, device_id=NULL, doc_id=NULL, detail='{}', salt=NULL, erased=1 "
                       "WHERE idx=?", (i,))
@@ -981,7 +999,7 @@ class Central:
         held = {alert for alert, notes in self._cases().items() if notes[-1]["status"] == "investigating"}
         held |= {i for i, d in self.db.q("SELECT idx, detail FROM events WHERE kind='soc.case' AND erased=0")
                  if json.loads(d)["alert"] in held}
-        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'finding.reported', 'hint.reworded'))"
+        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'finding.reported', 'hint.reworded', 'personal.compared'))"
         rows = self.db.q(sql + (" AND account_id=?" if account_id else "") + " ORDER BY idx", (account_id,) if account_id else ())
         return [i for i, at, kind in rows if i not in held
                 and at + 86400 * p["evidence_days" if kind == "document.released" else "keep_days"] <= now]
@@ -1008,6 +1026,7 @@ class Central:
             mail.forget(self, account_id, now)
             sharing.forget(self, account_id)
             keyrequests.forget(self, account_id)
+            personal.forget(self, account_id)
             connect.end(self, "erasure of a person", account_id)
             self.db.q("UPDATE accounts SET name=?, role='' WHERE id=?", (f"erased {account_id}", account_id))
             self.db.q("UPDATE user_tokens SET revoked=1 WHERE account_id=?", (account_id,))
@@ -1141,7 +1160,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
+    ALERT_KINDS = ("personal.fits", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
@@ -1448,6 +1467,9 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return 403, {"error": "SOC team only"}   # the admin key and device keys are not SOC keys
             if (user or admin) and parts[:1] == ["key-requests"]:
                 return keyrequests.route(central, k, None if admin else user, method, parts[1:], self._body)
+            if parts[:1] == ["personal"] and (user or admin or parts[1:] == ["witness"]):
+                return personal.route(central, admin, bool(user and central.is_soc(user)), user, method, parts[1:],
+                                      lambda: self._body(MAX_UPLOAD if parts[-1] == "compare" else 1 << 20), self._found)
             if (user or admin) and parts[:1] == ["connections"]:
                 return connect.route(central, None if admin else user, method, parts[1:], self._body)
             if user and method == "GET" and parts == ["me", "keys"]:

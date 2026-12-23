@@ -45,7 +45,7 @@ def domains(text: str) -> list[str]:
 
 def policy_from(given: dict) -> dict:
     """The organisation's settings with defaults filled in; ValueError says what is missing or wrong."""
-    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains"}
+    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains", "personal_copies"}
     if unknown:
         raise ValueError(f"unknown privacy settings: {', '.join(sorted(unknown))}")
     p = {k: str(given.get(k) or default).strip()[:500] for k, default in _TEXT.items()}
@@ -59,6 +59,7 @@ def policy_from(given: dict) -> dict:
     if not p["organisation"] or not p["contact"]:
         raise ValueError("the notice needs the organisation's name and a contact")
     p["accounts"] = [a for a in PARTS if a in (given.get("accounts") or ())]       # live mail and Drive accounts (connect.py)
+    p["personal_copies"] = bool(given.get("personal_copies"))       # personal.py
     p["work_domains"] = ", ".join(domains(str(given.get("work_domains") or "")))
     if p["accounts"] and not p["work_domains"]:
         raise ValueError("connected accounts need the organisation's own mail domains")
@@ -109,6 +110,11 @@ def notice(p: dict) -> dict:
                         "you typed, encrypted), when it was last looked at, and how many messages or files were opened. For each match: which protected "
                         "document it is and how closely, a fingerprint (hash), when it was sent or found, the name of a file in Drive, and the "
                         "domains, not the names, of the people outside. The messages and files themselves are not kept.")
+    if p.get("personal_copies"):
+        does.append("Some documents are given out as personal copies: small things in the wording differ from person to person. If a copy is found, its wording "
+                    "is compared with what each person received. This is an experiment. A match is a lead for a person to check, not proof.")
+        recorded.append("For a personal copy: that you received one, and a value (commitment) that hides which wording it has. The wording itself is kept by the "
+                        "witnesses, on other computers and without your name, and is shown to the security team only if a found copy fits it.")
     sections = [
         ("Who is responsible", [f"{org}. Contact: {p['contact']}.",
                                 *([f"Data protection officer: {p['officer']}."] if p["officer"] else [])]),

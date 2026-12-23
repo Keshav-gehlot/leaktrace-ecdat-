@@ -258,6 +258,7 @@ def test_a_witness_that_keeps_signing(c, tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(cli._keep_signing, "__defaults__", (wait,))
         assert main(["cosign", "--server", url, "--keys", str(tmp_path), "--name", "auto", "--register", "--every", "1"]) == 0
         assert turns == [5] * 4
-        out = capsys.readouterr().out
+        out, err = capsys.readouterr()
+        assert "clock differs too much" in err      # the test server's clock is years ahead: no draws from this witness, but it goes on signing
         assert out.count("{") == 3              # at the start, after its own registration and after the request; not in the fourth turn, when nothing was new
         assert states(c, c.asha)[0] == "ready"

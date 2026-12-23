@@ -320,6 +320,26 @@ def _cosign(a) -> int:
     return 0
 
 
+def _draw(a) -> None:
+    """The witness's second task: draw the wordings of personal copies and compare found copies with what it drew (personal.py).
+    Whatever goes wrong here is said, but never keeps the witness from signing the log."""
+    from . import personal
+    from .accusation import AccusationError
+    from .pqcore import MLDSASigner
+    from .receipts import key_id
+    signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
+    state, save = personal.witness_state(Path(a.keys), a.name, _seed(Path(a.keys), a.name))
+    try:
+        personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), state, save, lambda b: _http(a.server, "", "POST", "/personal/witness", b))
+    except AccusationError as e:
+        print(f"REFUSED: {e}", file=sys.stderr, flush=True)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:       # a server from before personal copies
+            print(f"personal copies: nothing drawn: {e.read().decode('utf-8', 'replace')[:300]}", file=sys.stderr, flush=True)
+    except OSError as e:
+        print(f"personal copies: nothing drawn: {e}", file=sys.stderr, flush=True)
+
+
 def _keep_signing(a, wait=time.sleep) -> int:
     """A witness that looks again every few seconds, so that key requests do not wait for somebody to sign by hand.
     A log that shrank or shows two histories ends it: that needs a person."""
@@ -332,6 +352,7 @@ def _keep_signing(a, wait=time.sleep) -> int:
             if size != seen:
                 _cosign(a)
                 a.register, seen = False, size
+            _draw(a)        # in every round: a person may be waiting although the log has not grown since the last try
         except WitnessError as e:
             print(f"REFUSED: {e}. This witness signs nothing more until somebody has looked into it.", file=sys.stderr)
             return 1
@@ -352,6 +373,9 @@ def _open_signed(a) -> tuple[dict, bytes]:
     from .receipts import acknowledge, key_id, verify_signature
     signer, box = _my_keys(Path(a.keys))
     trust = _http(a.server, "", "GET", "/trust")["distributor"]
+    draw = _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", f"/personal/{a.doc}/ask", {"key_id": key_id(signer.alg, signer.public_key()).hex()})
+    if draw["personal"]:
+        return _open_personal(a, signer, box, trust, draw)
     session, now = secrets.token_hex(16), int(time.time())
     ack = acknowledge(signer, a.doc.encode(), session.encode(), now, key_id(trust["alg"], bytes.fromhex(trust["public_key"])),
                       box.alg, box.public_key())
@@ -363,6 +387,56 @@ def _open_signed(a) -> tuple[dict, bytes]:
         raise SystemExit("REFUSED: the receipt is not for the release you signed")
     key = box.unwrap(WrappedKey(w["alg"], *(bytes.fromhex(w[f]) for f in ("kem_ciphertext", "nonce", "ciphertext"))), r.body())
     return got, _open(key, base64.b64decode(w["content_b64"]), r.body())
+
+
+def _known_witnesses(folder: Path, shown: dict) -> dict[str, tuple[str, bytes]]:
+    """The witnesses this computer believes: those shown the first time, and what the owner added to the file since."""
+    from .receipts import key_id
+    path = folder / "witnesses.json"
+    if not path.exists():
+        path.write_text(json.dumps(shown, indent=1))
+        print(f"First personal copy on this computer. These witnesses are trusted from now on: {', '.join(k[:16] for k in shown)}\n"
+              "Compare them once with what your administrator tells you in another way.", file=sys.stderr)
+    known = {k: (w["alg"], bytes.fromhex(w["public_key"])) for k, w in json.loads(path.read_text()).items()}
+    if new := [k for k in shown if k not in known]:
+        raise SystemExit(f"REFUSED: this computer does not know the witness {new[0][:16]}. Ask your administrator in another way whether it is real. If so, delete {path} and try again")
+    if any(key_id(*w).hex() != k for k, w in known.items()):
+        raise SystemExit(f"REFUSED: {path} was damaged")
+    return known
+
+
+def _open_personal(a, signer, box, trust: dict, draw: dict, wait=time.sleep, tries: int = 200) -> tuple[dict, bytes]:
+    """A copy in a wording of its own, put together here. The witnesses draw it and sign the log before anything comes."""
+    from . import personal
+    from .central import _open, ack_json, receipt_from
+    from .pqcore import WrappedKey
+    from .receipts import acknowledge, key_id, verify_signature
+    http = lambda path, body: _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", path, body)
+    print("This document is given out as personal copies (experimental): the wording of yours is slightly different from others.\nWaiting for the witnesses…", file=sys.stderr)
+    for left in range(tries, -1, -1):
+        if draw["ready"]:
+            break
+        if not left:
+            raise SystemExit("no witness has answered yet. Ask your administrator whether one is running, then try again")
+        wait(3)
+        draw = http(f"/personal/{a.doc}/ask", {"key_id": key_id(signer.alg, signer.public_key()).hex()})
+    _, shares, mark = personal.receive(draw, a.doc, box, _known_witnesses(Path(a.keys), draw["witnesses"]))
+    session, now = secrets.token_hex(16), int(time.time())
+    ack = acknowledge(signer, a.doc.encode(), session.encode(), now, key_id(trust["alg"], bytes.fromhex(trust["public_key"])), box.alg, box.public_key(), mark)
+    asked = http("/key-requests", {"doc_id": a.doc, "session_id": session, "issued_at": now, "ack": ack_json(ack)})
+    for left in range(tries, -1, -1):
+        try:
+            got = http(f"/key-requests/{asked['request']}/release", {})
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 409 or not left:
+                raise
+            wait(3)
+    r, w = receipt_from(got["receipt"]), got["sealed"]
+    if (r.document_id, r.session_id, r.issued_at, r.ack) != (a.doc.encode(), session.encode(), now, ack) or not verify_signature(r, bytes.fromhex(trust["public_key"])):
+        raise SystemExit("REFUSED: the receipt is not for the release you signed")
+    key = box.unwrap(WrappedKey(w["alg"], *(bytes.fromhex(w[f]) for f in ("kem_ciphertext", "nonce", "ciphertext"))), r.body())
+    return got, personal.finish(_open(key, base64.b64decode(w["content_b64"]), r.body()), a.doc, shares)
 
 
 def _mail(a, http) -> int:
@@ -416,7 +490,7 @@ def _run(a) -> int:
             _write(a.out, got["receipt"])
         print(json.dumps({"log_index": got["log_index"]}))
     elif a.cmd == "cosign":
-        return _keep_signing(a) if a.every else _cosign(a)
+        return _keep_signing(a) if a.every else _cosign(a) or _draw(a) or 0
     elif a.cmd == "protect-keys":
         from .keystore import protect
         done = protect(Path(a.keys))

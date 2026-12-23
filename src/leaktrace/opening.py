@@ -1,7 +1,7 @@
 """RESEARCH PROTOTYPE: from a marked Word file to the opening of the mark for an accusation.
 
-Joins the letter mark (``lettermark.py``), the candidate delivery with dealers (``embedding.py``) and the scoring rule
-fixed in the log beforehand (``accusation.py``). Nothing here is reviewed or adopted, and the server does not use it:
+Joins a mark (``lettermark.py`` or ``wording.py``), the candidate delivery with dealers (``embedding.py``) and the scoring rule
+fixed in the log beforehand (``accusation.py``). Nothing here is reviewed or adopted; the server uses it only for personal copies, an experiment that is off by default (personal.py):
 docs/paper/EMBEDDING_PROTOCOL.md says what is open. A "guilty" from this code is a test result, not a finding about a person.
 
 Before the first release the distributor calls ``publish`` and logs ``Release.entry`` and the parameters' entry. After a
@@ -19,12 +19,13 @@ import hashlib
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
-from . import embedding, lettermark
+from . import embedding, lettermark, wording
 from .accusation import AccusationError, Parameters, Segment, judge, score
 from .merkle import DEFAULT_HASHER, verify_inclusion
 from .receipts import Receipt, _field, verify_logged
 
 TAG = b"leaktrace/opening/v1"
+CARRIERS = {"letters": lettermark, "wording": wording}
 
 
 @dataclass(frozen=True)
@@ -32,21 +33,23 @@ class Release:
     """What everybody receives: the document without its marked letters, and both versions of those, encrypted."""
     skeleton: lettermark.Skeleton
     package: embedding.Package
+    carrier: str = "letters"        # or "wording": what the mark is made of
 
     def entry(self) -> bytes:
         """What goes into the log. It binds the skeleton too, so that nobody can choose later where the mark is read."""
-        return TAG + _field(self.package.entry()) + _field(hashlib.sha384(self.skeleton.data).digest())
+        return TAG + (b"" if self.carrier == "letters" else b"/" + self.carrier.encode()) + _field(self.package.entry()) + _field(
+            hashlib.sha384(self.skeleton.data).digest())
 
     def finish(self, shares: Sequence[embedding.Share], masked: embedding.Keys) -> bytes:
-        """The recipient's own Word file, put together on the recipient's device."""
-        return lettermark.assemble(self.skeleton, embedding.open_copy(self.package, shares, masked))
+        """The recipient's own file, put together on the recipient's device."""
+        return CARRIERS[self.carrier].assemble(self.skeleton, embedding.open_copy(self.package, shares, masked))
 
-    def read(self, keys: embedding.Keys, copy: bytes) -> list[int | None]:
-        """The symbols in a leaked .docx or .pdf. Keys other than the logged ones do not open anything."""
+    def read(self, keys: embedding.Keys, copy: bytes | str) -> list[int | None]:
+        """The symbols in a leaked .docx or .pdf, or for wordings in the text of any file. Keys other than the logged ones do not open anything."""
         if len(keys) != self.skeleton.positions or len(keys) != len(self.package.ciphertexts):
             raise AccusationError("the keys do not cover the package")
         versions = [tuple(self.package.open_block(i, b, pair[b]) for b in (0, 1)) for i, pair in enumerate(keys)]
-        return lettermark.read(self.skeleton, versions, copy)
+        return CARRIERS[self.carrier].read(self.skeleton, versions, copy)
 
 
 def publish(document_id: bytes, docx: bytes, length: int) -> tuple[Release, embedding.Keys]:
@@ -74,7 +77,7 @@ class Case:
     keys: embedding.Keys
 
 
-def verdict(case: Case, copy: bytes, receipt: Receipt, answers: Sequence[Segment | bytes], log_key: bytes, tree_size: int,
+def verdict(case: Case, copy: bytes | str, receipt: Receipt, answers: Sequence[Segment | bytes], log_key: bytes, tree_size: int,
             root: bytes, proofs: Mapping[int, Sequence[bytes]], recipient_keys: Mapping[bytes, tuple[str, bytes]], *,
             trials: int, false_rate: float, hasher=DEFAULT_HASHER) -> tuple[str, tuple[int, ...]]:
     """(verdict, score of each segment) for one recipient, or AccusationError if the evidence does not hold together.

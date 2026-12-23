@@ -21,6 +21,7 @@ import base64
 import json
 import secrets
 
+from . import personal
 from .gate import REASONS, GateRefused, KeyReleaseGate, ReleaseRequest
 from .witness import verify_witnessed
 
@@ -58,8 +59,11 @@ def ask(c, account_id: int, doc_id: str, session_id: str, issued_at: int, ack) -
     """The person's signature becomes a logged receipt. Nothing of the document goes out yet."""
     public_key, _, _ = c.acknowledged_with(account_id, issued_at, ack)
     c._stored(account_id, doc_id, session_id, held=True)
+    draw = personal.draw_for(c, account_id, doc_id, ack.mark_commitment)
 
     def go(r):
+        if draw is not None:        # one draw, one opening
+            c.db.q("UPDATE personal_draws SET receipt=? WHERE id=?", (r.log_index, draw))
         c.db.q("INSERT INTO key_requests(idx, account_id, doc_id, asked_at) VALUES (?,?,?,?)", (r.log_index, account_id, doc_id, int(c.clock())))
     r = c.record_release(doc_id, account_id, session_id, issued_at, ack, public_key, also=go)
     return {"request": r.log_index, "receipt": _central().receipt_json(r)}
@@ -124,6 +128,8 @@ def release(c, account_id: int, idx: int, k: int) -> dict:
     filename, content = c._stored(account_id, doc, f"request-{idx}", held=True)
     req = _presented(c, idx, k)
     (alg, kem_key), = c.db.q("SELECT kem_alg, kem_key FROM recipient_keys WHERE key_id=? AND account_id=?", (req.receipt.ack.key_id.hex(), account_id))
+    if personal.on(c, doc):
+        content = personal.copy_for(c, doc, idx)
     key = secrets.token_bytes(32)
     try:
         w = _gate(c, doc, k, key).release_wrapped(req, bytes(kem_key), alg)
