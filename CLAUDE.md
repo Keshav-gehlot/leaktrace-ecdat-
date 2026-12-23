@@ -155,6 +155,7 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** the watermark in the product (only the research prototype exists; needs direction 5 adopted and reviewed); ECDAT against IBM CBOMkit on independently labelled code (first run: docs/ECDAT_VS_CBOMKIT.md).
+- **Architecture (docs/architecture/, proposal of 23 Dec 2026, waits for Keshav's go-ahead):** PostgreSQL = authority on relations, never on whether evidence is genuine. Known gap until its step 0 is built: with the database's password a release can be moved to another person unnoticed (`scripts/dba_check.py`).
 - **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; connected accounts tried
   with a real Google client, Microsoft 365 and shared drives; notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac; personal copies tried with real people (docs/PERSONAL_TEST.md); the update key; the Android app registered with Google,

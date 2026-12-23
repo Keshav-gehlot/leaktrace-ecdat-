@@ -61,6 +61,9 @@ The server's clock decides when a share ends. A limit stops new openings; it can
 ## Connected work accounts
 The server holds a permission to read these accounts, encrypted with its master key. Whoever takes both the database and the key folder can read them until the permission is revoked; Google's permission covers all mail and Drive files, not only what LeakTrace opens. A person who wants to leak can use an account that is not connected, disconnect it first, or change the text: "nothing found" is not proof. A mailing list at the organisation's own domain counts as inside, even if outsiders are on it. Messages and files are hostile input and are opened in the separate process described above.
 
+## Whoever has the database's password
+Tried with `scripts/dba_check.py` on 23 December 2026. A changed log record is noticed by the server; a record changed together with its hash, or removed, by a witness that had signed the log before. **Not noticed today:** a release moved to another person or document, a changed role, name, title, share or fingerprint, and a made-up sign-in key. The receipt names the document but not the person, and nothing compares the tables with the log. So the person beside a release rests on the database alone, unless that person signed for it with a key that has been compared with them. Closing this is step 0 of the planned [architecture](architecture/2_SYSTEM_ARCHITECTURE.md).
+
 ## Looking only
 A document shared for looking leaves the server as pictures only. That stops a file from staying behind, not a photo of the screen. The name on the page
 is a deterrent and no evidence: a picture can be cut or made up.

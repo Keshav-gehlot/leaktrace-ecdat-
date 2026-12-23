@@ -1,0 +1,21 @@
+sequenceDiagram
+  autonumber
+  participant P as Person's computer
+  participant A as API
+  participant K as Keeper
+  participant D as PostgreSQL
+  participant W as Witnesses
+  P->>A: "I ask for document D", signed with the person's own key
+  A->>D: May this person open D? Has this session been used?
+  rect rgb(232,240,238)
+    Note over A,D: one transaction, one writer at a time
+    A->>D: Take the next place in the log
+    A->>K: Sign a receipt for this place
+    K-->>A: Receipt, signed
+    A->>D: Log entry of the receipt, log entry that binds person and document, row in releases, tree nodes, outbox
+  end
+  A->>W: Signed state of the log, proof that it only grew
+  W-->>A: Their signatures, or a refusal
+  A->>K: Gate: receipt, proof, enough witnesses?
+  K-->>P: Document key, wrapped to the person's own key
+  P->>P: Checks the same proofs again, without trusting the server
