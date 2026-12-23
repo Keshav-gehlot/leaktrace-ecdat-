@@ -8,7 +8,7 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 | 2 ECDAT scan (terminal) | US-07, US-08 | ecdat.scan, ecdat.cbom | Built |
 | 3 Releases | US-01, US-13 | Receipt issuer, transparency log | Wireframe |
 | 4 Verify a receipt | US-02, US-03, US-05 | merkle, witness | Wireframe |
-| 5 Request a key | US-06 | Key-release gate | Wireframe |
+| 5 Request a key | US-06 | Key-release gate | Wireframe; built as screen 15 |
 | 6 Crypto inventory | US-07, US-08 | ECDAT CBOM | Wireframe; built as screens 10 and 11 |
 | 7 Overview | US-34 | `workspaces.py`, `web/` | Built |
 | 8 Evidence timeline | US-34 | `workspaces.py` | Built |
@@ -17,6 +17,8 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 | 12 Audit workspace | US-34, US-32 | `workspaces.py`, `pins.py` | Built |
 | 13 Phone app | US-31, US-33 | `android/` | Built (pictures from the emulator run in CI) |
 | 14 Public web | US-35, US-19 | `webwatch.py`, `web/` | Built |
+| 15 Key requests | US-13, US-06, US-11 | `keyrequests.py`, `gate.py`, `web/keys.js` | Built |
+| 16 Work accounts | US-36 | `connect.py`, `web/accounts.js` | Built (picture with a stand-in for Google) |
 
 Design choices: every check is shown as its own line with the same wording as the code's refusal reasons, so a user sees exactly which check failed; refusals are never hidden behind a generic error; quantum class is shown as text, not colour alone.
 
@@ -38,6 +40,8 @@ All people, documents, web pages and findings in these pictures are **simulated*
 ![Screen 12](ui/12_audit.png)
 ![Screen 13](ui/13_phone.png)
 ![Screen 14](ui/14_public_web.png)
+![Screen 15](ui/15_key_requests.png)
+![Screen 16](ui/16_work_accounts.png)
 
 ### Look: "Obsidian Evidence"
 | Part | Choice |

@@ -37,10 +37,11 @@ For many computers at once: `LeakTrace-Setup.exe /VERYSILENT /COMPONENTS=agent`.
    $env:LEAKTRACE_ADMIN_TOKEN = "PASTE-THE-ADMIN-TOKEN"
    ```
    ```powershell
-   .\leaktrace.exe cosign --server http://127.0.0.1:8750 --keys "$env:LOCALAPPDATA\LeakTrace-Witness" --name w1 --register
+   .\leaktrace.exe cosign --server http://127.0.0.1:8750 --keys "$env:LOCALAPPDATA\LeakTrace-Witness" --name w1 --register --every 30
    ```
-   Run the second line again later **without** `--register` (no token needed) to sign what was added since. A witness checks
-   that the log only grew. On your own computer it shows how it works; it is independent only when somebody else runs it.
+   Leave that window open: the witness looks every 30 seconds and signs what was added. After a restart, run the second line
+   again **without** `--register` (no token needed). A witness checks that the log only grew. On your own computer it shows
+   how it works; it is independent only when somebody else runs it.
 
 If you ran LeakTrace before 22 Dec 2026, the server refuses the old database, because names could
 not be erased from it. Move `%LOCALAPPDATA%\LeakTrace\leaktrace.db` away and start again.
@@ -102,9 +103,35 @@ search, and how often it is read. LeakTrace then reads it by itself while the se
 - It never signs in and does not read private groups, chats or accounts. Many social networks and paste sites close their
   pages to automated readers; LeakTrace then stays out.
 
-## 8. Optional: online database, alert mails, proof outside the server, web search
+## 8. Share with a group, or until a date
+**System Settings**, **Groups**: make a group and add people; a membership can end by itself. **Evidence Management**,
+**Sharing**: share a document with a role, a group or one person, with or without an end. When the time is over, the document
+no longer opens, also not from an old mail. A copy that somebody already saved cannot be taken back.
+
+## 9. Give out a document only after witnesses have signed
+A person opens **Key requests**, makes keys once (they stay in that browser, locked with a passphrase; **save the backup**), and
+asks for a document. The request is signed and logged. When enough witnesses have signed the log, **Get the key and open**
+decrypts the document in the browser. The witness of section 1 must be running, or requests stay "waiting".
+
+- Under **Evidence Management**, **Key requests**, the administrator can allow this way only. Then nothing opens directly any more.
+- Browsers allow this only on the server's own computer or over https ([TLS_DEPLOYMENT.md](TLS_DEPLOYMENT.md)). Elsewhere:
+  `leaktrace keys` and `leaktrace open --keys`, while direct opening is allowed.
+
+## 10. Connect work mail and Google Drive
+LeakTrace can look for protected documents in the mail people send outside and in Drive files that outsiders can open.
+It is off until all three steps are done:
+
+1. The administrator enters a Google client or the organisation's mail server: [SERVICES.md](SERVICES.md#google-mail-and-drive-accounts).
+2. **System Settings**, **Privacy**: tick mail, Drive or both, enter your organisation's mail domains, and save. Everybody is
+   asked to read and answer the new notice.
+3. Each person decides for themself: **You**, **Work accounts**, **Connect with Google**. **Disconnect** ends it at once.
+
+LeakTrace only reads. It looks about every 15 minutes, first at who a message or file goes to, and opens it only if that is
+somebody outside your domains. It never opens received mail. Work accounts only: private ones are refused.
+
+## 11. Optional: online database, alert mails, proof outside the server, web search
 Open `%LOCALAPPDATA%\LeakTrace\services.txt` with Notepad (the first start makes it), fill in the lines you want and start
-the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB, chat webhooks and the web search (Firecrawl).
+the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB, chat webhooks, the web search (Firecrawl) and work accounts at Google.
 **See the log in 3D** in the console needs no setting.
 
 ## If something does not work

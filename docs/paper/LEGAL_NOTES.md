@@ -34,7 +34,7 @@
 
 ## 2. LeakTrace
 - **DPDP (`reasoning`):** tracing a leak to a recipient **is** "a decision specific to a Data Principal". The section 17(2)(b) research exemption therefore covers the research evaluation, on synthetic recipients and documents, but **not** a deployment that names real leakers.
-- **Deployment:** that would need another lawful basis under the Act (consent, or a section 7 "legitimate use" such as employment). **Section 7 was not read for these notes.** Say this in the paper's Ethics section.
+- **Deployment:** that would need another lawful basis under the Act (consent, or a section 7 "legitimate use" such as employment). Section 7 was read on 23 Dec 2026, see the update in §2.1; nobody qualified has confirmed that it covers a deployment. Say this in the paper's Ethics section.
 - **Embedding marks:** only in documents the organisation owns, after telling recipients that documents are fingerprinted.
 - **Evaluation data:** synthetic recipients and documents only. No real staff data.
 
@@ -43,11 +43,17 @@ These are working notes for the design, not legal advice; §3.1 (written confirm
 - **Public sources only.** The crawler reads public https pages (paste sites, public channels and repositories, open file-sharing links, news and forums). It never logs in, never joins private groups and refuses any URL that carries credentials. Reading behind a login without the site's permission risks IT Act s.43 (unauthorised access) and s.66.
 - **Site rules.** It honours robots.txt and stays out of a site whose robots.txt is access-controlled. Each site's terms of use still need checking before it is added to the crawl list; robots.txt is not permission by itself.
 - **Encrypted and personal channels are out of scope.** WhatsApp, Signal and personal mail are end-to-end encrypted or belong to the person; they are not read or intercepted. Intercepting them would need lawful authority under IT Act s.69 and its rules, which an employer does not have.
-- **Organisation channels (DLP).** Matching on the organisation's own mail, Drive or Teams, or on managed work profiles, needs a written notice to employees before it starts, a DPDP Act lawful basis (§2: section 7 was not read for these notes) and only the data needed for the match. Personal profiles on the same phone stay out.
+- **Organisation channels (DLP).** Matching on the organisation's own mail, Drive or Teams, or on managed work profiles, needs a written notice to employees before it starts, a DPDP Act lawful basis (section 7, see the update of 23 Dec 2026 below) and only the data needed for the match. Personal profiles on the same phone stay out.
 - **What is stored.** The log keeps the found copy's hash, the matched document, the source URL and the time, not the copy itself. Copies kept as evidence go to restricted storage with a retention period.
 - **Found copy ≠ guilt.** A match only says a copy of the document is public. Attribution to a recipient is the separate Tardos decode, which may answer "inconclusive", and a person reviews it before any action (IT Act s.72A covers disclosure of personal information obtained under contract).
 
 - **Update, 23 Dec 2026: the scheduled public web watch** (`webwatch.py`). It follows links and sitemaps on sites the administrator chose, by RFC 9309 and more strictly (it also stays out when robots.txt answers 401 or 403), waits at least 2 seconds between requests, and names itself `LeakTrace-LeakWatch`. The administrator confirms for each site that its terms allow automated reading; that confirmation is logged, not checked. Found pages are kept encrypted and go with the finding's keeping time. The optional web search sends the typed words to Firecrawl.
+
+- **Update, 23 Dec 2026: connected work accounts** (`connect.py`), on Keshav's request to connect live mail and Drive accounts. Personal mail stays out of scope. The notice must switch it on, each person connects their own work account, private domains are refused, and only mail sent outside and Drive files open to outsiders are opened. Sources read for it:
+  - DPDP Act 2023, section 7(i) (indiacode.nic.in): use without consent "for the purposes of employment or those related to safeguarding the employer from loss or liability, such as prevention of corporate espionage, maintenance of confidentiality of trade secrets, intellectual property, classified information …". By G.S.R. 843(E) of 13 Nov 2025 the section comes into force 18 months later, about 13 May 2027.
+  - European Court of Human Rights, Grand Chamber, *Barbulescu v. Romania* (no. 61496/08, 5 Sept 2017), paragraph 121: prior and clear notice; extent of the monitoring, with content weighed more heavily than flow; a legitimate reason; whether milder ways existed; the consequences; safeguards.
+  - Article 29 Working Party, Opinion 2/2017 (WP249): consent at work is highly unlikely to be valid; legitimate interest only when strictly necessary, proportionate and by the least intrusive way. It uses the checking of outgoing mail as an example.
+  - These are working notes. A lawyer has to check a real deployment.
 
 ## 3. What Keshav must still confirm (only a person can)
 1. Ask SRMIST's legal cell or your guide to confirm §1–§2. Get the answer in writing and keep it with the paper's ethics records.

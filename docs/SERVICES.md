@@ -12,6 +12,7 @@ names from the environment. The values work like passwords: never send or commit
 | [Cloudflare D1](https://developers.cloudflare.com/d1/) | proof outside the server of what the log looked like, and when | hashes only |
 | [MongoDB Atlas](https://www.mongodb.com/atlas) | the same proof at a second company | hashes only |
 | [Firecrawl](https://www.firecrawl.dev) | the web search of the public web watch | the words you search for; never a document |
+| [Google](https://console.cloud.google.com) (Gmail, Drive), or your own mail server | looking for copies in work accounts that people connect themselves | that LeakTrace reads these accounts; never a protected document |
 | Three.js | the 3D view of the log at `/3d` | nothing; it is part of LeakTrace and loads nothing from the internet |
 
 ## Neon: the database
@@ -61,6 +62,29 @@ Firecrawl, which answers with addresses. LeakTrace reads those pages itself, by 
 - Each search uses credits of your Firecrawl account (2 for every 10 addresses when this was written), at every visit.
 - Whole sites and single pages need no key and no other company.
 
+## Google mail and Drive accounts
+People can connect their own **work** account, so that the mail they send outside and the Drive files that outsiders can open are
+compared with the protected documents. You need an OAuth client of your organisation (menu names as of December 2026):
+
+1. In the [Google Cloud console](https://console.cloud.google.com) make a project and enable the **Gmail API** and the **Google Drive API**.
+2. Set up the consent screen. With Google Workspace choose **Internal**. Without it only **External** in **Testing** is practical:
+   you name each test user (100 at most), and [every permission ends after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration),
+   so people have to connect again each week. Publishing such an app to everybody needs Google's review, because both permissions are "restricted".
+3. Create an OAuth client of the type **Web application**. As authorised redirect address enter exactly what the console shows under
+   **System Settings**, **Connected accounts**, for example `http://127.0.0.1:8750/`.
+4. Fill in `LEAKTRACE_GOOGLE_CLIENT_ID=` and `LEAKTRACE_GOOGLE_CLIENT_SECRET=`. If people open the console at another address, also
+   `LEAKTRACE_CONSOLE_URL=https://...`; Google accepts plain http only for the computer itself.
+5. Start the server again and switch it on in the privacy notice: [INSTALL.md, section 10](INSTALL.md#10-connect-work-mail-and-google-drive).
+
+**Another mail server:** `LEAKTRACE_IMAP_HOST=imap.example.org` (TLS, port 993 unless you add another). People then enter their work
+address and an **app password**, never their normal one. Not possible where the provider allows only its own sign-in, such as Microsoft 365.
+
+- LeakTrace asks for two permissions, read mail and read Drive. Google cannot limit them further, so LeakTrace limits itself: which messages
+  and files it opens is in [PRIVACY.md](PRIVACY.md#connected-work-accounts).
+- The permission is stored encrypted. Whoever has the database **and** the folder `leaktrace-keys` could use it: protect both.
+- For a first try with a private address, enter that one exact address instead of a domain. Whole public domains such as gmail.com are refused.
+- Shared drives, received mail and Microsoft 365 are not looked at.
+
 ## The log in 3D
 Console, **See the log in 3D**, or `/3d` after signing in as administrator. Every block is a log entry, every ring a
 signed state, every knot on a pillar a state held outside. It shows kinds of entries only, no names. The same data is
@@ -73,4 +97,6 @@ in a table below it.
 | Resend | the request against Resend's documentation; retries, refusals, no key or name in messages | a mail that was really sent |
 | Cloudflare D1 | the statements on a real D1 database, which refused to delete a row; the whole flow against SQLite, which D1 is built on | the server itself connected to D1 |
 | MongoDB | the whole flow on a real MongoDB 8 | an Atlas cluster |
+| Google | the requests against Google's documentation, with a stand-in for sign-in, Gmail and Drive | a real Google account |
+| Mail server | the whole flow on a real Dovecot 2.3 server with TLS | a provider's server |
 | Firecrawl | the request against Firecrawl's documentation, with a stand-in for the service | a real search |

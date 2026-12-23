@@ -1,6 +1,6 @@
 # Sprint 1 retrospective: LeakTrace + ECDAT
 
-**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 825 of 825 passing (many for work started early from Sprints 2 and 3).
+**Sprint 1:** [start date: team to confirm] – 9 Jan 2027 · **Committed:** US-01 – US-09 (37 story points) · **Done:** 9 of 9 stories, plus US-10 (8 points) pulled in from Sprint 2 · **Tests:** 1015 of 1015 passing (many for work started early from Sprints 2 and 3).
 
 > Fill the team discussion below in your own words at the retrospective meeting; the items here are what the repository and run logs show.
 

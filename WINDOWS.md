@@ -39,7 +39,7 @@ Keys, admin token and database go to `%LOCALAPPDATA%\LeakTrace` (`--home DIR` to
 private keys: do not share or commit it. To encrypt them, stop the server, then
 `set LEAKTRACE_KEY_PASSPHRASE=<12 or more characters>` and
 `leaktrace protect-keys --keys "%LOCALAPPDATA%\LeakTrace\leaktrace-keys"`; set it again before each start. Then `leaktrace cosign --server http://127.0.0.1:8750 --register`
-(with `LEAKTRACE_ADMIN_TOKEN` set) adds a witness, so the third line of the receipt check passes.
+(with `LEAKTRACE_ADMIN_TOKEN` set) adds a witness, so the third line of the receipt check passes. With `--every 30` it stays and signs whatever is added, which key requests need.
 
 If you moved the project folder and see `No module named 'leaktrace'`, the virtual environment still points
 at the old place: run `python -m pip install -e ".[dev]"` again.

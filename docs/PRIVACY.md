@@ -10,9 +10,11 @@ DPDP Rules 2025 (G.S.R. 843(E) and 846(E), 13 Nov 2025). The DPDP duties below a
 | Recorded | Not recorded |
 |---|---|
 | name, role, device name, last contact | contents of files, messages, mail, calls, contacts, photos outside LeakTrace's own mail |
-| messages and files sent with LeakTrace's own mail, encrypted, until they are deleted or their keeping time ends; who sent what to whom, and when | mail in any other account |
+| messages and files sent with LeakTrace's own mail, encrypted, until they are deleted or their keeping time ends; who sent what to whom, and when | mail in any other account, unless the person connected it (see [Connected work accounts](#connected-work-accounts)) |
 | each protected document opened, refused or handed over by an administrator, and when | location, browsing, passwords, typing, screen |
 | for a file that **matches** a protected document: name and folder below the checked folder, hash, which document, how closely, when | files that do not match: they are checked on the device and never reported |
+| groups, and what is shared with whom until when; a person's public keys and key requests | private keys and their passphrase: they stay in the person's browser or program |
+| for a work account the person connected: its address, an encrypted permission to read it, how many messages and files were opened; for a match the document, how closely, a hash, when, and the domains outside (for Drive also the file's name) | received mail; messages and files that stay inside; anything about those that do not match |
 | answers to the notice, requests and replies | the full path (it would name the person's user folder) |
 
 "Collect everything in the background" is deliberately limited to this list: both laws allow only
@@ -68,6 +70,25 @@ reads them without signing in and keeps only the addresses, the time and, where 
 hold data about other people. It is therefore encrypted, every look at it is logged, and it is removed together with its
 finding when the keeping time ends. Search words go to Firecrawl: do not search for people. The notice tells staff that
 public pages are read; that sentence is new since 23 Dec 2026, so everybody is asked again.
+
+## Connected work accounts
+Off by default. It works only after the administrator switched it on in the notice **and** the person connected their own account.
+
+- **Mail:** only messages sent after connecting. LeakTrace first reads who a message goes to and opens it only if that is somebody
+  outside the organisation's domains. Received mail is never opened.
+- **Drive:** the list of files the person owns and who can open them. A file is opened only if somebody outside, or anyone with the link, can open it.
+- **After an interruption** (server off, permission expired at Google) it goes on where it stopped. What happened while the organisation had
+  switched it off, or while the account was disconnected, is not read later.
+- **Kept:** see the table above. The message or file is read in memory and not stored.
+- **Ending it:** the person or the administrator disconnects; answering no, withdrawing or being erased does the same, and so does switching
+  it off in the notice. The permission is given back to Google and deleted here; while Google cannot be reached this is tried for three days, and nothing is read any more.
+- **Not the least intrusive step.** The European Court of Human Rights asks for clear notice in advance, a weightier reason for reading
+  content than for seeing who writes to whom, and a look at milder ways first (*Barbulescu v. Romania*, no. 61496/08, 5 Sept 2017,
+  paragraph 121). The Article 29 Working Party found consent at work highly unlikely to be valid (Opinion 2/2017). Write down the reason and
+  the milder ways you considered, involve the works council where there is one, and tell people that saying no has no consequences.
+- India: section 7(i) of the DPDP Act names safeguarding the employer from loss, such as corporate espionage, as a use without
+  consent. It is not yet in force (13 May 2027), and nobody qualified has confirmed that this covers mail and Drive.
+- Private accounts are refused by their domain. What people keep privately in a work account is covered by the same rules: tell them.
 
 ## Known limits
 - Erasure covers LeakTrace's database. Backups, saved receipts and copies a person exported are

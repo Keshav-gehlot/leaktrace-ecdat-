@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 23 December 2026: 34 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 23 December 2026: 37 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -27,58 +27,63 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 12 | `agent.py` | Background check of chosen folders on a device | Working |
 | 13 | `alerts.py` | Tells the security team about a finding by chat webhook or mail (Resend) | Working; no real mail sent yet |
 | 14 | `webwatch.py` | Reads chosen public sites, pages and search results on a schedule, by each site's rules, and keeps the page where a copy was found | Working; web search not yet run with a real key |
+| 15 | `connect.py` | Reads the sent mail and Drive files of work accounts that people connect themselves, and opens only what goes to outsiders | Working on a real mail server; not yet run with a real Google account |
 
 ## 3. Server, web pages and command line
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 15 | `central.py` | Central server and database (SQLite or PostgreSQL/Neon): people, roles, devices, files, findings, security team | Working; not yet run on Neon |
-| 16 | `cli.py` | The `leaktrace` command; `leaktrace start` starts everything | Working |
-| 17 | `mail.py` | LeakTrace's own mail and addresses for sending files; checks files before delivery | Working inside LeakTrace only |
-| 18 | `workspaces.py` | Evidence timeline, attribution graph, cryptographic inventory and audit, each fact with its source record | Working |
-| 19 | `privacy.py` | Terms and privacy notice for the EU and India, consent, own data, erasure | Working; no legal review |
+| 16 | `central.py` | Central server and database (SQLite or PostgreSQL/Neon): people, roles, devices, files, findings, security team | Working; not yet run on Neon |
+| 17 | `cli.py` | The `leaktrace` command; `leaktrace start` starts everything | Working |
+| 18 | `mail.py` | LeakTrace's own mail and addresses for sending files; checks files before delivery | Working inside LeakTrace only |
+| 19 | `workspaces.py` | Evidence timeline, attribution graph, cryptographic inventory and audit, each fact with its source record | Working |
+| 20 | `privacy.py` | Terms and privacy notice for the EU and India, consent, own data, erasure | Working; no legal review |
+| 21 | `sharing.py` | Who may open what: shares with roles, groups and single people, each with or without an end | Working |
+| 22 | `keyrequests.py` | Key requests: signed by the person, released by the gate only after witnesses have signed the log | Working |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |
+| W3 | `web/keys.js`, `web/keyrequests.js`, `web/accounts.js` | The person's keys in the browser (post-quantum, library `@noble/post-quantum`), the key request screen and the work accounts | Working; the library is not independently audited |
 | W2 | `chain3d.html` | The log in 3D (Three.js, models made with Blender by `scripts/blender_log.py`) | Working |
 
 ## 4. Apps on people's devices
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 20 | `device.py` | Shared core of all apps: connect, ask for agreement, check, withdraw | Working |
-| 21 | `device_app.py`, `device_look.py` | Window app for Windows, Linux and macOS (`LeakTrace-Agent.exe`) and its look and motion | Working; the window was not tried on a Mac |
-| 22 | `network.py` | Encrypted link between apps and server (TLS 1.3, one key per device) | Working |
+| 23 | `device.py` | Shared core of all apps: connect, ask for agreement, check, withdraw | Working |
+| 24 | `device_app.py`, `device_look.py` | Window app for Windows, Linux and macOS (`LeakTrace-Agent.exe`) and its look and motion | Working; the window was not tried on a Mac |
+| 25 | `network.py` | Encrypted link between apps and server (TLS 1.3, one key per device) | Working |
+| I1 | `scripts/installer/`, `scripts/build_installers.py` | Installers for Windows, macOS and Linux; removing the app withdraws the person's agreement | Working, tried by machine on all three; not signed by a known publisher |
 | A1 | `android/` | Android app (`LeakTrace-Agent.apk`), same core | Working on an emulator; not tried on a real phone |
 
 ## 5. ECDAT: Enterprise Cryptographic Discovery and Analysis Tool
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 23 | `ecdat/scan.py` | Searches Python, C/C++, Java and Go source code for cryptography | Working |
-| 24 | `ecdat/rules.py` | The rules that say which code means which algorithm | Working |
-| 25 | `ecdat/binary.py` | Looks into compiled programs, Java and Android archives, certificates and keys | Working; packed programs are not seen |
-| 26 | `ecdat/image.py` | Looks into container images as the running container sees them | Working |
-| 27 | `ecdat/nist.py` | End dates from the final NIST IR 8547 | Working |
-| 28 | `ecdat/cbom.py` | Writes the inventory as a signed CycloneDX 1.6 CBOM | Working |
+| 26 | `ecdat/scan.py` | Searches Python, C/C++, Java and Go source code for cryptography | Working |
+| 27 | `ecdat/rules.py` | The rules that say which code means which algorithm | Working |
+| 28 | `ecdat/binary.py` | Looks into compiled programs, Java and Android archives, certificates and keys | Working; packed programs are not seen |
+| 29 | `ecdat/image.py` | Looks into container images as the running container sees them | Working |
+| 30 | `ecdat/nist.py` | End dates from the final NIST IR 8547 | Working |
+| 31 | `ecdat/cbom.py` | Writes the inventory as a signed CycloneDX 1.6 CBOM | Working |
 
 ## 6. Keeping evidence valid when algorithms age
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 29 | `inventory.py` | Which evidence depends on which algorithm | Research |
-| 30 | `renewal.py` | Plans and checks renewal before an algorithm's end date | Research |
-| 31 | `anchor.py` | Hash chain that shows evidence existed before an algorithm was broken | Research |
-| 32 | `evidence.py` | Runs the renewal on the server with the administrator's dates | Working |
+| 32 | `inventory.py` | Which evidence depends on which algorithm | Research |
+| 33 | `renewal.py` | Plans and checks renewal before an algorithm's end date | Research |
+| 34 | `anchor.py` | Hash chain that shows evidence existed before an algorithm was broken | Research |
+| 35 | `evidence.py` | Runs the renewal on the server with the administrator's dates | Working |
 
 ## 7. Naming the person behind a leak
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 33 | `accusation.py` | Scoring rule fixed before release; limits the chance of naming an innocent person | Research |
-| 34 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
-| 35 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
-| 36 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
-| 37 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
+| 36 | `accusation.py` | Scoring rule fixed before release; limits the chance of naming an innocent person | Research |
+| 37 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
+| 38 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
+| 39 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
+| 40 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
 
 ## 8. Demo and self-check
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 38 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
-| 39 | `smoke.py` | One command that checks the whole system | Working |
+| 41 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
+| 42 | `smoke.py` | One command that checks the whole system | Working |
 
 ## Not built yet
 - A per-person watermark in the product. The two research modules above work on Word files in tests, but nobody outside

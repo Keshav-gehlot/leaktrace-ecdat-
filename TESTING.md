@@ -129,11 +129,28 @@ TB=$(curl -s -H "$H" -X POST $S/accounts/2/token | python -c "import json,sys;pr
 LEAKTRACE_TOKEN=$TA leaktrace notice --server $S --answer agreed; LEAKTRACE_TOKEN=$TB leaktrace notice --server $S --answer agreed
 curl -s -H "Authorization: Bearer $TA" $S/files                    # lists DOC-F
 curl -s -H "Authorization: Bearer $TA" $S/files/DOC-F | head -c 200; echo   # 200, file + signed receipt
-curl -s -H "Authorization: Bearer $TB" $S/files/DOC-F               # 403: your role may not open this document
+curl -s -H "Authorization: Bearer $TB" $S/files/DOC-F               # 403: this document is not shared with you
 curl -s -H "$H" -d '{"role":"finance"}' $S/accounts/2/role          # give Bob the finance role
 curl -s -H "Authorization: Bearer $TB" $S/files                    # now lists DOC-F
 ```
 Bob's timeline now shows the refusal, the role change and anything he opens.
+
+Until a time, and through a group:
+```bash
+END=$(python -c "import time;print(int(time.time())+60)")
+curl -s -H "$H" -d "{\"kind\":\"person\",\"who\":\"2\",\"ends\":$END}" $S/documents/DOC-F/access    # Bob, for one minute
+GID=$(curl -s -H "$H" -d '{"name":"Audit team"}' $S/groups | python -c "import json,sys;print(json.load(sys.stdin)['group_id'])")
+curl -s -H "$H" -d '{"account_id":2}' $S/groups/$GID/members
+curl -s -H "$H" -d "{\"kind\":\"group\",\"who\":\"$GID\"}" $S/documents/DOC-F/access
+curl -s -H "$H" $S/documents/DOC-F/access                          # who may open it, and until when
+```
+
+**Key request in the console:** let a witness run (`leaktrace cosign --server $S --keys w1 --name w1 --register --every 10`), sign in as
+Alice, open **Key requests**, make keys, ask for DOC-F. The request waits, then turns "Ready"; **Get the key and open** saves the document.
+Stop the witness and ask again: the request stays "Waiting for the witnesses".
+
+**Work accounts:** need a Google client or a mail server, see [docs/SERVICES.md](docs/SERVICES.md#google-mail-and-drive-accounts). To see a finding,
+connect your own work account, send a registered document to an address outside your domains, and press **Look now**.
 
 ## 2c. SOC side
 ```bash

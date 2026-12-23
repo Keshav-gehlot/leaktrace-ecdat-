@@ -58,8 +58,9 @@ project is, what is decided, what is built, what is open, and the rules.
   published: docs/paper/EMBEDDING_PROTOCOL.md).
 - **testmark.py is TEST-ONLY** (server-side mark for trying the flow). Never evidence, never in
   the paper. A finding on someone's device is evidence to weigh, not proof they leaked.
-- **LeakWatch is part of LeakTrace**, not a separate tool. Public sources only, robots.txt, no
-  login, never read encrypted chats or personal mail; device agent only on
+- **LeakWatch is part of LeakTrace**, not a separate tool. On the public web: public sources only,
+  robots.txt, no login. Never read encrypted chats or personal mail. Work accounts (mail, Drive) only since Keshav's request of
+  23 Dec 2026: off until the notice says so, connected by each person themself, only what goes to outsiders is opened; device agent only on
   organisation-managed devices after employees are told (docs/paper/LEGAL_NOTES.md §2.1).
 - **Paper rules:** references from 2021 or later (older only as the original source of an
   algorithm/standard, marked `% original source, kept` in the .bib); full version ≤ 11 pages,
@@ -93,6 +94,10 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/device.py`, `device_app.py`, `device_look.py`, `network.py` | the device app around the agent: enrolment code, notice first, background process, stop and withdraw; window for Windows, Linux and macOS; TLS 1.3 with a key per device (needs Python 3.13) |
 | `android/` | the Android app (Chaquopy, same Python code; hourly job; Download and Documents only) |
+| `leaktrace/connect.py`, `web/accounts.js` | live work accounts: Gmail and Drive (OAuth, read-only) and any IMAP server; mail sent outside and Drive files open to outsiders are matched, nothing else is opened; the permission is encrypted and given back when it ends; every 15 minutes; Google tried against a stand-in only |
+| `leaktrace/sharing.py` | shares of a document with a role, a group or one person, each with or without an end; tables `shares`, `people_groups`, `group_members` |
+| `leaktrace/keyrequests.py`, `web/keys.js`, `web/keyrequests.js` | key requests: signed in the browser with the person's own ML-DSA-87 key (`web/pq.min.js` = @noble/post-quantum 0.8.1, built by `scripts/bundle_pq.sh`), released by the gate after k witnesses signed; "only way" switch; the page comes from the server, so against a dishonest server it is no evidence |
+| `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
 | `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
 | `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) or by mail through Resend for a new finding, without personal data |
@@ -120,7 +125,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (708 on 23 Dec 2026; 825 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (816 on 23 Dec 2026; 1015 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -143,8 +148,8 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
   accusation-time opening protocol; security games for a distributor corrupted from the start;
   bounded-compromise threat model (W2); game-based definitions and proof sketch.
 - **Code:** the watermark in the product (only the research prototype exists; needs direction 5 adopted and reviewed); ECDAT against IBM CBOMkit on independently labelled code (first run: docs/ECDAT_VS_CBOMKIT.md).
-- **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; key request screen in the
-  console; whole mailboxes and live mail/Drive connections (would need a new notice); notice in Indian
+- **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; connected accounts tried
+  with a real Google client, Microsoft 365 and shared drives; notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac.
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".
