@@ -28,12 +28,12 @@ const READS = {mail: "sent mail", drive: "Drive files"};
 const CATEGORIES = {registration: "Registration", sharing: "Sharing", release: "Release", attribution: "Attribution", verification: "Verification", protection: "Protection and renewal", keys: "Keys", access: "Access", investigation: "Investigation", mail: "Mail", privacy: "Privacy", administration: "Administration"};
 const CATICON = {registration: "document", sharing: "people", release: "copyof", attribution: "finding", verification: "verification", protection: "renew", keys: "crypto", access: "eye", investigation: "investigations", mail: "mail", privacy: "privacy", administration: "settings"};
 const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "account.connected", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened"]);
-const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "log.head", "web.gone", "key.released", "key.refused", "drive.closed", "account.disconnected"]);
+const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "hint.reworded", "log.head", "web.gone", "key.released", "key.refused", "drive.closed", "account.disconnected"]);
 /* who did it. The account of a record is often the person it is about, not the one who acted */
 function actor(e) {
   if (e.state === "historical") return "erased";
   if (e.kind === "finding.device") return "Device agent" + (e.device ? " on " + e.device : "");
-  if (e.kind === "finding.public") return "Public web scan";
+  if (e.kind === "finding.public" || (e.kind === "hint.reworded" && !("reported_by" in (e.detail || {})))) return "Public web scan";
   if (e.kind === "finding.mail" || e.kind === "finding.drive") return "Connected account";
   if (SERVER.has(e.kind)) return "LeakTrace server";
   if (SELF.has(e.kind)) return e.name || "Administration";
@@ -51,6 +51,7 @@ function says(e) {
     case "group.member": return [d.name, until(d.ends)].filter(Boolean).join(", ");
     case "document.released": return "to " + (e.name || "a person") + (d.looked ? ", to look at only" : "") + (d.signed_by_person ? ", who signed for it" : ", server's statement only");
     case "finding.device": case "finding.public": case "finding.reported": return [pct, d.path || d.source].filter(Boolean).join(", ");
+    case "hint.reworded": return "not a match: " + Math.round(d.share * 100) + "% of the word pairs of one passage" + (d.source ? ", " + d.source : "");
     case "finding.mail": return [pct, "to " + (d.outside || []).join(", ")].join(", ");
     case "finding.drive": return [pct, d.path, d.reach === "anyone" ? "anyone with the link can open it" : "shared with " + (d.outside || []).join(", ")].filter(Boolean).join(", ");
     case "drive.closed": return "finding " + d.finding + ": " + d.why;
@@ -348,6 +349,7 @@ async function auditRecords() {
     filters($("afilter"), spec, () => { rows = 100; paint(); }); paint();
   });
 }
+const HINT = "This text is no copy of the document. Some uncommon words stand near each other in both, which happens when a text is rewritten, and also when two people write about the same thing. Read both before you do anything.";
 const REPORT = "Each state is the result of a check made when this report was saved. A record in this report is not proof by itself: verify the log and its witnesses.";
 function exportJson(es, r) { save("leaktrace-audit-" + iso(Date.now() / 1000) + ".json", JSON.stringify({made: new Date().toISOString(), note: REPORT, log: {entries: r.size, covered_by_witnesses: r.covered, witnesses_needed: r.k, missing: r.missing}, filters: route.q, records: es.map(e => ({record: e.ref, time: new Date(e.at * 1000).toISOString(), category: e.category, operation: e.kind, by: actor(e), concerns: subject(e) || null, document: e.doc_id || null, detail: e.detail || {root: e.root, witnesses: e.witnesses}, integrity: e.state, reason: e.why}))}, null, 2), "application/json"); }
 function exportCsv(es, r) {
@@ -426,9 +428,9 @@ async function details(ref, focus) {
     if (type === "entry") {
       const r = await api("/forensics/records/" + id), dl = el("dl"), who = r.account_id && r.name; list(dl, [["Recorded", stamp(r.at)], ["Source", el("code", "log entry " + r.id)], ["Kind", el("code", r.kind)], ["Category", CATEGORIES[r.category]], ["By", actor({...r, detail: r.detail})], ...(who && subject(r) ? [["Concerns", about("person:" + r.account_id, r.name)]] : []), ...(r.doc_id ? [["Document", about("doc:" + r.doc_id, r.doc_id, "plain mono")]] : []), ["Leaf hash", short(r.leaf)], ...fields(r.detail)]);
       const rec = r.receipt, share = r.detail.containment, bar = share != null ? el("div", null, "share") : null; if (bar) { const i = el("i"); i.style.setProperty("--v", share); bar.append(i, el("span", Math.round(share * 100) + "%", "num")); }
-      show(CATEGORIES[r.category], word(r.kind), statePill(r.state), [el("p", r.why, "soft"), part("Record", dl), bar && part("Share of the fingerprint found again", bar, el("p", "A finding is evidence to weigh. It does not say who passed the copy on.", "soft")), part("Checks made just now", checks(r.checks)), r.protection.length ? part("Protected by", ...protects(r.protection)) : null, r.renewals.length ? part("Renewed", near(r.renewals.map(n => ({id: r.id, text: "with " + n.algorithm + " over " + n.hash, at: n.at})))) : null,
+      show(CATEGORIES[r.category], word(r.kind), statePill(r.state), [el("p", r.why, "soft"), r.kind === "hint.reworded" ? el("p", HINT, "soft") : null, part("Record", dl), bar && part("Share of the fingerprint found again", bar, el("p", "A finding is evidence to weigh. It does not say who passed the copy on.", "soft")), part("Checks made just now", checks(r.checks)), r.protection.length ? part("Protected by", ...protects(r.protection)) : null, r.renewals.length ? part("Renewed", near(r.renewals.map(n => ({id: r.id, text: "with " + n.algorithm + " over " + n.hash, at: n.at})))) : null,
         r.notes.length ? part("Case notes", ...r.notes.map(n => el("p", when(n.at) + ", " + n.status + (n.note ? ": " + n.note : "")))) : null, r.related.length ? part("Belongs to", near(r.related.slice(0, 20).map(i => ({id: i})))) : null, r.near.length ? part("Connected records", near(r.near)) : null, ways([link("timeline", ref, {doc: r.doc_id, person: r.doc_id ? "" : r.account_id}), "Timeline"], (r.doc_id || r.account_id) && [link("graph", ref, r.doc_id ? {doc: r.doc_id} : {person: r.account_id}), "Graph"], [link("audit", ref), "Audit"], r.case !== undefined || /^finding|denied|blocked/.test(r.kind) ? [link("investigations", ref), "Investigation"] : null),
-        r.kind === "finding.public" && r.state !== "historical" ? row(button("Save the copy", () => webCopy(r.id), "save")) : null,
+        (r.kind === "finding.public" || (r.kind === "hint.reworded" && !("reported_by" in r.detail))) && r.state !== "historical" ? row(button("Save the copy", () => webCopy(r.id), "save")) : null,
         rec ? row(button("Save receipt", async () => save("receipt-" + rec.log_index + ".json", JSON.stringify(rec, null, 2), "application/json"), "save")) : null]);
     } else if (type === "head") {
       const h = (await theRecords()).heads.find(h => h.id === +id) || (await fetched("audit", "audit")).heads.find(h => h.id === +id); if (!h) throw new Error("this head is not among the newest ones"); const dl = el("dl"); list(dl, [["Signed", stamp(h.at)], ["Covers", "entries 0 to " + (h.id - 1)], ["Root", el("code", h.root)], ["Algorithm", about("alg:" + h.algorithm.toUpperCase(), h.algorithm.toUpperCase(), "plain mono")], ["Signed with", about("key:" + h.key_id, h.key_id.slice(0, 16) + "…", "plain mono")], ["Witnesses", h.witnesses.join(", ") || "none"]]);
@@ -488,7 +490,7 @@ async function openWeb() {
     }), mine ? "Nothing is watched yet. Add a page, a site or a search below." : "Nothing is watched yet. The administrator chooses what is read.", "search");
     const seen = el("div", null, "scroll stack"), pages = new Map(); r.found.forEach(f => pages.has(f.url) || pages.set(f.url, f));
     table(seen, ["Page", "Document", "Last seen", ""], [...pages.values()].map(f => {
-      const docs = row(...f.found.map(x => about("doc:" + x.doc_id, x.doc_id, "plain mono"))), open = row(...f.found.map(x => about("entry:" + x.log_index, "Finding " + x.log_index, "quiet")), button("Save the copy", () => webCopy(f.found[0].log_index), "save"));
+      const docs = row(...f.found.map(x => about("doc:" + x.doc_id, x.doc_id, "plain mono"))), open = row(...f.found.map(x => about("entry:" + x.log_index, (x.reworded ? "Possible rewrite " : "Finding ") + x.log_index, "quiet")), button("Save the copy", () => webCopy(f.found[0].log_index), "save"));
       return [outside(f.url), docs, when(f.checked_at), open];
     }), "No copy stands on a page that was read.", "verified");
     $("webbody").replaceChildren(el("h2", "Read regularly"), box, el("h2", "Copies on public pages now"), seen, el("p", "A match is something to look into. It does not say who put the copy there.", "soft"));

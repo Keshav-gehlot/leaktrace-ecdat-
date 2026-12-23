@@ -430,7 +430,7 @@ def c(dbpath):  # noqa: F811
     return c
 
 
-def events(c, prefix=("web.", "finding.")):
+def events(c, prefix=("web.", "finding.", "hint.")):
     return [(k, json.loads(d)) for k, d in c.db.q("SELECT kind, detail FROM events ORDER BY idx") if k.startswith(prefix)]
 
 
@@ -600,3 +600,22 @@ def test_the_command_line_reports_the_same(c):
     sent, _ = webwatch.scan_to_server(["https://paste.example/1"], web.visitor(), call, 1766300000, 10)
     assert [f["source"] for f in sent] == ["https://paste.example/2"] and events(c)[-1][0] == "finding.public"
     s.shutdown()
+
+
+def test_a_rewrite_on_a_page_is_a_hint_until_it_becomes_a_copy(c):
+    from test_reworded import PLAN, REWRITE
+    c.register_document("PLAN", "Plan", PLAN)
+    web = FakeWeb({"https://forum.example/": page(a("/thread")), "https://forum.example/thread": page(synthetic_doc(9)[:900], REWRITE)})
+    w, v = webwatch.add(c, SITE), web.visitor()
+    assert webwatch.visit(c, w, v)["found"] == 1 and webwatch.visit(c, w, v)["found"] == 0        # said once
+    kind, detail = events(c)[-1]
+    assert kind == "hint.reworded" and detail["share"] >= 0.25 and "containment" not in detail and "reported_by" not in detail
+    [found] = webwatch.report(c)["found"]
+    assert found["found"][0]["reworded"] is True and webwatch.copy(c, found["found"][0]["log_index"], None)["content_b64"]
+    web.pages["https://forum.example/thread"] = page(PLAN)
+    assert webwatch.visit(c, w, v)["found"] == 1 and events(c)[-1][0] == "finding.public"
+    assert webwatch.report(c)["found"][0]["found"][0]["reworded"] is False
+    web.pages["https://forum.example/thread"] = page(REWRITE)                                     # the copy went, a hint stays with its finding
+    assert webwatch.visit(c, w, v)["found"] == 0
+    web.pages["https://forum.example/thread"] = (404, "")
+    assert webwatch.visit(c, w, v)["gone"] == 1 and events(c)[-1][0] == "web.gone"

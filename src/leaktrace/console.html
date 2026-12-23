@@ -673,7 +673,7 @@ on("addgroup", async (f, form) => { await api("/groups", {name: f.group.value});
 on("addmember", async f => { const who = f.acc.selectedOptions[0].text; await api("/groups/" + f.group.value + "/members", {account_id: +f.acc.value, ends: seconds(f.ends.value)}); f.ends.value = ""; await showAdmin(); await showLog(); say(who + " is in the group."); });
 on("report", async (f, form) => {
   const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
-  form.reset(); await showLog(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");
+  form.reset(); await showLog(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It is no copy of a protected document. If it may be a rewrite of one, the security team sees that.");
 });
 
 // ---- small behaviour ----

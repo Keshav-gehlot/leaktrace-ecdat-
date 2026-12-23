@@ -148,7 +148,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, pins, privacy, reworded, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -197,6 +197,7 @@ CREATE TABLE IF NOT EXISTS document_roles(doc_id TEXT NOT NULL REFERENCES docume
   PRIMARY KEY (doc_id, role));
 CREATE TABLE IF NOT EXISTS shares(doc_id TEXT NOT NULL REFERENCES documents(doc_id), kind TEXT NOT NULL, who TEXT NOT NULL, ends BIGINT,
   look_only INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (doc_id, kind, who));
+CREATE TABLE IF NOT EXISTS rewrites(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), prints {blob} NOT NULL);
 CREATE TABLE IF NOT EXISTS key_requests(idx BIGINT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), doc_id TEXT NOT NULL,
   asked_at BIGINT NOT NULL, times INTEGER NOT NULL DEFAULT 0, last_at BIGINT);
 CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
@@ -415,6 +416,7 @@ class Central:
         self.pin_trouble: dict[str, str] = {}
         self.services: list[str] = []  # other companies this server gives personal data or document IDs to
         self.views: dict[tuple, tuple[float, int]] = {}     # (person, document, session) that looks at pages now: since when, log entry
+        self.rewrites = None                # reworded.index: which documents it holds, and the index
         self.updates = None                 # update.Relay: newest version of the programs, or None when switched off
         self.device_urls: list[str] = []    # where devices reach this server; empty: no enrolment codes
         self.link_secret: bytes | None = None   # for the listener without a certificate (network.py)
@@ -597,6 +599,7 @@ class Central:
                 raise
             prints, note = [], note or "it has too little text"
         roles = sorted({str(x).strip() for x in roles if str(x).strip()})
+        pairs = reworded.prints(text, reworded.key(self)) if self.master_key else b""
 
         def go():
             try:
@@ -610,6 +613,7 @@ class Central:
                 self.db.q("INSERT INTO files VALUES (?,?,?,?)",
                           (doc_id, filename or f"{doc_id}.txt", _seal(self.master_key, file_key, doc_id.encode()),
                            _seal(file_key, content, doc_id.encode())))
+                self.db.q("INSERT INTO rewrites(doc_id, prints) VALUES (?,?)", (doc_id, pairs))
             self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)},
                         doc_id=doc_id)
         self._tx(go)
@@ -755,6 +759,10 @@ class Central:
                                .get(why, "this document is not shared with you"))
         if not held and keyrequests.only_way(self):
             raise CentralError("documents are given out only after the witnesses signed: use Key requests in the console")
+        return self.kept_file(doc_id)
+
+    def kept_file(self, doc_id: str) -> tuple[str, bytes]:
+        """The document itself, for the server's own work; nothing is checked or logged here."""
         row = self.db.q("SELECT filename, wrapped_key, ciphertext FROM files WHERE doc_id=?", (doc_id,))
         if not row or not self.master_key:
             raise CentralError("no stored file for this document")
@@ -973,7 +981,7 @@ class Central:
         held = {alert for alert, notes in self._cases().items() if notes[-1]["status"] == "investigating"}
         held |= {i for i, d in self.db.q("SELECT idx, detail FROM events WHERE kind='soc.case' AND erased=0")
                  if json.loads(d)["alert"] in held}
-        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'finding.reported'))"
+        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'finding.reported', 'hint.reworded'))"
         rows = self.db.q(sql + (" AND account_id=?" if account_id else "") + " ORDER BY idx", (account_id,) if account_id else ())
         return [i for i, at, kind in rows if i not in held
                 and at + 86400 * p["evidence_days" if kind == "document.released" else "keep_days"] <= now]
@@ -1060,7 +1068,8 @@ class Central:
         crawler; only its hash is kept. A match is an unattributed finding: the reporter is
         named in the detail, never as the account the finding is about. Returns the documents it
         matches and, when some of it could not be read, why."""
-        best, why = self.compare(content, time.monotonic() + 120, passages=True)
+        hints: dict[str, tuple[float, str]] = {}
+        best, why = self.compare(content, time.monotonic() + 120, passages=True, hints=hints)
         hits = sorted(best.items(), key=lambda b: -b[1][0])
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
 
@@ -1071,27 +1080,37 @@ class Central:
                 self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
                                                  "seen_at": int(self.clock()), "reported_by": reporter}
                             | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
+            for doc_id, (share, part_sha) in hints.items():
+                self._event("hint.reworded", {"sha384": part_sha, "share": round(share, 3), "source": source, "seen_at": int(self.clock()),
+                                              "reported_by": reporter} | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
         self._tx(go)
         return [doc_id for doc_id, _ in hits], why
 
-    def compare(self, content: bytes, end: float, passages: bool = False) -> tuple[dict[str, tuple[float, str]], str]:
+    def compare(self, content: bytes, end: float, passages: bool = False, hints: dict | None = None) -> tuple[dict[str, tuple[float, str]], str]:
         """Protected documents in a file somebody gave the server, each with how closely it matches and the
         hash of the part that did, and why some of it could not be read. The files in a mail or archive
         are compared one by one, until time.monotonic() passes `end`. With `passages`, one long passage is
-        enough: somebody can hand in a web page or a thread with the copy in the middle of it."""
+        enough: somebody can hand in a web page or a thread with the copy in the middle of it. `hints` is filled
+        with the documents it may only be a rewrite of (reworded.py)."""
         best: dict[str, tuple[float, str]] = {}
         failed, parts = [], inside(content)
-        index = Index.load(self.prints())
+        index, rewrites = Index.load(self.prints()), reworded.index(self) if hints is not None else None
         for part in parts:
             try:
                 if isinstance(part, Unreadable):
                     raise part
                 if time.monotonic() > end:           # photos take seconds each
                     raise Unreadable("reading it all took too long")
-                for m in (index.match_inside if passages else index.match)(text_of(part, ocr=True)):
-                    best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, hashlib.sha384(part).hexdigest()))
+                text, sha = text_of(part, ocr=True), hashlib.sha384(part).hexdigest()
+                for m in (index.match_inside if passages else index.match)(text):
+                    best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, sha))
+                if hints is not None and rewrites:
+                    for d, share in rewrites.possible(text):
+                        hints[d] = max(hints.get(d, (0, "")), (share, sha))
             except Unreadable as e:
                 failed.append(str(e))
+        for d in best.keys() & (hints or {}).keys():
+            del hints[d]
         why = ", ".join(dict.fromkeys(failed))
         if failed and len(parts) > 1:
             why = f"{len(failed)} of the {len(parts)} parts of this file were not read ({why})"
@@ -1122,7 +1141,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.identified", "access.denied", "mail.blocked", "key.refused")
+    ALERT_KINDS = ("finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:

@@ -124,6 +124,7 @@ class Match:
     doc_id: str
     containment: float
     passage: bool = False     # only a passage of the text is in the document
+    reworded: bool = False    # no match at all, only a hint (reworded.py); `containment` is then its share of word pairs
 
 
 @dataclass

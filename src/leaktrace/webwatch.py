@@ -51,6 +51,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from . import ocr as pictures
+from . import reworded
 from .extract import Unreadable, is_plain, tags, text_of
 from .leakwatch import Index, Match
 
@@ -577,10 +578,15 @@ def best(index: Index, parts: Iterable[tuple[str, str]]) -> dict[str, tuple[Matc
     return out
 
 
-def matches(index: Index, reply: Reply) -> tuple[dict[str, tuple[Match, str]], str]:
-    """Protected documents in an answer, and why some of it was not read."""
+def matches(index: Index, reply: Reply, rewrites: reworded.Index | None = None) -> tuple[dict[str, tuple[Match, str]], str]:
+    """Protected documents in an answer, and why some of it was not read. With `rewrites`, also those it may be a rewrite of."""
     parts, why = texts(reply)
-    return best(index, parts), why
+    out = best(index, parts)
+    for text, sha in parts if rewrites else ():
+        for doc_id, share in rewrites.possible(text):
+            if doc_id not in out or (out[doc_id][0].reworded and share > out[doc_id][0].containment):
+                out[doc_id] = (Match(doc_id, share, reworded=True), sha)
+    return out, why
 
 
 def search(words: str, limit: int, key: str, post: Callable[[str, bytes, dict], bytes] | None = None) -> list[str]:
@@ -671,7 +677,8 @@ def report(c) -> dict:
              "known": counts.get(i, 0), "waiting": waiting.get(i, 0)}
             for i, k, a, p, h, at, started, done, result in
             c.db.q("SELECT id, kind, address, pages, hours, added_at, started, finished, result FROM watches ORDER BY id")]
-    found = [{"watch": w, "url": u, "checked_at": at, "found": [{"doc_id": d, "log_index": i} for d, i in json.loads(h).items()]}
+    hints = {i for (i,) in c.db.q("SELECT idx FROM events WHERE kind='hint.reworded'")}
+    found = [{"watch": w, "url": u, "checked_at": at, "found": [{"doc_id": d, "log_index": i, "reworded": i in hints} for d, i in json.loads(h).items()]}
              for w, u, at, h in c.db.q("SELECT watch, url, checked, hits FROM web_pages WHERE hits <> '{}' ORDER BY url")]
     return {"watches": rows, "found": found, "search": bool(c.web_key)}
 
@@ -680,7 +687,7 @@ def visit(c, watch: int, visitor: Visitor, post=None) -> dict:
     """Read the pages of one entry of the list, compare them and write down what changed. Returns the result it stores."""
     kind, address, limit, _ = _watch(c, watch)
     c.db.q("UPDATE watches SET started=? WHERE id=?", (int(c.clock()), watch))
-    index, against, why = Index.load(c.prints()), _against(c), {}
+    index, rewrites, against, why = Index.load(c.prints()), reworded.index(c), _against(c), {}
     known = {u: Known(at, json.loads(h), json.loads(s) if same == against else {})
              for u, at, h, s, same in c.db.q("SELECT url, checked, hits, seen, against FROM web_pages WHERE watch=?", (watch,))}
     out = {"read": 0, "not_read": 0, "found": 0, "gone": 0}
@@ -698,7 +705,7 @@ def visit(c, watch: int, visitor: Visitor, post=None) -> dict:
                 if url in known or url in starts:
                     _keep(c, watch, url, before.hits, {}, "")
                 continue
-            hits, trouble = (before.hits, "") if reply.status == 304 else ({}, "") if reply.status != 200 else matches(index, reply)
+            hits, trouble = (before.hits, "") if reply.status == 304 else ({}, "") if reply.status != 200 else matches(index, reply, rewrites)
             if trouble:
                 why[trouble] = why.get(trouble, 0) + 1
             out["not_read" if trouble and not hits else "read"] += 1
@@ -730,20 +737,23 @@ def _write(c, watch: int, url: str, before: Mapping[str, int], now: Mapping[str,
     """Log what is new on a page and what is no longer there. Returns document -> log entry of its finding."""
     from .central import _seal
 
+    def only_hint(entry: int) -> bool:          # a page that was a possible rewrite can become a copy later
+        return c.db.q("SELECT kind FROM events WHERE idx=?", (entry,)) == [("hint.reworded",)]
+
     def go():
         hits = {}
         for doc_id, (m, sha) in now.items():
-            if doc_id in before:
+            if doc_id in before and (m.reworded or not only_hint(before[doc_id])):
                 hits[doc_id] = before[doc_id]
                 continue
             # another entry of the list may have found the same page
             other = [json.loads(h)[doc_id] for (h,) in c.db.q("SELECT hits FROM web_pages WHERE url=? AND watch<>?", (url, watch)) if doc_id in json.loads(h)]
-            if other:
+            if other and (m.reworded or not only_hint(other[0])):
                 hits[doc_id] = other[0]
                 continue
             whole = hashlib.sha384(reply.body).hexdigest()
-            hits[doc_id] = i = c._event("finding.public", {
-                "sha384": sha, "containment": round(m.containment, 3), "seen_at": int(c.clock()), "source": url[:2048]}
+            hits[doc_id] = i = c._event("hint.reworded" if m.reworded else "finding.public", {
+                "sha384": sha, "share" if m.reworded else "containment": round(m.containment, 3), "seen_at": int(c.clock()), "source": url[:2048]}
                 | ({"passage": True} if m.passage else {}) | ({"inside": whole} if sha != whole else {}), doc_id=doc_id)
             out["found"] += 1
             if c.master_key:
