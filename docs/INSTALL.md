@@ -1,7 +1,7 @@
 # Install and run LeakTrace (no Python needed)
 
 These are test builds. They are not signed by a known publisher, so Windows, macOS and Android warn
-before the first start. Use them only on your own devices or ones your organisation manages.
+before the first start ([what would change that](SIGNING.md)). Use them only on your own devices or ones your organisation manages.
 
 | Installer | Runs on | How to install |
 |---|---|---|
@@ -16,7 +16,7 @@ Windows and macOS ask which of the two you want; choose both to try LeakTrace on
 the Applications folder or the application list afterwards. There is no version for Macs with an Intel processor (the
 cryptography library no longer supports them) and none for iPhones (iOS lets no app check other apps' files in the background).
 
-**Update:** run the newer installer on top; nobody has to enrol again.
+**Update:** run the newer installer on top; nobody has to enrol again. LeakTrace can also update itself: [Updates](#updates).
 **Remove:** in Windows under **Settings**, **Apps**; on a Mac drag the apps to the Trash and empty it (the server's program is
 `/usr/local/bin/leaktrace`); on Linux `sudo apt remove leaktrace-agent leaktrace-server` or the same with `dnf`. Removing the agent stops the checks and
 withdraws the person's agreement at the server, within about a minute. The server's database and keys stay on the computer,
@@ -69,7 +69,8 @@ Without the installer: do not move the exe while it is active, because LeakTrace
    notification area shows that it is active, and another one tells you if it lost its file access.
 6. To stop: open the app, **Stop and withdraw**, then uninstall it.
 
-A newer test build has a different signature: uninstall the old one first.
+A test build made without the project's own key has a different signature each time: uninstall the old one first and add the device again.
+**From 2027** Google blocks apps from makers it does not know, country by country. Then the app must be registered or installed with a cable: [SIGNING.md](SIGNING.md#android-needed-soon).
 
 ## 4. See what was found
 The console shows findings on the person's **Timeline**, and as **Alerts** for a person with the
@@ -83,11 +84,12 @@ they sign (step 6 of section 1). **Audit Workspace**, **Checks** tests every rec
 Everybody gets an address such as `anna@leaktrace.internal` when they are added. It works only between people of this
 server, not with Gmail or Outlook. Open **Mail** in the app. In the console, a person signs in with the token the administrator
 made for them (**System Settings**, **People**, **New token**), and can then set a password and sign in with address and password. A protected document reaches only people who may
-open it. The server compares files before delivery, so messages are not encrypted from end to end. The phone looks for new
-mail about once an hour.
+open it. The server compares files before delivery, so ordinary messages are not encrypted from end to end; for that see
+[Sealed documents and mail](#13-sealed-documents-and-mail). The phone looks for new mail about once an hour.
 
 ## 6. Hand in a copy somebody saw elsewhere
-In the console, or a whole folder at once: `leaktrace.exe report --server http://127.0.0.1:8750 --source "mail export" FOLDER`
+LeakTrace does not look into chats or private accounts. Whoever sees a copy there can hand it in: **Hand in a copy** in the app or the
+console, or on the phone **Share** in the chat app and then **Hand in to LeakTrace**. A whole folder at once: `leaktrace.exe report --server http://127.0.0.1:8750 --source "mail export" FOLDER`
 (set `LEAKTRACE_ADMIN_TOKEN` first). Saved mails (`.eml`, `.msg`) and zips are opened. Photos, screenshots and
 scans are read only if [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed on the server.
 
@@ -107,6 +109,10 @@ search, and how often it is read. LeakTrace then reads it by itself while the se
 **System Settings**, **Groups**: make a group and add people; a membership can end by itself. **Evidence Management**,
 **Sharing**: share a document with a role, a group or one person, with or without an end. When the time is over, the document
 no longer opens, also not from an old mail. A copy that somebody already saved cannot be taken back.
+
+To avoid saved copies, choose **only look at it here** under **They may**. The person then sees pages as pictures with their name on
+them, and no file leaves the server. A screen can still be photographed. Office files keep their layout if LibreOffice is
+installed on the server's computer; otherwise the plain text is shown.
 
 ## 9. Give out a document only after witnesses have signed
 A person opens **Key requests**, makes keys once (they stay in that browser, locked with a passphrase; **save the backup**), and
@@ -133,6 +139,57 @@ somebody outside your domains. It never opens received mail. Work accounts only:
 Open `%LOCALAPPDATA%\LeakTrace\services.txt` with Notepad (the first start makes it), fill in the lines you want and start
 the server again. [SERVICES.md](SERVICES.md) explains Neon, Resend, Cloudflare D1, MongoDB, chat webhooks, the web search (Firecrawl) and work accounts at Google.
 **See the log in 3D** in the console needs no setting.
+
+Sections 12 and 13 use the command line. On Windows open PowerShell in the folder of `leaktrace.exe` (section 1, step 6) and write `.\leaktrace.exe` instead of `leaktrace`.
+
+## 12. Personal copies (experimental)
+Each person gets the document in a slightly different wording, so that a copy found later can be compared with what everybody received.
+Word and plain text, English wordings built in, others by hand.
+
+1. **System Settings**, **Privacy**: tick personal copies and save. Everybody is asked to answer the new notice.
+2. Keep the witness of section 1 running: it draws the wordings, and the server never learns them.
+3. **Evidence Management**, **Personal copies**: choose the document, **Show the places**, and keep only places where both wordings mean the same.
+4. A person makes keys once with `leaktrace keys` and opens it with `leaktrace open --keys FOLDER`. The browser cannot do this.
+5. Found a copy? **Compare a copy you found** on the same page. The witness answers within its next round.
+
+A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
+text removes the mark, and so do two people who compare their copies.
+
+## 13. Sealed documents and mail
+The server's operator cannot read these alone. Tick sealed documents and mail under **System Settings**, **Privacy** first.
+
+**A document**, on the owner's computer, with a witness that has run at least once:
+
+```bash
+leaktrace trust --server http://127.0.0.1:8750
+```
+```bash
+leaktrace add REPORT.docx --doc report-1 --role staff --sealed --server http://127.0.0.1:8750
+```
+
+The first command stores the server's and the witnesses' keys in `trust.json`; compare them once with the witness, by phone for example. The second
+one needs `LEAKTRACE_ADMIN_TOKEN`. People then open the document with a key request (section 9), and the witness must be running.
+It cannot be shown as "only look" or given out as a personal copy.
+
+**A message:** tick **Seal it** when you write in the console, or use `leaktrace mail --to ADDRESS --file FILE --seal --keys FOLDER`. Both sides need keys
+(**Key requests**, or `leaktrace keys`). About 16 MB of files fit. The apps cannot open sealed messages; use the console.
+
+## Updates
+LeakTrace can install each new version by itself after a push to `main`. **It is not switched on yet**, because the project needs its own signing key first.
+Whoever looks after the repository does this once:
+
+1. Make the key, in the project's folder:
+
+   ```bash
+   python scripts/update_key.py new ../leaktrace-update-key.json
+   ```
+2. On GitHub: **Settings**, **Environments**, `release` (make it if it is not there). Allow only the branch `main` under **Deployment branches**, then
+   **Add environment secret**: name `LEAKTRACE_UPDATE_KEY`, content: the whole file.
+3. Keep the file somewhere safe outside the computer, and never commit or send it. **If it is lost, everybody has to install LeakTrace again by hand.**
+4. Commit `scripts/update.pub`, push to `main`, and install that version once everywhere. From then on it goes by itself.
+
+A phone asks once more: open the app and tap **Allow automatic updates**. To switch updates off, put `LEAKTRACE_UPDATES=off` into `services.txt`.
+A program from a zip does not update itself. An update is installed only if every check on GitHub passed and the signature fits.
 
 ## If something does not work
 - **"cannot reach the LeakTrace server"**: the server must be running, on the same network, and

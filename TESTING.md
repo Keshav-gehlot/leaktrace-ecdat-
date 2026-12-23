@@ -281,6 +281,14 @@ python scripts/lettermark_experiment.py --runs 4             # about 15 seconds;
 Made-up text and simulated recipients: two leakers who mix their copies are named, a copy without its character spacing
 names nobody. It is a test result, never a finding about a person.
 
+## 6e. Only look, sealed, personal copies, rewritten text
+Steps for the first three: docs/INSTALL.md, sections 8, 12 and 13. What to look for:
+- **Only look:** no **Save** button, the person's name across every page, and nothing opens after the end date.
+- **Sealed document:** without a running witness the key request stays "waiting"; opening it directly is refused.
+- **Sealed mail:** the administrator's copy of the database holds no readable text of it.
+- **Personal copy:** two people get different wordings; comparing one person's copy fits that person only. Copy the text into a new file first: it still fits.
+- **Rewritten text:** hand in a rewrite of an English document of 150 words or more. A hint appears in the Evidence Timeline, no finding.
+
 ## 7. Renewal, anchoring and the inventory
 ```bash
 python scripts/integration_experiment.py             # must end "ALL PASS"

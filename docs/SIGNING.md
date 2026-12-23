@@ -31,7 +31,7 @@ From January 2027 Google extends its [developer verification](https://developer.
 all countries, over several months. After that a phone refuses an app whose maker is not registered, unless its owner switches on the "advanced flow" once, which includes a waiting period of a day.
 Installing with a cable (`adb install`) stays possible. **Install the app on the phone for the Review 1 demo in time.**
 
-1. Make the update key first (`python scripts/update_key.py new FILE`): the published app is signed with a certificate made from it, and Google ties the app's name to that certificate.
+1. Make the update key first ([INSTALL.md](INSTALL.md#updates)): the published app is signed with a certificate made from it, and Google ties the app's name to that certificate.
 2. Make a limited distribution account in the Android Developer Console and register `org.leaktrace.agent` with that certificate.
 3. Invite each phone from there.
 

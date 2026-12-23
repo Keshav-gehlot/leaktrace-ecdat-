@@ -90,6 +90,16 @@ Off by default. It works only after the administrator switched it on in the noti
   consent. It is not yet in force (13 May 2027), and nobody qualified has confirmed that this covers mail and Drive.
 - Private accounts are refused by their domain. What people keep privately in a work account is covered by the same rules: tell them.
 
+## Looking only, rewritten text, personal copies, sealed files
+- **Only look:** the first page a person opens is a receipt like any other. How long they looked, or at which page, is not recorded.
+- **Hints at rewritten text** come only from handed-in files and public pages, never from somebody's device, mail or Drive. The console calls
+  them hints, because they are wrong now and then: do not act against a person on a hint.
+- **Personal copies** tie a wording to a person. That is personal data for a purpose of its own, so it is off until the notice says so. A witness sees which
+  public key received which document, not the name. A fit is a lead; decisions about people need more than that and a human who looks at it (GDPR Article 22).
+- **Sealed mail** hides the content from the organisation that runs the server. Who wrote to whom, when and how much stays visible and is kept as
+  long as other mail. An export of someone's own data contains their sealed messages as they are stored; only their key opens them.
+- **Updates:** the server asks GitHub for new versions and sends nothing about people. Devices ask only their own server.
+
 ## Known limits
 - Erasure covers LeakTrace's database. Backups, saved receipts and copies a person exported are
   outside it.

@@ -61,6 +61,26 @@ The server's clock decides when a share ends. A limit stops new openings; it can
 ## Connected work accounts
 The server holds a permission to read these accounts, encrypted with its master key. Whoever takes both the database and the key folder can read them until the permission is revoked; Google's permission covers all mail and Drive files, not only what LeakTrace opens. A person who wants to leak can use an account that is not connected, disconnect it first, or change the text: "nothing found" is not proof. A mailing list at the organisation's own domain counts as inside, even if outsiders are on it. Messages and files are hostile input and are opened in the separate process described above.
 
+## Looking only
+A document shared for looking leaves the server as pictures only. That stops a file from staying behind, not a photo of the screen. The name on the page
+is a deterrent and no evidence: a picture can be cut or made up.
+
+## Updates
+Whoever can push to `main` of the repository, or holds the update key, decides what runs on every device. That is stronger than being the server's
+administrator. A LeakTrace server, GitHub's file store or the network cannot slip in a program: devices check the SLH-DSA signature with the key their installer
+brought along, and take only higher version numbers. On Android the system checks the signer instead. A stolen key cannot be called back; only installing by hand helps then.
+
+## Sealed documents and mail
+- **Document:** the key is split between server and witnesses, and one witness is enough to answer. So the server and one dishonest witness together can open it. More witnesses make it
+  more available, not safer.
+- The witness checks signature, log, cosigned head and inclusion proof itself, with the log key it pinned. It cannot know whether the person exists: a dishonest server can invent
+  one, but the signed release then stands in the log that the witness keeps.
+- The server keeps the fingerprints, so it can test a guess at a passage. It has never seen the text, if the owner used the command line.
+- **Mail:** who, when and how much stay visible. A key is trusted at first use, and a changed one is refused or warned about. A dishonest server could hand out a wrong key the first time; people who
+  need more compare keys another way.
+- The browser's pages come from the server (see "Key requests in the browser"). The command line does not have that weakness.
+- Leaks through sealed mail are not noticed on delivery. That is the price, and the notice says so.
+
 ## Out of scope
 A compromised recipient device; an operator who withholds entries (delays evidence, cannot fork it); watermark robustness; reading encrypted chats or personal mail.
 
@@ -69,6 +89,14 @@ S dealers each draw one segment of every codeword; at most f of them work with t
 
 ## Internal mail
 Mail is encrypted in the database with a key the server holds. The server's operator can therefore read it, and must be able to compare files with protected documents before delivery. Whoever has a person's password or device can read that person's mail.
+
+## Personal copies (experimental, off by default)
+The candidate of direction 5 with a mark made of words and the witnesses as dealers. Differences to the paper's model:
+- A witness's draw reaches the person through the server, encrypted with ML-KEM. It stays hidden only as long as ML-KEM holds, so forward non-frameability is **not** claimed for it.
+- With one witness who draws, the server and that witness together can name an innocent person. Several (`dealers`) are possible, but each needs at least 32 places.
+- The computed bound of 0.001 covers a server that acts alone and one leaker. It is a standard argument that nobody outside the project has reviewed.
+- One person removes the mark by rewriting or by swapping the wordings; two people find the places by comparing. The answer is then "no fit".
+- The owner must keep only places where both wordings mean the same. A program cannot see that a contract changed its meaning.
 
 ## The letter mark (research prototype, not in the product)
 One recipient alone can remove it by taking the character spacing out of the file, by retyping or by text recognition. The answer is then "inconclusive" for everybody. Leaving the mark in while changing who it names needs the codeword of an honest dealer's segment (docs/paper/EMBEDDING_PROTOCOL.md; argued, not proved).

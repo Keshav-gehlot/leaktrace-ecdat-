@@ -17,3 +17,5 @@ Every number the paper will quote, the script that produces it, and its status. 
 | ECDAT vs IBM CBOMkit on CBOMkit's own rule tests and our fixtures | `scripts/compare_cbomkit.py` | `docs/ECDAT_VS_CBOMKIT.md` | measured 22 Dec 2026; not for the paper's accuracy table: ECDAT's rules were extended with those files in view |
 | ECDAT vs IBM CBOMkit on independently labelled code | not built | — | not measured |
 | Letter mark end to end: leaker named, innocents named, letters not read | `scripts/lettermark_experiment.py --runs 20` | `docs/paper/generated/lettermark_synthetic.md` | synthetic (made-up text, simulated recipients; Word files and LibreOffice PDFs, no photo or print) |
+| Mark made of words: leaker named, innocents named, places not read | `scripts/wording_experiment.py FOLDER` | `docs/paper/generated/wording_synthetic.md` | synthetic recipients on real English text; photos and scans simulated; not in the paper |
+| Hints at rewritten text | `scripts/reworded_experiment.py FOLDER --fetch` | `docs/REWORDED_TEXT.md` | measured 23 Dec 2026 on public English texts; settings chosen on some of them, marked there; not in the paper |

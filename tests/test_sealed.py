@@ -223,7 +223,8 @@ def test_sealed_mail_is_read_by_the_people_addressed_and_by_nobody_else(c):
 def test_a_sealed_message_changed_on_its_way_is_refused(c, part):
     s = letter(c, c.asha, c.ben)
     if part == "content_b64":
-        s[part] = base64.b64encode(base64.b64decode(s[part])[:-1] + b"\0").decode()
+        data = base64.b64decode(s[part])
+        s[part] = base64.b64encode(data[:-1] + bytes([data[-1] ^ 1])).decode()
     elif part == "keys":
         s[part][key_id(c.ben.box.alg, c.ben.box.public_key()).hex()]["nonce"] = "00" * 12
     else:

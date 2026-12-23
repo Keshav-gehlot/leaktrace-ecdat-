@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 23 December 2026: 37 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 23 December 2026: 43 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -28,6 +28,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 13 | `alerts.py` | Tells the security team about a finding by chat webhook or mail (Resend) | Working; no real mail sent yet |
 | 14 | `webwatch.py` | Reads chosen public sites, pages and search results on a schedule, by each site's rules, and keeps the page where a copy was found | Working; web search not yet run with a real key |
 | 15 | `connect.py` | Reads the sent mail and Drive files of work accounts that people connect themselves, and opens only what goes to outsiders | Working on a real mail server; not yet run with a real Google account |
+| 43 | `reworded.py` | Hint at English texts that say the same in other words, for handed-in files and public pages ([measured](REWORDED_TEXT.md)) | Working; a hint, never a finding |
 
 ## 3. Server, web pages and command line
 | No. | Module | What it does | Status |
@@ -39,6 +40,9 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 20 | `privacy.py` | Terms and privacy notice for the EU and India, consent, own data, erasure | Working; no legal review |
 | 21 | `sharing.py` | Who may open what: shares with roles, groups and single people, each with or without an end | Working |
 | 22 | `keyrequests.py` | Key requests: signed by the person, released by the gate only after witnesses have signed the log | Working |
+| 44 | `viewer.py` | Shows a document as pictures with the person's name, so that no file leaves the server | Working; a screen can be photographed |
+| 45 | `sealed.py` | Documents and mail that the server cannot read alone: half of each key lies with a witness | Working; not reviewed by a cryptographer |
+| 46 | `update.py` | Installs a new version after its signature was checked | Working in tests; needs the project's signing key |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |
 | W3 | `web/keys.js`, `web/keyrequests.js`, `web/accounts.js` | The person's keys in the browser (post-quantum, library `@noble/post-quantum`), the key request screen and the work accounts | Working; the library is not independently audited |
 | W2 | `chain3d.html` | The log in 3D (Three.js, models made with Blender by `scripts/blender_log.py`) | Working |
@@ -77,6 +81,8 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 37 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
 | 38 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
 | 39 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
+| 47 | `wording.py` | A mark made of words: "for example" in one copy, "for instance" in another | Research, candidate |
+| 48 | `personal.py` | Personal copies on the server, with witnesses who draw the wordings; off by default | Experimental, a lead and never proof |
 | 40 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
 
 ## 8. Demo and self-check
@@ -86,10 +92,9 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 42 | `smoke.py` | One command that checks the whole system | Working |
 
 ## Not built yet
-- A per-person watermark in the product. The two research modules above work on Word files in tests, but nobody outside
-  the project has reviewed them, real photos and prints are not measured, and one person can remove the mark by taking
-  the character spacing out of the file. The server does not use them. Until that changes, LeakTrace shows that a copy
-  exists and who had received the document, not who leaked it.
+- A per-person watermark that counts as evidence. Personal copies are in the product as an experiment: nobody outside the
+  project has reviewed them, real photos and prints are not measured, and rewriting the text removes the mark. So LeakTrace
+  still shows that a copy exists and who had received the document, not who leaked it.
 - A fair comparison of ECDAT with IBM CBOMkit on code labelled by somebody else. A first comparison on CBOMkit's own
   tests is in [ECDAT_VS_CBOMKIT.md](ECDAT_VS_CBOMKIT.md).
-- Programs signed by a known publisher, and an iPhone app.
+- Programs signed by a known publisher: the build is ready for it, a certificate is missing ([SIGNING.md](SIGNING.md)). An iPhone app.

@@ -85,6 +85,12 @@ address and an **app password**, never their normal one. Not possible where the 
 - For a first try with a private address, enter that one exact address instead of a domain. Whole public domains such as gmail.com are refused.
 - Shared drives, received mail and Microsoft 365 are not looked at.
 
+## Updates and showing documents
+- `LEAKTRACE_UPDATES=off` stops automatic updates for the server and everybody's devices. The server otherwise asks GitHub every ten
+  minutes; GitHub sees its internet address. Devices ask only their own server. How updates are switched on: [INSTALL.md](INSTALL.md#updates).
+- Documents that people may only look at need nothing extra in the installed programs. From source: `pip install -e ".[view]"`. With
+  [LibreOffice](https://www.libreoffice.org) on the server's computer Office files keep their layout.
+
 ## The log in 3D
 Console, **See the log in 3D**, or `/3d` after signing in as administrator. Every block is a log entry, every ring a
 signed state, every knot on a pillar a state held outside. It shows kinds of entries only, no names. The same data is

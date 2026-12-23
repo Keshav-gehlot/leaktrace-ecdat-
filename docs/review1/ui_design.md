@@ -19,6 +19,10 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 | 14 Public web | US-35, US-19 | `webwatch.py`, `web/` | Built |
 | 15 Key requests | US-13, US-06, US-11 | `keyrequests.py`, `gate.py`, `web/keys.js` | Built |
 | 16 Work accounts | US-36 | `connect.py`, `web/accounts.js` | Built (picture with a stand-in for Google) |
+| 17 Look at a document | US-38 | `viewer.py` | Built, no picture here |
+| 18 Personal copies | US-40 | `personal.py`, `web/personal.js` | Built, experimental, no picture here |
+| 19 Sealed documents and mail | US-41 | `sealed.py`, `web/keys.js` | Built, no picture here |
+| 20 Hand in a copy (app and phone) | US-21 | `device_app.py`, `android/` | Built, no picture here |
 
 Design choices: every check is shown as its own line with the same wording as the code's refusal reasons, so a user sees exactly which check failed; refusals are never hidden behind a generic error; quantum class is shown as text, not colour alone.
 

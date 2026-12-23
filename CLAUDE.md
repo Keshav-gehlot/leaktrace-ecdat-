@@ -97,12 +97,17 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/connect.py`, `web/accounts.js` | live work accounts: Gmail and Drive (OAuth, read-only) and any IMAP server; mail sent outside and Drive files open to outsiders are matched, nothing else is opened; the permission is encrypted and given back when it ends; every 15 minutes; Google tried against a stand-in only |
 | `leaktrace/sharing.py` | shares of a document with a role, a group or one person, each with or without an end; tables `shares`, `people_groups`, `group_members` |
 | `leaktrace/keyrequests.py`, `web/keys.js`, `web/keyrequests.js` | key requests: signed in the browser with the person's own ML-DSA-87 key (`web/pq.min.js` = @noble/post-quantum 0.8.1, built by `scripts/bundle_pq.sh`), released by the gate after k witnesses signed; "only way" switch; the page comes from the server, so against a dishonest server it is no evidence |
+| `leaktrace/viewer.py` | documents a person may only look at: pages as pictures with their name, no file leaves the server |
+| `leaktrace/reworded.py` | hint (never a finding) at English texts that say the same in other words; handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
+| `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
+| `leaktrace/sealed.py` | sealed documents (half of the key with a witness, which runs the gate itself) and sealed mail (to the people's own keys); off until the notice says so |
+| `leaktrace/update.py`, `scripts/update_key.py` | automatic updates after a push to main: list of files signed with SLH-DSA, checked on every device; off until Keshav makes the key (docs/INSTALL.md, Updates). Publisher signing prepared, never run: docs/SIGNING.md |
 | `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
 | `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
 | `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) or by mail through Resend for a new finding, without personal data |
 | `leaktrace/pins.py` | pins of the anchor chain at Cloudflare D1 and MongoDB, about hourly; `verify_receipt` and the console use them; all optional services and their settings: docs/SERVICES.md |
-| `leaktrace/mail.py` | addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them; not end-to-end encrypted |
+| `leaktrace/mail.py` | addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them; ordinary mail is not end-to-end encrypted (sealed mail: `sealed.py`) |
 | `leaktrace/workspaces.py`, `web/` | forensic workspaces (`/forensics/*`, admin and `soc`): stored records only, four states (verified, pending, failed, historical), "recorded" is never shown as "verified"; fonts, Lucide icons, anime.js, Cytoscape.js, all served locally |
 | `leaktrace/chain3d.html`, `three/` | the log in 3D at `/3d` (Three.js r181 from npm, unchanged files; models from `scripts/blender_log.py`) |
 | `leaktrace/central.py` | central server + DB (SQLite or PostgreSQL): person accounts, devices, documents, signed releases, findings, per-person timeline, witness cosigning, role-based file sharing (encrypted at rest), SOC side |
@@ -125,7 +130,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (816 on 23 Dec 2026; 1015 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (910 on 23 Dec 2026; 1153 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -150,7 +155,8 @@ update the counts in docs/review1/*.md and re-export the .docx files with pandoc
 - **Code:** the watermark in the product (only the research prototype exists; needs direction 5 adopted and reviewed); ECDAT against IBM CBOMkit on independently labelled code (first run: docs/ECDAT_VS_CBOMKIT.md).
 - **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; connected accounts tried
   with a real Google client, Microsoft 365 and shared drives; notice in Indian
-  languages and a lawyer's review of it; the app tried on real phones and a real Mac.
+  languages and a lawyer's review of it; the app tried on real phones and a real Mac; the update key; the Android app registered with Google,
+  which blocks unknown makers from 2027 on, country by country (docs/SIGNING.md).
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".
 - **Blocked on Keshav:** faculty acceptance; an applied cryptographer to review the

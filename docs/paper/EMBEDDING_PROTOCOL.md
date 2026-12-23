@@ -158,6 +158,19 @@ A refusal in step 2 does say one thing: this segment did not pass. That is the s
 
 **Not done:** photos and prints of marked pages, whether readers notice, PowerPoint and PDF originals, channels between dealers and recipients, a dealer program, and everything a cryptographer has to say about steps 1 to 3.
 
+## A mark made of words, and personal copies in the product (23 Dec 2026; candidate, experimental, not reviewed)
+
+`src/leaktrace/wording.py` carries a symbol in the choice between two wordings that mean the same ("for example" / "for instance"). It survives what removes the letter mark: copied text, cleared formatting, retyping and text recognition. It carries far less: 6.5 to 10.6 suggested places per 1,000 words in the four kinds of English text tried, before the owner throws out the unsuitable ones.
+
+`src/leaktrace/personal.py` puts it on the server, off by default, with the witnesses as dealers. **This is not the adoption of direction 5**, which stays Keshav's decision after a review. It differs from the protocol above in ways that matter:
+- Dealers reach recipients through the server with ML-KEM, not with pre-shared symmetric keys. The draw is therefore hidden only computationally, and nothing here may be called forward non-frameable.
+- Usually there is one dealer. Then the server and that witness together can name an innocent person.
+- The threshold is set for one leaker and a bound of 0.001 on ever naming an innocent (`accusation.false_accusation_bound`, over a limited number of receipts and compared files that the witness itself counts).
+
+[SYNTHETIC recipients, real text] `docs/paper/generated/wording_synthetic.md`: 12 texts of 4,000 words, 10 simulated recipients. With the bound of 0.001 the leaker was named in 12 of 12 texts from copied text, a PDF, a retyped copy, a simulated photo and a simulated scan; in 1 of 12 when only the first half leaked, in 3 of 12 when two leakers mixed their copies, and in 0 of 12 when the leaker swapped wordings at random. Nobody innocent was named; the bound is what limits that, not these few runs.
+
+**Not done:** real photos and prints, rewriting by a person or a language model, other languages, a check by the owner of what the swaps do to a legal text, and everything a cryptographer has to say.
+
 ## Prior-art search for direction 4 (21 Dec 2026)
 
 Question: has anyone computed a recipient's fingerprinted copy or decryption key jointly among several parties (secret sharing or multi-party computation) so that no single party learns the fingerprint, and does any asymmetric fingerprinting scheme get non-framing without public-key assumptions?

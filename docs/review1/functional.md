@@ -51,6 +51,11 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-29 | Chosen public sites, pages and searches shall be read on a schedule under each site's rules, and a copy found there logged and kept. | US-35 | US-35 AC1–5 | Prototype; tried on one real site by hand, the web search only against a stand-in |
 | FR-30 | A document shall be shared with roles, groups or single people, each until a date or without an end. | US-27 | US-27 AC6–7 | Prototype |
 | FR-31 | Work accounts that a person connects shall be read only, and only sent mail and Drive files that outsiders get shall be opened. | US-36 | US-36 AC1–5 | Prototype; mail tried on a real Dovecot server, Google only against a stand-in |
+| FR-32 | Installed programs shall update themselves to a version whose signature they checked, and to nothing else. | US-37 | US-37 AC1–6 | Prototype; built, installed and updated in CI; not switched on, the project's key does not exist yet |
+| FR-33 | A document shall be shown without handing out the file. | US-38 | US-38 AC1–5 | Prototype; a screen can still be photographed |
+| FR-34 | Text that says the same as a protected document in other words shall give a hint, kept apart from findings. | US-39 | US-39 AC1–4 | Prototype; English only; measured in `docs/REWORDED_TEXT.md` |
+| FR-35 | Copies shall differ in wording from person to person, so that a found copy gives a lead. | US-40 | US-40 AC1–5 | Experimental, off by default: not reviewed, simulated recipients only, removed by rewriting |
+| FR-36 | Documents and mail shall be protected so that the server cannot read them alone. | US-41 | US-41 AC1–5 | Prototype, off by default; server and witness together can open a document |
 
 ## 4. Non-functional requirements
 

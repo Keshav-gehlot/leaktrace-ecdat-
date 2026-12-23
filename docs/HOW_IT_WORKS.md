@@ -16,7 +16,7 @@ research project of SRMIST, not a finished product.
 | **LeakTrace Server** | One program on one computer of the organisation. It keeps the documents, the rules, the log and the findings. | The administrator starts it |
 | **Web console** | The pages the server shows in a browser. What you see depends on who signs in. | Administrator, every person, security team |
 | **LeakTrace Agent** | The app on people's computers and Android phones. It looks for copies in agreed folders and has LeakTrace's mail. | Every person who agreed |
-| **Witness** | A small program that checks the server's log and signs it. Best run by somebody else than the administrator. | An independent person or department |
+| **Witness** | A small program that checks the server's log and signs it. For sealed documents it also holds half of the key. | An independent person or department |
 | **ECDAT** | A scanner that lists the cryptography in source code, programs and container images. | Whoever looks after the systems |
 
 ## 2. The life of a document
@@ -24,7 +24,7 @@ research project of SRMIST, not a finished product.
 1. **Add it.** The administrator adds a document. The server encrypts it and makes a *fingerprint*: a list of numbers
    calculated from short pieces of the text. The text cannot be read back from the numbers, but somebody who has them can
    test a guess.
-2. **Decide who may open it.** It can be shared with a role, a group or one person, with or without an end date.
+2. **Decide who may open it.** It can be shared with a role, a group or one person, with or without an end date, to save or only to look at.
 3. **Open it.** Every opening gives a signed *receipt*: which document, which session, when. A refused try is recorded too.
 4. **Record it.** The receipt goes into the *log*. The log can only grow. If anybody changes or removes an old entry, the
    check of the log fails.
@@ -34,10 +34,19 @@ research project of SRMIST, not a finished product.
 7. **Follow up.** A match becomes a *finding*. The security team gets an alert, looks at it, writes notes and closes it.
 8. **Keep it valid.** Before an algorithm reaches its end date, the receipts that depend on it are signed again with another one.
 
-## 3. Opening a document with proof
+## 3. Opening a document
 
-A document can be opened directly in the console, which gives a receipt signed by the server. The stronger way is a
-**key request**, where the person signs too:
+There are five ways. The administrator chooses for each document.
+
+| Way | What the person gets | What it is good for |
+|-----|--------------|--------------|
+| **Open and save** | The file, and a receipt signed by the server | Everyday documents |
+| **Only look** | Pages as pictures with their own name on them; no file leaves the server | After the end date nobody has a file from LeakTrace |
+| **Key request** | The key, after the person signed and witnesses signed the log | A receipt that the person signed too |
+| **Sealed** | The same as a key request, but the server has only half of the key | Documents the server's operator should not read |
+| **Personal copy** (experimental) | The document in a wording of their own | A lead to whose copy was leaked |
+
+**Key requests** work like this:
 
 ![How a document key is released](diagrams/opening.png)
 
@@ -45,6 +54,14 @@ A document can be opened directly in the console, which gives a receipt signed b
 - The administrator can make key requests the only way to get documents. The administrator can still release a document
   directly; that is recorded as well.
 - A receipt without the person's own signature supports an investigation, but not an accusation.
+
+**Sealed documents** are encrypted on the owner's computer, before the server gets them. The key is cut into two halves that say
+nothing on their own. The server keeps one, a witness the other. The witness checks the signed request itself before it passes its
+half on. The server and a witness together could still open the document.
+
+**Personal copies** say "for example" to one person and "for instance" to another, in places the administrator picked. When a
+copy is found, its wording is compared with what each person received. A fit names the copy, not who passed it on: a copy
+can be stolen, lent or left open.
 
 ## 4. Finding copies
 
@@ -59,13 +76,17 @@ by which values stand in the same row, so moved or removed columns do not hide t
 | Android phones | Download and Documents, by the app | About every hour, not when the battery is low |
 | Public web | Sites, pages and searches the administrator chose. It never signs in and follows each site's `robots.txt`. | As set for each entry |
 | Work accounts | Mail sent outside the organisation, and Drive files that outsiders can open. Only for accounts people connect themselves. | About every 15 minutes |
-| LeakTrace's own mail | Text and files before delivery. Nothing is delivered if somebody it is addressed to may not open the document. | With every message |
-| Handed-in copies | Files, saved mails, zips and, with Tesseract installed, photos and scans | When somebody hands one in |
+| LeakTrace's own mail | Text and files before delivery, except sealed messages. Nothing is delivered if somebody it is addressed to may not open the document. | With every message |
+| Handed-in copies | Something a person saw in a chat or elsewhere and hands in: in the console, with **Hand in a copy** in the app, or on the phone with **Share**. Photos and scans need Tesseract on the server. | When somebody hands one in |
 
 It reads PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, old Office formats included.
 
 **A finding is a lead, not proof.** It says that a copy exists, where it was seen and who had received the document. It does
 not say who leaked it.
+
+**Rewritten text.** For handed-in files and public pages the server also looks for English text that says the same in other words. It
+compares which uncommon words stand near each other. This gives a *hint*, never a finding, because two people who write about the same
+subject share such words too. How often it is right: [REWORDED_TEXT.md](REWORDED_TEXT.md).
 
 ## 5. What the security team sees
 
@@ -78,7 +99,15 @@ The console has four workspaces. Every line in them is a stored record, and "rec
 
 A 3D view shows the log as a chain. Each look at a person's data by the security team is recorded on the analyst's own timeline.
 
-## 6. Privacy
+## 6. Mail
+
+Everybody on the server has an address such as `anna@leaktrace.internal`. It works only between people of this server.
+
+- **Ordinary messages** are stored encrypted, but the server can read them. It compares them with the protected documents before delivery.
+- **Sealed messages** are encrypted to the people addressed and signed by the sender. The server cannot read or compare them. It still
+  sees who writes to whom, when, and how much.
+
+## 7. Privacy
 
 - Before anything is recorded from a device, the person sees the terms and privacy notice and chooses **I am 18 or older and I
   agree** or **I do not agree**. The notice follows the rules of the EU and India. No lawyer has reviewed it yet.
@@ -87,10 +116,11 @@ A 3D view shows the log as a chain. Each look at a person's data by the security
 - People can see, copy, correct and erase their data. After erasure the log still proves that it is complete, because it holds
   only a hash that no longer leads to the person.
 - When the notice changes, everybody is asked again, and nothing is checked until they answer.
+- Work accounts, personal copies, and sealed documents and mail are off until the administrator ticks them in the notice.
 
 Details: [PRIVACY.md](PRIVACY.md).
 
-## 7. How it is protected
+## 8. How it is protected
 
 | What | How |
 |----------|----------|
@@ -99,12 +129,24 @@ Details: [PRIVACY.md](PRIVACY.md).
 | Documents, mail and found web pages on the server | AES-256-GCM |
 | Links between apps and server | TLS 1.3, with a separate key for every device |
 | The log | A hash tree with SHA-384, signed by witnesses |
-| Renewed evidence | SLH-DSA, which rests on hash functions only |
+| Renewed evidence, and the signature on updates | SLH-DSA, which rests on hash functions only |
 
 The server keeps its database and keys in one folder (`%LOCALAPPDATA%\LeakTrace` on Windows). Back this folder up, and keep it
-private: whoever has it can read the documents.
+private: whoever has it can read every document and message that is not sealed.
 
-## 8. ECDAT and renewal
+## 9. Updates
+
+**Not switched on yet:** the project first needs its own signing key ([INSTALL.md](INSTALL.md#updates)). Then it works like this:
+
+1. A push to `main` on GitHub starts the build. It tests everything, makes the programs for all systems, installs and uses them once,
+   and signs the list of files. If one check fails, nothing is published.
+2. The server asks GitHub about every ten minutes, checks the signature and installs the new version.
+3. Each app asks its own server, checks the signature again and updates itself. A phone does this about once an hour and must
+   have been allowed to once.
+
+So whoever can push to `main` decides what runs on every device. That right needs the same care as the server itself.
+
+## 10. ECDAT and renewal
 
 ECDAT searches Python, C/C++, Java and Go source code, compiled programs and container images for cryptography. It writes a
 signed inventory (a CBOM in the CycloneDX 1.6 format) and marks algorithms that are broken or will not withstand quantum
@@ -113,25 +155,26 @@ computers, with the end dates from NIST where there are any.
 The server uses such an inventory and the administrator's dates to see which receipts depend on an ageing algorithm. It
 renews only those, before the date.
 
-## 9. What it cannot do
+## 11. What it cannot do
 
-- **It cannot prove who leaked a file.** A mark hidden in each person's copy exists only as a research prototype. No
-  cryptographer has reviewed it, and removing the letter spacing from the file removes the mark.
-- It cannot see copies outside the places in section 4, for example on private devices, in chats or behind a sign-in. "Nothing
-  found" is not proof that nothing leaked.
-- Text that was reworded completely is not recognised.
-- Whoever runs the server computer can read what is stored on it, LeakTrace's mail included.
-- An end date stops new openings. It does not take back copies people already saved.
-- The programs are not signed by a known publisher, so Windows and macOS show a warning at the first start.
+| Limit | What helps, and what is still open |
+|-----------|-----------------|
+| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy. It is experimental: no cryptographer has reviewed it, it was tested with simulated recipients only, two people who compare their copies can defeat it, and rewriting the text removes it. |
+| It cannot see copies on private devices, in chats or behind a sign-in. | People can hand in what they saw there. "Nothing found" is not proof that nothing leaked. |
+| Text rewritten in other words is not a match. | The server gives a hint for English texts. It can be wrong and it misses some. |
+| Whoever runs the server can read ordinary documents and mail. | Sealed ones they cannot read alone. They still see who is involved and when, and can test guesses with the fingerprints. The browser's pages come from the server too; the command line does not have that weakness. |
+| An end date does not take back a saved copy. | **Only look** hands out no file. A screen can still be photographed. |
+| Windows, macOS and Android warn at the first start. | The build can sign the programs once somebody has a publisher's certificate: [SIGNING.md](SIGNING.md). |
 
 The full list is in the [threat model](THREAT_MODEL.md).
 
-## 10. Where to go next
+## 12. Where to go next
 
 | You want to | Read |
 |--------------|------|
 | Install and use it | [INSTALL.md](INSTALL.md) |
 | Connect Neon, Resend, Cloudflare, MongoDB or Google | [SERVICES.md](SERVICES.md) |
+| Get rid of the warnings at the first start | [SIGNING.md](SIGNING.md) |
 | Know every module and its state | [MODULES.md](MODULES.md) |
 | Try every function by hand | [TESTING.md](../TESTING.md) |
 | Read the design in detail | [Architecture](review1/architecture.md) |
