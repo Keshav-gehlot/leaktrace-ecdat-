@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 WHERE = {"finding.device": "on a device", "finding.public": "on a public page",
          "finding.mail": "in mail sent to somebody outside", "finding.drive": "in a Drive file that people outside can open", "finding.reported": "in a file that was handed in",
+         "finding.screen": "in a picture of a page that may only be looked at",
          "mail.blocked": "in LeakTrace's own mail"}
 RESEND = "https://api.resend.com/emails"
 Alert = Callable[[str, str, int], None]

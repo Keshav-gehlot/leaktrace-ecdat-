@@ -77,7 +77,8 @@ def main() -> None:
     todo = [("leaktrace", SRC / "__main__.py", "--onefile", "--console", *hidden, *mypyc, *data, *stores),
             # a macOS app is a folder (LeakTrace-Agent.app); elsewhere it is one file
             ("LeakTrace-Agent", SRC / "device_app.py", "--windowed", "--onedir" if sys.platform == "darwin" else "--onefile", *mypyc,
-             "--exclude-module", "PIL")]       # only the server draws pictures; customtkinter takes PIL along where it is installed
+             # what only the server needs; customtkinter would take PIL along where it is installed
+             *[x for m in ("PIL", "pypdfium2", "psycopg", "psycopg_binary", "pymongo", "dns") for x in ("--exclude-module", m)])]
     if sys.platform == "darwin":        # the part that installs updates as root lies outside both apps, where only root can change it
         todo.append(("leaktrace-update", SRC / "update.py", "--onefile", "--console", *mypyc))
     with ThreadPoolExecutor() as pool:

@@ -2,7 +2,8 @@
 
 A window takes the enrolment code, shows the terms and privacy notice, and later shows what the
 app does and has recorded, with buttons to stop, to see one's data and to ask for its erasure.
-It also has LeakTrace's own mail: read, write, attach and save files.
+It also has LeakTrace's own mail: read, write, attach and save files. And it opens the person's
+documents with keys that stay on this computer, so no page from the server is needed for that.
 After "I agree" a background process checks the folders the notice names and starts again at
 sign-in. When the organisation changes its notice, the background process opens the window again
 and checks nothing until the new notice is agreed to.
@@ -20,10 +21,12 @@ while the window is closed.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import plistlib      # here and not where it is used: once the program is removed, nothing more can be loaded from it
 import queue
+import secrets
 import shutil
 import subprocess
 import sys
@@ -33,7 +36,7 @@ from pathlib import Path
 
 from leaktrace import update
 from leaktrace.agent import lowest_priority, on_battery
-from leaktrace.device import Device, Refused, default_roots, save_from_mail
+from leaktrace.device import Device, Refused, default_roots, safe_name, save_from_mail
 from leaktrace.privacy import as_text
 
 EVERY = 30 * 60      # seconds between background checks
@@ -85,6 +88,21 @@ def launch(*args: str) -> None:
            else {"start_new_session": True})
     subprocess.Popen(command(*args), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      close_fds=True, env=env, **how)
+
+
+def hide_from_screenshots(win) -> bool:
+    """Windows can leave a window out of screenshots, recordings and shared screens. macOS and Linux offer a program like
+    this no such switch. True when it is on. A camera sees the screen in any case."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user = ctypes.windll.user32
+    user.GetAncestor.argtypes, user.GetAncestor.restype = (wintypes.HWND, wintypes.UINT), wintypes.HWND
+    user.SetWindowDisplayAffinity.argtypes = (wintypes.HWND, wintypes.DWORD)
+    win.update_idletasks()
+    top = user.GetAncestor(win.winfo_id(), 2)
+    return any(user.SetWindowDisplayAffinity(top, how) for how in (0x11, 1))    # left out, or black before Windows 10 2004
 
 
 def only_one(home: Path, name: str = "background.lock"):
@@ -444,7 +462,7 @@ class Window:
         facts["Folders"].config(text=", ".join(p.name for p in default_roots()) or "none found")
         card.pack(fill="x")
         said = self.line("", soft=True)
-        mail, *_ = self.buttons(("Mail", self.show_mail, "main"), ("Hand in a copy", self.hand_in), ("Check now", lambda: self._check_now(said)),
+        mail, *_ = self.buttons(("Mail", self.show_mail, "main"), ("Documents", self.show_documents), ("Hand in a copy", self.hand_in), ("Check now", lambda: self._check_now(said)),
                                 ("See my data", self.show_data), ("Notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
                                 ("Stop and withdraw", self.withdraw))
         mail.focus_set()
@@ -493,25 +511,20 @@ class Window:
         card.pack(side="left", fill="x", expand=True)
         return entry
 
-    def show_mail(self, box: str = "inbox", before: int | None = None) -> None:
-        self.clear("Inbox" if box == "inbox" else "Sent")
-        said = self.line("Fetching…", soft=True)
+    def table(self, columns: tuple, open_one, wide: int = 1):
+        """A list in a card, one line to choose; `wide` is the column that takes the space that is left."""
         card = self.kit.Card(self.look, self.page, 8)
         frame = card.put(self.tk.Frame(card, bg=self.c["card"]))
-        rows = self.ttk.Treeview(frame, columns=("who", "subject", "files", "at"), show="headings", height=6, selectmode="browse")
-        for c, title, width in (("who", "From" if box == "inbox" else "To", 150), ("subject", "Subject", 260), ("files", "Files", 50), ("at", "Time", 175)):
-            rows.heading(c, text=title, anchor="w")
-            rows.column(c, width=self.look.px(width), stretch=c == "subject")
+        rows = self.ttk.Treeview(frame, columns=[c for c, _ in columns], show="headings", height=6, selectmode="browse")
+        for n, (title, width) in enumerate(columns):
+            rows.heading(title, text=title, anchor="w")
+            rows.column(title, width=self.look.px(width), stretch=n == wide)
         rows.tag_configure("new", font=self.look.bold)
         rows.tag_configure("over", background=self.c["lift"])
         bar = self.ttk.Scrollbar(frame, command=rows.yview)
         rows.config(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         rows.pack(side="left", fill="both", expand=True)
-
-        def open_one(_=None):
-            if rows.selection():
-                self.show_message(int(rows.selection()[0]), box)
 
         def over(e):
             at = rows.identify_row(e.y) if e.type == self.tk.EventType.Motion else ""
@@ -524,6 +537,146 @@ class Window:
         rows.bind("<Double-1>", open_one)
         rows.bind("<Motion>", over)
         rows.bind("<Leave>", over)
+        return card, rows
+
+    # --- documents ---
+    def show_documents(self) -> None:
+        self.clear("Documents")
+        said = self.line("Fetching…", soft=True)
+        files: list[dict] = []
+
+        def open_one(_=None):
+            if rows.selection():
+                f = files[int(rows.selection()[0])]
+                if f["ended"]:
+                    self.tell(said, "Your time for this document is over.", bad=True)
+                elif f["look_only"]:
+                    self.look_at(f)
+                else:
+                    self._open_document(f, said, first)
+        card, rows = self.table((("Document", 260), ("What you can do", 270), ("Until", 150)), open_one, 0)
+        first, *_ = self.buttons(("Open", open_one, "main"), ("Back", self.back))
+        card.pack(fill="both", expand=True, pady=(self.look.px(6), 0))
+
+        def then(got, error):
+            if error:
+                self.tell(said, error, bad=True)
+                return
+            files.extend(got)
+            self.tell(said, "This program opens documents itself, with keys that stay on this computer. Every opening leaves a receipt." if got
+                      else "Nobody has shared a document with you.")
+            for n, f in enumerate(got):
+                how = "Over" if f["ended"] else "Look at it, not save it" if f["look_only"] else "Open; a witness has to help (sealed)" if f["sealed"] else "Open; your copy is worded for you" if f["personal"] else "Open and save"
+                rows.insert("", "end", iid=str(n), values=(f["title"], how, time.strftime("%d %b %Y, %H:%M", time.localtime(f["ends"])) if f["ends"] is not None else "no end"))
+            if got:
+                rows.selection_set("0")
+                rows.focus("0")
+                rows.focus_set()
+        self.load(self.dev.documents, then)
+
+    def _open_document(self, f: dict, said, button) -> None:
+        from tkinter import filedialog
+        # asked first: from the signature on, the opening is on record
+        path = filedialog.asksaveasfilename(parent=self.root, title="Save the document", initialfile=safe_name(f["filename"]), initialdir=str(Path.home()))
+        if not path:
+            return
+        button.set(busy=True)
+        self.tell(said, "Signing for it and fetching it…")
+        turn = self.turn
+        say = lambda text: self.done.put((lambda t, _: self.tell(said, t) if self.turn == turn else None, (text, None)))
+
+        def job():
+            content, index = self.dev.open_document(f["doc_id"], say)
+            save_from_mail(Path(path), content)
+            return f"Saved to {path}. Your receipt is log entry {index}."
+
+        def then(result, error):
+            button.set(busy=False)
+            self.tell(said, error or result, bad=bool(error))
+        self.load(job, then)
+
+    def look_at(self, f: dict) -> None:
+        """The pages in a window of their own. Nothing is saved, and the window is empty while another one is in front."""
+        tk, px, session = self.tk, self.look.px, secrets.token_hex(12)
+        win = tk.Toplevel(self.root, bg=self.c["bg"])
+        win.title(f"LeakTrace: {f['title']}")
+        wide = min(px(860), win.winfo_screenwidth() - px(60))
+        win.geometry(f"{wide + px(20)}x{min(px(900), win.winfo_screenheight() - px(90))}")
+        foot = tk.Frame(win, bg=self.c["bg"])
+        foot.pack(side="bottom", fill="x", padx=px(12), pady=px(10))
+        hidden = hide_from_screenshots(win)
+        area = tk.Canvas(win, bg=self.c["bg"], highlightthickness=0)
+        bar = self.ttk.Scrollbar(win, command=area.yview)
+        area.config(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        area.pack(side="left", fill="both", expand=True)
+        sheet = area.create_image(0, 0, anchor="nw")
+        note = area.create_text(px(24), px(24), anchor="nw", width=wide - px(60), font=self.look.text, fill=self.c["soft"], text="Fetching the page…")
+        back = self.kit.Button(self.look, foot, "Previous page", lambda: show(now[0] - 1))
+        on = self.kit.Button(self.look, foot, "Next page", lambda: show(now[0] + 1), "main")
+        shut = self.kit.Button(self.look, foot, "Close", win.destroy)
+        for b in (back, on, shut):
+            b.pack(side="left", padx=(0, px(6)))
+        said = tk.Label(foot, font=self.look.text, bg=self.c["bg"], fg=self.c["soft"], anchor="w", justify="left", wraplength=px(460))
+        said.pack(side="left", padx=px(8))
+        now, keep = [1, 1], []
+
+        def cover(_=None):
+            """Whatever takes the front, such as a screenshot tool, gets an empty window."""
+            try:
+                front = win.focus_displayof() is not None
+            except KeyError:        # one of Tk's own small windows
+                front = True
+            area.itemconfig(sheet, state="normal" if front else "hidden")
+            if keep:
+                area.itemconfig(note, text="" if front else "Hidden while another window is in front. Click here to go on.")
+
+        def show(n: int):
+            for b in (back, on):
+                b.set(on=False)
+
+            def then(p, error):
+                if not win.winfo_exists():
+                    return
+                if error:
+                    said.config(text=error, fg=self.c["bad"])
+                    return
+                keep[:] = [tk.PhotoImage(master=win, data=p["png_b64"])]
+                area.itemconfig(sheet, image=keep[0])
+                area.config(scrollregion=(0, 0, keep[0].width(), keep[0].height()))
+                area.yview_moveto(0)
+                now[:] = [p["page"], p["pages"]]
+                back.set(on=now[0] > 1)
+                on.set(on=now[0] < now[1])
+                said.config(fg=self.c["soft"], text=" ".join(filter(None, (
+                    f"Page {p['page']} of {p['pages']}.", p["note"], "Your name and a code are on it.", "This window is left out of screenshots." if hidden else ""))))
+                cover()
+                if p["ends"] is not None:
+                    win.after(max(0, min(2 ** 31 - 1, int((p["ends"] - time.time()) * 1000))), win.destroy)
+            self.work(lambda: self.dev.page(f["doc_id"], session, n, wide), then)
+        for e in ("<FocusIn>", "<FocusOut>"):
+            win.bind(e, lambda _: win.after(30, cover))
+        for key, by in (("<Prior>", -1), ("<Next>", 1)):
+            win.bind(key, lambda _, by=by: area.yview_scroll(by, "pages"))
+        for key, by in (("<Up>", -1), ("<Down>", 1)):
+            win.bind(key, lambda _, by=by: area.yview_scroll(by, "units"))
+        area.config(yscrollincrement=px(40))
+        area.bind("<MouseWheel>", lambda e: area.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        area.bind("<Button-4>", lambda _: area.yview_scroll(-1, "units"))
+        area.bind("<Button-5>", lambda _: area.yview_scroll(1, "units"))
+        area.bind("<Button-1>", lambda _: win.focus_force())
+        win.bind("<Escape>", lambda _: win.destroy())
+        shut.focus_set()
+        show(1)
+
+    def show_mail(self, box: str = "inbox", before: int | None = None) -> None:
+        self.clear("Inbox" if box == "inbox" else "Sent")
+        said = self.line("Fetching…", soft=True)
+
+        def open_one(_=None):
+            if rows.selection():
+                self.show_message(int(rows.selection()[0]), box)
+        card, rows = self.table((("From" if box == "inbox" else "To", 150), ("Subject", 260), ("Files", 50), ("Time", 175)), open_one)
         other = ("Sent", lambda: self.show_mail("sent")) if box == "inbox" else ("Inbox", self.show_mail)
         *_, older, _ = self.buttons(("Open", open_one, "main"), ("Write", self.write), other, ("Older", lambda: self.show_mail(box, last[0])), ("Back", self.back))
         older.set(on=False)
@@ -583,7 +736,7 @@ class Window:
         path = filedialog.asksaveasfilename(parent=self.root, title="Save the file", initialfile=f["name"], initialdir=str(Path.home()))
         if path:
             self.tell(said, "Fetching…")
-            self.load(lambda: save_from_mail(Path(path), self.dev.mail_file(mail, f["n"])[1]), lambda _, e: self.tell(said, e or f"Saved to {path}", bad=bool(e)))
+            self.load(lambda: save_from_mail(Path(path), base64.b64decode(f["content_b64"]) if "content_b64" in f else self.dev.mail_file(mail, f["n"])[1]), lambda _, e: self.tell(said, e or f"Saved to {path}", bad=bool(e)))
 
     def _delete(self, m: dict, box: str) -> None:
         self.clear("Delete this message?")
@@ -644,7 +797,10 @@ class Window:
         book.set("Add from the address book")
         book.pack(side="left")
         about = self.field("Subject", subject)
-        send, *_ = self.buttons(("Send", lambda: go(), "main"), ("Attach files", lambda: attach()), ("Remove files", lambda: attach(True)), ("Cancel", self.show_mail))
+        send, *_, seal, _ = self.buttons(("Send", lambda: go(), "main"), ("Attach files", lambda: attach()), ("Remove files", lambda: attach(True)),
+                                         ("Seal it", lambda: sealing(not shut[0])), ("Cancel", self.show_mail))
+        shut = [False]                  # sealed: only the people addressed can read it
+        seal.set(on=False)
         said = self.line("", soft=True, side="bottom")
         box = self.text("")
         body = box.words
@@ -666,6 +822,18 @@ class Window:
         book.bind("<<ComboboxSelected>>", add)
         self.load(self.dev.people, lambda ps, e: book.config(values=[f"{p['name']} <{p['address']}>" for p in ps or []]))
 
+        def sealing(on: bool):
+            shut[0] = on
+            seal.set(text="Do not seal it" if on else "Seal it")
+            self.tell(said, "Sealed: only the people addressed can read it. The server sees who writes to whom, but not what." if on else "")
+
+        def forms(got, error):
+            may, must = got or (False, False)
+            seal.set(on=may and not must)
+            if must:
+                sealing(True)
+        self.load(self.dev.mail_forms, forms)
+
         def attach(clear: bool = False):
             if clear:
                 files.clear()
@@ -676,7 +844,7 @@ class Window:
         def go():
             send.set(busy=True)
             self.tell(said, "Checking and sending…")
-            args = ([x.strip() for x in names.get().replace(";", ",").split(",") if x.strip()], about.get(), body.get("1.0", "end").strip(), [(f.name, f) for f in files])
+            args = ([x.strip() for x in names.get().replace(";", ",").split(",") if x.strip()], about.get(), body.get("1.0", "end").strip(), [(f.name, f) for f in files], shut[0])
             self.load(lambda: self.dev.send_mail(*args), then)
 
         def then(_, error):

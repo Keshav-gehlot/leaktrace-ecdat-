@@ -145,12 +145,12 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, personal, pins, privacy, reworded, sealed, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, ocr, personal, pins, privacy, reworded, screencode, sealed, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -624,6 +624,8 @@ class Central:
         fingerprints made elsewhere, for a file the server cannot read (sealed.py)."""
         if content is None:
             content = text.encode()
+        if prints is None and self.master_key and sealed.only(self):
+            raise CentralError("this server takes sealed documents only; add the file from your own computer: leaktrace add --sealed")
         note, made = "", prints
         if not text and made is None:
             try:
@@ -770,8 +772,9 @@ class Central:
             raise CentralError("the acknowledgement names another delivery key")
         return public_key, kem_alg, kem_key
 
-    def view_page(self, account_id: int, doc_id: str, session_id: str, page: int) -> dict:
-        """One page as a picture with the person's name on it (viewer.py); the first one of a session leaves a receipt."""
+    def view_page(self, account_id: int, doc_id: str, session_id: str, page: int, width: int = 0) -> dict:
+        """One page as a picture with the person's name on it (viewer.py); the first one of a session leaves a receipt.
+        ``width``: of the picture, for a program that cannot make it smaller itself."""
         if not viewer.ready():
             raise CentralError("this server cannot show pages: the extra packages for it are missing (docs/SERVICES.md)")
         session = "view:" + session_id
@@ -786,7 +789,7 @@ class Central:
             self.views[mine] = now, self.record_release(doc_id, account_id, session).log_index
         index = self.views[mine][1]
         name = self.db.q("SELECT name FROM accounts WHERE id=?", (account_id,))[0][0]
-        png = viewer.stamp(picture, *viewer.labels(name, account_id, now, index))
+        png = viewer.stamp(picture, *viewer.labels(name, account_id, now, index, screencode.code(self.master_key, index)), width)
         return {"page": page, "pages": pages, "png_b64": base64.b64encode(png).decode(), "shown_as": shown_as, "note": note, "log_index": index,
                 "ends": sharing.access(self, account_id, doc_id, look=True).get(doc_id)}
 
@@ -1118,13 +1121,19 @@ class Central:
         named in the detail, never as the account the finding is about. Returns the documents it
         matches and, when some of it could not be read, why."""
         hints: dict[str, tuple[float, str]] = {}
-        best, why = self.compare(content, time.monotonic() + 120, passages=True, hints=hints)
+        read: list[tuple[bytes, str]] = []
+        best, why = self.compare(content, time.monotonic() + 120, passages=True, hints=hints, read=read)
+        codes, shown = screencode.issued(self), {}           # a photo of a page that somebody could only look at
+        end = time.monotonic() + 60
+        for part, text in read if codes else ():
+            for view in screencode.find(text, codes) or (screencode.read(part, codes, end - time.monotonic()) if ocr.is_picture(part) else ()):
+                shown.setdefault(view, hashlib.sha384(part).hexdigest())
         hits = sorted(best.items(), key=lambda b: -b[1][0])
         sha, source = hashlib.sha384(content).hexdigest(), source[:2048]
 
         def go():
             self._event("report.received", {"sha384": sha, "source": source, "matches": len(hits)}
-                        | ({"unreadable": why} if why else {}), account_id=reporter)
+                        | ({"codes": len(shown)} if shown else {}) | ({"unreadable": why} if why else {}), account_id=reporter)
             for doc_id, (close, part_sha) in hits:
                 self._event("finding.reported", {"sha384": part_sha, "containment": round(close, 3), "source": source,
                                                  "seen_at": int(self.clock()), "reported_by": reporter}
@@ -1132,15 +1141,21 @@ class Central:
             for doc_id, (share, part_sha) in hints.items():
                 self._event("hint.reworded", {"sha384": part_sha, "share": round(share, 3), "source": source, "seen_at": int(self.clock()),
                                               "reported_by": reporter} | ({"inside": sha} if part_sha != sha else {}), doc_id=doc_id)
+            for view, part_sha in shown.items():
+                who, doc_id = self.db.q("SELECT account_id, doc_id FROM events WHERE idx=?", (view,))[0]
+                self._event("finding.screen", {"sha384": part_sha, "view": view, "source": source, "seen_at": int(self.clock()), "reported_by": reporter}
+                            | ({"inside": sha} if part_sha != sha else {}), account_id=who, doc_id=doc_id)
         self._tx(go)
+        hits += [(d, ()) for d in dict.fromkeys(self.db.q("SELECT doc_id FROM events WHERE idx=?", (v,))[0][0] for v in shown) if d not in best]
         return [doc_id for doc_id, _ in hits], why
 
-    def compare(self, content: bytes, end: float, passages: bool = False, hints: dict | None = None) -> tuple[dict[str, tuple[float, str]], str]:
+    def compare(self, content: bytes, end: float, passages: bool = False, hints: dict | None = None,
+                read: list | None = None) -> tuple[dict[str, tuple[float, str]], str]:
         """Protected documents in a file somebody gave the server, each with how closely it matches and the
         hash of the part that did, and why some of it could not be read. The files in a mail or archive
         are compared one by one, until time.monotonic() passes `end`. With `passages`, one long passage is
         enough: somebody can hand in a web page or a thread with the copy in the middle of it. `hints` is filled
-        with the documents it may only be a rewrite of (reworded.py)."""
+        with the documents it may only be a rewrite of (reworded.py), `read` with every part and its text."""
         best: dict[str, tuple[float, str]] = {}
         failed, parts = [], inside(content)
         index, rewrites = Index.load(self.prints()), reworded.index(self) if hints is not None else None
@@ -1150,7 +1165,11 @@ class Central:
                     raise part
                 if time.monotonic() > end:           # photos take seconds each
                     raise Unreadable("reading it all took too long")
+                if read is not None:
+                    read.append((part, ""))
                 text, sha = text_of(part, ocr=True), hashlib.sha384(part).hexdigest()
+                if read is not None:
+                    read[-1] = part, text
                 for m in (index.match_inside if passages else index.match)(text):
                     best[m.doc_id] = max(best.get(m.doc_id, (0, "")), (m.containment, sha))
                 if hints is not None and rewrites:
@@ -1190,7 +1209,7 @@ class Central:
 
     # --- SOC side: investigators, separate from admins and from ordinary users ---
     SOC_ROLE = "soc"
-    ALERT_KINDS = ("personal.fits", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
+    ALERT_KINDS = ("personal.fits", "finding.device", "finding.public", "finding.mail", "finding.drive", "finding.reported", "finding.screen", "finding.identified", "hint.reworded", "access.denied", "mail.blocked", "key.refused")
     CASE_STATUS = ("open", "investigating", "closed")
 
     def is_soc(self, account_id: int) -> bool:
@@ -1403,7 +1422,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
 
         def _route(self, method: str):
             u = urlsplit(self.path)
-            parts, qs = [p for p in u.path.split("/") if p], parse_qs(u.query)
+            parts, qs = [unquote(p) for p in u.path.split("/") if p], parse_qs(u.query)       # an ID may hold a space or a slash
             # open routes: witnesses are checked by signature
             if method == "GET" and parts == ["log"]:
                 return {"size": central.log.size, "root": central.log.root().hex()}
@@ -1495,34 +1514,35 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return 404, {"error": "not found"}
             if parts and parts[0] == "soc":
                 return 403, {"error": "SOC team only"}   # the admin key and device keys are not SOC keys
-            if (user or admin) and parts[:1] == ["key-requests"]:
-                return keyrequests.route(central, k, None if admin else user, method, parts[1:], self._body)
+            person = user or (dev[1] if dev else None)      # the desktop app opens documents for the person it was enrolled for
+            if (person or admin) and parts[:1] == ["key-requests"]:
+                return keyrequests.route(central, k, None if admin else person, method, parts[1:], self._body)
             if parts[:1] == ["sealed"]:
                 return sealed.route(central, admin, method, parts[1:], lambda: self._body(MAX_UPLOAD if admin else 1 << 16))
-            if parts[:1] == ["personal"] and (user or admin or parts[1:] == ["witness"]):
-                return personal.route(central, admin, bool(user and central.is_soc(user)), user, method, parts[1:],
+            if parts[:1] == ["personal"] and (user or admin or parts[1:] == ["witness"] or dev and parts[2:] == ["ask"]):
+                return personal.route(central, admin, bool(user and central.is_soc(user)), person, method, parts[1:],
                                       lambda: self._body(MAX_UPLOAD if parts[-1] == "compare" else 1 << 20), self._found)
             if (user or admin) and parts[:1] == ["connections"]:
                 return connect.route(central, None if admin else user, method, parts[1:], self._body)
-            if user and method == "GET" and parts == ["me", "keys"]:
+            if person and method == "GET" and parts == ["me", "keys"]:
                 return [{"key_id": i, "alg": a, "kem_alg": ka, "delivery_key_id": key_id(ka, bytes(kk)).hex(), "added_at": at} for i, a, ka, kk, at in
-                        central.db.q("SELECT key_id, alg, kem_alg, kem_key, added_at FROM recipient_keys WHERE account_id=? ORDER BY added_at", (user,))]
-            if user and method == "GET" and parts == ["files"]:
-                return central.files_for(user)
-            if user and method == "GET" and len(parts) == 3 and parts[::2] == ["files", "view"]:
-                return central.view_page(user, parts[1], str(qs.get("session", [secrets.token_hex(8)])[0])[:80], int(qs.get("page", ["1"])[0]))
+                        central.db.q("SELECT key_id, alg, kem_alg, kem_key, added_at FROM recipient_keys WHERE account_id=? ORDER BY added_at", (person,))]
+            if person and method == "GET" and parts == ["files"]:
+                return central.files_for(person)
+            if person and method == "GET" and len(parts) == 3 and parts[::2] == ["files", "view"]:
+                return central.view_page(person, parts[1], str(qs.get("session", [secrets.token_hex(8)])[0])[:80], int(qs.get("page", ["1"])[0]), int(qs.get("width", ["0"])[0]))
             if user and method == "GET" and len(parts) == 2 and parts[0] == "files":
                 r, name, content = central.fetch_file(user, parts[1], qs.get("session", [secrets.token_hex(8)])[0])
                 return {"filename": name, "content_b64": base64.b64encode(content).decode(),
                         "receipt": receipt_json(r),
                         "mark": "test-only, not evidence" if central.marks(content) else None}
-            if user and method == "POST" and parts == ["me", "keys"]:
+            if person and method == "POST" and parts == ["me", "keys"]:
                 b = self._body()
-                return {"key_id": central.enrol_keys(user, str(b["alg"]), bytes.fromhex(b["public_key"]), str(b["kem_alg"]),
+                return {"key_id": central.enrol_keys(person, str(b["alg"]), bytes.fromhex(b["public_key"]), str(b["kem_alg"]),
                                                      bytes.fromhex(b["kem_key"]), bytes.fromhex(b["signature"]))}
-            if user and method == "POST" and len(parts) == 2 and parts[0] == "files":
+            if person and method == "POST" and len(parts) == 2 and parts[0] == "files":
                 b = self._body()
-                r, name, package = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
+                r, name, package = central.fetch_signed(person, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
                 return {"filename": name, "receipt": receipt_json(r), "sealed": package}
             if (user or dev or admin) and method == "POST" and parts == ["findings", "reported"]:
                 b = self._body(MAX_UPLOAD)

@@ -51,7 +51,7 @@ def windows() -> list[str]:
 def keys(*names: str, text: str = "", title: str = TITLE) -> None:
     """Send key presses (Tab, Return) or type text into the agent's window, or into a dialog of it."""
     if os.name == "nt":
-        send = text or "".join({"Tab": "{TAB}", "shift+Tab": "+{TAB}", "Return": "{ENTER}"}[n] for n in names)
+        send = text or "".join({"Tab": "{TAB}", "shift+Tab": "+{TAB}", "Return": "{ENTER}", "Down": "{DOWN}"}[n] for n in names)
         # a file dialog can take many seconds the first time Windows shows one
         try:
             ps(f"$w = New-Object -ComObject WScript.Shell; $n = 0; while (-not $w.AppActivate('{title}')) {{ $n++; "
@@ -64,6 +64,14 @@ def keys(*names: str, text: str = "", title: str = TITLE) -> None:
     win = subprocess.run(["xdotool", "search", "--name", f"^{title}$"], check=True, capture_output=True, text=True).stdout.split()[-1]
     subprocess.run(["xdotool", "windowfocus", "--sync", win], check=True)
     subprocess.run(["xdotool", "type", "--delay", "4", text] if text else ["xdotool", "key", "--delay", "80", *names], check=True)
+
+
+def kept_from_screenshots(title: str) -> bool:
+    """Whether Windows leaves this window out of what screenshot tools get."""
+    import ctypes
+    user, how = ctypes.windll.user32, ctypes.c_uint(0)
+    user.FindWindowW.restype = ctypes.c_void_p
+    return bool(user.GetWindowDisplayAffinity(ctypes.c_void_p(user.FindWindowW(None, title)), ctypes.byref(how))) and how.value in (1, 0x11)
 
 
 def shot(path: Path) -> None:
@@ -132,6 +140,9 @@ def main() -> None:
         api("/privacy/policy", {"organisation": "Example Org", "contact": "privacy@example.org"})
         alice = api("/accounts", {"name": "Alice"})["account_id"]
         api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": TEXT})
+        api("/documents", {"doc_id": "PAPER-2", "title": "Board paper", "text": "Only for the board. " * 40})
+        for doc, look in (("CONTRACT-1", False), ("PAPER-2", True)):
+            api(f"/documents/{doc}/access", {"kind": "person", "who": alice, "look_only": look})
         bob, m = mail_from_bob(api)
         (me / "Downloads" / "copy of contract.txt").write_text("Fwd: see below\n" + TEXT, encoding="utf-8")
         (me / "Documents" / "shopping.txt").write_text("milk bread eggs " * 30, encoding="utf-8")
@@ -155,7 +166,7 @@ def main() -> None:
         keys("Tab", "Return")                       # from "I do not agree" to "I am 18 or older and I agree"
         wait("the server has the agreement", lambda: [d for d in events("notice.answered") if d["answer"] == "agreed"])
         time.sleep(2)
-        keys("Tab", "Tab", "Return")                # past "Mail" and "Hand in a copy" to "Check now": also on battery
+        keys("Tab", "Tab", "Tab", "Return")         # past "Mail", "Documents" and "Hand in a copy" to "Check now": also on battery
         found = wait("the background process reports the copy", lambda: events("finding.device"), 90)
         if [f["path"] for f in found] != ["Downloads/copy of contract.txt"]:
             raise SystemExit(f"FAIL wrong findings: {found}")
@@ -177,7 +188,28 @@ def main() -> None:
         shot(a.out / "3-light.png")
         keys("Return")                              # "Dark colours"
         time.sleep(1)
-        keys("Tab", "Return")                       # "Mail"
+        keys("Tab", "Tab", "Return")                # "Documents"
+        time.sleep(3)
+        shot(a.out / "3f-documents.png")
+        keys("Return")                              # the first one is chosen already
+        time.sleep(3)
+        keys("Return", title="Save the document")
+        wait("the app signs for a document, opens it and saves it", lambda: (me / "CONTRACT-1.txt").exists() and (me / "CONTRACT-1.txt").read_text() == TEXT, 60)
+        if not [e for e in events("document.released") if e.get("receipt", {}).get("ack")]:
+            raise SystemExit("FAIL the receipt is not signed by the person")
+        time.sleep(1.5)
+        shot(a.out / "3g-opened.png")
+        keys("Down", "Return")                      # the one that may only be looked at
+        wait("the page is asked for", lambda: [e for e in events("document.released") if e["session_id"].startswith("view:")], 60)
+        time.sleep(3)
+        shot(a.out / "3h-look.png")
+        if os.name == "nt" and not kept_from_screenshots("LeakTrace: Board paper"):
+            raise SystemExit("FAIL the page can be taken in a screenshot")
+        keys("Return", title="LeakTrace: Board paper")       # "Close"
+        time.sleep(1)
+        keys("Tab", "Tab", "Return")                # "Open", "Back"
+        time.sleep(1.5)
+        keys("Return")                              # "Mail"
         time.sleep(3)
         shot(a.out / "3a-inbox.png")
         keys("Return")                              # the newest message is chosen already
@@ -205,7 +237,7 @@ def main() -> None:
         wait("checks go on without the window", lambda: len(events("finding.device")) == 2, 90)
         app = subprocess.Popen(agent, env=env)
         time.sleep(8 if a.agent else 3)
-        keys("Tab", "Tab", "Tab", "Tab", "Tab", "Return")   # "Stop and withdraw"
+        keys("Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Return")   # "Stop and withdraw"
         wait("the server has the withdrawal", lambda: [d for d in events("notice.answered") if d["answer"] == "withdrawn"])
         time.sleep(3)
         shot(a.out / "4-stopped.png")

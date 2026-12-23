@@ -11,7 +11,7 @@ from test_keyrequests import Person, cosign, kinds, states
 from test_leakwatch import synthetic_doc
 from test_mail import Clock, http
 
-from leaktrace import keyrequests, mail, personal, sealed, sharing
+from leaktrace import fetch, keyrequests, mail, personal, sealed, sharing
 from leaktrace.central import AccessDenied, Central, CentralError, make_server
 from leaktrace.cli import main
 from leaktrace.leakwatch import Index
@@ -297,8 +297,7 @@ def test_from_the_owner_s_computer_to_the_reader_s_over_http(dbpath, tmp_path, m
         for name in ("Asha", "Ben"):
             tokens[name] = c.issue_user_token(c.create_account(name, "finance"))
             agree(url, tokens[name])
-        plain = cli._by_request
-        monkeypatch.setattr(cli, "_by_request", lambda *a: plain(*a, wait=lambda s: main(["cosign", "--server", url])))
+        monkeypatch.setattr(fetch, "pause", lambda s: main(["cosign", "--server", url]))
         for name in tokens:
             monkeypatch.setenv("LEAKTRACE_TOKEN", tokens[name])
             assert main(["keys", "--server", url, "--keys", name]) == 0

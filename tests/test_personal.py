@@ -10,7 +10,7 @@ from test_keyrequests import Person, cosign, kinds
 from test_mail import Clock, http
 from test_wording import report
 
-from leaktrace import keyrequests, personal, workspaces
+from leaktrace import fetch, keyrequests, personal, workspaces
 from leaktrace.accusation import AccusationError
 from leaktrace.central import AccessDenied, Central, CentralError, make_server
 from leaktrace.cli import main
@@ -271,10 +271,7 @@ def test_from_the_console_to_a_match_over_http_and_the_command_line(dbpath, tmp_
             tokens[name] = c.issue_user_token(c.create_account(name, "finance"))
             agree(url, tokens[name])
         assert http(url, tokens["Asha"], "GET", "/personal")[0] == 403 and http(url, tokens["Asha"], "POST", "/personal/PLAN", {"keep": []})[0] == 403
-        import leaktrace.cli as cli
-        sleep = lambda s: main(["cosign", "--server", url])                 # the witness's next round, while the person waits
-        plain = cli._open_personal
-        monkeypatch.setattr(cli, "_open_personal", lambda *a: plain(*a, wait=sleep))
+        monkeypatch.setattr(fetch, "pause", lambda s: main(["cosign", "--server", url]))       # the witness's next round, while the person waits
         for name in tokens:
             monkeypatch.setenv("LEAKTRACE_TOKEN", tokens[name])
             assert main(["keys", "--server", url, "--keys", name]) == 0

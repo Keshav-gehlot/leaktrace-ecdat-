@@ -1,7 +1,8 @@
 """One device of one person: enrolment, the privacy notice, background checks, withdrawal.
 
 Shared by the desktop app (device_app.py) and the Android app (android/), so both behave the
-same. Standard library only, plus what extract.py reads files with.
+same. Standard library only, plus what extract.py reads files with; what fetch.py needs is
+loaded when somebody opens a document or sealed mail.
 
 Rules this file keeps:
 - nothing is checked or sent before the person agreed to the current notice, and nothing after
@@ -26,7 +27,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .agent import Agent
 from .leakwatch import Index
@@ -225,6 +226,37 @@ class Device:
     def ask(self, kind: str, text: str = "") -> None:
         self.call("POST", "/me/requests", {"kind": kind, "text": text})
 
+    # --- documents, opened with keys that never leave this computer (fetch.py). Not on phones: their cryptography is too old ---
+    @property
+    def keys(self) -> Path:
+        return self.home / "my-keys"
+
+    def _slow(self, method: str, path: str, body: dict | None = None) -> dict:
+        return self.call(method, path, body, timeout=240)
+
+    def make_keys(self) -> None:
+        """Once: the person's own keys, and their public half to the server."""
+        from . import fetch
+        if not (self.keys / "enrolled").exists():
+            (self.keys / "enrolled").write_text(fetch.enrol(self._slow, self.keys) + "\n", encoding="utf-8")
+
+    def documents(self) -> list[dict]:
+        return self.call("GET", "/files")
+
+    def page(self, doc: str, session: str, page: int, width: int) -> dict:
+        """A page of a document that may only be looked at, as a picture."""
+        return self._slow("GET", f"/files/{quote(doc, safe='')}/view?" + urlencode({"page": page, "session": session, "width": width}))
+
+    def open_document(self, doc: str, say: Callable[[str], None] = lambda text: None) -> tuple[bytes, int]:
+        """Sign for it, check what comes back, decrypt it here: the content and the number of the receipt, which is kept."""
+        from . import fetch
+        self.make_keys()
+        got, content = fetch.open_document(self._slow, self.keys, doc, say)
+        index = int(got["receipt"]["log_index"])
+        (self.home / "receipts").mkdir(exist_ok=True)
+        self._write(f"receipts/{index}.json", got["receipt"])
+        return content, index
+
     # --- LeakTrace's own mail (mail.py on the server) ---
     def mail(self, box: str = "inbox", before: int | None = None) -> dict:
         return self.call("GET", f"/mail?box={box}" + (f"&before={before}" if before is not None else ""))
@@ -235,12 +267,21 @@ class Device:
     def people(self) -> list[dict]:
         return self.call("GET", "/mail/people")["people"]
 
-    def send_mail(self, to: list[str], subject: str, text: str, files: list[tuple[str, Path]]) -> int:
+    def mail_forms(self) -> tuple[bool, bool]:
+        """Whether messages can be sealed here, and whether they have to be."""
+        got = self.call("GET", "/mail/people")
+        return bool(got.get("sealed")), bool(got.get("sealed_only"))
+
+    def send_mail(self, to: list[str], subject: str, text: str, files: list[tuple[str, Path]], seal: bool = False) -> int:
         """Sent once, to the one address of the server that answered just now: a second try could deliver it twice."""
         if sum(f.stat().st_size for _, f in files) > MAX_MAIL:
             raise ValueError("The files are too large together: at most 23 MB per message.")
         body = {"to": to, "subject": subject, "text": text,
                 "files": [{"name": name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for name, f in files]}
+        if seal:
+            from . import fetch
+            self.make_keys()
+            body = fetch.seal_mail(self._slow, self.keys, to, subject, text, [(name, f.read_bytes()) for name, f in files])
         self.unread_mail()
         try:
             return request(self._read("address.json")["url"], self.cfg, "POST", "/mail", body, timeout=240)["id"]
@@ -264,7 +305,14 @@ class Device:
         return " ".join([said] * (matches > 0 or len(unread) < len(files) + bool(text.strip())) + unread)
 
     def read_mail(self, mail: int) -> dict:
-        return self.call("GET", f"/mail/{int(mail)}")
+        m = self._slow("GET", f"/mail/{int(mail)}")
+        if m.get("sealed") and self.keys.is_dir():
+            from . import fetch
+            try:
+                return fetch.unseal_mail(self._slow, self.keys, m)
+            except ValueError as e:         # a Refusal, or it was sealed before this computer had keys
+                m["text"] = f"This message is sealed, and this computer cannot open it: {e}."
+        return m
 
     def mail_file(self, mail: int, n: int) -> tuple[str, bytes]:
         got = self.call("GET", f"/mail/{int(mail)}/files/{int(n)}", timeout=240)

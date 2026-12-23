@@ -1,7 +1,9 @@
+import base64
 import json
 import os
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -157,6 +159,18 @@ def server(central):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
+
+
+def test_a_document_whose_id_has_a_space_or_a_slash_opens_over_http(server, central):
+    central.master_key = b"m" * 32
+    a = central.create_account("Alice", "finance")
+    t = central.issue_user_token(a)
+    agree(server, t)
+    central.register_document("Plan 2027/b ü", "Plan", "the text", roles=["finance"])
+    code, got = call(server, "/files/" + urllib.parse.quote("Plan 2027/b ü", safe=""), t)
+    assert code == 200 and base64.b64decode(got["content_b64"]).endswith(b"text") and got["receipt"]["document_id"] == "Plan 2027/b ü"
+    for sly in ("..%2F..%2Fcentral.py", "%2e%2e/central.py", "web/..%2f..%2fcentral.py"):
+        assert call(server, "/" + sly, t)[0] in (401, 404)
 
 
 def agree(url, *tokens):

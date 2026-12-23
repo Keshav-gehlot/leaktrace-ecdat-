@@ -2,8 +2,8 @@
 
     GET /files/<doc>/view?page=<n>&session=<id>   -> {"page", "pages", "png_b64", "shown_as", "log_index", "ends", "note"}
 
-Every picture carries the person's name and number, the time and the number of the log entry, across the page and
-below it. Each page asks for the right to look again, so nothing can be shown after the end of a share. The first
+Every picture carries the person's name and number, the time and the code of this view (screencode.py), across the page and
+below it. The code leads back from a photo to the log entry. Each page asks for the right to look again, so nothing can be shown after the end of a share. The first
 page of a session leaves a signed receipt whose session starts with "view:"; the person has seen the content from
 then on, so for the log this is a release like any other.
 
@@ -28,12 +28,14 @@ from pathlib import Path
 
 from .extract import Unreadable, text_of
 
-WIDTH, HEIGHT, MARGIN, FOOT = 1240, 1754, 100, 44      # A4 at 150 dots per inch, and a line below it for the person's name
+WIDTH, HEIGHT, MARGIN, FOOT = 1240, 1754, 100, 84      # A4 at 150 dots per inch, and two lines below it for the person's name and the code
 SIZE, LINE = 24, 34
 SECONDS = 90                    # for LibreOffice to turn one file into a PDF
 PIXELS = 60_000_000             # a 50-megapixel photo passes
 LONGEST = 4000                  # dots; a page or picture that is longer is shown smaller
 FONT = Path(__file__).with_name("web") / "geist.woff2"
+CODE = FONT.with_name("jetbrains-mono.woff2")
+SLOPE = 32                      # degrees; screencode.py turns a photo back by as much
 _pdfium = threading.Lock()      # PDFium does one thing at a time
 
 
@@ -71,9 +73,12 @@ def _pdf_from(content: bytes, ending: str) -> bytes | None:
             return None
 
 
-def _font(size: int):
+def _font(size: int, file: Path = FONT, weight: int = 0):
     from PIL import ImageFont
-    return ImageFont.truetype(io.BytesIO(FONT.read_bytes()), size)
+    font = ImageFont.truetype(io.BytesIO(file.read_bytes()), size)
+    if weight:
+        font.set_variation_by_axes([weight])
+    return font
 
 
 @lru_cache(maxsize=3)
@@ -163,32 +168,39 @@ def _within(page: int, pages: int) -> None:
         raise CannotShow("there is no such page")
 
 
-def stamp(picture, across: str, below: str) -> bytes:
-    """The picture as PNG, with the first text faint across the whole page and the second in a line below it."""
+def stamp(picture, across: str, below: str, code: str, width: int = 0) -> bytes:
+    """The picture as PNG, with the first text and the code faint across the whole page and the second text in a line below it."""
     from PIL import Image, ImageDraw
     w, h = picture.size
-    small, large = _font(20), _font(30)
+    small, large, wide = _font(20), _font(30), _font(60, CODE, 800)
     side = int((w * w + h * h) ** 0.5) + 200
     sheet = Image.new("L", (side, side), 0)
-    pen, step = ImageDraw.Draw(sheet), large.getlength(across) + 120
-    for row, y in enumerate(range(0, side, 210)):
+    pen, after = ImageDraw.Draw(sheet), large.getlength(across) + 80
+    step = after + wide.getlength(code) + 80
+    for row, y in enumerate(range(0, side, 230)):
         x = -step * (row % 2) / 2
         while x < side:
-            pen.text((x, y), across, fill=46, font=large)
+            pen.text((x, y + 22), across, fill=46, font=large)
+            pen.text((x + after, y), code, fill=70, font=wide)
             x += step
-    sheet = sheet.rotate(32, resample=Image.Resampling.BILINEAR)
+    sheet = sheet.rotate(SLOPE, resample=Image.Resampling.BICUBIC)
     left, top = (side - w) // 2, (side - h) // 2
-    out = Image.new("RGB", (w, h + FOOT), "#101719")
+    out = Image.new("RGB", (w, h + FOOT), "#f0f1eb")
     out.paste(picture, (0, 0))
     out.paste(Image.new("RGB", (w, h), "#6b7674"), (0, 0), sheet.crop((left, top, left + w, top + h)))
-    ImageDraw.Draw(out).text((20, h + 10), below, fill="#f0f1eb", font=small)
+    pen, mono = ImageDraw.Draw(out), _font(36, CODE, 700)
+    pen.line((0, h, w, h), fill="#82918d", width=2)
+    pen.text((20, h + 14), below, fill="#101719", font=small, spacing=14)
+    pen.text((w - 24 - mono.getlength(code), h + 24), code, fill="#101719", font=mono)
+    if 300 <= width < w:
+        out = out.resize((width, round(out.height * width / w)), Image.Resampling.LANCZOS)
     file = io.BytesIO()
     out.save(file, "PNG", compress_level=6)
     return file.getvalue()
 
 
-def labels(name: str, account_id: int, at: float, log_index: int) -> tuple[str, str]:
+def labels(name: str, account_id: int, at: float, log_index: int, code: str) -> tuple[str, str, str]:
     """What is written on each page. A name in letters the font lacks is left out; the person's number is always there."""
     who = f"person {account_id}" if _missing(name) else f"{name[:60]} (person {account_id})"
     when = time.strftime("%d %b %Y %H:%M UTC", time.gmtime(at))
-    return f"{who}  {when}", f"Shown to {who} on {when}. Log entry {log_index}. To look at only."
+    return f"{who}  {when}", f"Shown to {who} on {when}.\nLog entry {log_index}. To look at only.", code

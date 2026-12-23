@@ -50,6 +50,11 @@ def allowed(c) -> bool:
     return bool((c.policy() or {}).get("sealed"))
 
 
+def only(c) -> bool:
+    """Nothing new that the server could read: neither documents nor mail."""
+    return allowed(c) and bool((c.policy() or {}).get("sealed_only"))
+
+
 def wrapped_json(w: WrappedKey) -> dict:
     return {"alg": w.alg, "kem_ciphertext": w.kem_ciphertext.hex(), "nonce": w.nonce.hex(), "ciphertext": w.ciphertext.hex()}
 

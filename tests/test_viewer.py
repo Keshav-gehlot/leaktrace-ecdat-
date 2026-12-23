@@ -2,6 +2,8 @@
 import base64
 import io
 import json
+import math
+import random
 import shutil
 import sqlite3
 
@@ -14,7 +16,7 @@ from test_services import serve
 pytest.importorskip("pypdfium2")
 from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 
-from leaktrace import ocr, sharing, viewer  # noqa: E402
+from leaktrace import ocr, screencode, sharing, viewer  # noqa: E402
 from leaktrace.central import AccessDenied, Central, CentralError  # noqa: E402
 
 DAY = 86400
@@ -85,13 +87,13 @@ def test_the_page_says_who_looks_and_when(c):
 
 def test_the_name_lies_across_the_whole_page():
     white = Image.new("RGB", (1240, 1754), "white")
-    out = Image.open(io.BytesIO(viewer.stamp(white, *viewer.labels("Asha Rao", 5, 1.8e9, 7))))
+    out = Image.open(io.BytesIO(viewer.stamp(white, *viewer.labels("Asha Rao", 5, 1.8e9, 7, "TRFU-KFXR-CHKA"))))
     marks = ImageChops.difference(out.crop((0, 0, 1240, 1754)), white).convert("L")
     for x in range(0, 1240, 310):                                          # no quarter by quarter piece can be cut out without it
         for y in range(0, 1754, 440):
             assert marks.crop((x, y, min(x + 310, 1240), min(y + 440, 1754))).getbbox(), (x, y)
-    assert marks.getextrema()[1] < 40                                      # and it stays faint enough to read the page
-    assert viewer.labels("आशा", 5, 1.8e9, 7)[0].startswith("person 5  ")  # letters the font lacks would be empty boxes
+    assert marks.getextrema()[1] < 55                                      # and it stays faint enough to read the page
+    assert viewer.labels("आशा", 5, 1.8e9, 7, "TRFU-KFXR-CHKA")[0].startswith("person 5  ")  # letters the font lacks would be empty boxes
 
 
 def test_nothing_is_shown_after_the_end(c):
@@ -183,3 +185,68 @@ def test_a_database_from_before_gets_the_new_column(tmp_path):
     c = Central(path, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
     assert c.documents()[0]["shared"] == [{"kind": "role", "who": "finance", "name": "finance", "ends": None, "ended": False, "look_only": False}]
     assert json.dumps(c.documents())
+
+
+# --- the code on every page (screencode.py) ---
+def shots(c, page):
+    """What people do with a page: (name, file)."""
+    whole = picture(page)
+    small = whole.resize((whole.width * 9 // 10, whole.height * 9 // 10), Image.Resampling.LANCZOS)
+    jpeg = io.BytesIO()
+    small.save(jpeg, "JPEG", quality=70)
+    return {"whole": png(whole), "cut out of the middle": png(whole.crop((150, 500, 1100, 1300))), "smaller, as a chat sends it": jpeg.getvalue()}
+
+
+def test_a_picture_of_a_page_leads_to_the_view_it_was_taken_from(c):
+    if not ocr.program():
+        pytest.skip("needs Tesseract to read the picture")
+    c.register_document("LONG", "Long", "\n".join(synthetic_doc(4)[i:i + 90] for i in range(0, 7000, 90)))
+    for who in (c.asha, c.ben):
+        sharing.share(c, "LONG", "person", who, look_only=True)
+    pages = {who: c.view_page(who, "LONG", "a", 1) for who in (c.asha, c.ben)}
+    assert len(screencode.issued(c)) == 2
+    for name, shot in shots(c, pages[c.ben]).items():
+        assert c.reported_copy(c.asha, shot, "a chat")[0] == ["LONG"], name
+        found = c.timeline(c.ben)[-1]                                       # the person it points to can see that too
+        assert (found["kind"], found["doc_id"], found["detail"]["view"], found["detail"]["reported_by"]) == ("finding.screen", "LONG", pages[c.ben]["log_index"], c.asha), name
+    assert "finding.screen" in [a["kind"] for a in c.soc_alerts(c.asha)] and "finding.screen" not in [e["kind"] for e in c.timeline(c.asha)]
+    before = c.log.size
+    c.reported_copy(None, png(paper("Nothing that LeakTrace ever showed")), "elsewhere")
+    assert c.log.size == before + 1 and c.verify_log()                      # only that something was handed in
+
+
+def test_a_typed_code_is_enough_and_a_made_up_one_leads_nowhere(c):
+    sharing.share(c, "PLAN", "person", c.asha, look_only=True)
+    index = c.view_page(c.asha, "PLAN", "a", 1)["log_index"]
+    shown = screencode.code(c.master_key, index)
+    for typed in (shown, shown.lower().replace("-", " "), shown[:6] + "??" + shown[8:], shown[:9]):         # what somebody can make out on a photo
+        assert c.reported_copy(None, typed.encode(), "read off a photo")[0] == ["PLAN"], typed
+    for wrong in ("TRFU-KFXR-CHKA", shown[:4], shown[:3] + "?-??" + shown[7:9], screencode.code(b"another server" * 3, index)):
+        assert c.reported_copy(None, wrong.encode(), "")[0] == [], wrong
+    c.erase_account(c.asha, now=True)
+    assert c.reported_copy(None, shown.encode(), "")[0] == [] and not screencode.issued(c)          # nobody is found by it any more
+
+
+def test_misread_codes_are_found_and_random_letters_are_not():
+    codes = screencode.Issued({screencode.code(b"k" * 32, i): i for i in range(5_000)})
+    assert len(codes) == 5_000
+    a, b, d = screencode.code(b"k" * 32, 77).split("-")
+    assert screencode.find(f"some of the page\n{a}-{b}-{d[:2]}\nUTC", codes) == {77}                    # cut off at the edge
+    assert screencode.find(f"page text\n{a}-{b[:1]}{b[2:]}-{d}\nRR\n", codes) == {77}                  # one letter lost
+    assert screencode.find(f"page text\n{a[:3]}?-{b}-{d[1:]}\n.", codes) == {77}                        # one unreadable, one lost
+    assert screencode.find(f"page text and more of it, all in one line\n{a}\n", codes) == set()         # four letters are no code
+    rng = random.Random(3)
+    noise = ["\n".join("".join(rng.choices(screencode.LETTERS, k=12)) for _ in range(20)) for _ in range(8)]
+    assert not any(screencode.find(n, codes) for n in noise)
+    assert screencode.find("THE BOARD MET AND A PLAN WAS MADE FOR THE NEXT YEAR BY ALL OF THEM IN THE HALL. " * 3, codes) == set()
+
+
+def test_the_chance_of_a_wrong_hit_is_what_is_computed():
+    """One place in the text and one code: agreeing in n of 12 letters is a sum over a binomial distribution."""
+    whole, n = "ACEFHJKLMNPR", 3
+    piece = whole[:n] + "".join("X" if x != "X" else "Y" for x in whole[n:])
+    exact = sum(math.comb(12, k) * (1 / 17) ** k * (16 / 17) ** (12 - k) for k in range(n, 13))
+    assert math.isclose(screencode._chance((piece,), whole), exact)
+    rng = random.Random(5)
+    drawn = [any(sum(x == y for x, y in zip(piece, c)) >= n for c in ["".join(rng.choices(screencode.LETTERS, k=12))]) for _ in range(40_000)]
+    assert abs(sum(drawn) / len(drawn) - exact) < 0.004

@@ -248,6 +248,8 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
     if shut_mail is not None:
         envelope, data = sealed.check_mail(c, me, ids, shut_mail)
         subject, text, files = "Sealed message", SEALED, [("sealed", data)]
+    elif sealed.only(c):
+        raise ValueError("this server delivers sealed messages only")
     if not text.strip() and not files:
         raise ValueError("write something or attach a file")
     lying = c.db.q("SELECT COALESCE(SUM(f.size), 0) FROM mail_files f JOIN mails m ON m.id = f.mail WHERE m.sender=?", (me,))[0][0]
@@ -427,7 +429,7 @@ def route(c, me: int, device: int | None, method: str, parts: list[str], qs: dic
     if method == "GET" and parts == ["unread"]:
         return {"unread": unread(c, me)}
     if method == "GET" and parts == ["people"]:
-        return {"people": people(c), "sealed": sealed.allowed(c)}
+        return {"people": people(c), "sealed": sealed.allowed(c), "sealed_only": sealed.only(c)}
     if method == "GET" and parts == ["keys"]:
         return {"people": keys_of(c, qs.get("to", [""])[0].split(","))}
     if method == "POST" and not parts:

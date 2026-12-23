@@ -92,5 +92,5 @@ code,.mono,.code,kbd{font-variant-ligatures:none}td a.mono{word-break:break-all}
 /* pages to look at (viewer.js) */
 #viewer{width:min(1080px,calc(100% - 24px));height:calc(100dvh - 24px);max-height:none;padding:14px 18px;grid-template-rows:auto 1fr auto;gap:10px}#viewer[open]{display:grid}
 #viewer .head{margin:0}#vcount{min-width:9ch;text-align:center;font-variant-numeric:tabular-nums}#vnote{margin:0}
-#vbox{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--deep,#080d0f);display:grid;justify-items:center;align-items:start}#vpage{width:min(100%,1000px);height:auto;transition:opacity .15s}#vpage:not([src]){visibility:hidden}#vbox.loading #vpage{opacity:.45}
+#vbox{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--deep,#080d0f);display:grid;justify-items:center;align-items:start}#vbox.covered img{visibility:hidden}#vbox.covered{position:relative}#vbox.covered::after{content:"Hidden while another window is in front. Click here to go on.";position:absolute;inset:0;display:grid;place-items:center;padding:1rem;text-align:center;color:#b6c0bd}#vpage{width:min(100%,1000px);height:auto;transition:opacity .15s}#vpage:not([src]){visibility:hidden}#vbox.loading #vpage{opacity:.45}
 

@@ -156,6 +156,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <label class="full">Your organisation's mail domains, needed for connected accounts<input name="work_domains" placeholder="example.org" spellcheck="false" autocapitalize="none"></label>
     <label class="check full"><input type="checkbox" name="personal_copies"> Documents may be given out as personal copies, whose wording differs from person to person (experimental)</label>
     <label class="check full"><input type="checkbox" name="sealed"> Allow sealed documents and sealed mail, which this server cannot read. Sealed mail is not compared with the protected documents</label>
+    <label class="check full"><input type="checkbox" name="sealed_only"> Take new documents and mail in sealed form only. Documents are then added with <code>leaktrace add --sealed</code></label>
     <div class="row full"><button>Save notice</button><button type="button" class="quiet" id="preview">Read it</button></div></form>
     <div id="warnings"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="accounts"><h2>Connected accounts</h2><p class="soft">Each person decides for themself whether to connect their own work account. You see that it is connected and how often a copy was found, never what is in it.</p><div id="accountdesk" class="stacked"></div></section>
@@ -180,7 +181,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <ul id="checks" class="checks" hidden></ul></section>
   <section class="card" data-view="log evidence" data-for="out declined person soc admin device" data-tab="verify"><h2>Log and witnesses</h2><dl id="log"></dl></section>
   <section class="card wide" data-view="report evidence" data-for="person soc admin" data-tab="report"><h2>Hand in a copy you found</h2>
-    <form id="report"><div class="drop full"><span>Drop the file you found here, or choose it</span><input type="file" name="f" required aria-label="File you found"></div><label class="full">Where you saw it<input name="source" required></label><button>Report copy</button></form>
+    <form id="report"><div class="drop full"><span>Drop the file or photo you found here, or choose it</span><input type="file" name="f" aria-label="File you found"></div><label class="full">Or type the code you can read on a photo of a page<input name="code" placeholder="TRFU-KFXR-CHKA" autocomplete="off" spellcheck="false"></label><label class="full">Where you saw it<input name="source" required></label><button>Report copy</button></form>
     <p class="soft">Only the file's hash is kept, not the file.</p></section>
   <section class="card" data-view="me" data-for="person soc"><h2>Your sign-in</h2>
     <form id="password"><label class="full secret">Old password, if you have one<input type="password" name="old" autocomplete="current-password"></label>
@@ -412,7 +413,7 @@ async function showPrivacy() {
   const [p, devices, requests] = await Promise.all([api("/privacy/policy"), api("/devices"), api("/privacy/requests")]);
   const f = $("policy").elements, v = p.policy || {keep_days: 365, evidence_days: 1095};
   $("nopolicy").hidden = !!p.policy; $("preview").hidden = !p.policy;
-  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = ["personal_copies", "sealed"].includes(x.name) ? !!v[x.name] : (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
+  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = ["personal_copies", "sealed", "sealed_only"].includes(x.name) ? !!v[x.name] : (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
   if (v.regions) f.regions.value = v.regions.join(",");
   $("preview").onclick = () => readNotice(p.notice, false);
   $("warnings").replaceChildren(...p.warnings.map(w => el("p", w, "soft")));
@@ -548,9 +549,9 @@ async function openMail(id, which) {
   enter([...box.children], 14, 45); await showMail(which, null, id); await showLog(); if (innerWidth <= 900) box.scrollIntoView({block: "start"});
 }
 async function write(to, subject, sealed_) {
-  const f = $("compose").elements, {people: book, sealed} = await api("/mail/people"); $("sealit").hidden = !sealed || !window.isSecureContext;
+  const f = $("compose").elements, {people: book, sealed, sealed_only: only} = await api("/mail/people"); $("sealit").hidden = !sealed || !window.isSecureContext; f.seal.disabled = !!only;
   f.book.replaceChildren(new Option("Choose a person", ""), ...book.map(p => new Option(p.name + " <" + p.address + ">", p.address)));
-  $("compose").reset(); f.to.value = to || ""; f.subject.value = subject || ""; f.seal.checked = !!sealed_ && sealed; $("letterhead").showModal(); (to ? f.text : f.to).focus();
+  $("compose").reset(); f.to.value = to || ""; f.subject.value = subject || ""; f.seal.checked = !!(sealed_ || only) && sealed; $("letterhead").showModal(); (to ? f.text : f.to).focus();
 }
 
 // ---- investigations: the security team works on them, the administrator can only read ----
@@ -623,7 +624,7 @@ $("inbox").onclick = () => run(() => showMail("inbox")); $("sent").onclick = () 
 on("password", async (f, form) => { await api("/me/password", {old: f.old.value, new: f.new.value}); form.reset(); $("len").style.setProperty("--v", 0); say("Password saved. Next time you can sign in with " + $("myaddress").textContent + "."); });
 $("password").elements.new.oninput = e => { const n = [...e.target.value].length; $("len").style.setProperty("--v", Math.min(1, n / 15)); $("len").classList.toggle("enough", n >= 15); };
 on("policy", async f => {
-  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked), personal_copies: f.personal_copies.checked, sealed: f.sealed.checked};
+  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked), personal_copies: f.personal_copies.checked, sealed: f.sealed.checked, sealed_only: f.sealed_only.checked};
   for (const x of f) if (x.name && x.name !== "regions" && x.type !== "checkbox" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
   await api("/privacy/policy", p); await showPrivacy(); showHome(); await showLog(); say("Saved. Everybody is asked to read and answer the new notice.");
 });
@@ -692,7 +693,8 @@ on("askkey", async f => {
 on("addgroup", async (f, form) => { await api("/groups", {name: f.group.value}); form.reset(); await showAdmin(); await showLog(); say("Group made. Add people to it below."); });
 on("addmember", async f => { const who = f.acc.selectedOptions[0].text; await api("/groups/" + f.group.value + "/members", {account_id: +f.acc.value, ends: seconds(f.ends.value)}); f.ends.value = ""; await showAdmin(); await showLog(); say(who + " is in the group."); });
 on("report", async (f, form) => {
-  const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
+  if (!f.f.files[0] && !f.code.value.trim()) throw new Error("choose a file, or type the code you can read on the page");
+  const got = await api("/findings/reported", {...(f.f.files[0] ? {content_b64: await b64(f.f.files[0])} : {text: f.code.value.trim()}), source: f.source.value});
   form.reset(); await showLog(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It is no copy of a protected document. If it may be a rewrite of one, the security team sees that.");
 });
 

@@ -45,7 +45,7 @@ def domains(text: str) -> list[str]:
 
 def policy_from(given: dict) -> dict:
     """The organisation's settings with defaults filled in; ValueError says what is missing or wrong."""
-    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains", "personal_copies", "sealed"}
+    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains", "personal_copies", "sealed", "sealed_only"}
     if unknown:
         raise ValueError(f"unknown privacy settings: {', '.join(sorted(unknown))}")
     p = {k: str(given.get(k) or default).strip()[:500] for k, default in _TEXT.items()}
@@ -60,6 +60,9 @@ def policy_from(given: dict) -> dict:
         raise ValueError("the notice needs the organisation's name and a contact")
     p["accounts"] = [a for a in PARTS if a in (given.get("accounts") or ())]       # live mail and Drive accounts (connect.py)
     p["personal_copies"], p["sealed"] = bool(given.get("personal_copies")), bool(given.get("sealed"))       # personal.py, sealed.py
+    p["sealed_only"] = bool(given.get("sealed_only"))
+    if p["sealed_only"] and not p["sealed"]:
+        raise ValueError("only sealed documents and mail can be asked for when sealing is allowed")
     p["work_domains"] = ", ".join(domains(str(given.get("work_domains") or "")))
     if p["accounts"] and not p["work_domains"]:
         raise ValueError("connected accounts need the organisation's own mail domains")
@@ -113,6 +116,8 @@ def notice(p: dict) -> dict:
     if p.get("sealed"):
         does.append("Some documents are sealed: they open only with the help of a witness, a second computer that holds half of the key. LeakTrace mail can be "
                     "sealed too. Then only the sender and the people addressed can read it; the server cannot, and does not compare it with the protected documents.")
+        if p.get("sealed_only"):
+            does.append("New documents and messages are taken in sealed form only. What was here before stays as it was.")
         recorded.append("For a sealed document you open: the witness keeps the document's ID, the time and the ID of your key, not your name. For a sealed message: "
                         "who sent it to whom, when, and its size. What is in it cannot be read here.")
     if p.get("personal_copies"):
@@ -130,6 +135,8 @@ def notice(p: dict) -> dict:
             "Files that do not match stay there and are not reported.",
             f"The app keeps itself up to date. It gets new versions from {org}'s server and installs only signed ones.",
             "When you open a protected document through LeakTrace, that is recorded.",
+            "A document you may only look at is shown as pictures of its pages. Your name, the time and a code are on every page. If a photo "
+            "or screenshot of such a page is handed in, the code shows whose view it was.",
             "You can hand in a copy you came across, for example in a chat. LeakTrace itself never looks into your chats. The server "
             "compares what you hand in with the protected documents and does not keep it.",
             f"It looks for copies on public web pages that {org} chooses. There it never signs in, and it does not read private "
