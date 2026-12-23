@@ -241,11 +241,11 @@ def documents(central) -> list[dict]:
         count.setdefault(doc, {})[kind] = n
     first = dict(central.db.q("SELECT doc_id, idx FROM events WHERE kind='document.registered' AND doc_id IS NOT NULL"))
     kept, shared = {d for (d,) in central.db.q("SELECT doc_id FROM files")}, sharing.shares(central)
-    own = {d for (d,) in central.db.q("SELECT doc_id FROM personal_docs")}
+    own, shut = ({d for (d,) in central.db.q(f"SELECT doc_id FROM {t}")} for t in ("personal_docs", "sealed_docs"))
     out = []
     for doc, title, prints, at in central.db.q("SELECT doc_id, title, prints, registered_at FROM documents ORDER BY registered_at DESC, doc_id"):
         n, marks = count.get(doc, {}), json.loads(prints)
-        out.append({"doc_id": doc, "title": title, "at": at, "shared": shared.get(doc, []), "record": first.get(doc), "stored": doc in kept, "personal": doc in own, "marks": len(marks),
+        out.append({"doc_id": doc, "title": title, "at": at, "shared": shared.get(doc, []), "record": first.get(doc), "stored": doc in kept, "personal": doc in own, "sealed": doc in shut, "marks": len(marks),
                     "fingerprint": hashlib.sha384(prints.encode()).hexdigest() if marks else "", "releases": n.get("document.released", 0),
                     "findings": sum(v for a, v in n.items() if a.startswith("finding.") and a != "finding.identified")})
     return out

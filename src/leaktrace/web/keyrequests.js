@@ -3,7 +3,8 @@
 "use strict";
 const GATE = {"receipt signature does not verify": "The server signed a receipt for you", "unknown document": "The document is known",
   "tree head is not witnessed by a quorum": "Enough witnesses signed the log", "receipt index is outside the witnessed tree": "They signed it after your request",
-  "receipt is not included in the witnessed tree": "Your receipt is in the log they signed", "recipient did not acknowledge this release": "Your own signature is in the receipt"};
+  "receipt is not included in the witnessed tree": "Your receipt is in the log they signed", "recipient did not acknowledge this release": "Your own signature is in the receipt",
+  "no witness has given its half of the key yet": "A witness gave its half of the key (sealed document)"};
 const ENDED = {used: "Collected as often as allowed", expired: "Too old, ask again", ended: "Access has ended", "not shared": "No longer shared"};
 const KEPT = "lt-keys", kept = () => { try { return JSON.parse(localStorage.getItem(KEPT)) || {}; } catch { return {}; } };
 const keep = (id, blob) => { const all_ = kept(); if (blob) all_[id] = blob; else delete all_[id]; localStorage.setItem(KEPT, JSON.stringify(all_)); };
@@ -32,7 +33,8 @@ async function collect(r) {
   const [trust, g] = [await api("/trust"), await api("/key-requests/" + r.request + "/release", {})], a = g.receipt.ack;
   // the receipt must be the one this browser signed for: same signature of the person, and the server's signature over it
   if (a?.key_id !== Keys.hex(keys.id) || g.receipt.document_id !== r.doc_id || !await Keys.genuine(g.receipt, {doc: r.doc_id, session: g.receipt.session_id, at: g.receipt.issued_at, ack: a}, trust.distributor)) throw new Error("the receipt does not fit your request; nothing was opened");
-  save(g.filename, await Keys.open(keys, g.receipt, g.sealed), "application/octet-stream"); await openRequests(); await showLog(); say("Opened with your key and saved as " + g.filename + ".");
+  const got = await Keys.open(keys, g.receipt, g.sealed);
+  save(g.filename, g.halves ? await Keys.join(keys, g.receipt, got, g.halves) : got, "application/octet-stream"); await openRequests(); await showLog(); say("Opened with your key and saved as " + g.filename + ".");
 }
 
 async function openRequests() {
@@ -60,4 +62,31 @@ async function openGateDesk() {
     if (await ask(r.only_way ? {title: "Allow opening without waiting?", text: "People can then open files directly again. Each opening still leaves a signed receipt in the log.", yes: "Allow"} : {title: "Give documents out in this way only?", text: "The Open button, the command line and files in LeakTrace mail then stop working for protected documents. Everybody needs their own keys and a witness that signs often.", yes: "Switch on"})) { await api("/key-requests/policy", {only_way: !r.only_way}); await openGateDesk(); await showLog(); say(r.only_way ? "Direct opening is allowed again." : "Documents now leave the server only after the witnesses signed."); } }));
   table(t, ["Request", "Person", "Document", "Asked", "Gate", "Witnesses", "Collected"], r.requests.map(x => [about("entry:" + x.request, "Entry " + x.request), about("person:" + x.account_id, x.name), about("doc:" + x.doc_id, x.doc_id, "plain mono"), stamp(x.asked_at), requestState(x), x.signed + " of " + x.needed, x.times ? x.times + ", last " + brief(x.last_at) : "no"]), "Nobody has asked for a key yet.", "lock");
   $("gatelist").replaceChildren(t);
+}
+
+/* sealed mail (sealed.py): encrypted and opened in this browser. Whose keys are whose is remembered here at first use */
+const PEOPLE = "lt-people", met = () => { try { return JSON.parse(localStorage.getItem(PEOPLE)) || {}; } catch { return {}; } };
+async function theirKeys(addresses) {
+  const people = (await api("/mail/keys?to=" + encodeURIComponent(addresses.join(",")))).people, known = met();
+  for (const p of people) {
+    for (const k of p.keys) if (k.alg !== Keys.SIGN || k.kem_alg !== Keys.BOX || k.key_id !== Keys.hex(await Keys.keyId(k.alg, Keys.unhex(k.public_key)))) throw new Error("the server sent a key of " + p.name + " that this page cannot use");
+    const ids = p.keys.map(k => k.key_id), before = known[p.address]; if (!ids.length) throw new Error(p.name + " has no keys yet. They make them on their Key requests page");
+    const fresh = ids.filter(i => !before?.includes(i));
+    if (fresh.length && !await ask({title: before ? p.name + " has a new key" : "First sealed message with " + p.name, yes: before ? "It is theirs, go on" : "Remember this key", danger: !!before,
+      text: "Key ID " + fresh.map(i => i.slice(0, 16)).join(", ") + ". " + (before ? "Go on only if they told you that they made new keys. Otherwise somebody may be trying to read along." : "Ask them to read out the start of their key ID once, by phone or in person. Until then only the server says that it is theirs.")})) return null;
+    known[p.address] = [...new Set([...(before || []), ...ids])];
+  }
+  localStorage.setItem(PEOPLE, JSON.stringify(known)); return people;
+}
+async function sealFor(addresses, letter) {
+  enrolled = await api("/me/keys"); const keys = await myKeys(); if (!keys) return null;
+  const people = await theirKeys(addresses); return people && Keys.sealMail(keys, people.flatMap(p => p.keys.map(k => Keys.unhex(k.kem_key))), letter);
+}
+async function unseal(m) {
+  if (!m.sealed) return m;
+  enrolled = await api("/me/keys"); if (!window.isSecureContext || !mineHere()) return m;
+  const keys = await myKeys(), people = keys && await theirKeys([m.from.address]); if (!people) return m;
+  const key = people[0].keys.find(k => k.key_id === m.sealed.from); if (!key) throw new Error("this message is signed with a key that is not one of the sender's");
+  const inner = await Keys.openMail(keys, m.sealed, Keys.unhex(key.public_key));
+  return {...m, opened: true, subject: inner.subject, text: inner.text, files: inner.files.map((f, n) => ({n, name: f.name, content_b64: f.content_b64, size: Math.floor(f.content_b64.length * 3 / 4), note: "the message was sealed"}))};
 }

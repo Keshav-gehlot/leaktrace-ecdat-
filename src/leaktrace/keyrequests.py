@@ -21,7 +21,7 @@ import base64
 import json
 import secrets
 
-from . import personal
+from . import personal, sealed
 from .gate import REASONS, GateRefused, KeyReleaseGate, ReleaseRequest
 from .witness import verify_witnessed
 
@@ -29,6 +29,9 @@ TIMES = 3
 OPEN_FOR = 7 * 86400
 SHOWN = 50
 WAITING = REASONS[2:4]      # these two pass by themselves when the witnesses have signed; every other failure is final
+
+
+HALF = "no witness has given its half of the key yet"
 
 
 class NotYet(Exception):
@@ -107,6 +110,10 @@ def status(c, k: int, account_id: int | None = None) -> list[dict]:
             steps.append({"check": reason, "state": state})
             open_ = open_ or not ok
         steps += [{"check": r, "state": "not reached"} for r in REASONS[len(steps):6]]
+        if sealed.on(c, doc):
+            there = bool(sealed.halves(c, idx))
+            steps.append({"check": HALF, "state": "passed" if there else "not reached" if open_ else "waiting"})
+            open_ = open_ or not there
         ended = _over(c, asked, times) or refusal(c, account, doc)
         known = c.witness_keys()
         signed = sum(verify_witnessed(req.sth, c.log_signer.public_key(), [x], {x.key_id: known[x.key_id]}, 1) for x in req.cosignatures if x.key_id in known)
@@ -130,6 +137,9 @@ def release(c, account_id: int, idx: int, k: int) -> dict:
     (alg, kem_key), = c.db.q("SELECT kem_alg, kem_key FROM recipient_keys WHERE key_id=? AND account_id=?", (req.receipt.ack.key_id.hex(), account_id))
     if personal.on(c, doc):
         content = personal.copy_for(c, doc, idx)
+    extra = {}
+    if sealed.on(c, doc):
+        extra = {"halves": sealed.halves(c, idx)}
     key = secrets.token_bytes(32)
     try:
         w = _gate(c, doc, k, key).release_wrapped(req, bytes(kem_key), alg)
@@ -139,6 +149,9 @@ def release(c, account_id: int, idx: int, k: int) -> dict:
         c._tx(lambda: c._event("key.refused", {"request": idx, "why": e.reason}, account_id=account_id, doc_id=doc))
         raise m.AccessDenied(f"the key was refused: {e.reason}") from None
 
+    if extra.get("halves") == []:       # a sealed document: the server's half alone opens nothing
+        raise NotYet(HALF)
+
     def go():       # counted again inside: two requests at the same moment must not both be the last one
         n = c.db.q("SELECT times FROM key_requests WHERE idx=?", (idx,))[0][0]
         if n >= TIMES:
@@ -147,12 +160,13 @@ def release(c, account_id: int, idx: int, k: int) -> dict:
         c._event("key.released", {"request": idx, "time": n + 1, "head": req.sth.tree_size, "witnesses": len(req.cosignatures)}, account_id=account_id, doc_id=doc)
     c._tx(go)
     body = req.receipt.body()
-    return {"filename": filename, "receipt": m.receipt_json(req.receipt), "sealed": {
+    return extra | {"filename": filename, "receipt": m.receipt_json(req.receipt), "sealed": {
         "alg": w.alg, "kem_ciphertext": w.kem_ciphertext.hex(), "nonce": w.nonce.hex(), "ciphertext": w.ciphertext.hex(),
         "content_b64": base64.b64encode(m._seal(key, content, body)).decode()}}
 
 
 def forget(c, account_id: int) -> None:
+    c.db.q("DELETE FROM sealed_halves WHERE request IN (SELECT idx FROM key_requests WHERE account_id=?)", (account_id,))
     c.db.q("DELETE FROM key_requests WHERE account_id=?", (account_id,))
 
 

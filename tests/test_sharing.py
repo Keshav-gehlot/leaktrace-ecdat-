@@ -35,7 +35,7 @@ def test_one_person_may_open_a_document_until_a_time(c):
     assert not opens(c, c.eve)
     sharing.share(c, "PLAN", "person", c.eve, t + DAY)
     assert opens(c, c.eve) and not opens(c, c.ben)
-    assert c.files_for(c.eve) == [{"doc_id": "PLAN", "title": "Plan", "filename": "PLAN.txt", "ends": t + DAY, "ended": False, "look_only": False, "personal": False}]
+    assert c.files_for(c.eve) == [{"doc_id": "PLAN", "title": "Plan", "filename": "PLAN.txt", "ends": t + DAY, "ended": False, "look_only": False, "personal": False, "sealed": False}]
     c.clock.now = t + DAY - 1
     assert opens(c, c.eve)
     c.clock.now = t + DAY                                                  # nobody has to do anything at that moment

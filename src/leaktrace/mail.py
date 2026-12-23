@@ -14,7 +14,8 @@ What makes it more than a mailbox:
 
 Messages and files are encrypted in the database, each with a key of its own under the server's
 master key. That is not end-to-end encryption: the server has to read a file to compare it, and
-whoever runs the server computer could read the mail too. The privacy notice says so. In the
+whoever runs the server computer could read the mail too. The privacy notice says so. A sealed
+message (sealed.py) is the other choice: the server cannot read it, and so cannot compare it. In the
 program nobody but the sender and the people addressed can open a message, not even the
 administrator or the security team.
 
@@ -37,7 +38,7 @@ import time
 import unicodedata
 
 from . import central as _central          # the two modules import each other; used at call time only
-from . import keyrequests, sharing
+from . import keyrequests, sealed, sharing
 from .device import safe_name
 
 DOMAIN = "leaktrace.internal"
@@ -131,6 +132,19 @@ def people(c) -> list[dict]:
         "SELECT a.name, m.address FROM mailboxes m JOIN accounts a ON a.id = m.account_id ORDER BY a.name")]
 
 
+def keys_of(c, to: list[str]) -> list[dict]:
+    """The public keys people have enrolled, for sealing a message to them."""
+    out, end = [], domain(c)
+    for local in dict.fromkeys(_local(c, x) for x in to if x.strip()):
+        row = c.db.q("SELECT m.account_id, a.name FROM mailboxes m JOIN accounts a ON a.id = m.account_id WHERE m.address=?", (local,))
+        if not row:
+            raise ValueError(f"nobody here has the address {local}@{end}")
+        out.append({"name": row[0][1], "address": f"{local}@{end}", "keys": [
+            {"key_id": k, "alg": alg, "public_key": bytes(p).hex(), "kem_alg": kem_alg, "kem_key": bytes(kem).hex()} for k, alg, p, kem_alg, kem in
+            c.db.q("SELECT key_id, alg, public_key, kem_alg, kem_key FROM recipient_keys WHERE account_id=? ORDER BY added_at, key_id", (row[0][0],))]})
+    return out
+
+
 # --- signing in with the address ---
 def _hash(password: str, salt: bytes) -> bytes:
     return hashlib.scrypt(unicodedata.normalize("NFKC", password).encode(), salt=salt, n=1 << 15, r=8, p=3, maxmem=64 << 20, dklen=32)
@@ -205,12 +219,17 @@ def lock_out(c, account_id: int) -> None:
 
 
 # --- messages ---
+SEALED = ("This message is sealed: only you can open it, with your own keys. Open it in the console, or with: "
+          "leaktrace mail --read NUMBER --keys FOLDER")
+
+
 def _aad(mail: int, n: int | str) -> bytes:
     return f"leaktrace/mail/{mail}/{n}".encode()
 
 
-def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[str, bytes]]) -> int:
-    """Check and deliver a message to everybody, or to nobody. Returns its number, which is its log entry."""
+def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[str, bytes]], shut_mail: dict | None = None) -> int:
+    """Check and deliver a message to everybody, or to nobody. Returns its number, which is its log entry.
+    ``shut_mail``: a sealed message instead of subject, text and files."""
     if not c.master_key:
         raise ValueError("this server has no key to store files with")
     if not c.db.q("SELECT 1 FROM mailboxes WHERE account_id=?", (me,)):
@@ -225,6 +244,10 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
         raise ValueError(f"a message needs 1 to {MAX_TO} addresses")
     if len(files) > MAX_FILES or len(text) > MAX_TEXT:
         raise ValueError(f"a message carries at most {MAX_FILES} files and {MAX_TEXT} characters")
+    envelope = None
+    if shut_mail is not None:
+        envelope, data = sealed.check_mail(c, me, ids, shut_mail)
+        subject, text, files = "Sealed message", SEALED, [("sealed", data)]
     if not text.strip() and not files:
         raise ValueError("write something or attach a file")
     lying = c.db.q("SELECT COALESCE(SUM(f.size), 0) FROM mail_files f JOIN mails m ON m.id = f.mail WHERE m.sender=?", (me,))[0][0]
@@ -233,7 +256,7 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
 
     end, refused, parts = time.monotonic() + 120, [], []
     for name, data in [("The message", text.encode()), *((safe_name(n), d) for n, d in files)]:
-        best, why = c.compare(data, end) if data else ({}, "")
+        best, why = c.compare(data, end) if data and not envelope else ({}, "sealed: the server cannot read it" if envelope else "")
         sha = hashlib.sha384(data).hexdigest()
         parts.append((name, data, sha, sorted(best), why))
         for doc, (close, _) in best.items():
@@ -250,9 +273,9 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
 
     def go():
         mail = c._event("mail.sent", {"to": len(ids), "files": [
-            {"sha384": sha, "size": len(d), "doc_ids": docs} for _, d, sha, docs, _ in attached]}, account_id=me)
+            {"sha384": sha, "size": len(d), "doc_ids": docs} for _, d, sha, docs, _ in attached]} | ({"sealed": True} if envelope else {}), account_id=me)
         key = secrets.token_bytes(32)
-        inner = {"subject": subject, "text": text, "doc_ids": body[3], "names": [n for n, *_ in attached]}
+        inner = {"subject": subject, "text": text, "doc_ids": body[3], "names": [n for n, *_ in attached]} | ({"sealed": envelope} if envelope else {})
         c.db.q("INSERT INTO mails(id, sender, at, wrapped_key, ciphertext) VALUES (?,?,?,?,?)",
                (mail, me, int(c.clock()), _central._seal(c.master_key, key, _aad(mail, "key")),
                 _central._seal(key, json.dumps(inner).encode(), _aad(mail, "text"))))
@@ -286,9 +309,9 @@ def _message(c, me: int, mail: int) -> dict:
     return {"id": mail, "at": at, "from": person(sender), "subject": inner["subject"], "text": inner["text"],
             "to": [person(a) for (a,) in c.db.q("SELECT account_id FROM mail_to WHERE mail=? ORDER BY account_id", (mail,))],
             "files": [{"n": n, "name": inner["names"][n], "size": size, "sha384": sha, "protected": docs != "[]", "note": note}
-                      for n, size, sha, docs, note in files],
+                      for n, size, sha, docs, note in files if not inner.get("sealed")],
             "unread": got and read[0][0] is None, "deleted_on": at + 86400 * p["keep_days"] if p else None,
-            "doc_ids": inner["doc_ids"]}
+            "doc_ids": inner["doc_ids"], "sealed": inner.get("sealed")}
 
 
 def box(c, me: int, which: str = "inbox", before: int | None = None) -> list[dict]:
@@ -298,7 +321,7 @@ def box(c, me: int, which: str = "inbox", before: int | None = None) -> list[dic
     sql = ("SELECT mail FROM mail_to WHERE account_id=? AND gone=0 AND mail<? ORDER BY mail DESC" if which == "inbox"
            else "SELECT id FROM mails WHERE sender=? AND in_sent=1 AND id<? ORDER BY id DESC")
     out = [_message(c, me, m) for (m,) in c.db.q(f"{sql} LIMIT {PAGE}", (me, c.log.size if before is None else before))]
-    return [{k: v for k, v in m.items() if k not in ("text", "doc_ids")} for m in out]
+    return [{k: v for k, v in m.items() if k not in ("text", "doc_ids")} | {"sealed": bool(m["sealed"])} for m in out]
 
 
 def unread(c, me: int) -> int:
@@ -318,13 +341,22 @@ def _receive(c, me: int, mail: int, docs: list[str], what: str) -> list[dict]:
     return [_central.receipt_json(c.record_release(doc, me, f"mail-{mail}-{what}-{secrets.token_hex(8)}")) for doc in docs]
 
 
+def _with_content(c, me: int, m: dict) -> dict:
+    """A sealed message with what only the person's own program can open."""
+    if m["sealed"]:
+        _, _, key = _row(c, me, m["id"])
+        data = c.db.q("SELECT ciphertext FROM mail_files WHERE mail=? AND n=0", (m["id"],))[0][0]
+        m["sealed"]["content_b64"] = base64.b64encode(_central._open(key, bytes(data), _aad(m["id"], 0))).decode()
+    return m
+
+
 def read(c, me: int, mail: int) -> dict:
     m = _message(c, me, mail)
     docs = m.pop("doc_ids")
     if m["unread"]:
         _receive(c, me, mail, docs, "text")
         c.db.q("UPDATE mail_to SET read_at=? WHERE mail=? AND account_id=?", (int(c.clock()), mail, me))
-    return m
+    return _with_content(c, me, m)
 
 
 def file(c, me: int, device: int | None, mail: int, n: int) -> dict:
@@ -383,7 +415,7 @@ def forget(c, account_id: int, now: bool) -> None:
 def mine(c, me: int) -> dict:
     ids = [m for (m,) in c.db.q("SELECT mail FROM mail_to WHERE account_id=? AND gone=0 UNION "
                                 "SELECT id FROM mails WHERE sender=? AND in_sent=1 ORDER BY 1", (me, me))]
-    return {"address": addresses(c).get(me, ""), "messages": [_message(c, me, m) for m in ids]}
+    return {"address": addresses(c).get(me, ""), "messages": [_with_content(c, me, _message(c, me, m)) for m in ids]}
 
 
 # --- the HTTP routes under /mail, for a person's token and for their devices ---
@@ -395,9 +427,13 @@ def route(c, me: int, device: int | None, method: str, parts: list[str], qs: dic
     if method == "GET" and parts == ["unread"]:
         return {"unread": unread(c, me)}
     if method == "GET" and parts == ["people"]:
-        return {"people": people(c)}
+        return {"people": people(c), "sealed": sealed.allowed(c)}
+    if method == "GET" and parts == ["keys"]:
+        return {"people": keys_of(c, qs.get("to", [""])[0].split(","))}
     if method == "POST" and not parts:
         b = body()
+        if "sealed" in b:
+            return {"id": send(c, me, [str(x) for x in b.get("to", [])], "", "", [], b["sealed"])}
         files = [(str(f["name"]), base64.b64decode(f["content_b64"], validate=True)) for f in b.get("files", [])]
         return {"id": send(c, me, [str(x) for x in b.get("to", [])], str(b.get("subject", "")), str(b.get("text", "")), files)}
     if method == "GET" and len(parts) == 1:

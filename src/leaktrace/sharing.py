@@ -81,8 +81,8 @@ def files_for(c, account_id: int) -> list[dict]:
     full, looks, now = access(c, account_id), access(c, account_id, look=True), c.clock()
     over = lambda ends, d: ends[d] is not None and ends[d] <= now       # noqa: E731
     only = {d: d not in full or (over(full, d) and not over(looks, d)) for d in looks}
-    own = {d for (d,) in c.db.q("SELECT doc_id FROM personal_docs")}
-    return [{"doc_id": d, "title": t, "filename": f, "ends": (looks if only[d] else full)[d], "ended": over(looks if only[d] else full, d), "look_only": only[d], "personal": d in own}
+    own, shut = ({d for (d,) in c.db.q(f"SELECT doc_id FROM {t}")} for t in ("personal_docs", "sealed_docs"))
+    return [{"doc_id": d, "title": t, "filename": f, "ends": (looks if only[d] else full)[d], "ended": over(looks if only[d] else full, d), "look_only": only[d], "personal": d in own, "sealed": d in shut}
             for d, t, f in c.db.q("SELECT d.doc_id, d.title, f.filename FROM documents d JOIN files f ON f.doc_id = d.doc_id ORDER BY d.doc_id") if d in looks]
 
 
@@ -110,6 +110,8 @@ def share(c, doc_id: str, kind: str, who: str, ends=None, look_only: bool = Fals
 
     def go():
         c._document(doc_id)
+        if look_only and c.db.q("SELECT 1 FROM sealed_docs WHERE doc_id=?", (doc_id,)):
+            raise _error("this document is sealed: the server cannot show its pages, so it can only be opened")
         name = _exists(c, kind, who)
         c.db.q("DELETE FROM shares WHERE doc_id=? AND kind=? AND who=?", (doc_id, kind, who))
         c.db.q("INSERT INTO shares(doc_id, kind, who, ends, look_only) VALUES (?,?,?,?,?)", (doc_id, kind, who, ends, int(look_only)))

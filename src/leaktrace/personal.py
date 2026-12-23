@@ -35,7 +35,7 @@ import secrets
 import time
 from collections import defaultdict
 
-from . import embedding, opening, sharing, wording
+from . import embedding, opening, sealed, sharing, wording
 from .accusation import GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, false_accusation_bound, judge, mark_commitment, parameters, threshold_for
 from .extract import Unreadable, inside, text_of
 from .lettermark import MarkError, Skeleton
@@ -102,6 +102,8 @@ def _load(c, doc_id: str) -> dict:
 
 
 def suggest(c, doc_id: str, own) -> dict:
+    if sealed.on(c, doc_id):
+        raise _wrong("this document is sealed: the server cannot read it")
     try:
         found = wording.places(c.kept_file(doc_id)[1], own)
     except MarkError as e:
@@ -116,6 +118,8 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
         raise _wrong("this document has personal copies already; a new wording needs a new document")
     if dealers not in (1, 3, 5) or len(c.witness_keys()) < dealers:
         raise _wrong("1, 3 or 5 witnesses can draw the wordings, and so many must be registered")
+    if sealed.on(c, doc_id):
+        raise _wrong("this document is sealed: the server cannot read it, so it cannot change its wording")
     data = c.kept_file(doc_id)[1]
     try:
         there = {p.n for p in wording.places(data, own)}
@@ -130,7 +134,7 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
     package, keys = embedding.publish(doc_id.encode(), versions)
     release = opening.Release(skeleton, package, "wording")
     params = parameters(doc_id.encode(), 1, bias, threshold_for(bias, RATE, 2 * RECEIPTS * COPIES, dealers), dealers, (dealers - 1) // 2)
-    sealed = _central()._seal(c.master_key, json.dumps({"params": _params_json(params), "release": _release_json(release), "keys": _pairs(keys)}).encode(),
+    kept = _central()._seal(c.master_key, json.dumps({"params": _params_json(params), "release": _release_json(release), "keys": _pairs(keys)}).encode(),
                               TAG + doc_id.encode())
     drawn_by = [k.hex() for k in list(c.witness_keys())[:dealers]]
 
@@ -139,7 +143,7 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
         idx = c._append("personal.rule", params.entry(), what, doc_id=doc_id)
         c._append("personal.package", release.entry(), what, doc_id=doc_id)
         c.db.q("INSERT INTO personal_docs(doc_id, sealed, params_idx, dealers, made_at) VALUES (?,?,?,?,?)",
-               (doc_id, sealed, idx, json.dumps(drawn_by), int(c.clock())))
+               (doc_id, kept, idx, json.dumps(drawn_by), int(c.clock())))
     c._tx(go)
     return {"places": len(versions), "bound": false_accusation_bound(params, 2 * RECEIPTS * COPIES)}
 
@@ -149,7 +153,7 @@ def ask(c, account_id: int, doc_id: str, key: str) -> dict:
     """The draw for one person and one opening: asked for once, answered when the witnesses have drawn."""
     if not on(c, doc_id):
         c._document(doc_id)
-        return {"personal": False}
+        return {"personal": False, "sealed": sealed.on(c, doc_id)}
     if why := sharing.refusal(c, account_id, doc_id):
         raise _central().AccessDenied(f"you may not open this document: {why}")
     if not c.db.q("SELECT 1 FROM recipient_keys WHERE key_id=? AND account_id=?", (key, account_id)):
@@ -235,15 +239,29 @@ def witness_state(folder, name: str, seed: bytes):
     return state, lambda s: replace_private(path, m._seal(key, json.dumps(s).encode(), TAG))
 
 
-def _signed(body: dict) -> bytes:
-    return TAG + b"/witness" + json.dumps({k: v for k, v in body.items() if k != "signature"}, sort_keys=True, separators=(",", ":")).encode()
+def _signed(body: dict, tag: bytes = TAG) -> bytes:
+    return tag + b"/witness" + json.dumps({k: v for k, v in body.items() if k != "signature"}, sort_keys=True, separators=(",", ":")).encode()
+
+
+def post_signed(signer, key: bytes, body: dict, send, tag: bytes = TAG):
+    body = body | {"witness": key.hex(), "at": int(time.time())}
+    return send(body | {"signature": signer.sign(_signed(body, tag)).hex()})
+
+
+def signed_by_witness(c, b: dict, tag: bytes = TAG) -> tuple[str, tuple[str, bytes]]:
+    """(key ID, public key) of the registered witness who signed this request just now."""
+    m, key = _central(), str(b.get("witness", ""))
+    known = {k.hex(): v for k, v in c.witness_keys().items()}
+    if key not in known or not VERIFIERS[known[key][0]](known[key][1], _signed(b, tag), bytes.fromhex(str(b.get("signature", "")))):
+        raise m.AccessDenied("not signed by a registered witness")
+    if abs(int(b["at"]) - c.clock()) > m.MAX_SKEW:
+        raise m.CentralError("this computer's clock differs too much from the server's")
+    return key, known[key]
 
 
 def witness_turn(signer, key: bytes, state: dict, save, send) -> int:
     """One round of a witness's work; the number of things done. ``state`` is kept by ``save`` before anything leaves."""
-    def post(body):
-        body = body | {"witness": key.hex(), "at": int(time.time())}
-        return send(body | {"signature": signer.sign(_signed(body)).hex()})
+    post = lambda body: post_signed(signer, key, body, send)
     work, done = post({"want": "work"}), 0
     rules, drawn, seen = (state.setdefault(k, {}) for k in ("rules", "drawn", "seen"))
     for w in work["draws"]:
@@ -288,12 +306,7 @@ def witness_turn(signer, key: bytes, state: dict, save, send) -> int:
 
 
 def _witness(c, b: dict) -> dict:
-    m, key = _central(), str(b.get("witness", ""))
-    known = {k.hex(): v for k, v in c.witness_keys().items()}
-    if key not in known or not VERIFIERS[known[key][0]](known[key][1], _signed(b), bytes.fromhex(str(b.get("signature", "")))):
-        raise m.AccessDenied("not signed by a registered witness")
-    if abs(int(b["at"]) - c.clock()) > m.MAX_SKEW:
-        raise m.CentralError("this computer's clock differs too much from the server's")
+    m, (key, _) = _central(), signed_by_witness(c, b)
     docs = {d: json.loads(w).index(key) for d, w in c.db.q("SELECT doc_id, dealers FROM personal_docs") if key in json.loads(w)}
     if b["want"] == "work":
         rules, out = {d: _load(c, d)["params"] for d in docs}, {"draws": [], "compare": []}

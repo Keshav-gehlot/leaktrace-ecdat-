@@ -45,6 +45,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /documents/<id>/roles  {"roles": [...]}        the roles that may open it, without an end
     /connections                                      live work mail and Drive accounts (connect.py)
     /key-requests, /me/keys                            sign for a document and get its key after the witnesses signed (keyrequests.py)
+    /sealed                                            documents the server cannot open alone (sealed.py)
     /personal                                          EXPERIMENTAL: personal copies, and comparing a leaked one (personal.py)
     /groups, /documents/<id>/access                     share with roles, groups and people, until a date (sharing.py)
     POST /accounts/<id>/role    {"role"}
@@ -149,7 +150,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, keyrequests, mail, personal, pins, privacy, reworded, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, keyrequests, mail, personal, pins, privacy, reworded, sealed, sharing, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -212,6 +213,9 @@ CREATE TABLE IF NOT EXISTS personal_copies(id {pk}, doc_id TEXT NOT NULL REFEREN
 CREATE TABLE IF NOT EXISTS personal_answers(copy INTEGER NOT NULL REFERENCES personal_copies(id), draw INTEGER NOT NULL REFERENCES personal_draws(id),
   segment INTEGER NOT NULL, opened TEXT NOT NULL, PRIMARY KEY (copy, draw, segment));
 CREATE TABLE IF NOT EXISTS personal_fits(copy INTEGER NOT NULL, draw INTEGER NOT NULL, idx BIGINT NOT NULL, PRIMARY KEY (copy, draw));
+CREATE TABLE IF NOT EXISTS witness_boxes(key_id TEXT PRIMARY KEY, alg TEXT NOT NULL, public_key {blob} NOT NULL, signature {blob} NOT NULL);
+CREATE TABLE IF NOT EXISTS sealed_docs(doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id), halves TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sealed_halves(request BIGINT NOT NULL, witness TEXT NOT NULL, wrapped TEXT NOT NULL, PRIMARY KEY (request, witness));
 CREATE TABLE IF NOT EXISTS people_groups(id {pk}, name TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER NOT NULL REFERENCES people_groups(id),
   account_id INTEGER NOT NULL REFERENCES accounts(id), ends BIGINT, PRIMARY KEY (group_id, account_id));
@@ -593,28 +597,30 @@ class Central:
 
     # --- documents and releases ---
     def register_document(self, doc_id: str, title: str, text: str = "", roles: list[str] | tuple = (),
-                          content: bytes | None = None, filename: str = "") -> str:
+                          content: bytes | None = None, filename: str = "", prints: list | None = None, also=lambda: None) -> str:
         """Register a document: fingerprints for LeakWatch (from its text) and, when the
         server has a master key, the file itself encrypted at rest for role-based sharing.
-        Returns why LeakWatch cannot recognise copies of it, or "" when it can."""
+        Returns why LeakWatch cannot recognise copies of it, or "" when it can. ``prints``: the
+        fingerprints made elsewhere, for a file the server cannot read (sealed.py)."""
         if content is None:
             content = text.encode()
-        note = ""
-        if not text:
+        note, made = "", prints
+        if not text and made is None:
             try:
                 text = text_of(content, ocr=True)
             except Unreadable as e:   # still shared and logged
                 note = str(e)
         ix = Index()
         try:
-            ix.register(doc_id, text)
-            prints = ix.export()[doc_id]
+            if made is None:
+                ix.register(doc_id, text)
+                prints = ix.export()[doc_id]
         except ValueError:
             if not content:
                 raise
             prints, note = [], note or "it has too little text"
         roles = sorted({str(x).strip() for x in roles if str(x).strip()})
-        pairs = reworded.prints(text, reworded.key(self)) if self.master_key else b""
+        pairs = reworded.prints(text, reworded.key(self)) if self.master_key and made is None else b""
 
         def go():
             try:
@@ -629,8 +635,9 @@ class Central:
                           (doc_id, filename or f"{doc_id}.txt", _seal(self.master_key, file_key, doc_id.encode()),
                            _seal(file_key, content, doc_id.encode())))
                 self.db.q("INSERT INTO rewrites(doc_id, prints) VALUES (?,?)", (doc_id, pairs))
-            self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)},
+            self._event("document.registered", {"title": title, "roles": roles, "fingerprinted": bool(prints)} | ({} if made is None else {"sealed": True}),
                         doc_id=doc_id)
+            also()
         self._tx(go)
         return note
 
@@ -776,6 +783,8 @@ class Central:
             raise CentralError("documents are given out only after the witnesses signed: use Key requests in the console")
         if not held and not look and personal.on(self, doc_id):
             raise CentralError("this document is given out as personal copies. Open it on a computer with: leaktrace open --keys")
+        if not held and sealed.on(self, doc_id):
+            raise CentralError("this document is sealed: the server cannot open it alone. Use Key requests in the console, or: leaktrace open --keys")
         return self.kept_file(doc_id)
 
     def kept_file(self, doc_id: str) -> tuple[str, bytes]:
@@ -783,8 +792,8 @@ class Central:
         row = self.db.q("SELECT filename, wrapped_key, ciphertext FROM files WHERE doc_id=?", (doc_id,))
         if not row or not self.master_key:
             raise CentralError("no stored file for this document")
-        filename, wrapped, sealed = row[0][0], bytes(row[0][1]), bytes(row[0][2])
-        return filename, _open(_open(self.master_key, wrapped, doc_id.encode()), sealed, doc_id.encode())
+        filename, wrapped, kept = row[0][0], bytes(row[0][1]), bytes(row[0][2])
+        return filename, _open(_open(self.master_key, wrapped, doc_id.encode()), kept, doc_id.encode())
 
     def marks(self, content: bytes) -> bool:
         """Whether an opened copy carries the test-only mark: plain UTF-8 text only. Adding
@@ -986,6 +995,7 @@ class Central:
                 self.db.q("DELETE FROM renewals WHERE idx=?", (i,))
             self.db.q("DELETE FROM web_copies WHERE idx=?", (i,))
             self.db.q("DELETE FROM key_requests WHERE idx=?", (i,))
+            self.db.q("DELETE FROM sealed_halves WHERE request=?", (i,))
         if rows:
             self._event("privacy.erased", {"entries": rows, "why": why})
         return len(rows)
@@ -1467,6 +1477,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return 403, {"error": "SOC team only"}   # the admin key and device keys are not SOC keys
             if (user or admin) and parts[:1] == ["key-requests"]:
                 return keyrequests.route(central, k, None if admin else user, method, parts[1:], self._body)
+            if parts[:1] == ["sealed"]:
+                return sealed.route(central, admin, method, parts[1:], lambda: self._body(MAX_UPLOAD if admin else 1 << 16))
             if parts[:1] == ["personal"] and (user or admin or parts[1:] == ["witness"]):
                 return personal.route(central, admin, bool(user and central.is_soc(user)), user, method, parts[1:],
                                       lambda: self._body(MAX_UPLOAD if parts[-1] == "compare" else 1 << 20), self._found)
@@ -1490,8 +1502,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                                                      bytes.fromhex(b["kem_key"]), bytes.fromhex(b["signature"]))}
             if user and method == "POST" and len(parts) == 2 and parts[0] == "files":
                 b = self._body()
-                r, name, sealed = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
-                return {"filename": name, "receipt": receipt_json(r), "sealed": sealed}
+                r, name, package = central.fetch_signed(user, parts[1], str(b["session_id"]), int(b["issued_at"]), ack_from(b["ack"]))
+                return {"filename": name, "receipt": receipt_json(r), "sealed": package}
             if (user or dev or admin) and method == "POST" and parts == ["findings", "reported"]:
                 b = self._body(MAX_UPLOAD)
                 found = self._found(b)

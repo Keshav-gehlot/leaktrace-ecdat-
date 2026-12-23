@@ -78,5 +78,36 @@ const Keys = (() => {
     const data = Uint8Array.from(atob(sealed.content_b64), c => c.charCodeAt(0));
     try { return await aes(key, data.slice(0, 12), data.slice(12), bound); } catch { throw new Error("the document was changed on its way"); }
   }
-  return {make, from, lock, unlock, enrolment, acknowledge, body, genuine, open, keyId, hex, unhex, utf8, random, SIGN, BOX};
+  /* pqcore.wrap and unwrap for other uses (sealed.py): a 32-byte key for the holder of an ML-KEM key, bound to `where` */
+  const INFO = utf8("leaktrace/keywrap/v1"), kek = (shared, ct) => hkdf(shared, cat(INFO, field(utf8(BOX)), field(ct))), sha = async b => new Uint8Array(await crypto.subtle.digest("SHA-384", b));
+  const seal_ = async (key, data, aad) => { const nonce = random(12); return cat(nonce, new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv: nonce, additionalData: aad}, await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]), data))); };
+  async function wrap(to, key, where) { const {cipherText, sharedSecret} = PQ.ml_kem1024.encapsulate(to), s = await seal_(await kek(sharedSecret, cipherText), key, cat(INFO, field(where))); return {alg: BOX, kem_ciphertext: hex(cipherText), nonce: hex(s.slice(0, 12)), ciphertext: hex(s.slice(12))}; }
+  async function unwrap(keys, w, where) { if (w.alg !== BOX) throw new Error("the key was wrapped for another kind of key"); const ct = unhex(w.kem_ciphertext);
+    try { return await aes(await kek(PQ.ml_kem1024.decapsulate(ct, keys.box.secretKey), ct), unhex(w.nonce), unhex(w.ciphertext), cat(INFO, field(where))); } catch { throw new Error("the key does not open with your keys"); } }
+  const from64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), to64 = u => { let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+  /* sealed.join: the server's half and a witness's half make the key to a sealed document */
+  async function join(keys, r, data, halves) {
+    const d = JSON.parse(new TextDecoder().decode(data)), mine = unhex(d.half), sealed = from64(d.content_b64), aad = cat(utf8("leaktrace/sealed/v1"), utf8(r.document_id));
+    for (const w of halves) try { const theirs = await unwrap(keys, w, body(r)); if (theirs.length === mine.length) return await aes(mine.map((x, i) => x ^ theirs[i]), sealed.slice(0, 12), sealed.slice(12), aad); } catch { /* another witness's half may be right */ }
+    throw new Error("the halves do not open this document");
+  }
+  /* sealed.seal_mail and open_mail */
+  const about = sender => cat(utf8("leaktrace/sealed/v1/mail"), field(sender));
+  async function signedPart(sender, data, all) {
+    const parts = []; for (const id of Object.keys(all).sort()) { const w = all[id]; parts.push(field(unhex(id)), await sha(cat(utf8(w.alg), new Uint8Array(1), unhex(w.kem_ciphertext), unhex(w.nonce), unhex(w.ciphertext)))); }
+    return cat(about(sender), await sha(data), ...parts);
+  }
+  async function sealMail(keys, boxes, message) {
+    const key = random(32), data = await seal_(key, utf8(JSON.stringify(message)), about(keys.id)); if (data.length > 22 * 1048576) throw new Error("too large to seal: a sealed message carries about 16 MB of files");
+    const where = cat(about(keys.id), await sha(data)), all = {};
+    for (const b of [keys.box.publicKey, ...boxes]) all[hex(await keyId(BOX, b))] = await wrap(b, key, where);
+    return {content_b64: to64(data), from: hex(keys.id), keys: all, signature: hex(PQ.ml_dsa87.sign(await signedPart(keys.id, data, all), keys.sign.secretKey))};
+  }
+  async function openMail(keys, sent, sender) {
+    const data = from64(sent.content_b64), id = await keyId(SIGN, sender);
+    if (hex(id) !== sent.from || !PQ.ml_dsa87.verify(unhex(sent.signature), await signedPart(id, data, sent.keys), sender)) throw new Error("this message is not signed by the person it seems to come from");
+    const mine = sent.keys[hex(keys.boxId)]; if (!mine) throw new Error("this message was not sealed for the keys in this browser");
+    return JSON.parse(new TextDecoder().decode(await aes(await unwrap(keys, mine, cat(about(id), await sha(data))), data.slice(0, 12), data.slice(12), about(id))));
+  }
+  return {join, sealMail, openMail, make, from, lock, unlock, enrolment, acknowledge, body, genuine, open, keyId, hex, unhex, utf8, random, SIGN, BOX};
 })();

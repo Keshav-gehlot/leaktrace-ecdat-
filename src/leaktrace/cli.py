@@ -31,6 +31,7 @@ import secrets
 import sys
 import time
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 from .agent import _http
@@ -219,6 +220,14 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("trust", help="pin the server's public keys")
     p.add_argument("--server", required=True)
     p.add_argument("--out", default="trust.json")
+    p = sub.add_parser("add", help="protect a file (admin token); with --sealed it is encrypted here and the server cannot open it alone")
+    p.add_argument("file", type=Path)
+    p.add_argument("--server", required=True)
+    p.add_argument("--doc", required=True, help="an ID for it")
+    p.add_argument("--title", default="")
+    p.add_argument("--role", nargs="*", default=[], help="roles that may open it")
+    p.add_argument("--sealed", action="store_true")
+    p.add_argument("--trust", default="trust.json", help="with --sealed: the witness keys you compared once (leaktrace trust)")
     p = sub.add_parser("release", help="record a signed release to a person")
     p.add_argument("--server", required=True)
     p.add_argument("--doc", required=True)
@@ -265,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--subject", default="")
     p.add_argument("--text", default="")
     p.add_argument("--file", nargs="+", type=Path, default=[], help="files to send along")
+    p.add_argument("--seal", action="store_true", help="only the people addressed can read it; the server cannot, and does not compare it (needs --keys)")
+    p.add_argument("--keys", help="folder with your keys, to seal and to open sealed messages")
     p.add_argument("--read", type=int, metavar="ID", help="show one message")
     p.add_argument("--save", type=Path, metavar="FOLDER", help="with --read: save its files there")
     p.add_argument("--delete", type=int, metavar="ID")
@@ -320,6 +331,20 @@ def _cosign(a) -> int:
     return 0
 
 
+def _give_halves(a, signer, state: dict, save) -> None:
+    """The witness's half of the key to sealed documents (sealed.py), after its own checks."""
+    from . import sealed
+    from .pqcore import Recipient
+    from .witness_state import open_witness
+    w = open_witness(Path(a.keys), a.name, signer, _http(a.server, "", "GET", "/log/key"))
+    box = Recipient(seed=_seed(Path(a.keys), a.name + ".box-1") + _seed(Path(a.keys), a.name + ".box-2"))
+    done, refused = sealed.witness_turn(signer, box, w, state, save, lambda b: _http(a.server, "", "POST", "/sealed/witness", b))
+    for why in refused:
+        print(f"REFUSED: {why}", file=sys.stderr, flush=True)
+    if done:
+        print(f"gave this witness's half for {done} release(s) of sealed documents", flush=True)
+
+
 def _draw(a) -> None:
     """The witness's second task: draw the wordings of personal copies and compare found copies with what it drew (personal.py).
     Whatever goes wrong here is said, but never keeps the witness from signing the log."""
@@ -329,15 +354,18 @@ def _draw(a) -> None:
     from .receipts import key_id
     signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
     state, save = personal.witness_state(Path(a.keys), a.name, _seed(Path(a.keys), a.name))
-    try:
-        personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), state, save, lambda b: _http(a.server, "", "POST", "/personal/witness", b))
-    except AccusationError as e:
-        print(f"REFUSED: {e}", file=sys.stderr, flush=True)
-    except urllib.error.HTTPError as e:
-        if e.code != 404:       # a server from before personal copies
-            print(f"personal copies: nothing drawn: {e.read().decode('utf-8', 'replace')[:300]}", file=sys.stderr, flush=True)
-    except OSError as e:
-        print(f"personal copies: nothing drawn: {e}", file=sys.stderr, flush=True)
+    for what, go in (("sealed documents: no half given", lambda: _give_halves(a, signer, state, save)),
+                     ("personal copies: nothing drawn", lambda: personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), state, save,
+                                                                                      lambda b: _http(a.server, "", "POST", "/personal/witness", b)))):
+        try:
+            go()
+        except AccusationError as e:
+            print(f"REFUSED: {e}", file=sys.stderr, flush=True)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:       # a server from before this existed
+                print(f"{what}: {e.read().decode('utf-8', 'replace')[:300]}", file=sys.stderr, flush=True)
+        except OSError as e:
+            print(f"{what}: {e}", file=sys.stderr, flush=True)
 
 
 def _keep_signing(a, wait=time.sleep) -> int:
@@ -376,6 +404,11 @@ def _open_signed(a) -> tuple[dict, bytes]:
     draw = _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", f"/personal/{a.doc}/ask", {"key_id": key_id(signer.alg, signer.public_key()).hex()})
     if draw["personal"]:
         return _open_personal(a, signer, box, trust, draw)
+    if draw.get("sealed"):
+        from . import sealed
+        print("This document is sealed. Waiting for a witness to give its half of the key…", file=sys.stderr)
+        got, r, package = _by_request(a, signer, box, trust)
+        return got, sealed.join(a.doc, package, got["halves"], box, r.body())
     session, now = secrets.token_hex(16), int(time.time())
     ack = acknowledge(signer, a.doc.encode(), session.encode(), now, key_id(trust["alg"], bytes.fromhex(trust["public_key"])),
                       box.alg, box.public_key())
@@ -408,9 +441,7 @@ def _known_witnesses(folder: Path, shown: dict) -> dict[str, tuple[str, bytes]]:
 def _open_personal(a, signer, box, trust: dict, draw: dict, wait=time.sleep, tries: int = 200) -> tuple[dict, bytes]:
     """A copy in a wording of its own, put together here. The witnesses draw it and sign the log before anything comes."""
     from . import personal
-    from .central import _open, ack_json, receipt_from
-    from .pqcore import WrappedKey
-    from .receipts import acknowledge, key_id, verify_signature
+    from .receipts import key_id
     http = lambda path, body: _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", path, body)
     print("This document is given out as personal copies (experimental): the wording of yours is slightly different from others.\nWaiting for the witnesses…", file=sys.stderr)
     for left in range(tries, -1, -1):
@@ -421,6 +452,16 @@ def _open_personal(a, signer, box, trust: dict, draw: dict, wait=time.sleep, tri
         wait(3)
         draw = http(f"/personal/{a.doc}/ask", {"key_id": key_id(signer.alg, signer.public_key()).hex()})
     _, shares, mark = personal.receive(draw, a.doc, box, _known_witnesses(Path(a.keys), draw["witnesses"]))
+    got, _, package = _by_request(a, signer, box, trust, mark, wait, tries)
+    return got, personal.finish(package, a.doc, shares)
+
+
+def _by_request(a, signer, box, trust: dict, mark: bytes = b"", wait=time.sleep, tries: int = 200):
+    """Sign for a document, wait until the witnesses have signed the log and the gate opens: (answer, receipt, what the server held)."""
+    from .central import _open, ack_json, receipt_from
+    from .pqcore import WrappedKey
+    from .receipts import acknowledge, key_id, verify_signature
+    http = lambda path, body: _http(a.server, _token("LEAKTRACE_TOKEN"), "POST", path, body)
     session, now = secrets.token_hex(16), int(time.time())
     ack = acknowledge(signer, a.doc.encode(), session.encode(), now, key_id(trust["alg"], bytes.fromhex(trust["public_key"])), box.alg, box.public_key(), mark)
     asked = http("/key-requests", {"doc_id": a.doc, "session_id": session, "issued_at": now, "ack": ack_json(ack)})
@@ -429,14 +470,75 @@ def _open_personal(a, signer, box, trust: dict, draw: dict, wait=time.sleep, tri
             got = http(f"/key-requests/{asked['request']}/release", {})
             break
         except urllib.error.HTTPError as e:
-            if e.code != 409 or not left:
+            if e.code != 409:
                 raise
+            if not left:
+                raise SystemExit("no witness has answered yet. Ask your administrator whether one is running, then try again") from None
             wait(3)
     r, w = receipt_from(got["receipt"]), got["sealed"]
     if (r.document_id, r.session_id, r.issued_at, r.ack) != (a.doc.encode(), session.encode(), now, ack) or not verify_signature(r, bytes.fromhex(trust["public_key"])):
         raise SystemExit("REFUSED: the receipt is not for the release you signed")
     key = box.unwrap(WrappedKey(w["alg"], *(bytes.fromhex(w[f]) for f in ("kem_ciphertext", "nonce", "ciphertext"))), r.body())
-    return got, personal.finish(_open(key, base64.b64decode(w["content_b64"]), r.body()), a.doc, shares)
+    return got, r, _open(key, base64.b64decode(w["content_b64"]), r.body())
+
+
+def _add(a) -> int:
+    """Protect a file from this computer. With --sealed the server never sees what is in it."""
+    from . import sealed
+    from .extract import Unreadable, text_of
+    from .leakwatch import Index
+    content, note = a.file.read_bytes(), ""
+    about = {"doc_id": a.doc, "title": a.title or a.doc, "roles": a.role, "filename": a.file.name}
+    http = lambda m, path, b=None: _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), m, path, b)
+    if not a.sealed:
+        got = http("POST", "/documents", about | {"content_b64": base64.b64encode(content).decode()})
+        note = got.get("note", "")
+    else:
+        if not Path(a.trust).exists():
+            raise SystemExit(f"no {a.trust}: run leaktrace trust once, compare the witness keys with the people who run them, then try again")
+        known = {w["key_id"]: (w["alg"], bytes.fromhex(w["public_key"])) for w in json.loads(Path(a.trust).read_text(encoding="utf-8"))["witnesses"]}
+        prints = []
+        try:
+            ix = Index()
+            ix.register(a.doc, text_of(content, ocr=True))
+            prints = ix.export()[a.doc]
+        except (Unreadable, ValueError) as e:
+            note = str(e)
+        got = http("POST", "/sealed", about | sealed.seal(a.doc, content, http("GET", "/sealed/witnesses")["witnesses"], known) | {"prints": prints})
+    print(json.dumps(got) + (f"\ncopies of it cannot be recognised: {note}" if note else ""))
+    return 0
+
+
+def _known_people(folder: Path, shown: list[dict]) -> None:
+    """Remember whose keys are whose. A key that is new for somebody this computer already knows is refused, not used."""
+    path = folder / "people.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    for p in shown:
+        ids = [k["key_id"] for k in p["keys"]]
+        if not ids:
+            raise SystemExit(f"{p['name']} has no keys yet; they make them on the Key requests page or with: leaktrace keys")
+        if p["address"] not in known:
+            known[p["address"]] = ids
+            print(f"First time with {p['address']}. Their key ID: {', '.join(i[:16] for i in ids)}. Compare it with them once in another way.", file=sys.stderr)
+        elif new := [i for i in ids if i not in known[p["address"]]]:
+            raise SystemExit(f"REFUSED: {p['address']} has a new key, {new[0][:16]}. Ask them whether they made it. If so, delete their line in {path} and try again")
+    path.write_text(json.dumps(known, indent=1))
+
+
+def _unseal(a, http, m: dict) -> dict:
+    """A sealed message as an ordinary one, opened and checked here."""
+    from . import sealed
+    if not a.keys:
+        raise SystemExit("this message is sealed; add --keys FOLDER with your keys")
+    people = http("GET", "/mail/keys?" + urllib.parse.urlencode({"to": m["from"]["address"]}))["people"]
+    key = next((k for k in people[0]["keys"] if k["key_id"] == m["sealed"]["from"]), None)
+    if key is None:
+        raise SystemExit("REFUSED: the message is signed with a key that is not one of the sender's")
+    _known_people(Path(a.keys), people)
+    inner = sealed.open_mail(_my_keys(Path(a.keys))[1], m["sealed"], (key["alg"], bytes.fromhex(key["public_key"])))
+    files = [{"n": n, "name": f["name"], "filename": f["name"], "content_b64": f["content_b64"], "size": len(f["content_b64"]) * 3 // 4, "protected": False,
+              "note": "the message was sealed"} for n, f in enumerate(inner["files"])]
+    return m | {"subject": inner["subject"], "text": inner["text"], "files": files}
 
 
 def _mail(a, http) -> int:
@@ -444,12 +546,25 @@ def _mail(a, http) -> int:
     when = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
     if a.people:
         print("\n".join(f"{p['address']}\t{p['name']}" for p in http("GET", "/mail/people")["people"]))
+    elif a.to and a.seal:
+        from . import sealed
+        if not a.keys:
+            raise SystemExit("a sealed message needs your keys: --keys FOLDER")
+        signer, box = _my_keys(Path(a.keys))
+        people = http("GET", "/mail/keys?" + urllib.parse.urlencode({"to": ",".join(a.to)}))["people"]
+        _known_people(Path(a.keys), people)
+        boxes = [(box.alg, box.public_key()), *((k["kem_alg"], bytes.fromhex(k["kem_key"])) for p in people for k in p["keys"])]
+        inner = {"subject": a.subject, "text": a.text, "files": [{"name": f.name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for f in a.file]}
+        got = http("POST", "/mail", {"to": a.to, "sealed": sealed.seal_mail(signer, boxes, inner)})
+        print(f"sent sealed as message {got['id']}; the server cannot read it and has not compared it")
     elif a.to:
         got = http("POST", "/mail", {"to": a.to, "subject": a.subject, "text": a.text, "files": [
             {"name": f.name, "content_b64": base64.b64encode(f.read_bytes()).decode()} for f in a.file]})
         print(f"sent as message {got['id']}")
     elif a.read is not None:
         m = http("GET", f"/mail/{a.read}")
+        if m["sealed"]:
+            m = _unseal(a, http, m)
         print(f"From: {m['from']['name']} <{m['from']['address']}>\nTo: {', '.join(p['address'] for p in m['to'])}\n"
               f"Sent: {when(m['at'])}\nSubject: {m['subject']}\n\n{m['text']}\n")
         for f in m["files"]:
@@ -457,7 +572,7 @@ def _mail(a, http) -> int:
                   + (f" - NOT checked: {f['note']}" if f["note"] else ""))
             if a.save:
                 a.save.mkdir(parents=True, exist_ok=True)
-                got = http("GET", f"/mail/{a.read}/files/{f['n']}")
+                got = f if "content_b64" in f else http("GET", f"/mail/{a.read}/files/{f['n']}")
                 path = next(p for i in range(1000) if not (p := a.save / (f"{i}-" * bool(i) + safe_name(got["filename"]))).exists())
                 save_from_mail(path, base64.b64decode(got["content_b64"]))
                 print(f"  saved as {path}")
@@ -544,6 +659,8 @@ def _run(a) -> int:
                   + (f"; {got['unreadable']}" if "unreadable" in got else ""))
         print(json.dumps({"files": len(files), "matched": matched, "not_handed_in": failed}))
         return 1 if failed else 0
+    elif a.cmd == "add":
+        return _add(a)
     elif a.cmd == "mail":
         return _mail(a, lambda m, p, b=None: _http(a.server, _token("LEAKTRACE_TOKEN"), m, p, b, timeout=240))
     elif a.cmd == "scan":
