@@ -65,6 +65,17 @@ The server holds a permission to read these accounts, encrypted with its master 
 A document shared for looking leaves the server as pictures only. That stops a file from staying behind, not a photo of the screen. The name on the page
 is a deterrent and no evidence: a picture can be cut or made up.
 
+Each page also carries a code, HMAC-SHA-384 of the log index of that look, cut to 12 letters. Without the server's key nobody can compute the code of
+somebody else's look, but whoever has seen a page can copy its code onto another picture, and the server's operator can compute every code. So a
+code found in a photo is a lead. The chance that a text fits one of the codes given out by accident is computed for each text and kept below 1 in
+10,000. The desktop app on Windows and the Android app ask the system to keep the window out of screenshots; that is a request to the system, not a protection
+against its owner, and a camera is not stopped at all.
+
+## Links for people without an account
+Whoever has a link can send files to the server. They are hostile input: size, number and rate are limited, they wait encrypted, and they are opened later in the separate
+process described above. The page never says whether something matched, so a link is no tool for testing guesses. It is served on a port of its own that knows no other
+page. The secret stands behind the `#` of the address, which browsers do not send to servers. What is handed in this way can be made up, like every tip.
+
 ## Updates
 Whoever can push to `main` of the repository, or holds the update key, decides what runs on every device. That is stronger than being the server's
 administrator. A LeakTrace server, GitHub's file store or the network cannot slip in a program: devices check the SLH-DSA signature with the key their installer
@@ -78,7 +89,10 @@ brought along, and take only higher version numbers. On Android the system check
 - The server keeps the fingerprints, so it can test a guess at a passage. It has never seen the text, if the owner used the command line.
 - **Mail:** who, when and how much stay visible. A key is trusted at first use, and a changed one is refused or warned about. A dishonest server could hand out a wrong key the first time; people who
   need more compare keys another way.
-- The browser's pages come from the server (see "Key requests in the browser"). The command line does not have that weakness.
+- The browser's pages come from the server (see "Key requests in the browser"). The command line and the desktop app do not have that weakness, as far as the program itself
+  came from somewhere else than that server. They remember the witnesses' and other people's keys at first use and refuse a changed one.
+- **Sealed only:** the switch makes the server refuse new unsealed documents and mail. It binds an honest server. A dishonest one can ignore it, but it cannot
+  unseal what an owner sealed.
 - Leaks through sealed mail are not noticed on delivery. That is the price, and the notice says so.
 
 ## Out of scope

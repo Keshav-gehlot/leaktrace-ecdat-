@@ -64,6 +64,11 @@ A file, photo, saved mail or zip that somebody hands in is read once in memory a
 given and any match are. Hand in single mails or a DLP export of flagged ones, not whole mailboxes: checking those
 would need a notice that says so.
 
+**People without an account** can do the same with a link the administrator gives out. The page tells them who receives what they send, what is
+kept and for how long. Kept are the hash, the time, the link, what they write about where they saw it, and whether it matched; never their name
+or network address, unless they write it themselves. What they send waits encrypted until it is compared, usually less than a minute, and is
+then deleted. The page never says whether it matched. A proxy in front of it may keep network addresses in its own records: switch that off or name it.
+
 ## Public web pages
 The administrator chooses the pages, sites and searches, and confirms having checked each site's terms of use. LeakTrace
 reads them without signing in and keeps only the addresses, the time and, where a copy was found, the page itself. That page can
@@ -91,11 +96,14 @@ Off by default. It works only after the administrator switched it on in the noti
 - Private accounts are refused by their domain. What people keep privately in a work account is covered by the same rules: tell them.
 
 ## Looking only, rewritten text, personal copies, sealed files
-- **Only look:** the first page a person opens is a receipt like any other. How long they looked, or at which page, is not recorded.
+- **Only look:** the first page a person opens is a receipt like any other. How long they looked, or at which page, is not recorded. Each page
+  carries the person's name, the time and a code. A photo that is handed in can lead to them through the code: a lead, not proof
+  ([LOOK_ONLY_CODES.md](LOOK_ONLY_CODES.md)).
 - **Hints at rewritten text** come only from handed-in files and public pages, never from somebody's device, mail or Drive. The console calls
   them hints, because they are wrong now and then: do not act against a person on a hint.
 - **Personal copies** tie a wording to a person. That is personal data for a purpose of its own, so it is off until the notice says so. A witness sees which
   public key received which document, not the name. A fit is a lead; decisions about people need more than that and a human who looks at it (GDPR Article 22).
+- **Sealed only:** the administrator can make the server refuse documents and mail that are not sealed. The notice then says so.
 - **Sealed mail** hides the content from the organisation that runs the server. Who wrote to whom, when and how much stays visible and is kept as
   long as other mail. An export of someone's own data contains their sealed messages as they are stored; only their key opens them.
 - **Updates:** the server asks GitHub for new versions and sends nothing about people. Devices ask only their own server.

@@ -85,6 +85,18 @@ address and an **app password**, never their normal one. Not possible where the 
 - For a first try with a private address, enter that one exact address instead of a domain. Whole public domains such as gmail.com are refused.
 - Shared drives, received mail and Microsoft 365 are not looked at.
 
+## Links for people without an account
+**Evidence Management**, **Hand in a copy** makes links with which people outside can hand in a copy they saw. Without anything else such a link
+works only on the server's own computer. To let people outside in:
+
+1. Set `LEAKTRACE_HAND_IN_URL=https://report.example.org`, the address people will see, and start the server again. It now opens a second
+   door at `http://127.0.0.1:8752` (another port with `LEAKTRACE_HAND_IN_PORT=`) that has **only this page**: no console, no sign-in, no documents.
+2. Let a web server with a certificate, or a tunnel such as Cloudflare Tunnel, lead that address to port 8752. **Never to port 8750**, which is the console.
+3. Let it pass uploads of 32 MB, and switch off its record of network addresses.
+
+Whoever has a link can hand in 30 files an hour; at most 60 wait to be compared. The secret part of a link stands after the `#`, so it is in no
+server's list of visits. This was tried on one computer only, not behind a public address.
+
 ## Updates and showing documents
 - `LEAKTRACE_UPDATES=off` stops automatic updates for the server and everybody's devices. The server otherwise asks GitHub every ten
   minutes; GitHub sees its internet address. Devices ask only their own server. How updates are switched on: [INSTALL.md](INSTALL.md#updates).

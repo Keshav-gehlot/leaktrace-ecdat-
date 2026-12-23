@@ -93,6 +93,10 @@ console, or on the phone **Share** in the chat app and then **Hand in to LeakTra
 (set `LEAKTRACE_ADMIN_TOKEN` first). Saved mails (`.eml`, `.msg`) and zips are opened. Photos, screenshots and
 scans are read only if [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) is installed on the server.
 
+**People without an account**, such as a supplier or a former colleague: **Evidence Management**, **Hand in a copy**, **Links for people without an account**.
+Make a link and give it to them. It works only on the server's own computer until you set a public address:
+[SERVICES.md](SERVICES.md#links-for-people-without-an-account).
+
 ## 7. Watch public web pages for copies
 In the console: **Evidence Management**, **Public web**, **Add to the list**. Choose a whole site, one page or file, or a web
 search, and how often it is read. LeakTrace then reads it by itself while the server runs.
@@ -111,13 +115,19 @@ search, and how often it is read. LeakTrace then reads it by itself while the se
 no longer opens, also not from an old mail. A copy that somebody already saved cannot be taken back.
 
 To avoid saved copies, choose **only look at it here** under **They may**. The person then sees pages as pictures with their name on
-them, and no file leaves the server. A screen can still be photographed. Office files keep their layout if LibreOffice is
+them, and no file leaves the server. On a computer use **Documents** in the app, on the phone **Documents** as well: on Windows and Android the page
+is left out of screenshots. A screen can still be photographed. Each page has a code; hand in the photo, or type the code under
+**Hand in a copy**, and the console shows which look it belongs to ([how often that works](LOOK_ONLY_CODES.md)). Office files keep their layout if LibreOffice is
 installed on the server's computer; otherwise the plain text is shown.
 
 ## 9. Give out a document only after witnesses have signed
 A person opens **Key requests**, makes keys once (they stay in that browser, locked with a passphrase; **save the backup**), and
 asks for a document. The request is signed and logged. When enough witnesses have signed the log, **Get the key and open**
 decrypts the document in the browser. The witness of section 1 must be running, or requests stay "waiting".
+
+**The app is the safer way:** **Documents**, **Open**. It makes the keys itself, keeps them on the computer and checks everything before it opens the
+document, without a page from the server. Keys made in the browser and in the app are different ones, and both count.
+Sealed mail from before a key was made cannot be opened with it. People who already know your keys are told when a new one appears, and should ask you about it.
 
 - Under **Evidence Management**, **Key requests**, the administrator can allow this way only. Then nothing opens directly any more.
 - Browsers allow this only on the server's own computer or over https ([TLS_DEPLOYMENT.md](TLS_DEPLOYMENT.md)). Elsewhere:
@@ -170,10 +180,12 @@ leaktrace add REPORT.docx --doc report-1 --role staff --sealed --server http://1
 
 The first command stores the server's and the witnesses' keys in `trust.json`; compare them once with the witness, by phone for example. The second
 one needs `LEAKTRACE_ADMIN_TOKEN`. People then open the document with a key request (section 9), and the witness must be running.
-It cannot be shown as "only look" or given out as a personal copy.
+It cannot be shown as "only look" or given out as a personal copy. In the app, **Documents** opens it too.
 
-**A message:** tick **Seal it** when you write in the console, or use `leaktrace mail --to ADDRESS --file FILE --seal --keys FOLDER`. Both sides need keys
-(**Key requests**, or `leaktrace keys`). About 16 MB of files fit. The apps cannot open sealed messages; use the console.
+**A message:** press **Seal it** when you write in the app or tick it in the console, or use `leaktrace mail --to ADDRESS --file FILE --seal --keys FOLDER`. Both sides need keys
+(**Documents** in the app, **Key requests** in the console, or `leaktrace keys`). About 16 MB of files fit. Phones cannot open sealed messages or documents.
+
+**Nothing but sealed:** the second tick in the notice makes the server refuse new documents and mail that are not sealed. What is there already stays as it is.
 
 ## Updates
 LeakTrace can install each new version by itself after a push to `main`. **It is not switched on yet**, because the project needs its own signing key first.

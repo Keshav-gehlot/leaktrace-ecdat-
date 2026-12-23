@@ -41,7 +41,7 @@ There are five ways. The administrator chooses for each document.
 | Way | What the person gets | What it is good for |
 |-----|--------------|--------------|
 | **Open and save** | The file, and a receipt signed by the server | Everyday documents |
-| **Only look** | Pages as pictures with their own name on them; no file leaves the server | After the end date nobody has a file from LeakTrace |
+| **Only look** | Pages as pictures with their own name and a code on them; no file leaves the server | After the end date nobody has a file from LeakTrace |
 | **Key request** | The key, after the person signed and witnesses signed the log | A receipt that the person signed too |
 | **Sealed** | The same as a key request, but the server has only half of the key | Documents the server's operator should not read |
 | **Personal copy** (experimental) | The document in a wording of their own | A lead to whose copy was leaked |
@@ -50,18 +50,25 @@ There are five ways. The administrator chooses for each document.
 
 ![How a document key is released](diagrams/opening.png)
 
-- The person's keys are made in their own browser and stay there under a passphrase. The server knows only the public halves.
+- The person's keys are made on their own computer, by the app or the browser, and stay there. The server knows only the public halves.
+- The app checks everything itself before it opens a document. The browser gets its program from the server each time, so against a dishonest
+  server the app is the safer way.
 - The administrator can make key requests the only way to get documents. The administrator can still release a document
   directly; that is recorded as well.
 - A receipt without the person's own signature supports an investigation, but not an accusation.
 
+**Only look.** Each page carries a code that belongs to this one look. If a photo or screenshot of it turns up, the code leads to
+the person who was shown the page. That is a lead, not proof: [LOOK_ONLY_CODES.md](LOOK_ONLY_CODES.md). The apps for Windows and Android keep the page out of
+screenshots; a camera cannot be stopped.
+
 **Sealed documents** are encrypted on the owner's computer, before the server gets them. The key is cut into two halves that say
 nothing on their own. The server keeps one, a witness the other. The witness checks the signed request itself before it passes its
-half on. The server and a witness together could still open the document.
+half on. The server and a witness together could still open the document. The administrator can make the server take sealed documents and
+sealed mail only.
 
 **Personal copies** say "for example" to one person and "for instance" to another, in places the administrator picked. When a
 copy is found, its wording is compared with what each person received. A fit names the copy, not who passed it on: a copy
-can be stolen, lent or left open.
+can be stolen, lent or left open. With at least 176 such places it also works when two people mix their copies: [PERSONAL_COPIES.md](PERSONAL_COPIES.md).
 
 ## 4. Finding copies
 
@@ -77,16 +84,17 @@ by which values stand in the same row, so moved or removed columns do not hide t
 | Public web | Sites, pages and searches the administrator chose. It never signs in and follows each site's `robots.txt`. | As set for each entry |
 | Work accounts | Mail sent outside the organisation, and Drive files that outsiders can open. Only for accounts people connect themselves. | About every 15 minutes |
 | LeakTrace's own mail | Text and files before delivery, except sealed messages. Nothing is delivered if somebody it is addressed to may not open the document. | With every message |
-| Handed-in copies | Something a person saw in a chat or elsewhere and hands in: in the console, with **Hand in a copy** in the app, or on the phone with **Share**. Photos and scans need Tesseract on the server. | When somebody hands one in |
+| Handed-in copies | Something a person saw in a chat or elsewhere and hands in: in the console, with **Hand in a copy** in the app, or on the phone with **Share**. Photos and scans need Tesseract on the server. People without an account can do it through a link from the administrator. | When somebody hands one in |
 
 It reads PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, old Office formats included.
 
 **A finding is a lead, not proof.** It says that a copy exists, where it was seen and who had received the document. It does
 not say who leaked it.
 
-**Rewritten text.** For handed-in files and public pages the server also looks for English text that says the same in other words. It
-compares which uncommon words stand near each other. This gives a *hint*, never a finding, because two people who write about the same
-subject share such words too. How often it is right: [REWORDED_TEXT.md](REWORDED_TEXT.md).
+**Rewritten and translated text.** For handed-in files and public pages the server also looks for text that says the same in other words. It
+compares which uncommon words stand near each other, in English, German, French, Spanish, Portuguese and Dutch. For translations it compares
+names and numbers. Both give a *hint*, never a finding, because two people who write about the same subject share such words too. How often it
+is right: [REWORDED_TEXT.md](REWORDED_TEXT.md).
 
 ## 5. What the security team sees
 
@@ -159,11 +167,11 @@ renews only those, before the date.
 
 | Limit | What helps, and what is still open |
 |-----------|-----------------|
-| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy. It is experimental: no cryptographer has reviewed it, it was tested with simulated recipients only, two people who compare their copies can defeat it, and rewriting the text removes it. |
-| It cannot see copies on private devices, in chats or behind a sign-in. | People can hand in what they saw there. "Nothing found" is not proof that nothing leaked. |
-| Text rewritten in other words is not a match. | The server gives a hint for English texts. It can be wrong and it misses some. |
-| Whoever runs the server can read ordinary documents and mail. | Sealed ones they cannot read alone. They still see who is involved and when, and can test guesses with the fingerprints. The browser's pages come from the server too; the command line does not have that weakness. |
-| An end date does not take back a saved copy. | **Only look** hands out no file. A screen can still be photographed. |
+| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy, also when two people mix theirs, if the document has enough places. It is experimental: no cryptographer has reviewed it and it was tested with simulated recipients only. Three or more people together, or rewriting the text, defeat it. |
+| It cannot see copies on private devices, in chats or behind a sign-in, and must not. | People can hand in what they saw there, with a link also without an account. "Nothing found" is not proof that nothing leaked. |
+| Rewritten or translated text is not a match. | The server gives a hint, for rewrites in six languages and for translations with names and numbers in them. It misses many translations, it can be wrong, and text rewritten by an AI model was not measured. |
+| Whoever runs the server can read ordinary documents and mail. | Sealed ones they cannot read alone, and the server can be set to take only those. They still see who is involved and when. Guesses can be tested with the fingerprints, unless the document was added without them; then copies are not found. The app and the command line do not depend on pages from the server, the browser does. |
+| An end date does not take back a saved copy. | **Only look** hands out no file, and a code on each page leads from a photo back to the look it was taken at. A screen can still be photographed, and a scanner app removes the code. |
 | Windows, macOS and Android warn at the first start. | The build can sign the programs once somebody has a publisher's certificate: [SIGNING.md](SIGNING.md). |
 
 The full list is in the [threat model](THREAT_MODEL.md).
@@ -173,7 +181,7 @@ The full list is in the [threat model](THREAT_MODEL.md).
 | You want to | Read |
 |--------------|------|
 | Install and use it | [INSTALL.md](INSTALL.md) |
-| Connect Neon, Resend, Cloudflare, MongoDB or Google | [SERVICES.md](SERVICES.md) |
+| Connect Neon, Resend, Cloudflare, MongoDB or Google, or let people outside hand in copies | [SERVICES.md](SERVICES.md) |
 | Get rid of the warnings at the first start | [SIGNING.md](SIGNING.md) |
 | Know every module and its state | [MODULES.md](MODULES.md) |
 | Try every function by hand | [TESTING.md](../TESTING.md) |

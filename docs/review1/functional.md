@@ -45,6 +45,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-26 | The log's state shall be held by a store outside the server, so that a rewritten or rolled-back log is noticed and a receipt can say since when it existed. | US-32 | US-32 AC1–3 | Prototype; the server has not yet been connected to the hosted accounts |
 | FR-23 | An app for Windows, Linux, macOS and Android shall check agreed folders in the background, also after a restart, and report matching files only. | US-31 | US-31 AC1–4 | Prototype; built, installed, updated and removed in CI on Windows, Linux and macOS; the macOS window is not driven |
 | FR-24 | A copy handed in as a file, photo, saved mail or zip shall be matched, and the security team told without personal data in the message. | US-21, US-28 | US-21 AC1–2; US-28 AC6 | Done early; photos need Tesseract on the server |
+| FR-37 | People without an account shall be able to hand in a copy through a link, and get to see nothing else. | US-21 | US-21 AC4 | Prototype; not yet run behind a public address |
 | FR-25 | Receipts shall be renewed before the administrator's date for any algorithm they depend on. | US-17 | US-17 AC1–3 | Prototype on the server; NIST's dates (IR 8547) are offered, the decision is the administrator's |
 | FR-27 | Everybody shall have an address inside LeakTrace to send files; a protected document shall reach only people who may open it and leave a receipt. | US-33 | US-33 AC1–4 | Prototype; works only inside LeakTrace, not encrypted from end to end |
 | FR-28 | Timeline, relationships, cryptographic inventory and audit shall show stored records only, each with the result of its check. | US-34 | US-34 AC1–5 | Prototype |
@@ -52,10 +53,10 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-30 | A document shall be shared with roles, groups or single people, each until a date or without an end. | US-27 | US-27 AC6–7 | Prototype |
 | FR-31 | Work accounts that a person connects shall be read only, and only sent mail and Drive files that outsiders get shall be opened. | US-36 | US-36 AC1–5 | Prototype; mail tried on a real Dovecot server, Google only against a stand-in |
 | FR-32 | Installed programs shall update themselves to a version whose signature they checked, and to nothing else. | US-37 | US-37 AC1–6 | Prototype; built, installed and updated in CI; not switched on, the project's key does not exist yet |
-| FR-33 | A document shall be shown without handing out the file. | US-38 | US-38 AC1–5 | Prototype; a screen can still be photographed |
-| FR-34 | Text that says the same as a protected document in other words shall give a hint, kept apart from findings. | US-39 | US-39 AC1–4 | Prototype; English only; measured in `docs/REWORDED_TEXT.md` |
-| FR-35 | Copies shall differ in wording from person to person, so that a found copy gives a lead. | US-40 | US-40 AC1–5 | Experimental, off by default: not reviewed, simulated recipients only, removed by rewriting |
-| FR-36 | Documents and mail shall be protected so that the server cannot read them alone. | US-41 | US-41 AC1–5 | Prototype, off by default; server and witness together can open a document |
+| FR-33 | A document shall be shown without handing out the file, and a photo of a page shall lead back to the look it was taken at. | US-38 | US-38 AC1–6 | Prototype; a screen can still be photographed; the code was measured on simulated photos only (`docs/LOOK_ONLY_CODES.md`) |
+| FR-34 | Text that says the same as a protected document in other words shall give a hint, kept apart from findings. | US-39 | US-39 AC1–5 | Prototype; six languages, weak for Dutch and for translations; measured in `docs/REWORDED_TEXT.md` |
+| FR-35 | Copies shall differ in wording from person to person, so that a found copy gives a lead. | US-40 | US-40 AC1–6 | Experimental, off by default: not reviewed, simulated recipients only, removed by rewriting |
+| FR-36 | Documents and mail shall be protected so that the server cannot read them alone. | US-41 | US-41 AC1–7 | Prototype, off by default; server and witness together can open a document |
 
 ## 4. Non-functional requirements
 

@@ -97,10 +97,12 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/connect.py`, `web/accounts.js` | live work accounts: Gmail and Drive (OAuth, read-only) and any IMAP server; mail sent outside and Drive files open to outsiders are matched, nothing else is opened; the permission is encrypted and given back when it ends; every 15 minutes; Google tried against a stand-in only |
 | `leaktrace/sharing.py` | shares of a document with a role, a group or one person, each with or without an end; tables `shares`, `people_groups`, `group_members` |
 | `leaktrace/keyrequests.py`, `web/keys.js`, `web/keyrequests.js` | key requests: signed in the browser with the person's own ML-DSA-87 key (`web/pq.min.js` = @noble/post-quantum 0.8.1, built by `scripts/bundle_pq.sh`), released by the gate after k witnesses signed; "only way" switch; the page comes from the server, so against a dishonest server it is no evidence |
-| `leaktrace/viewer.py` | documents a person may only look at: pages as pictures with their name, no file leaves the server |
-| `leaktrace/reworded.py` | hint (never a finding) at English texts that say the same in other words; handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
+| `leaktrace/viewer.py`, `screencode.py` | documents a person may only look at: pages as pictures with their name and a code, no file leaves the server; a photo or typed code leads to the look (a lead; simulated photos only: docs/LOOK_ONLY_CODES.md) |
+| `leaktrace/fetch.py` | opens documents and sealed mail with a person's own keys on their own computer (desktop app, command line); refuses a changed key |
+| `leaktrace/handin.py`, `web/handin.*` | links for people without an account to hand in a copy; public only on a port of its own (`LEAKTRACE_HAND_IN_URL`) that serves nothing else; never says whether it matched |
+| `leaktrace/reworded.py` | hint (never a finding) at texts that say the same in other words (six languages; Dutch weak) and at translations by names and numbers (most are missed); handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
 | `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
-| `leaktrace/sealed.py` | sealed documents (half of the key with a witness, which runs the gate itself) and sealed mail (to the people's own keys); off until the notice says so |
+| `leaktrace/sealed.py` | sealed documents (half of the key with a witness, which runs the gate itself) and sealed mail (to the people's own keys); off until the notice says so; `sealed_only` makes the server refuse everything else |
 | `leaktrace/update.py`, `scripts/update_key.py` | automatic updates after a push to main: list of files signed with SLH-DSA, checked on every device; off until Keshav makes the key (docs/INSTALL.md, Updates). Publisher signing prepared, never run: docs/SIGNING.md |
 | `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
@@ -123,14 +125,14 @@ Central server roles: **admin** (env `LEAKTRACE_ADMIN_TOKEN`) manages accounts, 
 documents, roles; **person tokens** open files their role allows (every open a signed receipt,
 every refusal logged); **role `soc`** gets `/soc/*` routes (alerts, timelines,
 identify, integrity; read-only except adding case notes and starting a check of the whole log), every SOC lookup logged on the analyst's own timeline; **device tokens**
-for agents. `/web` is for admin, and read-only for `soc`. API list: docstring at the top of `central.py`. People and devices get 403 `needs_notice`
+for agents, which also show their person's own documents and mail. `/web` is for admin, and read-only for `soc`. API list: docstring at the top of `central.py`. People and devices get 403 `needs_notice`
 until they agreed to the current privacy notice; a policy change is a new version and asks again.
 
 ## 6. How to run and test
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (912 on 23 Dec 2026; 1157 with PostgreSQL and MongoDB connected)
+python -m pytest -q            :: all tests must pass (945 on 23 Dec 2026; 1203 with PostgreSQL and MongoDB connected)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

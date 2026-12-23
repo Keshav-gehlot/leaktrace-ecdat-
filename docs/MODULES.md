@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 23 December 2026: 43 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 23 December 2026: 46 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -28,7 +28,9 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 13 | `alerts.py` | Tells the security team about a finding by chat webhook or mail (Resend) | Working; no real mail sent yet |
 | 14 | `webwatch.py` | Reads chosen public sites, pages and search results on a schedule, by each site's rules, and keeps the page where a copy was found | Working; web search not yet run with a real key |
 | 15 | `connect.py` | Reads the sent mail and Drive files of work accounts that people connect themselves, and opens only what goes to outsiders | Working on a real mail server; not yet run with a real Google account |
-| 43 | `reworded.py` | Hint at English texts that say the same in other words, for handed-in files and public pages ([measured](REWORDED_TEXT.md)) | Working; a hint, never a finding |
+| 43 | `reworded.py` | Hint at texts that say the same in other words, in six languages, and at translations, for handed-in files and public pages ([measured](REWORDED_TEXT.md)) | Working; a hint, never a finding; weak for Dutch and for translations |
+| 47 | `screencode.py` | The code on a page that may only be looked at, and finding it again in a photo ([measured](LOOK_ONLY_CODES.md)) | Working on simulated photos; no real phone tried |
+| 48 | `handin.py`, `web/handin.html` | Links with which people without an account hand in a copy, and the page behind them | Working; not yet run behind a public address |
 
 ## 3. Server, web pages and command line
 | No. | Module | What it does | Status |
@@ -41,6 +43,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 21 | `sharing.py` | Who may open what: shares with roles, groups and single people, each with or without an end | Working |
 | 22 | `keyrequests.py` | Key requests: signed by the person, released by the gate only after witnesses have signed the log | Working |
 | 44 | `viewer.py` | Shows a document as pictures with the person's name, so that no file leaves the server | Working; a screen can be photographed |
+| 49 | `fetch.py` | Opens documents and sealed mail with keys that stay on the person's computer, for the app and the command line | Working |
 | 45 | `sealed.py` | Documents and mail that the server cannot read alone: half of each key lies with a witness | Working; not reviewed by a cryptographer |
 | 46 | `update.py` | Installs a new version after its signature was checked | Working in tests; needs the project's signing key |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |

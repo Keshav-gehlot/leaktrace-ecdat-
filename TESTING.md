@@ -283,11 +283,15 @@ names nobody. It is a test result, never a finding about a person.
 
 ## 6e. Only look, sealed, personal copies, rewritten text
 Steps for the first three: docs/INSTALL.md, sections 8, 12 and 13. What to look for:
-- **Only look:** no **Save** button, the person's name across every page, and nothing opens after the end date.
+- **Only look:** no **Save** button, the person's name and a code across every page, and nothing opens after the end date. Take a screenshot in the browser and hand it in: the
+  Evidence Timeline names the look it was taken at. In the desktop app on Windows and on the phone the screenshot is empty or refused.
 - **Sealed document:** without a running witness the key request stays "waiting"; opening it directly is refused.
+- **Documents in the app:** a file opens with keys made on this computer; with a changed witness key it is refused.
+- **Sealed only:** adding a document in the console is refused, `leaktrace add --sealed` works.
 - **Sealed mail:** the administrator's copy of the database holds no readable text of it.
 - **Personal copy:** two people get different wordings; comparing one person's copy fits that person only. Copy the text into a new file first: it still fits.
-- **Rewritten text:** hand in a rewrite of an English document of 150 words or more. A hint appears in the Evidence Timeline, no finding.
+- **Rewritten text:** hand in a rewrite of a document of 150 words or more, or a translation with its names and numbers. A hint appears in the Evidence Timeline, no finding.
+- **Link for people without an account:** open it in a private window, hand in a copy, and see the finding about a minute later. The page itself never says whether it matched.
 
 ## 7. Renewal, anchoring and the inventory
 ```bash
