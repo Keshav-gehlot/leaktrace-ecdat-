@@ -118,6 +118,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   anyone (witnesses check signatures, not tokens):
     GET  /                      web console (a static page; it asks for a token)
     POST /verify                {"receipt"}  each check on a receipt, by name
+    POST /login                 {"code"} -> {"token"}: the administrator, by the link LeakTrace Server opens (works once)
     POST /login                 {"address", "password"} -> {"token", "ends"}: a person token for 12 hours
   any valid token:
     GET  /whoami                {"kind": "admin" | "soc" | "person" | "device"}
@@ -1366,12 +1367,38 @@ class Central:
         return ReleaseRequest(r, sth, cos, self.log.inclusion_proof(r.log_index, sth.tree_size))
 
 
+SIGN_IN_FOR = 600       # seconds an administrator's sign-in link works
+
+
+def sign_in_code(admin_token: str, at: int | None = None, nonce: str = "") -> str:
+    """For the link that opens the console signed in as the administrator: works once and for ten minutes. Whoever has the admin
+    token can make one without asking the server, so the token itself is never sent to whatever answers on that port."""
+    head = f"{int(time.time()) if at is None else at}.{nonce or secrets.token_hex(16)}"
+    return f"{head}.{hmac.new(admin_token.encode(), b'leaktrace/console-sign-in/v1' + bytes(1) + head.encode(), hashlib.sha384).hexdigest()}"
+
+
 def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.1", port: int = 0,
                 k: int = 1, public: bool = False) -> ThreadingHTTPServer:
     """`admin_token` None: no admin and no console on this listener (used for the one devices reach).
     `public`: only the page for people without an account who hand in a copy (handin.py)."""
     if admin_token is not None and len(admin_token) < 16:
         raise CentralError("admin token must be at least 16 characters")
+    born = int(time.time())                 # links from before are refused: whether they were used is not known any more
+    links: dict[str, int] = {}              # sign-in links that were used, until they are too old anyway
+    links_lock = threading.Lock()
+
+    def by_link(code: str) -> dict:
+        at, nonce, _ = (code.split(".") + ["", "", ""])[:3]
+        now = int(time.time())
+        if admin_token is not None and re.fullmatch(r"\d{1,12}", at) and max(born, now - SIGN_IN_FOR) <= int(at) <= now and hmac.compare_digest(
+                sign_in_code(admin_token, int(at), nonce or "-").encode(), code.encode()):
+            with links_lock:
+                for old in [c for c, t in links.items() if now - t > SIGN_IN_FOR]:
+                    del links[old]
+                if code not in links:
+                    links[code] = int(at)
+                    return {"token": admin_token}
+        raise CentralError("this sign-in link was used already or is too old")
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 60 if public else None        # strangers cannot hold a connection open for ever
@@ -1473,6 +1500,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return {"checks": central.verify_receipt(receipt_from(r), k)}
             if method == "POST" and parts == ["login"]:
                 b = self._body()
+                if "code" in b:
+                    return by_link(str(b["code"]))
                 return mail.login(central, str(b.get("address", "")), str(b.get("password", "")))
             admin = self._admin()
             dev = None if admin else central.device_for_token(self._token())

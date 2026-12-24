@@ -479,6 +479,8 @@ CASES = {
     "test_the_browser_library_passes_the_nist_vectors": ("US-10", "AC1", "Browser library against the NIST ML-DSA and ML-KEM vectors", "All match"),
     "test_the_same_seeds_give_the_same_keys_and_ids": ("US-13", "AC4", "Keys from the same seeds in browser and program", "Identical keys and key IDs"),
     "test_what_the_browser_signs_verifies_on_the_server": ("US-13", "AC4", "Enrolment and acknowledgement signed in the browser", "Server accepts them"),
+    "test_a_sign_in_link_works_once_and_for_a_short_time": ("US-13", "AC6", "Sign-in link used once, twice, too old, from before the start, changed, made with another key, sent to the devices' port", "Signs the administrator in once; refused in every other case"),
+    "test_starting_the_server_again_opens_the_console_signed_in": ("US-13", "AC6", "LeakTrace Server started while it runs, on Windows, macOS and Linux", "No second server; the console opens signed in, on Linux without the link"),
     "test_the_browser_rebuilds_the_receipt_and_opens_the_document": ("US-13", "AC4", "Browser gets receipt and sealed document", "Receipt rebuilt and checked, document opened"),
     "test_a_receipt_for_something_else_is_not_taken": ("US-13", "AC4", "Receipt with another document, session, time, index, signature or key", "Browser refuses it"),
     "test_only_the_named_keys_open_the_document_and_only_with_its_receipt": ("US-11", "AC3", "Wrapped key opened with other keys or another receipt", "Refused"),

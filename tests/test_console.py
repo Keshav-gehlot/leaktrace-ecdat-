@@ -1,6 +1,8 @@
 import base64
 import json
 import threading
+import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -143,6 +145,66 @@ def test_start_keeps_its_keys_and_serves_only_this_machine(tmp_path, monkeypatch
         assert main(["start", "--home", str(tmp_path / "lt"), "--no-browser", "--no-devices"]) == 0
     assert seen[0] == seen[1] and len(seen[0][0]) == 64
     assert seen[0][0] in capsys.readouterr().out
+
+
+def _login(srv, code):
+    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/login", json.dumps({"code": code}).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read()).get("token")
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def test_a_sign_in_link_works_once_and_for_a_short_time(tmp_path):
+    from leaktrace.central import SIGN_IN_FOR, central_from_folder, make_server, sign_in_code
+    admin, now = "a" * 64, int(time.time())
+    c = central_from_folder(str(tmp_path / "lt.db"), tmp_path / "keys")
+    servers = [make_server(c, admin), make_server(c, None)]
+    for s in servers:
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        console, devices = servers
+        good = sign_in_code(admin)
+        assert admin not in good
+        assert _login(devices, good) == 400                     # there is no administrator where devices connect
+        assert _login(console, good) == admin
+        assert _login(console, good) == 400                     # a second time
+        for bad in ("", "x", "1.2.3", good[:-1], sign_in_code("b" * 64), sign_in_code(admin, now + 60), sign_in_code(admin, now - SIGN_IN_FOR - 5),
+                    sign_in_code(admin, now - 60),              # from before this server was started
+                    "0" + sign_in_code(admin)):
+            assert _login(console, bad) == 400, bad
+        assert _login(console, sign_in_code(admin)) == admin
+    finally:
+        for s in servers:
+            s.shutdown()
+            s.server_close()
+
+
+@pytest.mark.parametrize("system, link", [("win32", True), ("darwin", True), ("linux", False)])
+def test_starting_the_server_again_opens_the_console_signed_in(tmp_path, monkeypatch, capsys, system, link):
+    from leaktrace import cli
+    from leaktrace.central import central_from_folder, make_server
+    from leaktrace.keystore import seed
+    home = tmp_path / "lt"
+    (home / "leaktrace-keys").mkdir(parents=True)
+    admin = seed(home / "leaktrace-keys", "admin").hex()
+    srv = make_server(central_from_folder(str(home / "leaktrace.db"), home / "leaktrace-keys"), admin)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    opened, port = [], str(srv.server_address[1])
+    monkeypatch.setattr("webbrowser.open", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(cli.sys, "platform", system)
+    try:
+        assert cli.start(["--home", str(home), "--port", port]) == 0
+        assert cli.start(["--home", str(home), "--port", port, "--no-browser"]) == 1      # nothing to open, and no second server
+        assert len(opened) == 1 and opened[0].startswith(f"http://127.0.0.1:{port}/")
+        assert ("#once=" in opened[0]) == link and admin not in opened[0]
+        if link:
+            assert _login(srv, opened[0].split("#once=")[1]) == admin
+        assert "running already" in "".join(capsys.readouterr())
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_launcher_runs_the_other_entry_points(tmp_path):

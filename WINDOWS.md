@@ -33,7 +33,7 @@ Windows folder names ignore case, so `leaktrace-ecdat` would clash with an exist
 
 ## One-step start
 ```powershell
-leaktrace start          # server + web console on 127.0.0.1; prints the admin token, opens the browser
+leaktrace start          # server + web console on 127.0.0.1; opens the browser signed in as the administrator, prints the admin token
 ```
 Keys, admin token and database go to `%LOCALAPPDATA%\LeakTrace` (`--home DIR` to change). The folder holds
 private keys: do not share or commit it. To encrypt them, stop the server, then

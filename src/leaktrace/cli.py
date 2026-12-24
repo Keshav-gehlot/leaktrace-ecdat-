@@ -142,6 +142,22 @@ def services(file: Path) -> list[str]:
     return new
 
 
+def _console(url: str, token: str) -> str:
+    """The console's address, with a link that signs the administrator in. Not on Linux: there everybody on the computer can
+    read the command line a browser is started with."""
+    from .central import sign_in_code
+    return url + ("#once=" + sign_in_code(token) if sys.platform in ("win32", "darwin") else "")
+
+
+def _runs(url: str) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=3) as r:
+            return b"LeakTrace" in r.read(4096)
+    except OSError:
+        return False
+
+
 def start(argv: list[str]) -> int:
     """One-step use: makes the admin token once, serves the console on 127.0.0.1 only and opens it,
     and lets enrolled laptops and phones connect over the local network."""
@@ -173,6 +189,9 @@ def start(argv: list[str]) -> int:
     db = os.environ.get("LEAKTRACE_DB") or str(a.home / "leaktrace.db")
     keys = a.home / "leaktrace-keys"
     token = _seed(keys, "admin").hex()
+    if a.port and not again and _runs(url := f"http://127.0.0.1:{a.port}/"):        # Windows would let two servers share the port
+        print(f"LeakTrace Server is running already: {url}", file=sys.stderr if a.no_browser else sys.stdout)
+        return 1 if a.no_browser else int(not webbrowser.open(_console(url, token)))
     try:
         central = central_from_folder(db, keys)
     except CentralError as e:
@@ -205,9 +224,10 @@ def start(argv: list[str]) -> int:
     keep_to_times(central)
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
           f"Devices connect to: {where}\n{outside}"
-          f"Database: {db_name(db)}\nKeys and settings: {a.home}\nPress Ctrl+C to stop.", flush=True)
+          f"Database: {db_name(db)}\nKeys and settings: {a.home}\nLeave this window open. Press Ctrl+C to stop."
+          + ("" if a.no_browser or sys.platform not in ("win32", "darwin") else "\nThe console opens signed in. To open it again later, start LeakTrace Server once more."), flush=True)
     if not a.no_browser:
-        webbrowser.open(url)
+        webbrowser.open(_console(url, token))
     update.serve(listeners, central.updates, argv, from_file)
     return 0
 

@@ -28,7 +28,9 @@ For many computers at once: `LeakTrace-Setup.exe /VERYSILENT /COMPONENTS=agent`.
 ## 1. Start the server (on one computer)
 1. Open **LeakTrace Server** (or double-click `leaktrace.exe` from the zip, in a folder where it can stay).
 2. The firewall asks once. Allow **private networks**, or phones and laptops cannot connect.
-3. The console opens in the browser. Copy the admin token from the black window and sign in.
+3. The console opens in the browser. On Windows and a Mac you are signed in as the administrator already. On Linux copy the admin token from the
+   server's window: leave **LeakTrace address** empty and paste it into **Password or token**. To open the console again later, start
+   **LeakTrace Server** once more; the server that runs goes on. Leave its window open.
 4. Open **System Settings**, **Privacy** and fill in the notice first (organisation and contact). Nobody can connect before that.
 5. Add a person under **System Settings**, **People**, and a document under **Evidence Management**, **Add a document**.
 6. Start a witness, or every record stays "Pending". Open PowerShell in the folder of `leaktrace.exe` (after the installer: `cd "$env:LOCALAPPDATA\Programs\LeakTrace"`) and run, with your token:

@@ -52,7 +52,8 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
   <div class="in"><span class="brand">LeakTrace</span>
     <div style="display:grid;gap:12px"><h1>Evidence that can be traced and verified.</h1><p class="soft">Every release of a protected document leaves a signed receipt in a log that witnesses check. Sign in to open your files, read your mail or work on an investigation.</p></div>
     <form id="signin"><label>LeakTrace address (leave empty with a token)<input id="address" autocomplete="username" spellcheck="false" autocapitalize="none"></label>
-      <label class="secret">Password or token<input id="token" type="password" autocomplete="current-password" required></label><button>Sign in</button></form></div>
+      <label class="secret">Password or token<input id="token" type="password" autocomplete="current-password" required></label><button>Sign in</button>
+      <p class="soft">Administrator: on the server's computer, start <b>LeakTrace Server</b> once more and this page opens signed in, or copy the admin token from its window. Everybody else gets an address or a token from the administrator.</p></form></div>
   <div class="pic"><img src="/web/log.webp" width="1400" height="1200" alt=""></div>
 </div>
 <div id="app">
@@ -746,7 +747,14 @@ $("q").onkeydown = e => { const step = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (s
 addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } });
 if (/Mac|iPhone|iPad/.test(navigator.platform)) $("find").querySelector("kbd").textContent = "⌘ K";
 
-run(async () => { if (token) await signIn(token); else await refresh(); });
+run(async () => {
+  const [, code] = location.hash.match(/^#once=([\w.]+)$/) || [];       // LeakTrace Server opened this page for the administrator
+  if (code) {
+    history.replaceState(null, "", location.pathname);
+    try { token = (await api("/login", {code})).token; } catch (e) { if (!token) { await refresh(); throw new Error("You are not signed in: this link was used already or is too old. Start LeakTrace Server once more."); } }
+  }
+  if (token) await signIn(token); else await refresh();
+});
 </script>
 </body>
 </html>

@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,369 test runs in 738 test cases, all passed |
+| Tests | 1,373 test runs in 740 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -297,7 +297,7 @@ The warnings appear because the programs are not signed by a known publisher. Th
 ### 9.2 The server
 
 1. Open **LeakTrace Server**. If the firewall asks, allow **private networks**.
-2. The console opens in the browser. Copy the admin token from the black window and sign in.
+2. The console opens in the browser. On Windows and a Mac you are signed in as the administrator; on Linux paste the admin token from the server's window. Start **LeakTrace Server** once more to open the console again.
 3. **System Settings**, **Privacy**: enter organisation and contact. No device can connect before that.
 4. **System Settings**, **People**: add people. **Evidence Management**, **Add a document**: add a document and share it.
 5. Start a witness, or every record stays "Pending". In PowerShell, in the folder of `leaktrace.exe`:
@@ -511,7 +511,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,369 of 1,369 runs passed, in 738 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,373 of 1,373 runs passed, in 740 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |
