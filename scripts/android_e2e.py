@@ -163,7 +163,8 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         type_in(code[:-9])
         tap("Continue", "Button")
         wait("a code that was not copied whole is refused where the person sees it", lambda: find("Copy the whole code again") is not None, 60)
-        type_in(code)
+        adb("shell", f"am start -W -a android.intent.action.VIEW -d '{code}'")          # what a camera app does with the QR code
+        wait("a link fills in the code", lambda: any(n.get("text") == code for n in nodes()), 30)
         shot(out / "1-code.png")
         tap("Continue", "Button")
         wait("the notice pops up", lambda: find("I do not agree") is not None, 60)
@@ -232,8 +233,42 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         shot(out / "4e-sent.png")
         tap("Back", "Button")
         tap("Documents", "Button")
-        wait("the phone lists the person's documents", lambda: find("Supply contract: open it on a computer") is not None, 30)
+        wait("the phone lists the person's documents", lambda: find("Open Supply contract", "Button") is not None, 30)
         shot(out / "4g-documents.png")
+
+        def save(name: str, what: str) -> str:
+            """Android's own page asks where the file goes; what is in it, and away with it again: a copy in Download would be found."""
+            wait(f"Android asks where {name} goes", lambda: find(name, "EditText") is not None, 90)
+            full = find(name, "EditText").get("text")
+            tap("Save", "Button", scroll=False)
+            got = wait(what, lambda: adb("shell", "cat", f"/sdcard/Download/{full}", check=False).replace("\r", ""), 30)
+            adb("shell", "rm", f"/sdcard/Download/{full}")
+            return got
+        tap("Open Supply contract", "Button")
+        if save("CONTRACT-1", "the phone signs for a document, opens it and saves it") != TEXT:
+            raise SystemExit("FAIL the document is not whole")
+        if not [e for e in events("document.released") if e.get("receipt", {}).get("ack")]:
+            raise SystemExit("FAIL the receipt is not signed by the person")
+        wait("the app offers to show it", lambda: find("Open it in another app", "Button") is not None, 30)
+        shot(out / "4i-opened.png")
+        tap("Close", "Button", scroll=False)
+        tap("Receipts", "Button")
+        wait("the phone finds its receipt in the server's log", lambda: find("In the log", "Button") is not None, 60)
+        shot(out / "4j-receipts.png")
+        tap("Back", "Button")
+        tap("My keys", "Button")
+        for hint in ("Passphrase, 12", "The same once more"):
+            tap(hint, "EditText")
+            adb("shell", "input", "text", "seven-grey-kites")
+        adb("shell", "input", "keyevent", "BACK")          # closes the keyboard
+        time.sleep(1)
+        shot(out / "4k-keys.png")
+        tap("Save a backup", "Button")
+        kept = json.loads(save("leaktrace-keys-", "the keys are saved under the passphrase"))
+        if (kept["kind"], kept["version"]) != ("leaktrace-keys", 2) or find(kept["key_id"][:20]) is None:
+            raise SystemExit("FAIL these are not the keys on the screen")
+        tap("Back", "Button")
+        wait("the phone lists the documents again", lambda: find("Look at Board paper", "Button") is not None, 30)
         if secure():
             raise SystemExit("FAIL this check would not notice a page without protection")
         tap("Look at Board paper", "Button")
@@ -246,6 +281,17 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         shot(out / "4h-look-in-a-screenshot.png")
         adb("shell", "input", "keyevent", "BACK")
         wait("back to the list, and the protection ends", lambda: find("Look at Board paper", "Button") is not None and not secure(), 30)
+
+        adb("shell", "input", "keyevent", "BACK")
+        tap("See my data", "Button")
+        wait("the person reads what is recorded", lambda: any("You got the document CONTRACT-1" in (n.get("text") or "") for n in nodes()), 60)
+        shot(out / "4l-my-data.png")
+        tap("Close", "Button", scroll=False)
+        tap("Ask the organisation", "Button")
+        tap("Correct something that is wrong", "Button")
+        wait("a request arrives", lambda: [r["kind"] for r in api("/privacy/requests")] == ["correct"], 30)
+        shot(out / "4m-ask.png")
+        adb("shell", "input", "keyevent", "BACK")
 
         def background(what: str, count: int) -> None:
             def ran() -> bool:
@@ -263,7 +309,11 @@ def main(apk: str, out: Path, newer: str = "") -> None:
                 raise
         adb("shell", "input", "keyevent", "HOME")
         push("second.txt", TEXT + " end", "Documents")
+        api("/mail", {"to": ["alice"], "subject": "One more", "text": "Hello again.", "files": []}, token=bob)
         background("the background job reports a copy with the app closed", 2)
+        told = wait("Android tells the person about new mail", lambda: re.findall(r"android\.(?:title|text)=\S+ \((.*)\)", adb("shell", "dumpsys", "notification", "--noredact", check=False)), 30)
+        if "New mail in LeakTrace" not in told or any("One more" in t or "Bob" in t for t in told):
+            raise SystemExit(f"FAIL wrong notifications: {told}")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
         # what "Share" in a chat app does; the page opens although the app was on its mail page
         adb("shell", f"am start -W -a android.intent.action.SEND -t text/plain -n {APP}/.MainActivity --es android.intent.extra.TEXT '{TEXT}'")

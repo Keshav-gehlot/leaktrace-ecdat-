@@ -11,7 +11,10 @@ val base = Regex("^version = \"([\\d.]+)\"", RegexOption.MULTILINE).find(file(".
 val shared = layout.buildDirectory.dir("shared").get().asFile
 copy {
     from("../../src/leaktrace") {
-        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py", "update.py",
+        include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py", "update.py", "watch.py",
+                // to sign for documents and open them, sealed ones and personal copies too
+                "fetch.py", "keystore.py", "pqcore.py", "wire.py", "receipts.py", "witness.py", "gate.py", "sealed.py", "sharing.py",
+                "personal.py", "opening.py", "wording.py", "lettermark.py", "embedding.py", "accusation.py",
                 "web/LICENSES.txt")          // of the fonts and icons in res/
     }
     into(File(shared, "leaktrace"))
@@ -43,6 +46,7 @@ android {
 
 dependencies {
     implementation("androidx.dynamicanimation:dynamicanimation:1.1.0")      // springs for touch and pages (Ui.java)
+    implementation("org.bouncycastle:bcprov-jdk18on:1.83")                  // ML-DSA and ML-KEM (Crypto.java)
 }
 
 chaquopy {
@@ -52,6 +56,7 @@ chaquopy {
             install("pypdf>=6")
             install("olefile>=0.47")
             install("xlrd>=2.0.2")
+            install("slh-dsa==0.2.5")   // for witnesses that sign with SLH-DSA (pqcore.py)
             // published as source only, which the phone build does not take; make the wheel first:
             //   pip wheel --no-deps access-parser==0.0.6 -w android/wheels
             install("../wheels/access_parser-0.0.6-py3-none-any.whl")

@@ -26,6 +26,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- the code from the console as a link or QR code: it is filled in, nothing more -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="leaktrace" />
+            </intent-filter>
             <!-- "Share" in any other app: what a person came across in a chat they can hand in themselves -->
             <intent-filter android:label="Hand in to LeakTrace">
                 <action android:name="android.intent.action.SEND" />

@@ -13,7 +13,16 @@ def jarray(kind):
     return bytes
 
 
+class _Vault:
+    """Android's key store is not here; this only shows that the app never writes a seed as it is."""
+    lock = staticmethod(lambda b: b"locked" + bytes(x ^ 0x5A for x in b))
+    unlock = staticmethod(lambda b: bytes(x ^ 0x5A for x in b[6:]))
+
+
 class jclass:
+    def __new__(cls, name: str):
+        return _Vault if name.endswith(".Vault") else super().__new__(cls)
+
     def __init__(self, name: str) -> None:
         self.name = name
 

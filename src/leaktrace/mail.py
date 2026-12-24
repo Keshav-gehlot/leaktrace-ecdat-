@@ -336,7 +336,7 @@ def _receive(c, me: int, mail: int, docs: list[str], what: str) -> list[dict]:
             raise PermissionError("you may no longer open the protected document in this message")
         if keyrequests.only_way(c):
             raise PermissionError(f"this holds the protected document {doc}, which is given out only after the witnesses signed: "
-                                  "use Key requests in the console")
+                                  "open it in the app, or use Key requests in the console")
     return [_central.receipt_json(c.record_release(doc, me, f"mail-{mail}-{what}-{secrets.token_hex(8)}")) for doc in docs]
 
 

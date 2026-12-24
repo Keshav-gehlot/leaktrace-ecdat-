@@ -111,6 +111,10 @@ def files(package: str, root: Path, file: str) -> None:
         f"Terminal={str(terminal).lower()}\nCategories=Utility;Security;\n", encoding="utf-8")
 
 
+# the app tells about new mail through the desktop's own notifications; without this program it only shows them in its window
+NOTIFY = {"leaktrace-agent": ("Recommends: libnotify-bin\n", "Recommends: libnotify\n"), "leaktrace-server": ("", "")}
+
+
 def linux() -> None:
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
     libc = platform.libc_ver()[1]       # the programs need at least the C library they were built with
@@ -122,7 +126,7 @@ def linux() -> None:
             size = sum(f.stat().st_size for f in root.rglob("*") if f.is_file() and not f.is_symlink()) // 1024
             (root / "DEBIAN/control").write_text(
                 f"Package: {package}\nVersion: {VERSION}\nArchitecture: {arch}\nMaintainer: LeakTrace project <noreply@leaktrace.invalid>\n"
-                f"Installed-Size: {size}\nDepends: libc6 (>= {libc})\nSection: utils\nPriority: optional\nDescription: {what}\n", encoding="utf-8")
+                f"Installed-Size: {size}\nDepends: libc6 (>= {libc})\n{NOTIFY[package][0]}Section: utils\nPriority: optional\nDescription: {what}\n", encoding="utf-8")
             for script, text in (("postinst", AFTER), ("prerm", 'if [ "$1" = remove ]; then\n' + BEFORE_REMOVING + "fi\n"), ("postrm", AFTER_REMOVING)):
                 (root / "DEBIAN" / script).write_text("#!/bin/sh\nset -e\n" + text.format(package=package), encoding="utf-8")
                 (root / "DEBIAN" / script).chmod(0o755)
@@ -141,7 +145,7 @@ Summary: {what.split(":")[0]}
 License: see /opt/leaktrace/LICENSES-{package}.txt
 AutoReqProv: no
 Requires: glibc >= {libc}
-%description
+{NOTIFY[package][1]}%description
 {what}
 %install
 cp -a {stage}/. %{{buildroot}}/

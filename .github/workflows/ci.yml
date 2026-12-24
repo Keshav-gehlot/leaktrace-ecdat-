@@ -43,6 +43,22 @@ jobs:
           LEAKTRACE_TEST_MONGO: mongodb://localhost:27017
       # what somebody with the database's password can change: an error when nobody notices
       - run: python scripts/dba_check.py postgresql://postgres@localhost:5432/postgres
+  phone:           # the phone's cryptography and its packed Python files, run on Java here (tests/test_phone_crypto.py)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - run: pip install -e ".[dev]"
+      - run: |
+          curl -fsS --retry 5 -o bcprov-jdk18on-1.83.jar https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/1.83/bcprov-jdk18on-1.83.jar
+          echo "82cf3a2af766c3bc874f6d36b9f20a8b99a8f09762dc776e8a227a45d8daaafb  bcprov-jdk18on-1.83.jar" | sha256sum -c
+      - run: pytest -q tests/test_phone_crypto.py
+        env:
+          LEAKTRACE_TEST_BC: ${{ github.workspace }}/bcprov-jdk18on-1.83.jar
   proofs:          # personal copies: the machine-checked proof, its numbers and the simulation (docs/PERSONAL_COPIES_PROOF.md)
     runs-on: ubuntu-latest
     steps:

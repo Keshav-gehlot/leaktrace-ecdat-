@@ -233,7 +233,7 @@ class Device:
     def ask(self, kind: str, text: str = "") -> None:
         self.call("POST", "/me/requests", {"kind": kind, "text": text})
 
-    # --- documents, opened with keys that never leave this computer (fetch.py). Not on phones: their cryptography is too old ---
+    # --- documents, opened with keys that never leave this computer (fetch.py; on a phone with android/…/phone_crypto.py) ---
     @property
     def keys(self) -> Path:
         return self.home / "my-keys"

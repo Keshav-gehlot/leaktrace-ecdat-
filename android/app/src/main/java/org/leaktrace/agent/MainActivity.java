@@ -3,6 +3,7 @@ package org.leaktrace.agent;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -29,6 +30,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.MimeTypeMap;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -46,6 +48,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +57,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Enrolment, the notice, what the app does and has recorded, LeakTrace's own mail, and the way out. */
+/** Enrolment, the notice, what the app does and has recorded, documents and receipts, LeakTrace's own mail, and the way out. */
 public class MainActivity extends Activity {
     static volatile boolean open;       // on the screen now: no update meanwhile
 
@@ -73,6 +76,7 @@ public class MainActivity extends Activity {
     private boolean newCode;
     private List<Uri> given;        // shared from another app and not shown yet
     private String givenText = "";
+    private String givenCode = "";  // from a leaktrace: link, such as the QR code in the console
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -96,6 +100,10 @@ public class MainActivity extends Activity {
     /** What the person shared from another app, for example a chat. It is only shown; they hand it in with a button. */
     private void shared(Intent i) {
         String action = i == null ? null : i.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && i.getData() != null && "leaktrace".equals(i.getData().getScheme())) {
+            givenCode = i.getData().toString();         // only filled in; the person reads the notice and answers as always
+            if (shown.equals("code")) shown = "";
+        }
         if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
         List<Uri> files = new ArrayList<>();
         if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
@@ -187,12 +195,20 @@ public class MainActivity extends Activity {
                 if (isDestroyed()) return;
                 try {
                     if (got.getBoolean("ok")) then.run(got.opt("value"));
-                    else wrong(got.optString("error"));
+                    else failed(got);
                 } catch (JSONException e) {
                     wrong(e.toString());
                 }
             });
         });
+    }
+
+    private void failed(JSONObject got) {
+        wrong(got.optString("error"));
+        String key = got.optString("key");              // somebody's key is new: only the person can say whether it is right
+        if (!key.isEmpty()) new AlertDialog.Builder(this).setTitle("A new key").setMessage(got.optString("error"))
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("I asked, it is right", (d, w) -> ask("accept", key, v -> say("Accepted. Now try it again."))).show();
     }
 
     private void refresh() {
@@ -287,6 +303,8 @@ public class MainActivity extends Activity {
         ui.data(code);                      // after the input type, which sets a typeface of its own
         code.setTextSize(13);
         code.setMaxLines(3);                // so that "Continue" stays above the keyboard of a small phone
+        code.setText(givenCode);
+        givenCode = "";
         add(code, 14);
         button("Continue", true, () -> {
             say("Connecting…");
@@ -389,13 +407,14 @@ public class MainActivity extends Activity {
             seal(true);
             LinearLayout card = ui.card();
             facts.clear();
-            for (String f : new String[] {"For", "Folders", "State", "Last check", "Files read last time", "Matching files reported", "Version"}) facts.put(f, ui.fact(card, f));
-            for (String f : new String[] {"Last check", "Files read last time", "Matching files reported", "Version"}) ui.data(facts.get(f));
+            for (String f : new String[] {"For", "Folders", "State", "Last check", "Files read last time", "Matching files reported", "Server's log", "Version"}) facts.put(f, ui.fact(card, f));
+            for (String f : new String[] {"Last check", "Files read last time", "Matching files reported", "Server's log", "Version"}) ui.data(facts.get(f));
             facts.get("For").setText(s.optString("for"));
             facts.get("Folders").setText("Download, Documents");
             add(card, 16);
             String notice = s.optString("notice");
             mail = button("Mail", true, () -> showMail("inbox", null));
+            trouble = button("What is wrong with the server", () -> showTrouble(""));
             button("Documents", this::documents);
             button("Hand in a copy", this::handIn);
             updates = button("Allow automatic updates", () -> startActivity(
@@ -416,6 +435,9 @@ public class MainActivity extends Activity {
         boolean may = Update.allowed(this);
         updates.setVisibility(may ? View.GONE : View.VISIBLE);
         ui.change(facts.get("Version"), Update.version(this) + (may ? "" : ". Android asks you before each update."));
+        boolean bad = now != null && !now.optString("log").isEmpty();
+        ui.change(facts.get("Server's log"), s.optString("log"));
+        trouble.setVisibility(bad ? View.VISIBLE : View.GONE);
         ui.change(facts.get("Matching files reported"), String.valueOf(now == null ? 0 : now.optInt("found")));
         int unread = now == null ? 0 : now.optInt("unread");
         String label = unread == 0 ? "Mail" : "Mail (" + unread + " new)";
@@ -424,10 +446,10 @@ public class MainActivity extends Activity {
     }
 
     // --- LeakTrace's own mail ---
-    private static final int ATTACH = 2, SAVE = 3;
+    private static final int ATTACH = 2, SAVE = 3, BRING = 4;
     private static final long MOST = 23L << 20;         // as in device.py
     private final List<File> attached = new ArrayList<>();
-    private Button mail, updates;
+    private Button mail, updates, trouble;
     private String box = "inbox";
     private File fetched;           // a saved file waits here until the person has said where it goes
     private Runnable listAttached = () -> { };
@@ -519,7 +541,7 @@ public class MainActivity extends Activity {
             JSONArray files = m.getJSONArray("files");
             for (int i = 0; i < files.length(); i++) {
                 JSONObject f = files.getJSONObject(i);
-                button("Save " + f.getString("name") + " (" + Formatter.formatShortFileSize(this, f.getLong("size")) + ")", () -> fetch(id, f.optInt("n")));
+                button("Save " + f.getString("name") + " (" + Formatter.formatShortFileSize(this, f.getLong("size")) + ")", () -> fetch(id, f.optInt("n"), !m.isNull("sealed")));
                 if (f.getBoolean("protected")) text("Holds a protected document. Saving it is recorded like opening the document.");
                 if (!f.getString("note").isEmpty()) text("Not checked for protected documents: " + f.getString("note") + ".");
             }
@@ -554,6 +576,21 @@ public class MainActivity extends Activity {
         TextView files = text("No files attached");
         listAttached = () -> files.setText(names("No files attached", "Attached:"));
         button("Remove the files", () -> { clean(); listAttached.run(); });
+        boolean[] shut = {false};           // sealed: only the people addressed can read it
+        Button seal = button("Seal it", () -> { });
+        TextView sealing = text("");
+        java.util.function.Consumer<Boolean> turn = on -> {
+            shut[0] = on;
+            seal.setText(on ? "Do not seal it" : "Seal it");
+            sealing.setText(on ? "Sealed: only the people addressed can read it. The server sees who writes to whom, but not what." : "");
+        };
+        seal.setOnClickListener(v -> turn.accept(!shut[0]));
+        seal.setVisibility(View.GONE);
+        ask("mail_forms", "", v -> {
+            JSONArray may = (JSONArray) v;
+            if (may.getBoolean(1)) turn.accept(true);
+            else if (may.getBoolean(0)) seal.setVisibility(View.VISIBLE);
+        });
         message = line();
         Button[] send = new Button[1];
         send[0] = button("Send", true, () -> {
@@ -561,7 +598,7 @@ public class MainActivity extends Activity {
                 JSONArray paths = new JSONArray();
                 for (File f : attached) paths.put(f.getPath());
                 JSONObject arg = new JSONObject().put("to", names.getText().toString()).put("subject", about.getText().toString())
-                        .put("text", body.getText().toString().trim()).put("files", paths);
+                        .put("text", body.getText().toString().trim()).put("files", paths).put("seal", shut[0]);
                 say("Checking and sending…");
                 send[0].setEnabled(false);
                 worker.execute(() -> {
@@ -569,7 +606,7 @@ public class MainActivity extends Activity {
                     main.post(() -> {
                         if (isDestroyed()) return;
                         send[0].setEnabled(true);
-                        if (!got.optBoolean("ok")) { wrong(got.optString("error")); return; }     // what was written stays
+                        if (!got.optBoolean("ok")) { failed(got); return; }     // what was written stays
                         clean();
                         showMail("sent", null);
                     });
@@ -644,7 +681,7 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    // --- documents that may only be looked at ---
+    // --- documents: signed for and opened on the phone, or only looked at ---
     private void documents() {
         mailPage("documents", "Documents");
         message = line();
@@ -652,17 +689,94 @@ public class MainActivity extends Activity {
         ask("documents", "", v -> {
             if (!shown.equals("mail documents")) return;
             JSONArray all = (JSONArray) v;
-            say(all.length() == 0 ? "Nobody has shared a document with you." : "On the phone you can look at pages. To open and save a document, use the app on a computer.");
+            say(all.length() == 0 ? "Nobody has shared a document with you." : "The phone opens documents itself, with keys that stay on it. Every opening leaves a receipt.");
             for (int i = 0; i < all.length(); i++) {
                 JSONObject f = all.getJSONObject(i);
                 String title = f.getString("title"), doc = f.getString("doc_id");
                 String until = f.isNull("ends") ? "" : ", until " + DateUtils.formatDateTime(this, f.getLong("ends") * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME);
                 if (f.getBoolean("ended")) text(title + ": your time for it is over");
                 else if (f.getBoolean("look_only")) button("Look at " + title + until, () -> look(title, doc, UUID.randomUUID().toString().replace("-", ""), 1, false));
-                else text(title + ": open it on a computer" + until);
+                else {
+                    String name = f.getString("filename");
+                    button("Open " + title + until, () -> {
+                        say(f.optBoolean("sealed") ? "Signing for it. It is sealed, so a witness has to help; this can take a minute…" : "Signing for it and fetching it…");
+                        keep("open", args("doc", doc), name, "Your receipt is log entry ");
+                    });
+                    if (f.optBoolean("personal")) text("Your copy of it is worded for you.");
+                }
             }
+            button("Receipts", this::receipts);
+            button("My keys", this::showKeys);
             button("Back", this::home);
         });
+    }
+
+    /** What this person signed for, and whether the server's log really holds it. */
+    private void receipts() {
+        mailPage("receipts", "Receipts");
+        message = line();
+        say("Checking the server's log…");
+        ask("receipts", "", v -> {
+            if (!shown.equals("mail receipts")) return;
+            JSONObject s = (JSONObject) v;
+            if (!s.getString("trouble").isEmpty()) { showTrouble(s.getString("trouble")); return; }
+            JSONArray all = s.getJSONArray("receipts");
+            say(s.getString("says") + (all.length() == 0 ? "\nYou have not opened a document on this phone yet." : "\nTap a receipt to save it."));
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject r = all.getJSONObject(i);
+                SpannableStringBuilder row = new SpannableStringBuilder(r.getString("title")).append("\n");
+                int second = row.length();
+                row.append(when(this, r)).append(", entry ").append(String.valueOf(r.getLong("number"))).append("\n").append(r.getString("state"));
+                row.setSpan(new ForegroundColorSpan(getColor(R.color.soft)), second, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                row.setSpan(new RelativeSizeSpan(.88f), second, row.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                long n = r.getLong("number");
+                button(row, () -> keep("copy", args("from", String.valueOf(n)), "receipt-" + n + ".json", "")).setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            }
+            button("Back", this::documents);
+        });
+    }
+
+    /** The server's keys or its log are not what this phone noted. Nothing is opened until the person settles it. */
+    private void showTrouble(String why) {
+        if (why.isEmpty()) { receipts(); return; }        // asks the server again and comes back here with the reason
+        mailPage("trouble", "The server does not fit");
+        seal(false);
+        text(why).setTextColor(getColor(R.color.bad));
+        text("This can be an attack, a mistake, or an old backup that was put back. LeakTrace opens no document until this is settled. Save the evidence, and ask your "
+                + "administrator in another way than through LeakTrace.");
+        button("Save the evidence", true, () -> keep("copy", args("from", "server"), "leaktrace-server-evidence.json", ""));
+        button("My administrator has explained it", () -> new AlertDialog.Builder(this).setTitle("Trust the server again?")
+                .setMessage("The phone then notes the server's keys and its log anew. Go on only if your administrator told you why they changed, for example face to face or by phone. "
+                        + "What was noted before and the evidence stay on this phone.")
+                .setNegativeButton("Not now", null).setPositiveButton("Trust it again", (d, w) -> ask("settle", "", v -> receipts())).show());
+        message = line();
+        button("Back", this::home);
+    }
+
+    // --- the person's own keys ---
+    private String phrase = "";     // typed on the keys page, while the person chooses the file
+
+    private void showKeys() {
+        mailPage("keys", "My keys");
+        text("Your keys sign for documents and open what was sealed for you. They were made on this phone and stay on it. To use the same ones on another device or in the browser, "
+                + "save a backup and bring it there. Without a backup, sealed mail is lost when this phone is.");
+        TextView id = ui.data(text(""));
+        id.setTextIsSelectable(true);
+        ask("keys", "", v -> id.setText(String.valueOf(v).isEmpty() ? "The phone makes them when you first open a document or save a backup." : "Your key ID:\n" + v));
+        int secret = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        EditText first = field("Passphrase, 12 characters or more", "", secret), again = field("The same once more, for a new backup", "", secret);
+        message = line();
+        button("Save a backup", true, () -> {
+            if (!first.getText().toString().equals(again.getText().toString())) { wrong("The two passphrases differ."); return; }
+            say("Locking your keys…");
+            keep("back_up", args("phrase", first.getText().toString()), null, "Whoever has the file and the passphrase can sign as you. Without the passphrase nobody can open it, you neither.");
+        });
+        button("Bring keys from a backup", () -> {
+            phrase = first.getText().toString();
+            if (phrase.isEmpty()) { wrong("First type the passphrase of the backup."); return; }
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), BRING);
+        });
+        button("Back", this::documents);
     }
 
     /** One page. Android leaves it out of screenshots, recordings and the list of recent apps. */
@@ -705,19 +819,40 @@ public class MainActivity extends Activity {
 
     private String looking = "";
 
-    private void fetch(int id, int n) {
+    private void fetch(int id, int n, boolean sealed) {
+        say("Fetching…");
+        keep("mail_file", args("id", id, "n", n, "sealed", sealed), null, "");
+    }
+
+    private static JSONObject args(Object... pairs) {
         try {
-            fetched = room("fetched");
-            say("Fetching…");
-            ask("mail_file", new JSONObject().put("id", id).put("n", n).put("path", fetched.getPath()).toString(), name -> {
-                say("");
-                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, String.valueOf(name))
-                        .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload")), SAVE);
-            });
+            JSONObject o = new JSONObject();
+            for (int i = 0; i < pairs.length; i += 2) o.put((String) pairs[i], pairs[i + 1]);
+            return o;
         } catch (JSONException e) {
-            say(e.toString());
+            throw new IllegalArgumentException(e);
         }
+    }
+
+    /** Lets a bridge.py action write a file into the app and asks the person where it goes. name: null when the action gives it. */
+    private void keep(String what, JSONObject arg, String name, String said) {
+        fetched = room("fetched");
+        try {
+            arg.put("path", fetched.getPath());
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        ask(what, arg.toString(), v -> { say(""); where(name == null ? String.valueOf(v) : name, name == null ? said : said + (v instanceof Number ? v + "." : "")); });
+    }
+
+    private String afterSaving = "";
+
+    private void where(String name, String said) {
+        afterSaving = said;
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(type == null ? "application/octet-stream" : type).putExtra(Intent.EXTRA_TITLE, name)
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload")), SAVE);
     }
 
     @Override
@@ -728,23 +863,54 @@ public class MainActivity extends Activity {
             if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) chosen.add(data.getClipData().getItemAt(i).getUri());
             else if (data.getData() != null) chosen.add(data.getData());
             worker.execute(() -> take(chosen));
+        } else if (request == BRING && result == RESULT_OK && data != null && data.getData() != null) {
+            Uri from = data.getData();
+            File to = room("backup");
+            worker.execute(() -> {
+                String wrong = "";
+                try (InputStream in = getContentResolver().openInputStream(from); OutputStream out = new FileOutputStream(to)) {
+                    copy(in, out, 1 << 20);
+                } catch (IOException | SecurityException e) {
+                    wrong = "The file could not be read: " + e.getMessage();
+                }
+                String w = wrong;
+                main.post(() -> {
+                    if (!w.isEmpty()) { to.delete(); wrong(w); return; }
+                    ask("bring", args("path", to.getPath(), "phrase", phrase).toString(), v -> { showKeys(); say(String.valueOf(v)); });
+                    phrase = "";
+                });
+            });
         } else if (request == SAVE) {
             File from = fetched;
+            String more = afterSaving;
             Uri to = result == RESULT_OK && data != null ? data.getData() : null;
             worker.execute(() -> {
-                String said = "The file was not saved.";
+                String said = "The file was not saved." + (more.startsWith("Your receipt") ? " " + more : "");      // the opening is on record all the same
                 if (to != null && from != null && from.exists()) {
                     try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
                         copy(in, out, Long.MAX_VALUE);
-                        said = "Saved.";
+                        said = ("Saved. " + more).trim();
                     } catch (IOException | SecurityException e) {
                         said = "The file could not be saved: " + e.getMessage();
                     }
                 }
                 if (from != null) from.delete();
                 String s = said;
-                main.post(() -> say(s));
+                boolean saved = s.startsWith("Saved.");
+                main.post(() -> {
+                    say(s);
+                    if (saved && shown.equals("mail documents")) new AlertDialog.Builder(this).setMessage(s).setNegativeButton("Close", null)
+                            .setPositiveButton("Open it in another app", (d, w) -> show(to)).show();
+                });
             });
+        }
+    }
+
+    private void show(Uri file) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file, getContentResolver().getType(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException e) {
+            wrong("No app on this phone opens this kind of file.");
         }
     }
 
@@ -786,17 +952,41 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (shown.equals("mail list") || shown.equals("hand in") || shown.equals("mail documents")) home();
-        else if (shown.equals("mail look")) { clean(); documents(); }
+        else if (shown.equals("mail trouble") || shown.equals("mail ask")) home();
+        else if (shown.equals("mail look") || shown.equals("mail receipts") || shown.equals("mail keys")) { clean(); documents(); }
         else if (shown.startsWith("mail")) { clean(); showMail(box, null); }
         else super.onBackPressed();
     }
 
     private void mine() {
-        button("See my data", () -> ask("data", "", v -> read("What is recorded about you", String.valueOf(v))));
-        button("Ask for erasure", () -> ask("erase", "", v -> say("Your request was sent. The answer appears under \"See my data\".")));
+        button("See my data", () -> ask("data", "", v -> read("What is recorded about you", String.valueOf(v),
+                "Save everything", () -> keep("data_file", args(), "my-leaktrace-data.json", ""))));
+        button("Ask the organisation", this::askThem);
+    }
+
+    /** The rights in the notice, each as a request the organisation has to answer. */
+    private void askThem() {
+        mailPage("ask", "Ask the organisation");
+        text("Write what they should know, if you want to, and tap what you ask for. You get an answer within the time in the notice; it appears under \"See my data\".");
+        EditText words = field("What they should know", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        words.setMinLines(2);
+        words.setGravity(Gravity.TOP);
+        message = line();
+        ask("kinds", "", v -> {
+            JSONArray all = (JSONArray) v;
+            for (int i = 0; i < all.length(); i++) {
+                String kind = all.getJSONArray(i).getString(0), label = all.getJSONArray(i).getString(1);
+                button(label, () -> ask("ask", kind + " " + words.getText().toString().trim(), x -> { words.setText(""); say("Sent: " + label + "."); }));
+            }
+            button("Back", this::home);
+        });
     }
 
     private void read(String title, String body) {
+        read(title, body, "Share a copy", () -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body), title)));
+    }
+
+    private void read(String title, String body, String more, Runnable then) {
         TextView words = ui.dress(new TextView(this), 14.5f, R.color.soft, 400);
         words.setText(body);
         words.setTextIsSelectable(true);
@@ -804,7 +994,6 @@ public class MainActivity extends Activity {
         ScrollView long_ = new ScrollView(this);
         long_.addView(words);
         new AlertDialog.Builder(this).setTitle(title).setView(long_).setPositiveButton("Close", null)
-                .setNeutralButton("Share a copy", (d, w) -> startActivity(Intent.createChooser(
-                        new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body), title))).show();
+                .setNeutralButton(more, (d, w) -> then.run()).show();
     }
 }
