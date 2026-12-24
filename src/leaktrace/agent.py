@@ -112,6 +112,7 @@ class Agent:
     seen: dict[str, tuple[int, int]] = field(default_factory=dict)
     upload: Callable[[dict], bool] | None = None   # True when the server accepted it
     go_on: Callable[[], bool] = lambda: True       # asked before each file: False once the person withdrew
+    replaced: Callable[[], bool] = lambda: False   # an installer replaced this program: the new one goes on with the check
 
     def _candidates(self) -> Iterable[tuple[Path, Path]]:
         """(folder being watched, file in it)"""
@@ -131,7 +132,7 @@ class Agent:
             return stats
         self._flush()
         for root, path in self._candidates():
-            if not self.go_on():
+            if self.replaced() or not self.go_on():
                 break
             try:
                 st = path.stat()
@@ -153,6 +154,9 @@ class Agent:
             try:
                 text = text_of(data, self.max_chars)
             except Unreadable:   # password-protected, damaged or an unknown format: counted, not judged
+                if self.replaced():         # or only a part of the program was missing: the new one reads the file again
+                    del self.seen[key]
+                    break
                 stats["unreadable"] += 1
                 continue
             stats["read"] += 1

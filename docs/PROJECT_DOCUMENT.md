@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,366 test runs in 735 test cases, all passed |
+| Tests | 1,369 test runs in 738 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -511,13 +511,13 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,366 of 1,366 runs passed, in 735 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,369 of 1,369 runs passed, in 738 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |
 | Changes in the database | 24 kinds tried, none unnoticed by server and witness together |
 
-Open on 24 December 2026: on macOS, in one test run, the background check did not start again after a second installation. Earlier runs had passed. The change that carries the update key waits until the cause is found and fixed.
+Found and fixed on 24 December 2026: on macOS the background check sometimes ended for good while an installer replaced the app. The program had to load a part of itself in the moment its file was missing. It now loads these parts first, stops a check when it is replaced, and goes on with the new version.
 
 **What was measured** (test data or simulation, no real organisation):
 
@@ -547,7 +547,7 @@ Open on 24 December 2026: on macOS, in one test run, the background check did no
 
 | When | What | Who |
 |---|---|---|
-| Now | put the update key on GitHub, fix the macOS check, publish the first signed version | team |
+| Now | put the update key on GitHub, publish the first signed version | team |
 | Before Review 1 (9 January 2027; another project paper says 23 to 30 January) | faculty acceptance, names and signatures in the forms, try the app on a real phone | team |
 | After Review 1 | FastAPI and the new tables (section 3.2) | team |
 | For the paper | read the closest work, finish the proof, real photos and prints, an outside archive | team and a cryptographer |

@@ -212,6 +212,7 @@ def take_update(dev: Device, me: dict) -> bool:
 
 
 def background(home: Path, every: float = EVERY) -> int:
+    from leaktrace import wire, witness     # noqa: F401 -- a check needs them: loaded now, not while an installer replaces the program
     dev = Device(home)                  # makes the folder
     lock = only_one(home)
     if lock is None:
@@ -230,11 +231,14 @@ def background(home: Path, every: float = EVERY) -> int:
             asked = now.exists()
             now.unlink(missing_ok=True)
             try:
-                got = dev.check(default_roots(), power=(lambda: False) if asked else on_battery, sleep=(lambda s: None) if asked else time.sleep)
+                got = dev.check(default_roots(), power=(lambda: False) if asked else on_battery, sleep=(lambda s: None) if asked else time.sleep,
+                                replaced=lambda: own.state() != "same" or bool(own.missing))
                 state = got["state"]
                 for _, title, text in got.get("news", []):
                     notify(title, text)
-            except Exception as e:      # say what went wrong where the person can read it, and go on
+            # Say what went wrong where the person can read it, and go on. SystemExit: a built program that has to load a part of
+            # itself while its file is missing for a moment, because an installer replaces it, is ended that way by PyInstaller.
+            except (Exception, SystemExit) as e:
                 dev.note(state="error", why=repr(e))
                 state = "error"
             if state == "notice changed":

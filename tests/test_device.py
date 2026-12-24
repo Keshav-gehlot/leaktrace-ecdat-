@@ -406,6 +406,89 @@ def test_an_updated_program_takes_over_in_the_background(net, monkeypatch, tmp_p
     desk.only_one(app.home).close()                                       # and the way is free for the new one
 
 
+def test_a_part_missing_during_an_update_does_not_end_the_checks(net, monkeypatch, tmp_path):
+    """PyInstaller ends a program with SystemExit when it has to load a part of itself while its file is not there."""
+    import leaktrace.device_app as desk
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    exe, real, hits = tmp_path / "LeakTrace-Agent", Device.check, []
+
+    def new_version():
+        (tmp_path / "new").write_bytes(b"version 2")
+        (tmp_path / "new").replace(exe)
+
+    def check(self, roots, *a, **k):
+        if not (self.home / "break").exists():
+            return real(self, roots, *a, **k)
+        hits.append(1)
+        if len(hits) == 1:                          # the file is there again at once: the same program goes on
+            raise SystemExit("ERROR: the program appears to have been moved or deleted")
+        exe.unlink()
+        threading.Timer(0.05, new_version).start()
+        raise SystemExit("ERROR: the program appears to have been moved or deleted")
+    monkeypatch.setattr(Device, "check", check)
+    exe, entries, started, t = _built(desk, monkeypatch, tmp_path, app, down)
+    monkeypatch.setattr(desk.update, "GONE", 5)
+    (app.home / "break").touch()
+    for n in (1, 2):
+        (app.home / "check-now").touch()
+        for _ in range(500):
+            if len(hits) == n:
+                break
+            time.sleep(0.01)
+        assert len(hits) == n
+        if n == 1:
+            assert t.is_alive() and started == []
+    t.join(20)
+    assert not t.is_alive() and started == [("--background",)] and entries == []
+    assert c.notice_ok(alice, 1)                                          # an update is no withdrawal
+
+
+def test_a_check_stops_when_the_program_is_replaced(net, monkeypatch):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    from leaktrace import agent
+    for i in range(4):
+        (down / f"other-{i}.txt").write_text(f"file {i}")
+    (down / "z-broken.pdf").write_bytes(b"%PDF-1.7 not a real one")
+    read, real = [], agent.text_of
+
+    def text_of(data, *a):
+        read.append(data)
+        return real(data, *a)
+    monkeypatch.setattr(agent, "text_of", text_of)
+    asked = []
+    monkeypatch.setattr(app, "watch", lambda: asked.append(1) or "")
+    fast = {"power": lambda: False, "sleep": lambda s: None}
+    app.check([down], replaced=lambda: len(read) >= 2, **fast)
+    assert len(read) == 2 and not asked             # no further file, and nothing that would load more of the program
+    app.check([down], **fast)                       # the new program goes on where the old one stopped
+    total = len(list(down.iterdir()))
+    assert asked and len(read) == total
+    app.check([down], **fast)
+    assert len(read) == total
+
+
+def test_a_file_the_replaced_program_could_not_read_is_read_again(net, monkeypatch):
+    c, alice, code, app, down = net
+    app.agree(app.enrol(code)["version"])
+    from leaktrace import agent
+    (down / "one.txt").write_text("some text")
+    for p in down.iterdir():
+        if p.name != "one.txt":
+            p.unlink()
+    gone, real = [], agent.text_of
+
+    def missing(data, *a):                          # a part of the program could not be loaded
+        gone.append(1)
+        raise agent.Unreadable("not now")
+    fast = {"power": lambda: False, "sleep": lambda s: None}
+    monkeypatch.setattr(agent, "text_of", missing)
+    app.check([down], replaced=lambda: bool(gone), **fast)
+    monkeypatch.setattr(agent, "text_of", real)
+    assert app.check([down], **fast)["last"]["read"] == 1
+
+
 def test_a_replaced_program_leaves_the_next_check_to_the_new_one(net, monkeypatch, tmp_path):
     import leaktrace.device_app as desk
     c, alice, code, app, down = net
