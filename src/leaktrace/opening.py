@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from . import embedding, lettermark, wording
-from .accusation import AccusationError, Parameters, Segment, judge, score
+from .accusation import AccusationError, Parameters, Segment, judge, passes
 from .merkle import DEFAULT_HASHER, verify_inclusion
 from .receipts import Receipt, _field, verify_logged
 
@@ -61,10 +61,9 @@ def publish(document_id: bytes, docx: bytes, length: int) -> tuple[Release, embe
     return Release(skeleton, package), keys
 
 
-def answer(params: Parameters, index: int, segment: Segment, found: Sequence[int | None]) -> Segment | bytes:
+def answer(params: Parameters, index: int, segment: Segment, found: Sequence[int | None], look: int = 1) -> Segment | bytes:
     """A dealer's reply about one recipient: the opened segment if it passes, else its commitment."""
-    passed = score(params.part(params.bias, index), segment.bits, params.part(found, index)) > params.threshold
-    return segment if passed else segment.commitment(params, index)
+    return segment if passes(params, index, segment.bits, found, look) else segment.commitment(params, index)
 
 
 @dataclass(frozen=True)

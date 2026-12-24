@@ -38,6 +38,10 @@ and every three recipients whether the found symbols agree with what they receiv
 The answer names no culprit: at least one of the group's copies was used. proofs/ holds machine-checked proofs of the counting,
 docs/PERSONAL_COPIES_PROOF.md says what they cover.
 
+Many files (``later``): whoever compares enough files finds one that fits an innocent person by chance. A rule with ``later``
+gets stricter with the number of the comparison (``stage``), so that all comparisons together, without an end, stay within the
+rate. looks.py is about who counts them.
+
 Not here: the choice of code length (scripts/accusation_experiment.py measures what lengths
 achieve), and reading the symbols out of a leaked copy (that is the watermark's decoder).
 """
@@ -65,6 +69,18 @@ SCALE = 1 << 32          # score unit: a score of 1.0 is SCALE
 SALT_LEN = 32
 MAX_LEN = 1 << 20
 GUILTY, INCONCLUSIVE = "guilty", "inconclusive"
+FIRST = 10               # comparisons under the threshold and the odds themselves; after them ``later`` holds
+
+
+def stage(look: int) -> int | None:
+    """None for the first ten comparisons, then 0 for the next 100, 1 for the next 1,000, 2 for the next 10,000 and so on. Each stage is
+    16 times as strict as the one before for ten times as many files, so all of them add up (proofs/PersonalCopies.v, game_blocks)."""
+    if look < 1:
+        raise AccusationError("comparisons are counted from 1")
+    left, i = look - 1 - FIRST, 0
+    while left >= 100 * 10 ** i:
+        left, i = left - 100 * 10 ** i, i + 1
+    return None if left < 0 else i
 
 
 class AccusationError(ValueError):
@@ -81,6 +97,7 @@ class Parameters:
     segments: int = 1        # equal parts of the codeword, one dealer each
     faulty: int = 0          # dealers that may work with the distributor or with a leaker
     odds: tuple[int, ...] = ()      # for groups of 2, 3, ... recipients: one group in so many may pass by chance, for each file
+    later: tuple[int, ...] = ()     # after the first ten files: one recipient, two, three ... in so many, 16 times as many with each stage
 
     def __post_init__(self) -> None:
         if not 1 <= len(self.bias) <= MAX_LEN or any(not 0 < p < P_ONE for p in self.bias):
@@ -93,6 +110,17 @@ class Parameters:
             raise AccusationError("need at least (coalition + 1) * faulty + 1 segments of equal length")
         if self.odds and (self.segments != 1 or any(p != P_ONE // 2 for p in self.bias) or any(not 0 < o < 2**64 for o in self.odds)):
             raise AccusationError("groups can be compared only by one dealer and with a bias of 1/2")
+        if self.later and (len(self.later) != len(self.odds) + 1 or any(p != P_ONE // 2 for p in self.bias) or any(not 0 < o < 2**64 for o in self.later)):
+            raise AccusationError("a rule for later files needs a bias of 1/2 and one number for each size of group")
+
+    def at(self, look: int) -> tuple[int, ...]:
+        """What holds instead of the threshold and the odds at this comparison: one recipient, two, three in so many. Empty for the first ten."""
+        i = stage(look)
+        if i is None:
+            return ()
+        if not self.later:
+            raise AccusationError(f"this document's rule covers {FIRST} files, not {look}")
+        return tuple(o * 16 ** i for o in self.later)
 
     def part(self, sequence: Sequence, index: int) -> Sequence:
         """Segment ``index`` of anything as long as the codeword."""
@@ -105,7 +133,8 @@ class Parameters:
         body = (TAG + b"/params" + _field(self.document_id) + _field(self.salt)
                 + struct.pack(">QQQQQ", self.coalition, self.threshold, self.segments, self.faulty, len(self.bias))
                 + b"".join(struct.pack(">I", p) for p in self.bias)
-                + (b"/together" + b"".join(struct.pack(">Q", o) for o in self.odds) if self.odds else b""))
+                + (b"/together" + b"".join(struct.pack(">Q", o) for o in self.odds) if self.odds else b"")
+                + (b"/later" + b"".join(struct.pack(">Q", o) for o in self.later) if self.later else b""))
         return hashlib.sha384(body).digest()
 
     def entry(self) -> bytes:
@@ -114,8 +143,21 @@ class Parameters:
 
 
 def parameters(document_id: bytes, coalition: int, bias: Sequence[int], threshold: int,
-               segments: int = 1, faulty: int = 0, odds: Sequence[int] = ()) -> Parameters:
-    return Parameters(document_id, coalition, tuple(bias), threshold, secrets.token_bytes(SALT_LEN), segments, faulty, tuple(odds))
+               segments: int = 1, faulty: int = 0, odds: Sequence[int] = (), later: Sequence[int] = ()) -> Parameters:
+    return Parameters(document_id, coalition, tuple(bias), threshold, secrets.token_bytes(SALT_LEN), segments, faulty, tuple(odds), tuple(later))
+
+
+def params_json(p: Parameters) -> dict:
+    """Only for a bias of 1/2, which is what personal copies use."""
+    return {"document_id": p.document_id.decode(), "coalition": p.coalition, "places": len(p.bias), "threshold": p.threshold, "salt": p.salt.hex(),
+            "segments": p.segments, "faulty": p.faulty} | ({"odds": list(p.odds)} if p.odds else {}) | ({"later": list(p.later)} if p.later else {})
+
+
+def params_from(d: Mapping) -> Parameters:
+    if not 0 < d["places"] <= MAX_LEN:
+        raise AccusationError("a rule needs places")
+    return Parameters(d["document_id"].encode(), d["coalition"], (P_ONE // 2,) * d["places"], d["threshold"], bytes.fromhex(d["salt"]), d["segments"], d["faulty"],
+                      tuple(d.get("odds", ())), tuple(d.get("later", ())))
 
 
 @dataclass(frozen=True)
@@ -256,14 +298,41 @@ def group_bound(params: Parameters, receipts: int, copies: int) -> float:
     return float(sum(Fraction(2 ** g * math.comb(receipts, g) * copies, o) for g, o in enumerate(params.odds, 2)))
 
 
+def whole_bound(params: Parameters, receipts: int) -> float:
+    """Upper bound on the chance that ever anybody is reported, alone or in a group, whose codeword was not used, for any number of files.
+    The stages add up to 100 * (1 + 10/16 + 100/256 + ...) = 800/3 files at the first one's odds."""
+    if not params.later:
+        raise AccusationError("this rule covers a fixed number of files only")
+    sizes = [2 * receipts * params.segments] + [2 ** g * math.comb(receipts, g) for g in range(2, len(params.odds) + 2)]
+    return (false_accusation_bound(params, 2 * receipts * FIRST) + group_bound(params, receipts, FIRST)
+            + float(sum(Fraction(800 * n, 3 * o) for n, o in zip(sizes, params.later))))
+
+
 @lru_cache(maxsize=65536)
 def by_chance(alike: int, slips: int, odds: int) -> bool:
     """False if a group's agreement with the found symbols is too good for chance: of the ``alike`` places where all of them received
     the same and the copy can be read, only ``slips`` say something else. Whole numbers only, so everybody gets the same answer."""
-    return odds * sum(math.comb(alike, i) for i in range(slips + 1)) > 2 ** alike
+    total, c, all_ = 0, odds, 2 ** alike
+    for i in range(slips + 1):              # odds * (C(alike, 0) + ... + C(alike, slips)), stopped as soon as it is too much
+        total += c
+        if total > all_:
+            return True
+        c = c * (alike - i) // (i + 1)
+    return False
 
 
-def together(params: Parameters, codewords: Mapping, found: Sequence[int | None]) -> tuple[tuple, int, int] | None:
+def passes(params: Parameters, index: int, bits: Sequence[int], found: Sequence[int | None], look: int = 1) -> bool:
+    """Does one dealer's part of a codeword fit the found symbols better than chance explains, at this comparison?"""
+    mine, strict = params.part(found, index), params.at(look)
+    if not strict:
+        return score(params.part(params.bias, index), bits, mine) > params.threshold
+    if len(bits) != len(mine):
+        raise AccusationError("bias, codeword and found symbols must have the same length")
+    fits = [x == y for x, y in zip(bits, mine) if y is not None]
+    return not by_chance(len(fits), fits.count(False), strict[0])
+
+
+def together(params: Parameters, codewords: Mapping, found: Sequence[int | None], look: int = 1) -> tuple[tuple, int, int] | None:
     """(names, places alike, slips) of the smallest group whose copies together explain the found one, or None.
 
     Run in private by the one dealer, and only when no single codeword passes. At least one of the group's copies was used; the
@@ -271,7 +340,7 @@ def together(params: Parameters, codewords: Mapping, found: Sequence[int | None]
     mask = lambda bits, want: sum(1 << i for i, b in enumerate(bits) if b == want)
     zeros, ones = mask(found, 0), mask(found, 1)
     received = {name: mask(bits, 1) for name, bits in codewords.items()}
-    for size, odds in enumerate(params.odds, 2):
+    for size, odds in enumerate(params.at(look)[1:] or params.odds, 2):
         best = None
         for names in combinations(received, size):
             every, some = received[names[0]], received[names[0]]
@@ -310,14 +379,15 @@ def score(bias: Sequence[int], codeword: Sequence[int], found: Sequence[int | No
 def judge(params: Parameters, commit_index: int, commit_proof: Sequence[bytes], receipt: Receipt,
           tree_size: int, root: bytes, segments: Sequence[Segment | bytes], found: Sequence[int | None],
           recipient_keys: Mapping[bytes, tuple[str, bytes]], *, trials: int, false_rate: float,
-          hasher=DEFAULT_HASHER) -> tuple[str, tuple[int, ...]]:
+          hasher=DEFAULT_HASHER, looks: Sequence[int] | None = None) -> tuple[str, tuple[int, ...]]:
     """(verdict, score of each segment), or AccusationError if the evidence does not hold together.
 
     ``tree_size`` and ``root`` are those of a head the caller has already checked
     (``witness.verify_witnessed``), and ``receipt`` one checked with ``receipts.verify_logged``.
     ``segments`` holds the opened segments, or only the commitment where nobody opened one: that
     segment scores 0. ``recipient_keys`` are the enrolled keys; ``trials`` and ``false_rate`` as in
-    ``false_accusation_bound``. The answer is "guilty" or "inconclusive", never "innocent".
+    ``false_accusation_bound``. ``looks``: for a rule that covers any number of files, the number each dealer gave to this
+    comparison (looks.py); ``trials`` then counts the first ten files. The answer is "guilty" or "inconclusive", never "innocent".
     """
     if params.document_id != receipt.document_id:
         raise AccusationError("parameters are for another document")
@@ -331,8 +401,11 @@ def judge(params: Parameters, commit_index: int, commit_proof: Sequence[bytes], 
     if len(segments) != params.segments or receipt.ack.mark_commitment != mark_commitment(
             [s.commitment(params, j) if isinstance(s, Segment) else s for j, s in enumerate(segments)]):
         raise AccusationError("the codeword is not the one the recipient acknowledged")
-    if false_accusation_bound(params, trials) > false_rate:
+    if looks is not None and len(looks) != params.segments:
+        raise AccusationError("every dealer's number of this comparison is needed")
+    if (false_accusation_bound(params, trials) if looks is None else whole_bound(params, trials // (2 * FIRST))) > false_rate:
         raise AccusationError("the committed parameters do not keep wrong accusations below the agreed rate")
     scores = tuple(score(params.part(params.bias, j), s.bits, params.part(found, j)) if isinstance(s, Segment) else 0
                    for j, s in enumerate(segments))
-    return (GUILTY if sum(s > params.threshold for s in scores) > params.faulty else INCONCLUSIVE), scores
+    named = [isinstance(s, Segment) and passes(params, j, s.bits, found, looks[j] if looks else 1) for j, s in enumerate(segments)]
+    return (GUILTY if sum(named) > params.faulty else INCONCLUSIVE), scores

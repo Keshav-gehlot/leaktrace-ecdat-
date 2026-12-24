@@ -322,67 +322,191 @@ Hypothesis choose_length : forall t h, length (choose t h) = n.
 Definition reported (P : nat -> Z -> bool) (ms : list (list bool)) (x : list (list bool)) (y : list (option bool)) : bool :=
   existsb (fun m => let (k, e) := stat y (select m x) in P k e) ms.
 
-Fixpoint game (wrong : list (list bool) -> list (option bool) -> bool) (files h : nat) (x : list (list bool)) : bool :=
-  match files with
+(* The rule may be another one for each look: wrong h is the rule after h looks. *)
+Fixpoint game (wrong : nat -> list (list bool) -> list (option bool) -> bool) (looks h : nat) (x : list (list bool)) : bool :=
+  match looks with
   | O => false
-  | S files => if wrong x (choose (tells tell x) h) then true else game wrong files (S h) x
+  | S looks => if wrong h x (choose (tells tell x) h) then true else game wrong looks (S h) x
   end.
 
-Lemma game_union D g P ms : 0 <= D -> (1 <= g)%nat -> (forall m, In m ms -> length m = length tell /\ members m = g) ->
-  (forall k, (k <= n)%nat -> D * sum (fun w => one (P k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
-  forall files h, D * sum (fun x => one (game (reported P ms) files h x)) all_draws <= Z.of_nat files * size ms * 2 ^ Z.of_nat g * size all_draws.
+Lemma game_app wrong x : forall a b h, game wrong (a + b) h x = game wrong a h x || game wrong b (h + a) x.
 Proof.
-  intros HD Hg Hm H. induction files; intros h; [simpl; rewrite sum_const; lia|].
-  assert (U : D * sum (fun x => one (reported P ms x (choose (tells tell x) h))) all_draws <= size ms * 2 ^ Z.of_nat g * size all_draws).
-  { clear IHfiles. unfold reported. induction ms as [|m ms IH]; [simpl; rewrite sum_const; unfold size; simpl; lia|].
+  induction a; intros b h; simpl; [now rewrite Nat.add_0_r|]. destruct (wrong h x _); [reflexivity|]. rewrite IHa. now rewrite Nat.add_succ_r.
+Qed.
+
+Lemma game_more wrong x a b h : (a <= b)%nat -> one (game wrong a h x) <= one (game wrong b h x).
+Proof. intros L. replace b with (a + (b - a))%nat by lia. rewrite game_app. destruct (game wrong a h x); simpl; [lia|apply one_pos]. Qed.
+
+(* As long as the rule stays the same: every look adds the same. *)
+Lemma game_union D g P ms : 0 <= D -> (1 <= g)%nat -> (forall m, In m ms -> length m = length tell /\ members m = g) ->
+  forall looks h, (forall i, (h <= i < h + looks)%nat -> forall k, (k <= n)%nat -> D * sum (fun w => one (P i k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
+  D * sum (fun x => one (game (fun i => reported (P i) ms) looks h x)) all_draws <= Z.of_nat looks * size ms * 2 ^ Z.of_nat g * size all_draws.
+Proof.
+  intros HD Hg Hm. induction looks; intros h H; [simpl; rewrite sum_const; lia|].
+  assert (U : D * sum (fun x => one (reported (P h) ms x (choose (tells tell x) h))) all_draws <= size ms * 2 ^ Z.of_nat g * size all_draws).
+  { specialize (H h ltac:(lia)). clear IHlooks. unfold reported. induction ms as [|m ms IH]; [simpl; rewrite sum_const; unfold size; simpl; lia|].
     destruct (Hm m (or_introl eq_refl)) as [L G].
-    assert (O1 : D * sum (fun x => one (let (k, e) := stat (choose (tells tell x) h) (select m x) in P k e)) all_draws <= 2 ^ Z.of_nat g * size all_draws).
-    { rewrite <- G. apply (one_group D P m (fun t => choose t h)); auto; lia. }
+    assert (O1 : D * sum (fun x => one (let (k, e) := stat (choose (tells tell x) h) (select m x) in P h k e)) all_draws <= 2 ^ Z.of_nat g * size all_draws).
+    { rewrite <- G. apply (one_group D (P h) m (fun t => choose t h)); auto; lia. }
     assert (O2 := IH (fun m' Hm' => Hm m' (or_intror Hm'))).
-    assert (sum (fun x => one (existsb (fun m => let (k, e) := stat (choose (tells tell x) h) (select m x) in P k e) (m :: ms))) all_draws
-            <= sum (fun x => one (let (k, e) := stat (choose (tells tell x) h) (select m x) in P k e)
-                             + one (existsb (fun m => let (k, e) := stat (choose (tells tell x) h) (select m x) in P k e) ms)) all_draws).
+    assert (sum (fun x => one (existsb (fun m => let (k, e) := stat (choose (tells tell x) h) (select m x) in P h k e) (m :: ms))) all_draws
+            <= sum (fun x => one (let (k, e) := stat (choose (tells tell x) h) (select m x) in P h k e)
+                             + one (existsb (fun m => let (k, e) := stat (choose (tells tell x) h) (select m x) in P h k e) ms)) all_draws).
     { apply sum_le. intros x _. apply one_or. }
     rewrite sum_add in H0. unfold size at 1. simpl. fold (size ms).
     apply Z.le_trans with (2 ^ Z.of_nat g * size all_draws + size ms * 2 ^ Z.of_nat g * size all_draws); [|apply Z.eq_le_incl; ring].
     eapply Z.le_trans; [apply Z.mul_le_mono_nonneg_l; [assumption|exact H0]|]. rewrite Z.mul_add_distr_l. lia. }
-  assert (sum (fun x => one (game (reported P ms) (S files) h x)) all_draws
-          <= sum (fun x => one (reported P ms x (choose (tells tell x) h)) + one (game (reported P ms) files (S h) x)) all_draws).
-  { apply sum_le. intros x _. simpl. destruct (reported P ms x _); simpl; [pose proof (one_pos (game (reported P ms) files (S h) x)); lia|lia]. }
-  rewrite sum_add in H0. specialize (IHfiles (S h)). rewrite Nat2Z.inj_succ. unfold Z.succ.
-  apply Z.le_trans with (size ms * 2 ^ Z.of_nat g * size all_draws + Z.of_nat files * size ms * 2 ^ Z.of_nat g * size all_draws); [|apply Z.eq_le_incl; ring].
+  assert (sum (fun x => one (game (fun i => reported (P i) ms) (S looks) h x)) all_draws
+          <= sum (fun x => one (reported (P h) ms x (choose (tells tell x) h)) + one (game (fun i => reported (P i) ms) looks (S h) x)) all_draws).
+  { apply sum_le. intros x _. simpl. destruct (reported (P h) ms x _); simpl; [pose proof (one_pos (game (fun i => reported (P i) ms) looks (S h) x)); lia|lia]. }
+  rewrite sum_add in H0. specialize (IHlooks (S h) (fun i Hi => H i ltac:(lia))). rewrite Nat2Z.inj_succ. unfold Z.succ.
+  apply Z.le_trans with (size ms * 2 ^ Z.of_nat g * size all_draws + Z.of_nat looks * size ms * 2 ^ Z.of_nat g * size all_draws); [|apply Z.eq_le_incl; ring].
   eapply Z.le_trans; [apply Z.mul_le_mono_nonneg_l; [assumption|exact H0]|]. rewrite Z.mul_add_distr_l. lia.
 Qed.
 
-(* People alone, pairs and threes together: the game ends wrongly only if one of the three kinds of report ends it. *)
-Lemma game_split w1 w2 w3 x : forall files h,
-  one (game (fun x y => w1 x y || w2 x y || w3 x y) files h x) <= one (game w1 files h x) + one (game w2 files h x) + one (game w3 files h x).
+(* --- a search without an end: after the first looks come blocks of 100, 1,000, 10,000, ... looks, and each block has a rule 16 times as strict
+   as the block before. Ten times as many looks at a sixteenth of the error each: all blocks together stay below 8/3 of the first of them. --- *)
+Definition ten (i : nat) : nat := (100 * 10 ^ i)%nat.
+Arguments ten : simpl never.
+Fixpoint blocks (m i : nat) : nat := match m with O => O | S m => (ten i + blocks m (S i))%nat end.
+
+Lemma ten_Z i : Z.of_nat (ten i) = 100 * 10 ^ Z.of_nat i.
+Proof. unfold ten. rewrite Nat2Z.inj_mul, Nat2Z.inj_pow. reflexivity. Qed.
+
+Lemma blocks_far : forall m i, (m <= blocks m i)%nat.
+Proof. induction m; intros i; simpl; [lia|]. specialize (IHm (S i)). assert (0 < 10 ^ i)%nat by (apply Nat.neq_0_lt_0, Nat.pow_nonzero; lia). unfold ten. lia. Qed.
+
+Lemma game_blocks D g P ms : 0 <= D -> (1 <= g)%nat -> (forall m, In m ms -> length m = length tell /\ members m = g) ->
+  forall m i h, (forall j a, (j < m)%nat -> (h + blocks j i <= a < h + blocks (S j) i)%nat -> forall k, (k <= n)%nat ->
+                  D * 16 ^ Z.of_nat (i + j) * sum (fun w => one (P a k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
+  3 * (D * 16 ^ Z.of_nat i) * sum (fun x => one (game (fun a => reported (P a) ms) (blocks m i) h x)) all_draws
+    <= 800 * 10 ^ Z.of_nat i * (size ms * 2 ^ Z.of_nat g * size all_draws).
 Proof.
-  induction files; intros h; [simpl; lia|]. simpl. specialize (IHfiles (S h)).
-  pose proof (one_pos (game w1 files (S h) x)). pose proof (one_pos (game w2 files (S h) x)). pose proof (one_pos (game w3 files (S h) x)).
-  destruct (w1 x _), (w2 x _), (w3 x _); simpl in *; lia.
+  intros HD Hg Hm. set (K := size ms * 2 ^ Z.of_nat g * size all_draws).
+  assert (HK : 0 <= K).
+  { unfold K. repeat apply Z.mul_nonneg_nonneg; try (apply sum_pos; intros; lia). apply Z.pow_nonneg. lia. }
+  assert (blocks_end : forall j i, blocks (S j) i = (blocks j i + ten (i + j))%nat).
+  { induction j; intros i; [cbn [blocks]; replace (i + 0)%nat with i by lia; lia|]. change (blocks (S (S j)) i) with (ten i + blocks (S j) (S i))%nat. rewrite IHj.
+    change (blocks (S j) i) with (ten i + blocks j (S i))%nat. replace (S i + j)%nat with (i + S j)%nat by lia. lia. }
+  induction m; intros i h H.
+  - simpl. rewrite sum_const. assert (0 <= 10 ^ Z.of_nat i) by (apply Z.pow_nonneg; lia). assert (0 <= 800 * 10 ^ Z.of_nat i * K) by (apply Z.mul_nonneg_nonneg; lia). lia.
+  - set (W := fun a => reported (P a) ms). set (X := 16 ^ Z.of_nat i). set (Y := 10 ^ Z.of_nat i).
+    assert (HX : 0 <= X) by (apply Z.pow_nonneg; lia).
+    assert (A : D * X * sum (fun x => one (game W (ten i) h x)) all_draws <= 100 * Y * K).
+    { unfold K, Y. rewrite <- ten_Z. eapply Z.le_trans; [apply (game_union (D * X) g P ms)|apply Z.eq_le_incl; ring]; auto; [apply Z.mul_nonneg_nonneg; lia|].
+      intros a Ha k Hk. specialize (H O a ltac:(lia)). replace (i + 0)%nat with i in H by lia. apply H; [cbn [blocks]; lia|exact Hk]. }
+    assert (B : 3 * (D * (16 * X)) * sum (fun x => one (game W (blocks m (S i)) (h + ten i) x)) all_draws <= 800 * (10 * Y) * K).
+    { replace (16 * X) with (16 ^ Z.of_nat (S i)) by (unfold X; rewrite Nat2Z.inj_succ, Z.pow_succ_r by lia; reflexivity).
+      replace (10 * Y) with (10 ^ Z.of_nat (S i)) by (unfold Y; rewrite Nat2Z.inj_succ, Z.pow_succ_r by lia; reflexivity).
+      apply IHm. intros j a Hj Ha k Hk. replace (S i + j)%nat with (i + S j)%nat by lia. apply H; [lia| |exact Hk]. cbn [blocks] in Ha |- *. lia. }
+    assert (C : sum (fun x => one (game W (blocks (S m) i) h x)) all_draws <=
+                sum (fun x => one (game W (ten i) h x)) all_draws + sum (fun x => one (game W (blocks m (S i)) (h + ten i) x)) all_draws).
+    { rewrite <- sum_add. apply sum_le. intros x _. change (blocks (S m) i) with (ten i + blocks m (S i))%nat. rewrite game_app. apply one_or. }
+    set (a := sum (fun x => one (game W (ten i) h x)) all_draws) in *. set (r := sum (fun x => one (game W (blocks m (S i)) (h + ten i) x)) all_draws) in *.
+    set (t := sum (fun x => one (game W (blocks (S m) i) h x)) all_draws) in *.
+    assert (T : 3 * (D * X) * t <= 3 * (D * X) * (a + r)) by (apply Z.mul_le_mono_nonneg_l; [assert (0 <= D * X) by (apply Z.mul_nonneg_nonneg; lia); lia|exact C]).
+    replace (3 * (D * X) * (a + r)) with (3 * (D * X * a) + 3 * (D * X * r)) in T by ring.
+    replace (3 * (D * (16 * X)) * r) with (48 * (D * X * r)) in B by ring. replace (800 * (10 * Y) * K) with (8000 * (Y * K)) in B by ring.
+    replace (100 * Y * K) with (100 * (Y * K)) in A by ring. replace (800 * Y * K) with (800 * (Y * K)) by ring. lia.
 Qed.
 
-Theorem nobody_innocent files D1 D2 D3 P1 P2 P3 ones_ pairs threes :
+(* People alone, pairs and threes together: the game ends wrongly only if one of the three kinds of report ends it. *)
+Lemma game_split w1 w2 w3 x : forall looks h,
+  one (game (fun i x y => w1 i x y || w2 i x y || w3 i x y) looks h x) <= one (game w1 looks h x) + one (game w2 looks h x) + one (game w3 looks h x).
+Proof.
+  induction looks; intros h; [simpl; lia|]. simpl. specialize (IHlooks (S h)).
+  pose proof (one_pos (game w1 looks (S h) x)). pose proof (one_pos (game w2 looks (S h) x)). pose proof (one_pos (game w3 looks (S h) x)).
+  destruct (w1 h x _), (w2 h x _), (w3 h x _); simpl in *; lia.
+Qed.
+
+(* The first looks, h, h + 1, ..., under rules that each let one group in D pass. *)
+Theorem nobody_innocent looks h D1 D2 D3 P1 P2 P3 ones_ pairs threes :
   0 <= D1 -> 0 <= D2 -> 0 <= D3 ->
   (forall m, In m ones_ -> length m = length tell /\ members m = 1%nat) ->
   (forall m, In m pairs -> length m = length tell /\ members m = 2%nat) ->
   (forall m, In m threes -> length m = length tell /\ members m = 3%nat) ->
-  (forall k, (k <= n)%nat -> D1 * sum (fun w => one (P1 k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
-  (forall k, (k <= n)%nat -> D2 * sum (fun w => one (P2 k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
-  (forall k, (k <= n)%nat -> D3 * sum (fun w => one (P3 k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
+  (forall i, (h <= i < h + looks)%nat -> forall k, (k <= n)%nat -> D1 * sum (fun w => one (P1 i k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
+  (forall i, (h <= i < h + looks)%nat -> forall k, (k <= n)%nat -> D2 * sum (fun w => one (P2 i k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
+  (forall i, (h <= i < h + looks)%nat -> forall k, (k <= n)%nat -> D3 * sum (fun w => one (P3 i k (walk w))) (words k) <= 2 ^ Z.of_nat k) ->
   exists a b c,
-    D1 * a <= Z.of_nat files * size ones_ * 2 * size all_draws /\ D2 * b <= Z.of_nat files * size pairs * 4 * size all_draws /\
-    D3 * c <= Z.of_nat files * size threes * 8 * size all_draws /\
-    sum (fun x => one (game (fun x y => reported P1 ones_ x y || reported P2 pairs x y || reported P3 threes x y) files 0 x)) all_draws <= a + b + c.
+    D1 * a <= Z.of_nat looks * size ones_ * 2 * size all_draws /\ D2 * b <= Z.of_nat looks * size pairs * 4 * size all_draws /\
+    D3 * c <= Z.of_nat looks * size threes * 8 * size all_draws /\
+    sum (fun x => one (game (fun i x y => reported (P1 i) ones_ x y || reported (P2 i) pairs x y || reported (P3 i) threes x y) looks h x)) all_draws <= a + b + c.
 Proof.
   intros HD1 HD2 HD3 M1 M2 M3 H1 H2 H3.
-  exists (sum (fun x => one (game (reported P1 ones_) files 0 x)) all_draws), (sum (fun x => one (game (reported P2 pairs) files 0 x)) all_draws),
-         (sum (fun x => one (game (reported P3 threes) files 0 x)) all_draws).
+  exists (sum (fun x => one (game (fun i => reported (P1 i) ones_) looks h x)) all_draws), (sum (fun x => one (game (fun i => reported (P2 i) pairs) looks h x)) all_draws),
+         (sum (fun x => one (game (fun i => reported (P3 i) threes) looks h x)) all_draws).
   split; [apply (game_union D1 1); auto; lia|]. split; [apply (game_union D2 2); auto; lia|]. split; [apply (game_union D3 3); auto; lia|].
-  rewrite <- !sum_add. apply sum_le. intros x _. apply game_split.
+  rewrite <- !sum_add. apply sum_le. intros x _. apply (game_split (fun i => reported (P1 i) ones_) (fun i => reported (P2 i) pairs) (fun i => reported (P3 i) threes)).
+Qed.
+
+(* All looks after the first h, however many: m blocks. *)
+Definition strict (h m : nat) (D : Z) (P : nat -> nat -> Z -> bool) : Prop :=
+  forall j a, (j < m)%nat -> (h + blocks j 0 <= a < h + blocks (S j) 0)%nat -> forall k, (k <= n)%nat -> D * 16 ^ Z.of_nat j * sum (fun w => one (P a k (walk w))) (words k) <= 2 ^ Z.of_nat k.
+
+Theorem nobody_later h m D1 D2 D3 P1 P2 P3 ones_ pairs threes :
+  0 <= D1 -> 0 <= D2 -> 0 <= D3 ->
+  (forall m, In m ones_ -> length m = length tell /\ members m = 1%nat) ->
+  (forall m, In m pairs -> length m = length tell /\ members m = 2%nat) ->
+  (forall m, In m threes -> length m = length tell /\ members m = 3%nat) ->
+  strict h m D1 P1 -> strict h m D2 P2 -> strict h m D3 P3 ->
+  exists a b c,
+    3 * D1 * a <= 800 * (size ones_ * 2 * size all_draws) /\ 3 * D2 * b <= 800 * (size pairs * 4 * size all_draws) /\
+    3 * D3 * c <= 800 * (size threes * 8 * size all_draws) /\
+    sum (fun x => one (game (fun i x y => reported (P1 i) ones_ x y || reported (P2 i) pairs x y || reported (P3 i) threes x y) (blocks m 0) h x)) all_draws <= a + b + c.
+Proof.
+  intros HD1 HD2 HD3 M1 M2 M3 H1 H2 H3.
+  assert (B : forall D g P ms, 0 <= D -> (1 <= g)%nat -> (forall m, In m ms -> length m = length tell /\ members m = g) -> strict h m D P ->
+              3 * D * sum (fun x => one (game (fun a => reported (P a) ms) (blocks m 0) h x)) all_draws <= 800 * (size ms * 2 ^ Z.of_nat g * size all_draws)).
+  { intros D g P ms HD Hg Hm H. pose proof (game_blocks D g P ms HD Hg Hm m 0 h H) as G. change (Z.of_nat 0) with 0 in G. rewrite !Z.pow_0_r, !Z.mul_1_r in G. exact G. }
+  exists (sum (fun x => one (game (fun i => reported (P1 i) ones_) (blocks m 0) h x)) all_draws), (sum (fun x => one (game (fun i => reported (P2 i) pairs) (blocks m 0) h x)) all_draws),
+         (sum (fun x => one (game (fun i => reported (P3 i) threes) (blocks m 0) h x)) all_draws).
+  split; [apply (B D1 1%nat); auto|]. split; [apply (B D2 2%nat); auto|]. split; [apply (B D3 3%nat); auto|].
+  rewrite <- !sum_add. apply sum_le. intros x _. apply (game_split (fun i => reported (P1 i) ones_) (fun i => reported (P2 i) pairs) (fun i => reported (P3 i) threes)).
 Qed.
 End Many.
+
+(* Which block a look belongs to: a looks came after the first ones. The program counts the same way. *)
+Fixpoint stage (fuel a i : nat) : nat := match fuel with O => i | S f => if (a <? ten i)%nat then i else stage f (a - ten i) (S i) end.
+
+Lemma stage_ok : forall j fuel a i, (j < fuel)%nat -> (blocks j i <= a < blocks (S j) i)%nat -> stage fuel a i = (i + j)%nat.
+Proof.
+  induction j; intros fuel a i F H; (destruct fuel as [|fuel]; [lia|]).
+  - cbn [blocks] in H. cbn [stage]. replace (a <? ten i)%nat with true by (symmetry; apply Nat.ltb_lt; lia). lia.
+  - change (blocks (S j) i) with (ten i + blocks j (S i))%nat in H. change (blocks (S (S j)) i) with (ten i + blocks (S j) (S i))%nat in H.
+    cbn [stage]. replace (a <? ten i)%nat with false by (symmetry; apply Nat.ltb_ge; lia). rewrite IHj; lia.
+Qed.
+
+(* --- everything the attacker sees ---
+   strat: how the attacker makes the next file from the yes or no of every person's program and from ALL answers so far.
+   reply: what is said about a file when no innocent person is reported. It names the attacker's own people if their copies fit. Their draws are fixed and
+          known to the attacker, so it is any function of the look and the file.
+   ends:  after a report of a group that holds one of the attacker's people AND innocent ones, no draw that exists is compared again. It may depend on every draw.
+   wrong': the report really made; it may leave out some of those that the rule would allow (no groups are tried when somebody fits alone). *)
+Section Answers.
+Variables (tell : list (list bool -> bool)) (A : Type) (strat : list bool -> list A -> list (option bool)) (reply : nat -> list (option bool) -> A).
+Variable ends : nat -> list (list bool) -> list (option bool) -> bool.
+
+Fixpoint search (wrong : nat -> list (list bool) -> list (option bool) -> bool) (looks h : nat) (seen : list A) (x : list (list bool)) : bool :=
+  match looks with
+  | O => false
+  | S looks => let y := strat (tells tell x) seen in if wrong h x y then true else if ends h x y then false else search wrong looks (S h) (seen ++ [reply h y]) x
+  end.
+
+Fixpoint answers (t : list bool) (h : nat) : list A := match h with O => [] | S h => answers t h ++ [reply h (strat t (answers t h))] end.
+Definition chosen (t : list bool) (h : nat) : list (option bool) := strat t (answers t h).
+
+(* So all answers together help the attacker no more than knowing how often it tried. *)
+Theorem answers_do_not_help wrong' wrong x : (forall h x y, wrong' h x y = true -> wrong h x y = true) ->
+  forall looks h, one (search wrong' looks h (answers (tells tell x) h) x) <= one (game tell chosen wrong looks h x).
+Proof.
+  intros W. induction looks; intros h; [simpl; lia|]. cbn [search game]. fold (chosen (tells tell x) h).
+  destruct (wrong h x (chosen (tells tell x) h)) eqn:E; [destruct (wrong' h x (chosen (tells tell x) h)), (ends h x (chosen (tells tell x) h)); simpl; try lia; destruct (search _ _ _ _ _); simpl; lia|].
+  destruct (wrong' h x (chosen (tells tell x) h)) eqn:E'; [apply W in E'; congruence|].
+  destruct (ends h x (chosen (tells tell x) h)); [simpl; apply one_pos|]. apply (IHlooks (S h)).
+Qed.
+End Answers.
+
 
 (* --- the two tests the program uses --- *)
 Definition down (w : list bool) : Z := sum (fun b => one (negb b)) w.

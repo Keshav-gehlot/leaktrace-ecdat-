@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from leaktrace import personal, wording  # noqa: E402
-from leaktrace.accusation import P_ONE, odds_for, parameters, score, threshold_for, together  # noqa: E402
+from leaktrace.accusation import score, together  # noqa: E402
 
 BROWN = "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/brown.zip"
 KINDS = {"government": "h", "scholarly": "j", "press": "a"}
@@ -75,15 +75,14 @@ def one(job) -> tuple[str, bool, int, float]:
         parts.append(all_.pop())
     skeleton, versions = wording.prepare("\n\n".join(parts).encode(), range(places))
     assert len(versions) == places
-    bias = [P_ONE // 2] * len(versions)
-    limit = threshold_for(bias, personal.RATE / 2, 2 * personal.RECEIPTS * personal.COPIES)
+    rule = personal.rule(b"d", len(versions))
     drawn = [[rng.randrange(2) for _ in versions] for _ in range(PEOPLE)]
     says = HOW[how](*drawn[:3], rng)
     copy = wording.assemble(skeleton, [v[b] for v, b in zip(versions, says)]).decode()
     copy = retyped(copy, rng) if "retyped" in how else copy[:len(copy) // 2] if "half of" in how else copy
     found = wording.read(skeleton, versions, copy)
-    guilty, named = set(range(leakers(how))), {i for i, d in enumerate(drawn) if score(bias, d, found) > limit}
-    group = None if named else together(parameters(b"d", 1, bias, limit, odds=odds_for(personal.RECEIPTS, personal.COPIES, personal.RATE / 2)), dict(enumerate(drawn)), found)
+    guilty, named = set(range(leakers(how))), {i for i, d in enumerate(drawn) if score(rule.bias, d, found) > rule.threshold}
+    group = None if named else together(rule, dict(enumerate(drawn)), found)
     named, kind = (set(group[0]), "group") if group else (named, "alone" if named else "")
     return kind if guilty & named else "", bool(named) and not guilty & named, len(named - guilty), found.count(None) / len(found)
 

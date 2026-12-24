@@ -38,6 +38,7 @@ function actor(e) {
   if (e.kind === "finding.public" || (e.kind === "hint.reworded" && !("reported_by" in (e.detail || {})))) return "Public web scan";
   if (e.kind === "finding.mail" || e.kind === "finding.drive") return "Connected account";
   if (e.kind === "report.received" && e.detail?.via) return "Somebody with the link \u201c" + e.detail.via + "\u201d";
+  if (e.kind === "personal.look") return "Witness";
   if (SERVER.has(e.kind)) return "LeakTrace server";
   if (SELF.has(e.kind)) return e.name || "Administration";
   return "Administration";
@@ -63,8 +64,9 @@ function says(e) {
     case "log.times_corrected": return many(d.entries.length, "record") + " said one second more than the log entry; the log was not changed";
     case "personal.compared": return [d.read + " of " + d.of + " places read", d.source].filter(Boolean).join(", ");
     case "finding.screen": return "its code is that of the page shown to " + (e.name || "a person") + ", log entry " + d.view + (d.source ? ", " + d.source : "");
-    case "personal.fits": return "the copy given to " + (e.name || "a person") + ", experimental, not proof";
-    case "personal.together": return "one of " + d.people + " people whose copies fit together, experimental, not proof";
+    case "personal.look": return "file " + d.look.number + " for this document; signed before there was a result";
+    case "personal.fits": return "the copy given to " + (e.name || "a person") + (d.number ? ", file " + d.number + " compared" : "") + ", experimental, not proof";
+    case "personal.together": return "one of " + d.people + " people whose copies fit together" + (d.number ? ", file " + d.number + " compared" : "") + ", experimental, not proof";
     case "hint.reworded": return "not a match: " + (d.translated ? "perhaps a translation, " + Math.round(d.share * 100) + "% of the names and numbers of one passage that stand near each other" : Math.round(d.share * 100) + "% of the word pairs of one passage") + (d.source ? ", " + d.source : "");
     case "finding.mail": return [pct, "to " + (d.outside || []).join(", ")].join(", ");
     case "finding.drive": return [pct, d.path, d.reach === "anyone" ? "anyone with the link can open it" : "shared with " + (d.outside || []).join(", ")].filter(Boolean).join(", ");
@@ -454,7 +456,7 @@ async function details(ref, focus) {
       show(CATEGORIES[r.category], word(r.kind), statePill(r.state), [el("p", r.why, "soft"), r.kind === "hint.reworded" ? el("p", HINT, "soft") : r.kind === "finding.screen" ? el("p", SCREEN, "soft") : r.kind === "personal.fits" ? el("p", "Verified means that this record is unchanged in the log. The method behind it is an experiment that nobody has reviewed. The copy given to this person was used; who passed it on is not shown.", "soft") : r.kind === "personal.together" ? el("p", "Verified means that this record is unchanged in the log. The copies of " + r.detail.people + " people fit the found one when they are mixed. At least one of them was used; this person may have nothing to do with it. The comparison was made by the witness, whose signed answer is kept. The method is an experiment that nobody has reviewed.", "soft") : null, part("Record", dl), bar && part("Share of the fingerprint found again", bar, el("p", "A finding is evidence to weigh. It does not say who passed the copy on.", "soft")), part("Checks made just now", checks(r.checks)), r.protection.length ? part("Protected by", ...protects(r.protection)) : null, r.renewals.length ? part("Renewed", near(r.renewals.map(n => ({id: r.id, text: "with " + n.algorithm + " over " + n.hash, at: n.at})))) : null,
         r.notes.length ? part("Case notes", ...r.notes.map(n => el("p", when(n.at) + ", " + n.status + (n.note ? ": " + n.note : "")))) : null, r.related.length ? part("Belongs to", near(r.related.slice(0, 20).map(i => ({id: i})))) : null, r.near.length ? part("Connected records", near(r.near)) : null, ways([link("timeline", ref, {doc: r.doc_id, person: r.doc_id ? "" : r.account_id}), "Timeline"], (r.doc_id || r.account_id) && [link("graph", ref, r.doc_id ? {doc: r.doc_id} : {person: r.account_id}), "Graph"], [link("audit", ref), "Audit"], r.case !== undefined || /^finding|denied|blocked/.test(r.kind) ? [link("investigations", ref), "Investigation"] : null),
         (r.kind === "finding.public" || (r.kind === "hint.reworded" && !("reported_by" in r.detail))) && r.state !== "historical" ? row(button("Save the copy", () => webCopy(r.id), "save")) : null,
-        r.state !== "historical" && /^(finding|hint|personal)\./.test(r.kind) && !/^personal\.(rule|package|asked)$/.test(r.kind) ? packaging({finding: r.id}, r.kind === "finding.public") : null,
+        r.state !== "historical" && /^(finding|hint|personal)\./.test(r.kind) && !/^personal\.(rule|package|asked|compared|look)$/.test(r.kind) ? packaging({finding: r.id}, r.kind === "finding.public") : null,
         rec ? row(button("Save receipt", async () => save("receipt-" + rec.log_index + ".json", JSON.stringify(rec, null, 2), "application/json"), "save")) : null]);
     } else if (type === "head") {
       const h = (await theRecords()).heads.find(h => h.id === +id) || (await fetched("audit", "audit")).heads.find(h => h.id === +id); if (!h) throw new Error("this head is not among the newest ones"); const dl = el("dl"); list(dl, [["Signed", stamp(h.at)], ["Covers", "entries 0 to " + (h.id - 1)], ["Root", el("code", h.root)], ["Algorithm", about("alg:" + h.algorithm.toUpperCase(), h.algorithm.toUpperCase(), "plain mono")], ["Signed with", about("key:" + h.key_id, h.key_id.slice(0, 16) + "…", "plain mono")], ["Witnesses", h.witnesses.join(", ") || "none"]]);

@@ -39,7 +39,7 @@ CATEGORY = {"document.registered": "registration", "document.roles": "sharing", 
             "document.released": "release", "release.person": "release", "package.made": "access", "records.sealed": "protection", "records.changed": "protection", "records.accepted": "protection", "records.broken": "verification",
             "finding.device": "attribution", "finding.public": "attribution", "finding.mail": "attribution", "finding.drive": "attribution", "drive.closed": "attribution", "finding.reported": "attribution", "finding.screen": "attribution", "finding.identified": "attribution", "hint.reworded": "attribution",
             "report.received": "attribution",
-            "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "personal.together": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
+            "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.look": "attribution", "personal.fits": "attribution", "personal.together": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
             "keys.enrolled": "keys", "key.released": "release", "key.refused": "access", "key.policy": "protection", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
             "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
             "takedown.prepared": "investigation", "takedown.sent": "investigation", "takedown.closed": "investigation", "document.committed": "protection",
@@ -110,7 +110,7 @@ class Basis:
             if same and (r.document_id != (doc or "").encode() or self.went.get(idx, (account, doc)) != (account, doc)):
                 return "This record names another person or another document than the log does."
         elif kind in personal.RAW:
-            same = personal.record(self.c, kind, doc) == (bytes(entry), detail)
+            same = personal.record(self.c, kind, doc, detail) == (bytes(entry), detail)
         else:
             same = salt is not None and self.c._entry(bytes(salt), kind, at, account, device, doc, detail, state) == bytes(entry)
         return "" if same and idx not in self.moved else "The stored record no longer gives its log entry: it was changed after it was logged."
@@ -218,7 +218,7 @@ def record(central, k: int, idx: int) -> dict:
     checks = [("Its log entry is in the log at its number", logged, f"Inclusion proof over {n} entries." if logged else f"Entry {basis.missing[0]} before it is missing." if basis.missing else "")]
     if not gone:
         checks.insert(0, ("The stored record gives its log entry", not basis.own(row), "The entry is the signed receipt itself." if kind == "document.released" else
-                          "The entry is the hashed rule or package itself, computed again from what is stored." if kind in personal.RAW else "The entry is a hash over the record and a random salt."))
+                          "The entry is the hashed rule, the hashed package or the signed number itself, computed again from what is stored." if kind in personal.RAW else "The entry is a hash over the record and a random salt."))
     hole = next((h for h in basis.holes if h[0] <= idx < h[1]), None)
     checks.append(("Every root that was signed still fits here", hole is None, "" if hole is None else f"The root signed over {hole[1]} entries does not fit any more."))
     checks.append(("A log head signed by enough witnesses covers it", idx < basis.covered, f"{k} needed. Covered so far: {basis.covered} of {basis.size} entries."))

@@ -516,20 +516,23 @@ def _give_halves(a, signer, state: dict, save) -> None:
         print(f"gave this witness's half for {done} release(s) of sealed documents", flush=True)
 
 
-def _draw(a) -> None:
+def _draw(a) -> int:
     """The witness's second task: draw the wordings of personal copies and compare found copies with what it drew (personal.py).
-    Whatever goes wrong here is said, but never keeps the witness from signing the log."""
+    Whatever goes wrong here is said, but never keeps the witness from signing the log. Returns how much was done for personal copies:
+    a new comparison needs another round, when the log holds its number."""
     from . import personal
     from .accusation import AccusationError
     from .pqcore import MLDSASigner
     from .receipts import key_id
-    signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
+    from .witness_state import open_witness
+    signer, done = MLDSASigner(seed=_seed(Path(a.keys), a.name)), 0
     state, save = personal.witness_state(Path(a.keys), a.name, _seed(Path(a.keys), a.name))
+    witness = lambda: open_witness(Path(a.keys), a.name, signer, _http(a.server, "", "GET", "/log/key"))
     for what, go in (("sealed documents: no half given", lambda: _give_halves(a, signer, state, save)),
-                     ("personal copies: nothing drawn", lambda: personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), state, save,
+                     ("personal copies: nothing drawn", lambda: personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), witness(), state, save,
                                                                                       lambda b: _http(a.server, "", "POST", "/personal/witness", b)))):
         try:
-            go()
+            done = go() or 0
         except AccusationError as e:
             print(f"REFUSED: {e}", file=sys.stderr, flush=True)
         except urllib.error.HTTPError as e:
@@ -537,6 +540,7 @@ def _draw(a) -> None:
                 print(f"{what}: {e.read().decode('utf-8', 'replace')[:300]}", file=sys.stderr, flush=True)
         except OSError as e:
             print(f"{what}: {e}", file=sys.stderr, flush=True)
+    return done
 
 
 def _keep_signing(a, wait=time.sleep) -> int:
@@ -699,7 +703,7 @@ def _run(a) -> int:
             _write(a.out, got["receipt"])
         print(json.dumps({"log_index": got["log_index"]}))
     elif a.cmd == "cosign":
-        return _keep_signing(a) if a.every else _cosign(a) or _draw(a) or 0
+        return _keep_signing(a) if a.every else _cosign(a) or (_draw(a) and (_cosign(a) or _draw(a)) and 0) or 0
     elif a.cmd == "protect-keys":
         from .keystore import protect
         done = protect(Path(a.keys))

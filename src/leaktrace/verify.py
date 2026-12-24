@@ -18,6 +18,7 @@ the server's modules blocked).
 from __future__ import annotations
 
 import hashlib
+import hmac
 import io
 import json
 import struct
@@ -26,12 +27,14 @@ import zipfile
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
+from .accusation import AccusationError, Segment, by_chance, mark_commitment, params_from, passes, whole_bound
 from .anchor import Pin, check_anchored, extend, START
 from .evidence import _plan, link_from
 from .inventory import depends_on, evidence_origin
+from .looks import RATE, RECEIPTS, check as check_looks, look_from, reading_hash, statement
 from .merkle import verify_inclusion
 from .pqcore import DSA_VERIFIERS, Recipient
-from .receipts import key_id, verify_acknowledged, verify_signature
+from .receipts import VERIFIERS, key_id, verify_acknowledged, verify_signature
 from .renewal import verify_chain
 from .sealed import wrapped_from
 from .wire import _open, cosig_from, entry_bytes, receipt_from, sth_from
@@ -178,6 +181,9 @@ class _Check:
                 if e["kind"] == "document.released":
                     r = receipt_from(e["detail"]["receipt"])
                     entry, ok = r.entry(), r.log_index == i
+                elif e["kind"] in ("personal.rule", "personal.look"):
+                    r, ok = None, True
+                    entry = params_from(e["detail"]["rule"]).entry() if e["kind"] == "personal.rule" else look_from(e["detail"]["look"]).entry()
                 else:
                     r, ok = None, True
                     entry = entry_bytes(bytes.fromhex(e["salt"]), e["kind"], e["at"], e["account_id"], e["device_id"], e["doc_id"], e["detail"], e.get("state"))
@@ -339,12 +345,92 @@ class _Check:
         wrong = [clean(n) for n, h in have.items() if h not in known]
         return (FAILED, "not the file the finding was made with: " + ", ".join(wrong)) if wrong else (PASSED, "it is the file the finding was made with")
 
+    def of_kind(self, kind: str) -> list[tuple[int, dict]]:
+        return [(i, e["detail"]) for i, e in sorted(self.entries.items()) if e["kind"] == kind]
+
+    # 11, only for a match with personal copies
+    def every_comparison(self):
+        """Nobody can compare a thousand files and show the one that fitted: the number is signed before there is a result."""
+        m, rules = self.json("personal/match.json"), self.of_kind("personal.rule")
+        self.numbers = None
+        if len(rules) != 1:
+            return FAILED, "the log's entry with the rule for this document is missing"
+        self.rule_at, self.rule = rules[0][0], params_from(rules[0][1]["rule"])
+        if not self.rule.later:
+            return OPEN, "this document's rule is from before comparisons were counted in the log"
+        keys = {w["key_id"]: (w["alg"], bytes.fromhex(w["public_key"])) for w in self.trust.get("witnesses", ())}
+        if unknown := [w for w in m["witnesses"] if w not in keys]:
+            return OPEN, f"your trust file does not have the witness who compared: {number(unknown[0])}"
+        if len(m["witnesses"]) != self.rule.segments or len(set(m["witnesses"])) != self.rule.segments:
+            return FAILED, "the rule needs another number of witnesses"
+        numbers = []
+        for j, (kid, salt) in enumerate(zip(m["witnesses"], m["salts"])):
+            looks = [look_from(d["look"]) for i, d in self.of_kind("personal.look") if d["look"]["witness"] == kid and i > self.rule_at]
+            try:
+                check_looks(looks, keys[kid], self.rule.document_id, self.rule.commitment())
+            except AccusationError as e:
+                return FAILED, clean(e)
+            mine = reading_hash(m["reading"], bytes.fromhex(salt))
+            if not (at := [x.number for x in looks if x.reading == mine]):
+                return FAILED, "the witness gave no number to this wording"
+            numbers.append(at[0])
+            self.times = [x.at for x in looks]
+        self.numbers = numbers
+        t, most = max(numbers), len(self.times)
+        return PASSED, f"this was comparison {t} for this document" + (f"; {t - 1} came before it" if t > 1 else "") + (f", {most - t} after it" if most > t else "") + (
+            ". Each number was signed, and in the log, before there was a result. How the wording was read out of the file is the server's statement")
+
+    # 12, too
+    def match(self):
+        self.named: list[dict] = []
+        m = self.json("personal/match.json")
+        if self.numbers is None:
+            return FAILED if self.points[-1]["result"] == FAILED else OPEN, "without the number of the comparison nobody can say how much has to fit"
+        if whole_bound(self.rule, RECEIPTS) > RATE:
+            return FAILED, "the rule in the log lets too many wrong matches pass"
+        if m["sha384"] not in [d.get("sha384") for _, d in self.of_kind("personal.compared")]:
+            return FAILED, "the log does not say that this file was compared"
+        found, t = [{"0": 0, "1": 1}.get(x) for x in m["reading"]], max(self.numbers)
+        said = []
+        for d in m["named"]:
+            i, r = d["release"], self.receipts[d["release"]]
+            parts = [Segment(tuple(map(int, p["bits"])), bytes.fromhex(p["salt"])) if "bits" in p else bytes.fromhex(p["commitment"]) for p in d["parts"]]
+            if not self.rule_at < i or r.document_id != self.rule.document_id or r.ack is None or not hmac.compare_digest(r.ack.mark_commitment, mark_commitment(
+                    [p.commitment(self.rule, j) if isinstance(p, Segment) else p for j, p in enumerate(parts)])):
+                return FAILED, f"the opened wording is not the one that entry {clean(i, 20)} was signed for"
+            if sum(isinstance(p, Segment) and passes(self.rule, j, p.bits, found, self.numbers[j]) for j, p in enumerate(parts)) <= self.rule.faulty:
+                return FAILED, f"the copy of entry {i} does not fit well enough for comparison {t}"
+            both = [(a, b) for j, p in enumerate(parts) if isinstance(p, Segment) for a, b in zip(p.bits, self.rule.part(found, j)) if b is not None]
+            self.named.append({"entries": [i], "to": [self.name(self.person(i))], "agree": sum(a == b for a, b in both), "of": len(both)})
+            said.append(f"the copy that {self.named[-1]['to'][0]} received fits: {self.named[-1]['agree']} of {len(both)} places agree")
+        if g := m.get("group"):
+            b, kid = g["said"], m["witnesses"][0]
+            w = next(w for w in self.trust["witnesses"] if w["key_id"] == kid)
+            strict = self.rule.at(t)[1:] or self.rule.odds
+            if b["witness"] != kid or b["want"] != "together" or b["look"] != t or not VERIFIERS[w["alg"]](
+                    bytes.fromhex(w["public_key"]), statement(b, b"leaktrace/personal/v1"), bytes.fromhex(b["signature"])):
+                return FAILED, "the witness did not sign this answer about several copies"
+            size = len(b["commitments"])
+            if not 2 <= size <= len(strict) + 1 or not 0 <= b["slips"] <= b["alike"] <= len(found) or by_chance(b["alike"], b["slips"], strict[size - 2]):
+                return FAILED, f"these copies together do not fit well enough for comparison {t}"
+            if len(set(g["releases"])) != size or any(self.receipts[i].ack is None or not self.rule_at < i or self.receipts[i].ack.mark_commitment != mark_commitment([bytes.fromhex(x)])
+                                                      for i, x in zip(g["releases"], b["commitments"])):
+                return FAILED, "the copies the witness named are not the ones shown here"
+            who = [self.name(self.person(i)) for i in g["releases"]]
+            self.named.append({"entries": g["releases"], "to": who, "agree": b["alike"] - b["slips"], "of": b["alike"]})
+            said.append(f"at least one of the copies that {' and '.join(who)} received was used. The witness signed this; it keeps the wordings closed, because the others may be innocent")
+        if not said:
+            return FAILED, "the package names no copy"
+        return PASSED, "; ".join(said) + (f". For comparison {t} the rule fixed in the log lets a wrong match pass so rarely that all comparisons of this document together, "
+                                          f"however many there will be, name a wrong copy in at most 1 of {round(1 / RATE):,} documents")
+
     def run(self) -> dict:
+        extra = (("Every comparison is counted", self.every_comparison), ("The match meets the rule", self.match)) if "personal/match.json" in self.parts else ()
         for name, fn in (("The parts are unchanged", self.unchanged), ("The keys are the ones you noted", self.known_keys),
                          ("Every entry is in the log", self.in_the_log), ("Enough witnesses signed the log", self.witnessed),
                          ("The server signed each receipt", self.server_signed), ("The person signed each receipt", self.person_signed),
                          ("The log says who received each copy", self.bound), ("The evidence was renewed in time", self.renewed),
-                         ("Stores outside the server hold the log's state", self.outside), ("The found copy belongs to the finding", self.copies)):
+                         ("Stores outside the server hold the log's state", self.outside), ("The found copy belongs to the finding", self.copies), *extra):
             self.point(name, fn)
         signed = getattr(self, "signed", {})
         return {"checks": self.points, "releases": [
@@ -355,7 +441,7 @@ class _Check:
              "containment": e["detail"].get("containment")} for i, e in sorted(self.entries.items()) if e["kind"].startswith("finding.")],
             "documents": [{"entry": i, "document": clean(e["doc_id"]), "title": clean(e["detail"].get("title", "")), "sha384": clean(e["detail"].get("sha384", ""))}
                           for i, e in sorted(self.entries.items()) if e["kind"] == "document.registered"],
-            "left_out": self._left_out(), "last": LAST}
+            "matches": getattr(self, "named", []), "left_out": self._left_out(), "last": LAST}
 
     def _left_out(self) -> list[str]:
         try:
@@ -387,6 +473,9 @@ def text(report: dict) -> str:
     if report["findings"]:
         out += ["", "Where a copy was found. This is the server's statement:"]
         out += [f"  entry {f['entry']}: {f['document']}, {_when(f['at'])}, {f['place'] or f['kind']}" for f in report["findings"]]
+    if report["matches"]:
+        out += ["", "The wording that was found fits:"]
+        out += [f"  {'one of the copies' if len(m['to']) > 1 else 'the copy'} given to {' and '.join(m['to'])}: {m['agree']} of {m['of']} places agree" for m in report["matches"]]
     if report["left_out"]:
         out += ["", "Whoever made the package says it leaves out:"] + [f"  {x}" for x in report["left_out"]]
     out += ["", "A package proves what is in it. It cannot prove that nothing else exists.", report["last"]]

@@ -553,7 +553,7 @@ class Central:
                         return False
                     went[idx] = (a, doc)
                 elif kind in personal.RAW:
-                    if personal.record(self, kind, doc) != (bytes(entry), detail):
+                    if personal.record(self, kind, doc, detail) != (bytes(entry), detail):
                         return False
                 elif (salt is None or self._entry(bytes(salt), kind, at, a, d, doc, detail, state) != bytes(entry)):
                     return False

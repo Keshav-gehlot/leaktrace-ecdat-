@@ -10,7 +10,7 @@ from test_keyrequests import Person, cosign, kinds
 from test_mail import Clock, http
 from test_wording import report
 
-from leaktrace import embedding, fetch, keyrequests, personal, workspaces
+from leaktrace import accusation, embedding, fetch, keyrequests, personal, workspaces
 from leaktrace.accusation import AccusationError
 from leaktrace.central import AccessDenied, Central, CentralError, make_server
 from leaktrace.cli import main
@@ -35,8 +35,14 @@ def c(dbpath, monkeypatch):  # noqa: F811
     return c
 
 
-def turn(c, w=W1, state=None, change=lambda b: b):
-    return personal.witness_turn(w, ID(w), c.state if state is None else state, lambda s: json.dumps(s), lambda b: personal.route(c, False, False, None, "POST", ["witness"], lambda: change(b), None))
+def turn(c, w=W1, state=None, change=lambda b: b, witness=None):
+    """What a witness that keeps running does: its work, a signature under the log, and its work again."""
+    witness, done = witness or c.w, 0
+    for _ in range(2):
+        done += personal.witness_turn(w, ID(w), witness, c.state if state is None else state, lambda s: json.dumps(s),
+                                      lambda b: personal.route(c, False, False, None, "POST", ["witness"], lambda: change(b), None))
+        cosign(c, witness)
+    return done
 
 
 def give(c, who, draw=turn, session="s1", dealers=(W1,), doc="PLAN"):
@@ -64,7 +70,7 @@ def test_a_leaked_copy_leads_to_the_person_who_received_it_and_to_nobody_else(c)
     leaked = files[1].decode().upper().replace("\n\n", " ")          # copied, retyped in capitals, one paragraph
     assert personal.compare(c, None, "PLAN", leaked.encode(), "https://paste.example/1") == {"copy": 1, "read": 40, "of": 40}
     assert results(c) == dict.fromkeys(("Asha", "Ben", "Chitra"), "waiting")          # the server cannot tell alone
-    assert turn(c) == 3
+    assert turn(c) == 4                      # its number, and one answer for each person
     assert results(c) == {"Asha": "does not fit", "Ben": "fits", "Chitra": "does not fit"}
     opened = c.db.q("SELECT draw FROM personal_answers WHERE opened != ''")
     assert [c.db.q("SELECT account_id FROM personal_draws WHERE id=?", d)[0][0] for d in opened] == [c.people[1].id]   # the others stay closed
@@ -196,12 +202,12 @@ def test_a_group_is_only_taken_from_the_witness_and_only_if_it_meets_the_rule(c)
         turn(c, state=json.loads(json.dumps(c.state)), change=lambda b: b | {"alike": 60} if b["want"] == "together" else b)
     assert not c.db.q("SELECT 1 FROM personal_groups")
     # the witness itself: no group rule that is weaker, and none for more than three
-    rule = personal._params_json(personal._params(personal._load(c, "MEMO")["params"]))
+    rule = personal._load(c, "MEMO")["params"]
     box = c.people[0].box
-    for odds in ([10, rule["odds"][1]], [*rule["odds"], 2 ** 60]):
-        work = {"draws": [{"draw": 7, "segment": 0, "kem_alg": box.alg, "kem_key": box.public_key().hex(), "params": rule | {"odds": odds}}], "compare": []}
+    for weak in ({"odds": [10, rule["odds"][1]]}, {"odds": [*rule["odds"], 2 ** 60], "later": [*rule["later"], 2 ** 60]}, {"later": [rule["later"][0], 10, rule["later"][2]]}):
+        work = {"draws": [{"draw": 7, "segment": 0, "kem_alg": box.alg, "kem_key": box.public_key().hex(), "params": rule | weak}], "compare": []}
         with pytest.raises(AccusationError, match="too weak"):
-            personal.witness_turn(W1, ID(W1), {}, lambda s: None, lambda b: work)
+            personal.witness_turn(W1, ID(W1), c.w, {}, lambda s: None, lambda b: work)
 
 
 def personal_signed(body):
@@ -289,26 +295,30 @@ def test_the_server_cannot_read_a_draw_or_pass_on_one_of_its_own(c):
 def test_a_witness_keeps_the_rule_and_the_limits_itself(c, monkeypatch):
     personal.switch_on(c, "PLAN", list(range(40)), [])
     give(c, c.people[0])
-    rule = personal._params(personal._load(c, "PLAN")["params"])
+    rule = accusation.params_from(personal._load(c, "PLAN")["params"])
     work = lambda **w: lambda b: {"draws": [], "compare": []} | w
-    weak = personal._params_json(rule) | {"threshold": rule.threshold // 2}
+    asked = accusation.params_json(rule)
+    weak = asked | {"threshold": rule.threshold // 2}
     draw = {"draw": 7, "segment": 0, "kem_alg": c.people[1].box.alg, "kem_key": c.people[1].box.public_key().hex()}
-    ask = lambda state, answer: personal.witness_turn(W1, ID(W1), state, lambda s: None, answer)
+    ask = lambda state, answer: personal.witness_turn(W1, ID(W1), c.w, state, lambda s: None, answer)
     with pytest.raises(AccusationError, match="changed the rule"):
         ask(c.state, work(draws=[draw | {"params": weak}]))
-    with pytest.raises(AccusationError, match="too weak"):
-        ask({}, work(draws=[draw | {"params": weak}]))
-    # a server that tries file after file to find out a draw
-    guess, rng = [], random.Random(5)
-    with pytest.raises(AccusationError, match="compares no more"):
-        for _ in range(personal.COPIES + 1):
-            found = "".join(rng.choice("01") for _ in range(40))
-            ask(c.state, lambda b, f=found: (guess.append(b.get("opened")) or {}) if b["want"] == "compared" else
-                {"draws": [], "compare": [{"copy": 1, "draw": 1, "segment": 0, "params": personal._params_json(rule), "found": f}]})
-    assert guess.count(None) == len(guess)
+    for bad in (weak, asked | {"later": [2] + asked["later"][1:]}, {k: v for k, v in asked.items() if k != "later"} | {"odds": [2, 2]}):
+        with pytest.raises(AccusationError, match="too weak"):
+            ask({}, work(draws=[draw | {"params": bad}]))
+    # a server that tries file after file to find out a draw gets numbers and no answers, as long as the log does not hold the numbers
+    said, rng = [], random.Random(5)
+    for _ in range(12):
+        found = "".join(rng.choice("01") for _ in range(40))
+        ask(c.state, lambda b, f=found: said.append(b) or {"draws": [], "compare": [{"copy": 1, "draw": 1, "segment": 0, "params": asked, "found": f}]})
+    assert [b["look"]["number"] for b in said if b["want"] == "look"] == list(range(1, 13)) and {b["want"] for b in said} == {"work", "look"}
+    with pytest.raises(AccusationError, match="is in the log, but it is not"):
+        ask(c.state, work(compare=[{"copy": 1, "draw": 1, "segment": 0, "params": asked, "found": found, "look": {"index": 1, "proof": []}}]))
+    with pytest.raises(AccusationError, match="does not fit the document"):
+        ask(c.state, work(compare=[{"copy": 1, "draw": 1, "segment": 0, "params": asked, "found": found + "0"}]))
     monkeypatch.setattr(personal, "RECEIPTS", 1)
     with pytest.raises(AccusationError, match="draws no more"):
-        ask(c.state, work(draws=[draw | {"params": personal._params_json(rule)}]))
+        ask(c.state, work(draws=[draw | {"params": asked}]))
 
 
 def test_answers_are_taken_from_the_right_witness_and_only_if_they_match_the_commitment(c):
@@ -319,8 +329,8 @@ def test_answers_are_taken_from_the_right_witness_and_only_if_they_match_the_com
     with pytest.raises(AccessDenied, match="registered witness"):
         turn(c, W3, {})
     with pytest.raises(AccessDenied, match="registered witness"):
-        turn(c, change=lambda b: b if b["want"] == "work" else b | {"draw": b["draw"] + 1})            # changed after it was signed
-    assert turn(c, W2, {}) == 0                                                                          # registered, but does not draw here
+        turn(c, change=lambda b: b if b["want"] == "work" else b | {"copy": b["copy"] + 1})            # changed after it was signed
+    assert turn(c, W2, {}, witness=Witness(W2, LOGK.public_key())) == 0                                                                          # registered, but does not draw here
     forged = {"want": "compared", "copy": 1, "draw": 2, "segment": 0, "witness": ID(W1).hex(), "at": int(c.clock()), "commitment": "",
               "opened": {"bits": "01" * 20, "salt": "00" * 32}}
     with pytest.raises(CentralError, match="committed"):
@@ -335,14 +345,14 @@ def test_answers_are_taken_from_the_right_witness_and_only_if_they_match_the_com
 def test_the_limits_that_the_error_bound_rests_on(c, monkeypatch):
     personal.switch_on(c, "PLAN", list(range(40)), [])
     monkeypatch.setattr(personal, "RECEIPTS", 1)
-    monkeypatch.setattr(personal, "COPIES", 1)
     give(c, c.people[0])
     with pytest.raises(CentralError, match="given out already"):
         personal.ask(c, c.people[1].id, "PLAN", ID(c.people[1].sign).hex())
     first = personal.compare(c, None, "PLAN", report(40).encode(), "a")
     assert personal.compare(c, None, "PLAN", report(40).encode(), "again") == first                       # the same file counts once
-    with pytest.raises(CentralError, match="compared for this document already"):
-        personal.compare(c, None, "PLAN", report(41).encode(), "b")
+    for n in range(12):                                                                                    # but there is no limit to the files
+        personal.compare(c, None, "PLAN", report(40).encode() + b" " * n, str(n))
+    assert personal.overview(c)["documents"][0]["most_copies"] is None
 
 
 def test_records_erasure_and_the_team_s_view(c):

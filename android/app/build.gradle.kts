@@ -14,7 +14,7 @@ copy {
         include("__init__.py", "agent.py", "device.py", "extract.py", "leakwatch.py", "merkle.py", "network.py", "ocr.py", "privacy.py", "update.py", "watch.py",
                 // to sign for documents and open them, sealed ones and personal copies too
                 "fetch.py", "keystore.py", "pqcore.py", "wire.py", "receipts.py", "witness.py", "gate.py", "sealed.py", "sharing.py",
-                "personal.py", "opening.py", "wording.py", "lettermark.py", "embedding.py", "accusation.py",
+                "personal.py", "opening.py", "wording.py", "lettermark.py", "embedding.py", "accusation.py", "looks.py",
                 "web/LICENSES.txt")          // of the fonts and icons in res/
     }
     into(File(shared, "leaktrace"))
