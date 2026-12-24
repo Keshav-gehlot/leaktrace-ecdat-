@@ -212,7 +212,6 @@ def take_update(dev: Device, me: dict) -> bool:
 
 
 def background(home: Path, every: float = EVERY) -> int:
-    from leaktrace import wire, witness     # noqa: F401 -- a check needs them: loaded now, not while an installer replaces the program
     dev = Device(home)                  # makes the folder
     lock = only_one(home)
     if lock is None:
@@ -231,6 +230,7 @@ def background(home: Path, every: float = EVERY) -> int:
             asked = now.exists()
             now.unlink(missing_ok=True)
             try:
+                from leaktrace import wire, witness     # noqa: F401 -- a check needs them later, when an installer may be at work
                 got = dev.check(default_roots(), power=(lambda: False) if asked else on_battery, sleep=(lambda s: None) if asked else time.sleep,
                                 replaced=lambda: own.state() != "same" or bool(own.missing))
                 state = got["state"]
