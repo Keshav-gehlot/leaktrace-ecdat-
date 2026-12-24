@@ -18,6 +18,7 @@ project is, what is decided, what is built, what is open, and the rules.
     watermark) on post-quantum cryptography, and finds leaked copies (LeakWatch).
   - **ECDAT** = Enterprise Cryptographic Discovery and Analysis Tool (write it out in docs):
     finds the cryptography a system uses and writes a signed CycloneDX 1.6 CBOM.
+- **Everything in one document (for people, dated 24 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it.
 - **Brief:** docs/PROJECT_BRIEF.md. **References and gap:** docs/REFERENCES.md.
 
 ## 2. Dates
@@ -135,7 +136,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1057 on 24 Dec 2026; 1366 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1060 on 24 Dec 2026; 1369 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

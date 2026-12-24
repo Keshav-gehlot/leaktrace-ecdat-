@@ -233,8 +233,8 @@
 <!-- ver -->
 <g id="node15" class="node">
 <title>ver</title>
-<path fill="#cfe3df" stroke="#a0562c" stroke-dasharray="5,2" d="M526.5,-67C526.5,-67 309.5,-67 309.5,-67 303.5,-67 297.5,-61 297.5,-55 297.5,-55 297.5,-28 297.5,-28 297.5,-22 303.5,-16 309.5,-16 309.5,-16 526.5,-16 526.5,-16 532.5,-16 538.5,-22 538.5,-28 538.5,-28 538.5,-55 538.5,-55 538.5,-61 532.5,-67 526.5,-67"/>
-<text text-anchor="middle" x="418" y="-51.4" font-family="Helvetica,sans-Serif" font-size="12.00">Offline verifier (planned)</text>
+<path fill="#cfe3df" stroke="#33474d" d="M526.5,-67C526.5,-67 309.5,-67 309.5,-67 303.5,-67 297.5,-61 297.5,-55 297.5,-55 297.5,-28 297.5,-28 297.5,-22 303.5,-16 309.5,-16 309.5,-16 526.5,-16 526.5,-16 532.5,-16 538.5,-22 538.5,-28 538.5,-28 538.5,-55 538.5,-55 538.5,-61 532.5,-67 526.5,-67"/>
+<text text-anchor="middle" x="418" y="-51.4" font-family="Helvetica,sans-Serif" font-size="12.00">Offline verifier</text>
 <text text-anchor="middle" x="418" y="-38.4" font-family="Helvetica,sans-Serif" font-size="12.00">needs the package, the pinned keys</text>
 <text text-anchor="middle" x="418" y="-25.4" font-family="Helvetica,sans-Serif" font-size="12.00">and the pins; no database</text>
 </g>

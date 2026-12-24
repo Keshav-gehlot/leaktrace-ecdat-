@@ -8,7 +8,7 @@ digraph LLD {
   witness [fillcolor="#dbeaf5", label="{leaktrace.witness|SignedTreeHead(tree_size, root, timestamp,\l  alg, key_id, signature)\lCosignature(alg, key_id, signature)\l|sign_tree_head(log, signer, t)\lWitness.cosign(sth, consistency_proof)\l  refuses rollback, fork (keeps evidence)\lverify_witnessed(sth, pk, cosigs, keys, k)\lquorum_ok(n, k, f): 2k - n \> f\l}"];
   gate [fillcolor="#dbeaf5", label="{leaktrace.gate|ReleaseRequest(receipt, sth, cosignatures,\l  inclusion_proof)\lKeyReleaseGate(distributor_pk, log_pk,\l  witness_keys, k, document_keys,\l  recipient_keys)\l|check(req): raises GateRefused(reason)\lrelease_wrapped(req, delivery key) -\> wrapped key\l}"];
   demo [label="{leaktrace.demo|run(out) · main(argv)\lpython -m leaktrace.demo --out DIR\l}"];
-  rules [fillcolor="#f7e6c7", label="{ecdat.rules|Rule(algorithm, primitive, quantum, level, pattern)\lRULES: 27 algorithms, plus UNRESOLVED\l}"];
+  rules [fillcolor="#f7e6c7", label="{ecdat.rules|Rule(algorithm, primitive, quantum, level, pattern)\lRULES: 43 algorithms, plus UNRESOLVED\l}"];
   scan [fillcolor="#f7e6c7", label="{ecdat.scan|Finding(path, line, rule)\l|scan(root) · scan_file(path, root)\lblank comments / docstrings, then match\l}"];
   cbom [fillcolor="#f7e6c7", label="{ecdat.cbom|to_cyclonedx(findings, target) -\> dict\lsign(doc, signer) · verify(doc, sig, pk)\lprecision_recall(findings, truth)\l}"];
   cli [fillcolor="#f7e6c7", label="{ecdat.__main__|python -m ecdat DIR -o cbom.json --sign\l}"];

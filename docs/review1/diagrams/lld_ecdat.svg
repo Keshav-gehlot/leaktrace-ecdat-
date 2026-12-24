@@ -68,7 +68,7 @@
 <g id="node5" class="node">
 <title>match</title>
 <path fill="#f7e6c7" stroke="black" d="M726.5,-62C726.5,-62 595.5,-62 595.5,-62 589.5,-62 583.5,-56 583.5,-50 583.5,-50 583.5,-38 583.5,-38 583.5,-32 589.5,-26 595.5,-26 595.5,-26 726.5,-26 726.5,-26 732.5,-26 738.5,-32 738.5,-38 738.5,-38 738.5,-50 738.5,-50 738.5,-56 732.5,-62 726.5,-62"/>
-<text text-anchor="middle" x="661" y="-47" font-family="Helvetica,sans-Serif" font-size="10.00">Match 21 rules per line</text>
+<text text-anchor="middle" x="661" y="-47" font-family="Helvetica,sans-Serif" font-size="10.00">Match 44 rules per line</text>
 <text text-anchor="middle" x="661" y="-36" font-family="Helvetica,sans-Serif" font-size="10.00">(API calls, algorithm strings)</text>
 </g>
 <!-- py&#45;&gt;match -->

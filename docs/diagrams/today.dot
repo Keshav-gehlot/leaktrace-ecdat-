@@ -1,0 +1,21 @@
+// dot -Tsvg docs/diagrams/today.dot -o docs/diagrams/today.svg    What runs today (24 December 2026). The planned services are in ../architecture/system.dot
+digraph today {
+  graph [rankdir=TB, newrank=true, compound=true, fontname="Helvetica", fontsize=14, nodesep=.32, ranksep=.62, pad=.2, bgcolor=white];
+  node [fontname="Helvetica", fontsize=11.5, shape=box, style="rounded,filled", fillcolor=white, color="#33474d", fontcolor="#101719", margin="0.14,0.08"];
+  edge [fontname="Helvetica", fontsize=10.5, color="#5c6b70", fontcolor="#33474d"];
+  subgraph cluster_out { label="People and devices"; style="rounded"; color="#b6c0bd"; margin=12;
+    browser [label="Browser\nadministrator, person,\nsecurity team"]; app [label="LeakTrace Agent\nWindows, macOS, Linux,\nAndroid", fillcolor="#f4e7dc", color="#A96F4C"]; stranger [label="Somebody with a\nhand-in link"]; cli [label="Command line\nleaktrace, ecdat"]; }
+  subgraph cluster_srv { label="LeakTrace Server: one Python program on one computer"; style="rounded,bold"; color="#397C78"; margin=14;
+    p1 [label="Port 8750\nconsole and API, this computer only\n(or HTTPS behind a proxy)", fillcolor="#eef3f2"]; p2 [label="Port 8751\ndevices, TLS 1.3,\none key for each device", fillcolor="#eef3f2"]; p3 [label="Port 8752\nhand-in page only", fillcolor="#eef3f2"];
+    core [label="central.py: rights, documents, receipts,\nlog, findings, mail, workspaces", fillcolor="#d3e6e3", color="#397C78", width=3.6];
+    gate [label="Key-release gate\nsix checks", fillcolor="#d3e6e3", color="#397C78"]; bg [label="Background work\npublic web, work accounts, pins,\nchecks of the records, updates", fillcolor="#f4e7dc", color="#A96F4C"];
+    db [label="Database\nSQLite file or PostgreSQL\n41 tables", shape=cylinder, fillcolor="#d3e6e3", color="#397C78"]; keys [label="Key folder\nsigning, master and\nrenewal keys", shape=folder, fillcolor="#efe6cf", color="#A96F4C"]; }
+  subgraph cluster_ind { label="Outside the server's control: this decides what is genuine"; style="rounded,bold"; color="#397C78"; margin=12;
+    wit [label="Witnesses\nsign the log only if it just grew", fillcolor="#d3e6e3", color="#397C78"]; pins [label="Pins, optional\nCloudflare D1, MongoDB", fillcolor="#d3e6e3", color="#397C78"]; ver [label="Offline verifier\nleaktrace verify", fillcolor="#d3e6e3", color="#397C78"]; }
+  browser -> p1; cli -> p1; app -> p2; stranger -> p3;
+  p1 -> core; p2 -> core; p3 -> core;
+  core -> gate [constraint=false]; core -> bg [constraint=false, dir=both];
+  core -> db; gate -> keys; core -> keys; bg -> db;
+  db -> wit [label=" signed state of the log;\n they sign it too", dir=both, ltail=cluster_srv]; db -> pins [label=" chain value,\n about hourly", ltail=cluster_srv]; db -> ver [label=" evidence package\n (a file)", ltail=cluster_srv];
+  {rank=same; p1; p2; p3} {rank=same; gate; core; bg} {rank=same; db; keys}
+}

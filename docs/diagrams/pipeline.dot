@@ -1,0 +1,10 @@
+// dot -Tsvg docs/diagrams/pipeline.dot -o docs/diagrams/pipeline.svg    From a push to every device
+digraph pipeline {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=13, nodesep=.3, ranksep=.42, pad=.15, bgcolor=white];
+  node [fontname="Helvetica", fontsize=11.5, shape=box, style="rounded,filled", fillcolor="#eef3f2", color="#397C78", fontcolor="#101719", margin="0.13,0.08"];
+  edge [fontname="Helvetica", fontsize=10.5, color="#5c6b70", fontcolor="#33474d"];
+  push [label="Push to main"]; tests [label="Tests\nPython 3.10 to 3.14, PostgreSQL,\nWindows, proofs, phone code"]; build [label="Build and use once\nWindows, macOS, Linux,\nAndroid emulator"];
+  sign [label="Sign the list of files\nSLH-DSA", fillcolor="#efe6cf", color="#A96F4C"]; rel [label="Public release", fillcolor="#d3e6e3"]; srv [label="Server\nlooks every 10 minutes,\nchecks the signature", fillcolor="#d3e6e3"]; dev [label="Apps\nask their server, check\nthe signature again", fillcolor="#d3e6e3"];
+  stop [label="One check fails:\nnothing is published", fillcolor="#f6dede", color="#C66F70"];
+  push -> tests; push -> build; tests -> sign [label="all passed"]; build -> sign; sign -> rel -> srv -> dev; tests -> stop [style=dashed]; build -> stop [style=dashed];
+}
