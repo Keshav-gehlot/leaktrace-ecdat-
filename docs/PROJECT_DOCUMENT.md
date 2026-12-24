@@ -458,7 +458,7 @@ These services are clearly ahead in the places they search, in speed, and in mar
 
 Joining known parts is engineering, not novelty. The claim has to rest on what follows.
 
-### 11.3 Recommended main claim: counted comparisons
+### 11.3 The paper's main claim: counted comparisons
 
 Compare one found file with everybody's copies, and a good rule names an innocent person once in 1,000 files. Compare 1,000 files, and it is likely to happen. Whoever shows only the file that fitted has a convincing accusation against somebody who did nothing. The accuser usually owns the document and runs the software, so the count cannot be left to them.
 
@@ -473,13 +473,17 @@ Compare one found file with everybody's copies, and a good rule names an innocen
 | 100 | 70 | 0 |
 | 1,000 | 490 | 0 |
 
+**Why somebody else has to count.** An owner who can compare alone tests many files and starts the official procedure only with the one that fitted. To everybody else that looks exactly like one single comparison. So logs, witnesses and time stamps alone do not help, and the paper proves it.
+
+**Why not simply one very strict rule?** It works up to a number of hidden files that has to be guessed beforehand. To report two people who mix their copies it needs 122 marked places for a million hidden files and 167 for a million million, from the first file on. Counting needs 83 for the first ten files and 117 after more than a thousand.
+
 **What could be new:** an error limit that covers the whole search, against an accuser who is the opponent, together with a count that somebody outside can check. In the papers, patents and products read so far we did not find it. Committing a rule beforehand, getting stricter with each test, logs and witnesses are known, and are cited.
 
 **What is missing:** a cryptographer who checks that the program really is the game in the proof, full texts behind paywalls, and real people. A witness that works together with the accuser can compare without a number. Details: `docs/COUNTED_COMPARISONS.md`.
 
 **The claim is dropped** if a paper, patent or product turns up in which the accuser cannot hide how many copies they compared, and the stated error covers all of them.
 
-### 11.4 Candidate A: an accusation that stays sound ("forward non-frameability")
+### 11.4 Candidate A, for a later paper: an accusation that stays sound ("forward non-frameability")
 
 Leak cases can reach a court years after the release. Most protocols that protect a recipient from being framed rest on public-key assumptions. If those fail, an accuser could forge the old records, and the accusation no longer proves anything.
 
@@ -502,7 +506,7 @@ It is split into three parts, because each one says less than people expect:
 
 **The claim is dropped** if a paper turns up that already defines soundness of an accusation after a later break of the public-key methods.
 
-### 11.5 Candidate B: renewal driven by a cryptographic inventory
+### 11.5 Candidate B, for a later paper: renewal driven by a cryptographic inventory
 
 **The mechanism.** An inventory says which evidence rests on which algorithm, also on algorithms *inside* others. A planner renews only that evidence, chooses the kind of renewal for each record, and follows open deadlines through the whole chain. A checker confirms *deadline soundness*: no record was left without cover at any end date.
 
@@ -571,7 +575,7 @@ The gaps on the Review 0 slides were checked again. Full table and text ready to
 5. Find witnesses that hosting companies would trust, and ask people who handle takedown requests whether the proof helps them.
 6. Freeze the experiment plan before the final measurements.
 
-Target journal: IEEE Transactions on Information Forensics and Security (alternative: IEEE TDSC). The draft is short, its experiments are synthetic, and it is not ready to be submitted.
+The paper goes first to the workshop IEEE WIFS 2027 (six pages in 2026; the deadline is not announced yet), then in a longer version to IEEE Transactions on Information Forensics and Security. It was rebuilt on 24 December 2026 around counted comparisons. Its recipients, photos and scans are simulated, no cryptographer has checked it, and it is not ready to be submitted.
 
 ## 12. Security: against whom does it help?
 

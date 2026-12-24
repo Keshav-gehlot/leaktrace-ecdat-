@@ -28,25 +28,63 @@ def paper(tmp_path):
 
 
 def search_rows():
-    return [list(csv.DictReader(open(PAPER / "generated" / f"search_{n}.csv", newline=""))) for n in ("synthetic", "framing", "price")]
+    return [list(csv.DictReader(open(PAPER / "generated" / f"search_{n}.csv", newline=""))) for n in ("synthetic", "framing", "price", "fixed")]
 
 
 def test_the_search_data_say_what_was_proven_and_mixed_runs_are_refused():
-    runs, framing, price = search_rows()
+    runs, framing, price, fixed = search_rows()
     assert all(int(r["counted"]) <= int(r["documents"]) / 100 for r in runs)        # proven: 1 in 1,000 on average
     assert all(int(a[k]) <= int(b[k]) for a, b in zip(price, price[1:]) for k in a)      # a later number never needs fewer places
     with pytest.raises(ValueError, match="incomplete"):
-        ps.search_macros(runs[1:], framing, price)
+        ps.search_macros(runs[1:], framing, price, fixed)
     with pytest.raises(ValueError, match="different sizes"):
-        ps.search_macros([runs[0] | {"documents": "7"}, *runs[1:]], framing, price)
+        ps.search_macros([runs[0] | {"documents": "7"}, *runs[1:]], framing, price, fixed)
+
+
+def test_one_strict_rule_never_gets_cheaper_when_more_may_be_hidden():
+    *_, price, fixed = search_rows()
+    assert [int(r["hidden"]) for r in fixed] == [10, 10**3, 10**6, 10**9, 10**12, 2**64]
+    assert all(int(a[k]) <= int(b[k]) for a, b in zip(fixed, fixed[1:]) for k in a)
+    at = {int(r["number"]): int(r["two_together"]) for r in price}
+    assert at[1] < int(fixed[1]["two_together"]) and at[1111] < int(fixed[4]["two_together"])     # what the paper says about the two
+
+
+def rows_of(name):
+    with open(PAPER / "generated" / name, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def test_the_format_data_are_complete_and_a_missing_or_double_row_is_refused():
+    rows = rows_of("leak_formats.csv")
+    assert ps.format_macros(rows)["FormatStamp"] == r"\SYN{}"
+    for bad in (rows[1:], [*rows, rows[0]], [rows[0] | {"judged": "1"}, *rows[1:]]):
+        with pytest.raises(ValueError, match="incomplete"):
+            ps.format_macros(bad)
+
+
+def test_the_cost_needs_every_value_from_every_run():
+    rows = rows_of("looks_cost.csv")
+    got = ps.cost_macros(rows)
+    assert got["CostStamp"] == r"\SYN{}" and r"\pm" in got["CostThousandCheck"]
+    with pytest.raises(ValueError, match="not there for every run"):
+        ps.cost_macros(rows[1:])
+
+
+def test_the_interval_of_a_share_agrees_with_a_hand_calculation():
+    assert ps.wilson(5, 10) == r"23.7--76.3\%" and ps.wilson(0, 1000) == r"0.0--0.4\%"       # 0.5 +- 0.2634; 3.8415 / 1003.84
 
 
 def tex_sources():
-    return "".join(p.read_text(encoding="utf-8") for p in PAPER.glob("*.tex") if p.name != "results_defaults.tex")
+    return "".join(p.read_text(encoding="utf-8") for p in [*PAPER.glob("*.tex"), *(PAPER / "later").glob("*.tex")] if p.name != "results_defaults.tex")
 
 
 def test_numbers_in_the_paper_match_the_committed_experiment():
     assert ps.main(["--check"]) == 0
+
+
+def test_every_measurement_in_the_new_paper_carries_its_stamp():
+    text = (PAPER / "leaktrace.tex").read_text(encoding="utf-8")
+    assert all(text.count(rf"\Res{k}Stamp") >= 2 for k in ("Search", "Cost", "Format"))        # in the text and on the table
 
 
 def test_every_result_in_the_paper_has_a_not_measured_default():

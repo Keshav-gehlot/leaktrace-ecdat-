@@ -19,7 +19,7 @@
 \newcommand{\Match}{\mathsf{Match}}
 
 \begin{document}
-\title{How Many Copies Did You Compare?\\Leak Accusations Whose Error Covers the Whole Search}
+\title{How Many Copies Did You Compare?\\Leak Accusations Whose Error\\Covers the Whole Search}
 \ifshortversion
 \author{\IEEEauthorblockN{Keshav Gehlot}
 \IEEEauthorblockA{SRM Institute of Science and Technology, Kattankulathur, Chennai, India\\
@@ -53,7 +53,7 @@ We ask whether an accusation can show how many files were compared, and whether 
 Tightening each test of a sequence so that all share one error rate is known~\cite{tian2021fwer}, and so are tests listed in a public log~\cite{servan2019star}, asymmetric fingerprinting~\cite{pfitzmann1996asym,memon2001buyer} and joint decoding of groups~\cite{meerwald2012}. As far as we found (Section~\ref{sec:related}), no fingerprinting scheme states an error over all comparisons and lets an outsider check their number.
 
 \section{Setting}\label{sec:setting}
-\textbf{Marks.} A document has $m$ \emph{places}, and each can be written in two ways that mean the same. A codeword $X_j\in\{0,1\}^m$ selects the wording that recipient $j$ gets at each place. A found file is read as $y\in\{0,1,\bot\}^m$, with $\bot$ for a place that cannot be read. Codewords are uniform. The prototype uses pairs of words, numbers and dates in English text; any mark that yields such a $y$ will do, for instance learned text watermarks~\cite{abdelnabi2021awt,yoo2023multibit}.
+\textbf{Marks.} A document has $m$ \emph{places}, and each can be written in two ways that mean the same. A codeword $X_j\in\{0,1\}^m$ selects the wording that recipient $j$ gets at each place. A found file is read as $y\in\{0,1,\bot\}^m$, with $\bot$ for a place that cannot be read. Codewords are uniform. The prototype uses pairs of words, numbers and dates in English text; any mark that yields such a $y$ will do, for instance learned text watermarks~\ifshortversion\cite{abdelnabi2021awt}\else\cite{abdelnabi2021awt,yoo2023multibit}\fi.
 
 \textbf{Parties.} The \emph{owner} $O$ gives out copies, searches for leaks and accuses. A \emph{witness} $W$ draws the codewords and compares. There are at most 100 \emph{recipients}. The \emph{log} is an append-only Merkle tree~\cite{rfc9162} that $O$ runs and whose heads $W$ cosigns~\cite{syta2016}. A \emph{verifier} $V$, for example a judge or an expert for the accused, knows $W$'s public key.
 
@@ -272,11 +272,11 @@ Table~\ref{tab:formats} shows the result~\ResFormatStamp. Of \ResFormatPlaces{} 
 
 \textbf{Closest work.} Kuribayashi and Funabiki let a delegated server decrypt the scores that a seller computed and return yes or no~\cite{kuribayashi2019}. They note that a seller could gain control with many requests and that the number of requests is limited in their method. This is the concern that we make precise. They do not state the limit, an error over all requests, or a way for a judge to check the number, and the false-positive rate is per run.
 
-\textbf{Repeated tests.} Online control of the familywise error rate~\cite{tian2021fwer} and anytime-valid inference~\cite{ramdas2023anytime} keep one error over an unlimited sequence of tests, for an analyst who reports all of them. Our rule is an instance of the first with an unusual price, places in a document.\longonly{ Interactive fingerprinting codes~\cite{steinke2016interactive} bound false accusations over adaptive rounds; there the tracer asks the questions and is trusted.} STAR records statistical tests with running numbers in a public list, for a data owner who does not collude with the testers~\cite{servan2019star}, and EvidenceTree logs automated experiments~\cite{bacon2026evidencetree}.\longonly{ Section~\ref{sec:alone} says why that assumption fails for leaks, and how asymmetric marks replace it.}
+\textbf{Repeated tests.} Online control of the familywise error rate~\cite{tian2021fwer} and anytime-valid inference~\cite{ramdas2023anytime} keep one error over an unlimited sequence of tests, for an analyst who reports all of them. Our rule is an instance of the first with an unusual price, places in a document.\longonly{ Interactive fingerprinting codes~\cite{steinke2016interactive} bound false accusations over adaptive rounds; there the tracer asks the questions and is trusted.} STAR records statistical tests with running numbers in a public list, for a data owner who does not collude with the testers~\cite{servan2019star}.\longonly{ EvidenceTree logs automated experiments~\cite{bacon2026evidencetree}. Section~\ref{sec:alone} says why that assumption fails for leaks, and how asymmetric marks replace it.}
 
 \textbf{Verifiable detection.} PVMark proves in zero knowledge that a watermark detector ran correctly~\cite{duan2026pvmark}. This concerns one run and not the number of runs, so it combines well with counting.\longonly{ Liu et al.\ show how a malicious accuser can claim a model that is not theirs~\cite{liu2023falseclaims}, and Cohen et al.\ study adaptive users of text watermarks~\cite{cohen2024adaptive}.}
 
-\textbf{Logs.} Transparency logs make actions visible that would otherwise stay secret~\cite{rfc9162,hicks2023sok}, and accountable decryption gives out a result only after it is logged~\cite{ryan2017accdec,li2024accdec}. We use both.
+\textbf{Logs.} Transparency logs make actions visible that would otherwise stay secret~\ifshortversion\cite{rfc9162}\else\cite{rfc9162,hicks2023sok}\fi, and accountable decryption gives out a result only after it is logged~\cite{ryan2017accdec,li2024accdec}. We use both.
 
 \textbf{Limits of our search.} On 24 December 2026 we searched the public pages of IEEE Xplore, ACM, USENIX, IACR ePrint and arXiv, patents and product pages. We read Kuribayashi and Funabiki and Charpentier et al.\ in full, STAR's design and threat model, and other closed papers only as far as their abstracts and open parts allow. We therefore call counted comparisons a candidate for novelty.
 

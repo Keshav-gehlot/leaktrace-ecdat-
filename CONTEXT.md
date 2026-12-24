@@ -19,16 +19,14 @@ Last updated: 24 Dec 2026 (UTC)
 
 | Step | State |
 |---|---|
-| Fixed strict rule calculated as the baseline (`personal_proof.fixed_rules`) | done |
-| Simulated search and score attack (`scripts/search_experiment.py`) | table for the fixed rule added; run with `--write` still to do |
-| Leaked file as text, PDF, retyped, photo, scan (`scripts/leak_formats_experiment.py`) | full run with 30 documents going on |
-| What a counted comparison costs (`scripts/looks_cost.py`) | pilot fine; full run after the one above, because it measures time |
-| References (`docs/references.bib`) | 13 added; volume and pages from Crossref still to add |
-| New `docs/paper/leaktrace.tex`, full and six-page version | to do; the old text is kept in `docs/paper/later/` |
-| Macros, register, figures, tests | to do |
-| Notes that describe the paper (list in §4) | to do |
-| Review 1 slides: claim, gaps G1–G6, objectives O1–O6 | to do; then check the validation form and the invention disclosure for contradictions |
-| Commit in steps, push, new draft pull request | to do |
+| New `docs/paper/leaktrace.tex`, full (7 pages) and six-page version; old text in `docs/paper/later/` | written; prints "not measured" until the two runs below are in |
+| Leaked file as text, PDF, retyped, photo, scan (`scripts/leak_formats_experiment.py`) | full run going on, 24 of 30 documents at 19:00 UTC |
+| Cost of a counted comparison (`scripts/looks_cost.py`) | starts by itself after it, about 25 minutes; keep the machine quiet meanwhile |
+| Then: `python scripts/paper_stats.py`, `python scripts/paper_figures.py`, build both PDFs, look at every page, check the sentences around the new numbers | to do |
+| Search data with the fixed rule, references, macros, register, five new tests (mapped in `review1_testcases.py`) | done |
+| Notes (NOVELTY §11, COUNTED_COMPARISONS, PROJECT_DOCUMENT §11, CLAUDE, plans) | done; PDF and Word copy of the project document to rebuild |
+| Review 1 slides: three new ones (3 gaps, 4 objectives, 5 claim), article slide; validation form points 9, 10, 15; disclosure point 12 | done |
+| Full test run, new counts everywhere (1436 runs / 769 cases / 1101 without databases before; five more expected), new draft pull request, send files | to do |
 
 **Branch:** `claude/work-on-a-and-b`. Pull requests 1 to 3 are merged, so this work needs a new draft pull request.
 

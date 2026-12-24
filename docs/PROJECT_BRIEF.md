@@ -27,7 +27,7 @@ Keep LeakTrace and ECDAT as **separable modules**.
 - Experimental and off by default: personal copies, whose wording differs from person to person (`personal.py`); a lead, never proof, not reviewed.
 - Only a research prototype: the client-side watermark for Word files and its opening for an accusation (`lettermark.py`, `opening.py`); not adopted, not reviewed, not used by the server. Not done: a comparison of ECDAT with IBM CBOMkit on independently labelled code (a first one on CBOMkit's own tests: docs/ECDAT_VS_CBOMKIT.md).
 - Research open: choice of the client-side embedding protocol, accusation-time opening, security games and proof (needs an applied cryptographer's review). Paper draft 5 pages full / 5 condensed, no experiments. Queue and run log: AUTOPILOT.md.
-- Target venue: IEEE TIFS (alternative IEEE TDSC).
+- Target venue: first the workshop IEEE WIFS 2027, then a longer version to IEEE TIFS (alternative IEEE TDSC).
 
 ## Rules
 - Always call the project **LeakTrace**; never write its old competition code anywhere.
