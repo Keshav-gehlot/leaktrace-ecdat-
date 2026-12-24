@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,441 test runs in 774 test cases, all passed |
+| Tests | 1,443 test runs in 776 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -519,7 +519,10 @@ A first comparison on a made-up archive (300 records, 3 runs, invented end dates
 | No renewal | 0 | 0 | 285 |
 | Everything every 3 years, hashed again | 2,312 | 8 | 57 |
 | Everything every year, hashed again | 6,729 | 24 | 0 |
+| Everything, but only in the year before an algorithm ends | 812 | 3 | 0 |
 | **Driven by the inventory** | **512** | **3** | **0** |
+
+The last two rows are the fair comparison: a plain list of end dates already protects every record with the same three signatures. The inventory saves about a third of the renewals here, and that share follows from the made-up mix of records.
 
 **An honest result against us.** For LeakTrace's own receipts, a planner without any scan does just as well, once it has a small fixed table of what is inside each algorithm. The scan earns its place only for records that do not say what they rest on. We still need a real archive of that kind; without one, part B is an engineering section of the paper and not a contribution.
 
@@ -611,7 +614,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,441 of 1,441 runs passed, in 774 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,443 of 1,443 runs passed, in 776 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |

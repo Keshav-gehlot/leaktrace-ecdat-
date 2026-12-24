@@ -1,6 +1,6 @@
 """[SYNTHETIC] Part B experiment: inventory-driven renewal vs fixed-schedule renewal.
 
-A synthetic archive of release evidence is renewed year by year under four strategies, and
+A synthetic archive of release evidence is renewed year by year under six strategies, and
 the deadline-soundness checker (``leaktrace.renewal.uncovered``) counts every (record, year)
 in which a record's evidence is no longer sound. Deadlines are ILLUSTRATIVE, not NIST
 IR 8547 dates; the archive is synthetic. Results go to docs/paper/generated/.
@@ -18,6 +18,7 @@ from pathlib import Path
 
 from leaktrace.pqcore import DSA_VERIFIERS, SLHDSASigner
 from leaktrace.renewal import (
+    HASHES,
     SIGN,
     origin,
     plan_and_renew,
@@ -39,12 +40,14 @@ PROFILES = [  # (share, hash, signature) of evidence as issued
 ]
 YEARS = range(2026, 2050)
 HASH_PREF = ["SHA-256", "SHA3-384"]
-# name -> (period in years, renewal kind); None = inventory-driven planner run every year
+# name -> (period in years, renewal kind); None = decided every year: deadline-all by the end dates
+# alone (see deadline_kind), inventory-driven by the planner
 STRATEGIES = {
     "none": (0, None),
     "scheduled-timestamp-3y": (3, "timestamp"),
     "scheduled-rehash-3y": (3, "rehash"),
     "scheduled-rehash-1y": (1, "rehash"),
+    "deadline-all": (1, None),
     "inventory-driven": (1, None),
 }
 
@@ -61,6 +64,16 @@ def make_archive(n, rng):
 
 def renewal_hash(now, margin):
     return next(h for h in HASH_PREF if DEADLINES[h] > now + margin)
+
+
+def deadline_kind(year, margin=1):
+    """What an archive with a list of end dates but no inventory must do with every record this year.
+
+    It cannot tell which records use the ending algorithm, so it renews all of them. The date list
+    does say whether a hash or only a signature ends, so content is re-read only for a hash.
+    """
+    ending = {a for a, d in DEADLINES.items() if d == year + margin}
+    return ("rehash" if ending & set(HASHES) else "timestamp") if ending else None
 
 
 # The checker meets the same few renewal signatures for every record and year. Verification is a
@@ -89,6 +102,10 @@ def run(strategy, n, seed, signer):
                                  hash_alg=renewal_hash(year, 1), evidence_deps=deps)
             kinds = res.renewed
             sigs += res.signatures
+        elif strategy == "deadline-all":
+            every = deadline_kind(year)
+            kinds = renew(live, [(r, every) for r in live], contents, year, signer, renewal_hash(year, 1)) if every else {}
+            sigs += 1 if kinds else 0
         elif period and (year - 2026) % period == period - 1:
             # same lookahead as the planner: the renewal's own algorithms outlive the next renewal
             kinds = renew(live, [(r, kind) for r in live], contents, year, signer, renewal_hash(year, period))

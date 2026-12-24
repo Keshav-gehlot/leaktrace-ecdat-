@@ -42,6 +42,9 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - Abstract: about 235 words, still without abbreviations or equations; its last sentence now says what the prototype covers.
 - Results in the paper come only from `scripts/paper_stats.py`; the one result so far is synthetic and stamped.
 
+## Recorded 25 Dec 2026
+- Page counts: full 8, condensed 8 (rebuilt after the deadline-only baseline; no undefined citations or references).
+
 ## Recorded 24 Dec 2026, rebuilt paper
 - Page counts: full 7, condensed 6 (IEEE conference layout, references included); no undefined citations, no line too long.
 - Still marked in the PDF for Keshav: department and co-authors, cryptographer's check, ethics confirmation, funding and conflicts of interest.

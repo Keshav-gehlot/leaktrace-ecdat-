@@ -41,9 +41,10 @@ First version (20 Dec 2026): 20 tests (one signs renewals with SLH-DSA). Planted
 | scheduled timestamp, every 3 years | 2312 | 0 | 8 | 3958 |
 | scheduled rehash, every 3 years | 2312 | 2312 | 8 | 1204 |
 | scheduled rehash, every year | 6729 | 6729 | 24 | 0 |
+| deadline-only: end dates known, records not (added 25 Dec 2026) | 812 | 512 | 3 | 0 |
 | inventory-driven, every year | 512 | 328 | 3 | 0 |
 
-Read with care: the planner is given the true deadlines, while a fixed schedule by definition ignores them, so part of this gap is by construction. What the table does show is the price of being safe without an inventory (renew and re-hash everything every period). Real deadlines (NIST IR 8547 final text) and a real archive are still to come.
+Read with care: the planner is given the true deadlines, and the periodic schedules ignore them, so their gap to the planner is mostly by construction. The fair baseline is the deadline-only row: it knows every end date but not which records use what, so it renews the whole archive in the year before each date. It also leaves nothing uncovered and needs the same 3 signatures; the inventory saves about a third of the renewals and of the content reads (1.6 times as many without it). That share follows from the made-up mix of algorithms. Real deadlines (NIST IR 8547 final text) and a real archive are still to come.
 
 ## Not claimed
 - That batching, timestamp renewal or hash-tree renewal are new: they are RFC 4998.

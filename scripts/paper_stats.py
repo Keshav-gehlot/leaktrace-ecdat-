@@ -18,7 +18,7 @@ from pathlib import Path
 
 PAPER = Path(__file__).resolve().parent.parent / "docs" / "paper"
 STRATEGIES = {"none": "None", "scheduled-timestamp-3y": "StampThree", "scheduled-rehash-3y": "RehashThree",
-              "scheduled-rehash-1y": "RehashOne", "inventory-driven": "Planner"}
+              "scheduled-rehash-1y": "RehashOne", "deadline-all": "DeadlineAll", "inventory-driven": "Planner"}
 MEASURES = {"links": "Links", "content_reads": "Reads", "signatures": "Sigs",
             "uncovered_record_years": "Gap", "records_ever_uncovered": "Lost"}
 # two-sided 95% Student t, 1..30 degrees of freedom; beyond that the last value, which is slightly too wide
@@ -57,6 +57,7 @@ def renewal_macros(rows: list[dict]) -> dict[str, str]:
             out[f"Renewal{sname}{mname}"] = f"${number(mean)}\\pm{half:,.1f}$".replace(",", "{,}").replace("{{,}}", "{,}") if half else f"${number(mean)}$"
     for m, mname in (("links", "Links"), ("content_reads", "Reads"), ("signatures", "Sigs")):
         out[f"RenewalRatio{mname}"] = number(means["scheduled-rehash-1y", m] / means["inventory-driven", m])
+        out[f"RenewalFairRatio{mname}"] = number(means["deadline-all", m] / means["inventory-driven", m])
     return out
 
 

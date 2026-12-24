@@ -15,7 +15,7 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
 Last updated: 24 Dec 2026 (UTC)
 
 ## 1. Now
-**Done on 24 Dec 2026:** the paper rebuilt around counted comparisons (full 7 pages, short 6), both measurements in it, slides, notes and counts updated: 1441 test runs, 774 cases, 1106 without databases.
+**Done on 24 Dec 2026:** the paper rebuilt around counted comparisons (full 7 pages, short 6), both measurements in it, slides, notes and counts updated: 1443 test runs, 776 cases, 1108 without databases.
 
 **Next, in this order**
 1. The new draft pull request from `claude/work-on-a-and-b`: follow its checks. Merging needs Keshav's word.
