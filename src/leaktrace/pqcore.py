@@ -198,9 +198,8 @@ def wrap(recipient_public_key: bytes, document_key: bytes, aad: bytes, alg: str 
     if len(recipient_public_key) != ek_len:
         raise PQError(f"recipient key is not an {alg} encapsulation key")
     try:
-        ek = pk_cls.from_public_bytes(recipient_public_key)
+        shared, kem_ct = pk_cls.from_public_bytes(recipient_public_key).encapsulate()
     except ValueError:
         raise PQError("recipient key fails the FIPS 203 encapsulation-key check") from None
-    shared, kem_ct = ek.encapsulate()
     nonce = os.urandom(12)
     return WrappedKey(alg, kem_ct, nonce, AESGCM(_kek(alg, shared, kem_ct)).encrypt(nonce, document_key, _aad(aad)))

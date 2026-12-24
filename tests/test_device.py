@@ -138,7 +138,7 @@ def test_withdrawing_stops_everything_at_once_even_offline(net):
     assert app.check([down], **FAST)["state"] == "stopped"                # tells the server, checks nothing
     assert app.cfg["unsent"] == "" and found(c, alice) == []
     assert [e["detail"]["answer"] for e in c.timeline(alice) if e["kind"] == "notice.answered"] == ["agreed", "withdrawn"]
-    assert app.my_data()["name"] == "Alice"                               # rights still work
+    assert json.loads(app.my_data()[1])["name"] == "Alice"                               # rights still work
     app.ask("erase")
     assert c.privacy_requests()[0]["kind"] == "erase"
 

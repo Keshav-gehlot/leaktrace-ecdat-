@@ -144,6 +144,20 @@ def state(folder: Path) -> dict:
                                                        for p, r, ok in sorted(here + past, key=lambda x: (x[1]["issued_at"], x[1]["log_index"]), reverse=True)]}
 
 
+def brief(folder: Path) -> str:
+    """How it stands in a few words, without reading the receipts."""
+    try:
+        kept = _read(folder)
+    except Trouble:
+        return "What was noted about it is damaged"
+    if "trouble" in kept:
+        return "Does not fit what this device noted"
+    if not kept.get("at"):
+        return "not checked yet"
+    n = len(kept.get("in_log", []))
+    return "Nothing changed or removed" + (f", {n} receipt{'s' if n > 1 else ''} found" if n else "")
+
+
 def keep(folder: Path, receipt: dict) -> int:
     """Write down a receipt this person got."""
     index = int(receipt["log_index"])

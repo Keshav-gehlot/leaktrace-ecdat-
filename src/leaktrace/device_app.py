@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import json
 import os
 import plistlib      # here and not where it is used: once the program is removed, nothing more can be loaded from it
 import queue
@@ -34,10 +33,10 @@ import threading
 import time
 from pathlib import Path
 
-from leaktrace import update
+from leaktrace import update, watch
 from leaktrace.agent import lowest_priority, on_battery
 from leaktrace.device import Device, Refused, default_roots, safe_name, save_from_mail
-from leaktrace.privacy import as_text
+from leaktrace.privacy import ASK, as_text
 
 EVERY = 30 * 60      # seconds between background checks
 RETRY = 60           # seconds until the next check when the server did not answer; twice as long after each further one
@@ -103,6 +102,46 @@ def hide_from_screenshots(win) -> bool:
     win.update_idletasks()
     top = user.GetAncestor(win.winfo_id(), 2)
     return any(user.SetWindowDisplayAffinity(top, how) for how in (0x11, 1))    # left out, or black before Windows 10 2004
+
+
+def notify(title: str, text: str) -> None:
+    """A message from the system's own notifications. They follow the person's settings, such as "do not disturb"; what cannot be shown is in the window too."""
+    if os.name == "nt":
+        threading.Thread(target=_balloon, args=(title, text), daemon=True).start()
+        return
+    if sys.platform == "darwin":
+        cmd = ["osascript", "-e", "on run a", "-e", "display notification (item 2 of a) with title (item 1 of a)", "-e", "end run", title, text]
+    else:
+        cmd = ["notify-send", "--app-name=LeakTrace", title, text]
+    env = {k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"} | ({"LD_LIBRARY_PATH": v} if (v := os.environ.get("LD_LIBRARY_PATH_ORIG")) else {})
+    try:                                # a built program points this path at its own libraries, which are not for the system's programs
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, env=env)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _balloon(title: str, text: str, seconds: float = 20) -> bool:
+    """Windows shows it as a notification of this program. It belongs to a sign beside the clock, which is there as long as it can be read."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Data(ctypes.Structure):       # NOTIFYICONDATAW
+        _fields_ = [("size", w.DWORD), ("window", w.HWND), ("id", w.UINT), ("flags", w.UINT), ("message", w.UINT), ("icon", w.HICON), ("tip", w.WCHAR * 128),
+                    ("state", w.DWORD), ("mask", w.DWORD), ("info", w.WCHAR * 256), ("version", w.UINT), ("title", w.WCHAR * 64), ("kind", w.DWORD),
+                    ("guid", ctypes.c_byte * 16), ("big", w.HICON)]
+    user, shell = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32")
+    user.CreateWindowExW.restype, user.LoadIconW.restype = w.HWND, w.HICON
+    user.CreateWindowExW.argtypes = (w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, *[ctypes.c_int] * 4, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID)
+    user.LoadIconW.argtypes, user.DestroyWindow.argtypes = (w.HINSTANCE, ctypes.c_void_p), (w.HWND,)
+    window = user.CreateWindowExW(0, "STATIC", "LeakTrace", 0, 0, 0, 0, 0, None, None, None, None)
+    d = Data(size=ctypes.sizeof(Data), window=window, id=1, flags=0x2 | 0x4 | 0x10, icon=user.LoadIconW(None, 32516),    # icon, tip, info; the information sign
+             tip="LeakTrace Agent", info=text[:255], title=title[:63], kind=1)
+    shown = bool(shell.Shell_NotifyIconW(0, ctypes.byref(d)))
+    if shown:
+        time.sleep(seconds)
+        shell.Shell_NotifyIconW(2, ctypes.byref(d))
+    user.DestroyWindow(window)
+    return shown
 
 
 def only_one(home: Path, name: str = "background.lock"):
@@ -190,8 +229,10 @@ def background(home: Path, every: float = EVERY) -> int:
             asked = now.exists()
             now.unlink(missing_ok=True)
             try:
-                state = dev.check(default_roots(), power=(lambda: False) if asked else on_battery,
-                                  sleep=(lambda s: None) if asked else time.sleep)["state"]
+                got = dev.check(default_roots(), power=(lambda: False) if asked else on_battery, sleep=(lambda s: None) if asked else time.sleep)
+                state = got["state"]
+                for _, title, text in got.get("news", []):
+                    notify(title, text)
             except Exception as e:      # say what went wrong where the person can read it, and go on
                 dev.note(state="error", why=repr(e))
                 state = "error"
@@ -244,8 +285,8 @@ class Window:
         self.root.title("LeakTrace Agent")
         self.look = look.Look(self.root, light=(home / "light").exists())
         px = self.look.px
-        self.root.geometry(f"{px(780)}x{px(610)}")
-        self.root.minsize(px(700), px(540))
+        self.root.geometry(f"{px(780)}x{px(660)}")
+        self.root.minsize(px(700), px(620))
         self.turn = 0                   # counts the pages shown, so a late answer does not replace a newer page
         self.done: queue.Queue = queue.Queue()
         bar = tk.Frame(self.root, bg=self.c["bg"])
@@ -292,6 +333,10 @@ class Window:
                 out = (job(), None)
             except (OSError, Refused, ValueError) as e:
                 out = (None, str(e))
+                if getattr(e, "key", ""):       # fetch.NewKey: only the person can say whether it is right
+                    then_, key = then, e.key
+                    self.done.put((lambda _, error: self._new_key(error, key, job, then_), out))
+                    return
             self.done.put((then, out))
         threading.Thread(target=go, daemon=True).start()
 
@@ -306,6 +351,13 @@ class Window:
             self.root.config(cursor="")
             then(value, error)
         self.root.after(100, self._drain)
+
+    def _new_key(self, text: str, key: str, job, then) -> None:
+        from tkinter import messagebox
+        if messagebox.askyesno("A new key", f"{text}\n\nDid you ask, and is the key right?", parent=self.root, icon="warning", default="no"):
+            self.work(lambda: (self.dev.accept_key(key), job())[1], then)
+        else:
+            then(None, text)
 
     # --- the parts of a page ---
     def clear(self, title: str) -> None:
@@ -449,27 +501,30 @@ class Window:
         if error:
             self.line(error, bad=True)
         self.buttons(("Read the notice again", self.ask_again), ("See my data", self.show_data),
-                     ("Ask for erasure", self.ask_erase), ("Use another code", self.show_code))[0].focus_set()
+                     ("Ask for erasure", lambda: self.ask_them("erase")), ("Use another code", self.show_code))[0].focus_set()
 
     def show_status(self) -> None:
         self.clear("LeakTrace is running")
         self.seal(True)
+        wrong = self.dev.status().get("log", "")
         org = next((s["text"][0] for s in self.dev.saved_notice().get("sections", [])[:1]), "")
         card = self.kit.Card(self.look, self.page, 18)
         grid = card.put(self.tk.Frame(card, bg=self.c["card"]), grow=True)
         grid.columnconfigure(1, weight=1)
         facts = {}
-        for i, name in enumerate(("For", "Folders", "State", "Last contact or check", "Files read last time", "Matching files reported", "Version")):
+        for i, name in enumerate(("For", "Folders", "State", "Last contact or check", "Files read last time", "Matching files reported", "Server's log", "Version")):
             self.tk.Label(grid, text=name, font=self.look.text, bg=self.c["card"], fg=self.c["soft"], anchor="w").grid(row=i, column=0, sticky="nw", padx=(0, self.look.px(24)), pady=self.look.px(4))
             facts[name] = self.tk.Label(grid, font=self.look.data if i > 2 else self.look.text, bg=self.c["card"], fg=self.c["ink"], anchor="w", justify="left", wraplength=self.look.px(430))
             facts[name].grid(row=i, column=1, sticky="nw", pady=self.look.px(4))
         facts["For"].config(text=org)
         facts["Folders"].config(text=", ".join(p.name for p in default_roots()) or "none found")
-        card.pack(fill="x")
-        said = self.line("", soft=True)
         mail, *_ = self.buttons(("Mail", self.show_mail, "main"), ("Documents", self.show_documents), ("Hand in a copy", self.hand_in), ("Check now", lambda: self._check_now(said)),
                                 ("See my data", self.show_data), ("Notice", lambda: self.show_text("Terms and privacy notice", as_text(self.dev.saved_notice()))),
-                                ("Stop and withdraw", self.withdraw))
+                                ("Stop and withdraw", self.withdraw), *[("What is wrong with the server", self.show_trouble, "danger")] * bool(wrong))
+        card.pack(fill="x")             # after the buttons: they get their space first
+        said = self.line("", soft=True)
+        if wrong:
+            facts["Server's log"].config(fg=self.c["bad"])
         mail.focus_set()
         self.load(self.dev.unread_mail, lambda n, e: mail.set(text=f"Mail ({n} new)") if n else None)
         shown: dict = {}
@@ -499,6 +554,10 @@ class Window:
             show("Last contact or check", time.strftime("%d %b %Y, %H:%M", time.localtime(s["at"])) if s.get("at") else "not yet")
             show("Files read last time", last.get("read", 0))
             show("Matching files reported", s.get("found", 0))
+            show("Server's log", watch.brief(self.dev.home))
+            if bool(s.get("log")) != bool(wrong):
+                self.show_status()
+                return
             show("Version", (s.get("version") or "not installed by an installer, so it does not update itself")
                  + (f". Version {s['update']} is ready: it is installed when you close this window" if s.get("update") else ""))
             self.root.after(1500, tick)
@@ -560,7 +619,7 @@ class Window:
                 else:
                     self._open_document(f, said, first)
         card, rows = self.table((("Document", 260), ("What you can do", 270), ("Until", 150)), open_one, 0)
-        first, *_ = self.buttons(("Open", open_one, "main"), ("Back", self.back))
+        first, *_ = self.buttons(("Open", open_one, "main"), ("Back", self.back), ("Receipts", self.show_receipts), ("My keys", self.show_keys))
         card.pack(fill="both", expand=True, pady=(self.look.px(6), 0))
 
         def then(got, error):
@@ -599,6 +658,117 @@ class Window:
             button.set(busy=False)
             self.tell(said, error or result, bad=bool(error))
         self.load(job, then)
+
+    def show_receipts(self) -> None:
+        """What this person signed for, and whether the server's log really holds it."""
+        self.clear("Receipts")
+        said = self.line("Checking the server's log…", soft=True)
+        got: list[dict] = []
+
+        def save(_=None):
+            from tkinter import filedialog
+            if rows.selection():
+                r = got[int(rows.selection()[0])]
+                path = filedialog.asksaveasfilename(parent=self.root, title="Save the receipt", initialfile=f"receipt-{r['number']}.json", initialdir=str(Path.home()))
+                if path:
+                    self.work(lambda: shutil.copyfile(r["path"], path), lambda _, e: self.tell(said, e or f"Saved to {path}", bad=bool(e)))
+        card, rows = self.table((("Document", 260), ("Opened", 170), ("Entry", 70), ("The server's log", 200)), save, 0)
+        first, *_ = self.buttons(("Save it", save, "main"), ("Back", self.show_documents))
+        first.set(on=False)
+        first.focus_set()
+        card.pack(fill="both", expand=True, pady=(self.look.px(6), 0))
+
+        def then(s, error):
+            if error or s["trouble"]:
+                self.show_trouble(error or s["trouble"])
+                return
+            got.extend(s["receipts"])
+            self.tell(said, s["says"] + ("" if got else "\nYou have not opened a document on this computer yet."))
+            for n, r in enumerate(got):
+                rows.insert("", "end", iid=str(n), values=(r["title"], time.strftime("%d %b %Y, %H:%M", time.localtime(r["at"])), r["number"], r["state"]))
+            if got:
+                first.set(on=True)
+                rows.selection_set("0")
+                rows.focus("0")
+                rows.focus_set()
+        self.load(self.dev.receipts, then)
+
+    def show_trouble(self, why: str = "") -> None:
+        why = why or self.dev.status().get("log", "")
+        self.clear("The server does not fit")
+        self.seal(False)
+        self.line(why, bad=True)
+        self.line(watch.WHAT_NOW)
+
+        def save():
+            from tkinter import filedialog
+            path = filedialog.asksaveasfilename(parent=self.root, title="Save the evidence", initialfile="leaktrace-server-evidence.json", initialdir=str(Path.home()))
+            if path:
+                self.work(lambda: shutil.copyfile(self.dev.home / "server.json", path), lambda _, e: self.tell(said, e or f"Saved to {path}", bad=bool(e)))
+        save_, *_ = self.buttons(("Save the evidence", save, "main"), ("Back", self.back), ("My administrator has explained it", self._settle, "danger"))
+        said = self.line("", soft=True, side="bottom")
+        save_.focus_set()
+
+    def _settle(self) -> None:
+        self.clear("Trust the server again?")
+        self.line("This computer then notes the server's keys and its log anew. Go on only if your administrator told you why they changed, for example "
+                  "face to face or by phone. What was noted before and the evidence stay on this computer.")
+
+        def then(_, error):
+            if error:
+                self.show_trouble(error)
+                return
+            self.show_receipts()
+        self.buttons(("Not now", self.show_trouble), ("Trust it again", lambda: self.work(lambda: (self.dev.settle(), self.dev.note(log=self.dev.watch())), then), "danger"))[0].focus_set()
+
+    def show_keys(self) -> None:
+        """A person's own keys: take them to another device, or bring them from there."""
+        from tkinter import filedialog
+        self.clear("My keys")
+        kid = self.dev.key_id()
+        self.line("Your keys sign for documents and open what was sealed for you. They were made on this computer and stay here. To use the same ones on another device "
+                  "or in the browser, save a backup and bring it there. Without a backup, sealed mail is lost when this computer is.", soft=True)
+        self.line("Your key ID:" if kid else "This computer makes them when you first open a document or save a backup.", soft=not kid)
+        if kid:
+            card = self.kit.Card(self.look, self.page, 9)
+            shown = card.put(self.tk.Text(card, height=2, wrap="char", relief="flat", bd=0, highlightthickness=0, font=self.look.data, bg=self.c["card"], fg=self.c["ink"], selectbackground=self.c["fill"],
+                                          selectforeground=self.c["on"], takefocus=0), grow=True)
+            shown.insert("1.0", kid)
+            shown.config(state="disabled")
+            card.pack(fill="x", pady=(0, self.look.px(8)))
+        phrase, again = self.field("Passphrase"), self.field("Once more")
+        for e in (phrase, again):
+            e.config(show="•")
+
+        def back_up():
+            if phrase.get() != again.get():
+                self.tell(said, "The two passphrases differ.", bad=True)
+                return
+            words = phrase.get()
+
+            def then(got, error):
+                save.set(busy=False)
+                if error:
+                    self.tell(said, error, bad=True)
+                    return
+                path = filedialog.asksaveasfilename(parent=self.root, title="Save the backup", initialfile=got[0], initialdir=str(Path.home()))
+                if path:
+                    self.work(lambda: save_from_mail(Path(path), got[1].encode()), lambda _, e: self.tell(
+                        said, e or f"Saved to {path}. Whoever has it and the passphrase can sign as you. Without the passphrase nobody can open it, you neither.", bad=bool(e)))
+            save.set(busy=True)
+            self.load(lambda: self.dev.back_up_keys(words), then)
+
+        def bring():
+            words = phrase.get()
+            if not words:
+                self.tell(said, "First type the passphrase of the backup.", bad=True)
+                return
+            path = filedialog.askopenfilename(parent=self.root, title="Choose the backup")
+            if path:
+                self.load(lambda: self.dev.bring_keys(Path(path).read_bytes(), words), lambda text, e: self.tell(said, e, bad=True) if e else self.show_text("My keys", text))
+        save, *_ = self.buttons(("Save a backup", back_up, "main"), ("Bring keys from a backup", bring), ("Back", self.show_documents))
+        said = self.line("", soft=True, side="bottom")
+        phrase.focus_set()
 
     def look_at(self, f: dict) -> None:
         """The pages in a window of their own. Nothing is saved, and the window is empty while another one is in front."""
@@ -873,18 +1043,53 @@ class Window:
         self.show_status() if self.dev.agreed else self.show_stopped()
 
     def show_data(self) -> None:
-        self.work(self.dev.my_data, lambda d, e: self.show_text("What is recorded about you", e or self._save_copy(d)))
+        self.work(self.dev.my_data, lambda d, e: self.show_text("What is recorded about you", e) if e else self._data(*d))
 
-    def _save_copy(self, data: dict) -> str:
-        path = self.dev.home / "my-data.json"
-        body = json.dumps(data, indent=2, ensure_ascii=False)
-        path.write_text(body, encoding="utf-8")
-        return f"A copy was saved to {path}\n\n{body}"
+    def _data(self, words: str, whole: str) -> None:
+        from tkinter import filedialog
+        self.clear("What is recorded about you")
 
-    def ask_erase(self) -> None:
-        self.work(lambda: self.dev.ask("erase"), lambda v, e: self.show_text(
-            "Erasure", e or "Your request was sent. You get an answer within the time in the notice; it appears under "
-                            "\"See my data\"."))
+        def save():
+            path = filedialog.asksaveasfilename(parent=self.root, title="Save your data", initialfile="my-leaktrace-data.json", initialdir=str(Path.home()))
+            if path:
+                self.work(lambda: Path(path).write_text(whole, encoding="utf-8"), lambda _, e: self.tell(said, e or f"Saved to {path}", bad=bool(e)))
+        self.buttons(("Back", self.back), ("Save everything", save), ("Ask the organisation", self.ask_them))[0].focus_set()
+        said = self.line("", soft=True, side="bottom")
+        self.text(words).pack(fill="both", expand=True)
+
+    def ask_them(self, kind: str = "access") -> None:
+        """The rights in the notice, each as a request the organisation has to answer."""
+        self.clear("Ask the organisation")
+        send, *_ = self.buttons(("Send", lambda: go(), "main"), ("Back", self.back))
+        said = self.line("", soft=True, side="bottom")
+        self.line("You get an answer within the time in the notice. It appears under \"See my data\".", soft=True)
+        pick = self.ttk.Combobox(self.page, state="readonly", values=list(ASK.values()), width=52, font=self.look.text)
+        pick.current(list(ASK).index(kind))
+        pick.pack(anchor="w", pady=self.look.px(6))
+        for arrow, by in (("<Down>", 1), ("<Up>", -1)):         # the arrows choose at once, without opening the list
+            pick.bind(arrow, lambda _, by=by: (pick.current(max(0, min(len(ASK) - 1, pick.current() + by))), "break")[1])
+        self.line("What should they know? You can leave this empty.", soft=True)
+        box = self.text("")
+        body = box.words
+        body.config(state="normal")
+        box.field, box.now = True, self.c["edge"]
+        body.bind("<FocusIn>", lambda _: box.glow(self.c["accent"]), add=True)
+        body.bind("<FocusOut>", lambda _: box.glow(box.edge), add=True)
+        body.bind("<Tab>", lambda e: (send.focus_set(), "break")[1])
+        box.pack(fill="both", expand=True, pady=(self.look.px(8), 0))
+        pick.focus_set()
+
+        def go():
+            send.set(busy=True)
+            what, words = list(ASK)[pick.current()], body.get("1.0", "end").strip()
+            self.load(lambda: self.dev.ask(what, words), then)
+
+        def then(_, error):
+            if error:
+                send.set(busy=False)
+                self.tell(said, error, bad=True)
+            else:
+                self.show_text("Sent", "Your request was sent. The answer appears under \"See my data\".")
 
     def withdraw(self) -> None:
         self.work(self.dev.stop, lambda told, e: self.show_stopped(

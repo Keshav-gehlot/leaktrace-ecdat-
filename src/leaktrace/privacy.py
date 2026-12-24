@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 
 REGIONS = ("eu", "in")
 _TEXT = {"organisation": "", "contact": "", "officer": "", "authority": "", "recipients": "", "transfers": "",
@@ -196,3 +197,61 @@ def notice(p: dict) -> dict:
 def as_text(n: dict) -> str:
     """The notice for a plain text view."""
     return "\n\n".join(s["heading"].upper() + "\n" + "\n".join("• " + t for t in s["text"]) for s in n["sections"])
+
+
+# --- a person's own data in words, for the apps ---
+ASK = {"access": "Tell me what you hold about me, and why", "correct": "Correct something that is wrong", "erase": "Erase what is recorded about me",
+       "object": "I object to this processing", "complaint": "I have a complaint"}
+HAPPENED = {
+    "account.created": "Your account was made", "account.address": "You got the address {address}", "account.role": "Your role became {role}",
+    "device.enrolled": "The device {label} was connected", "device.revoked": "A device was removed", "notice.answered": "Your answer to the privacy notice: {answer}",
+    "keys.enrolled": "Your public keys were noted", "user.token_issued": "A sign-in key was made for you", "user.tokens_revoked": "Your sign-in keys were ended",
+    "user.password_set": "A password was set", "document.released": "You got the document {doc}", "release.person": "",
+    "access.denied": "You could not open {doc}: {why}", "key.released": "The key for {doc} was given to you", "key.refused": "The key for {doc} was refused: {why}",
+    "personal.asked": "You asked for your personal copy of {doc}", "personal.fits": "A copy of {doc} that was found was compared, and yours fits",
+    "personal.together": "A copy of {doc} that was found was compared, and yours fits together with others",
+    "finding.device": "A copy of {doc} was found on your device: {path}", "finding.mail": "A copy of {doc} was found in mail you sent outside",
+    "finding.drive": "A copy of {doc} was found in a file you share outside", "drive.closed": "The copy of {doc} in your files is no longer open to people outside",
+    "finding.identified": "A test mark in a file named you for {doc}. This mark is for tests only and is no evidence",
+    "finding.screen": "A picture was handed in that shows a page of {doc} with your name", "report.received": "You handed something in",
+    "soc.viewed": "You looked at records of the security team", "soc.case": "You wrote a note on a case", "audit.checked": "You checked the log",
+    "web.copy_opened": "You opened a kept web page", "package.made": "You saved an evidence package",
+    "mail.sent": "You sent a message in LeakTrace", "mail.received": "A message in LeakTrace arrived for you", "mail.file_saved": "You saved a file from a message",
+    "mail.blocked": "A message was not sent: it holds {doc}", "account.connected": "You connected the work account {address}",
+    "account.disconnected": "A work account was disconnected", "group.member": "You were added to a group", "group.member_left": "You left a group",
+    "document.shared": "{doc} was shared with you", "document.unshared": "{doc} is no longer shared with you",
+    "privacy.request": "You asked the organisation something", "privacy.reply": "The organisation answered you"}
+
+
+class _Gaps(dict):
+    def __missing__(self, key: str) -> str:
+        return "(not noted)"
+
+
+def data_as_text(d: dict) -> str:
+    """What `GET /me/data` returns, in words. The JSON itself holds every detail."""
+    day = lambda at: time.strftime("%d %b %Y, %H:%M", time.localtime(at))       # noqa: E731
+    until = lambda e: f", until {day(e)}" if e else ""                          # noqa: E731
+    events = d.get("events", [])
+    answers = {e["detail"].get("request"): e for e in events if e["kind"] == "privacy.reply"}
+    asked = []
+    for e in reversed([e for e in events if e["kind"] == "privacy.request"]):
+        a = answers.get(e["log_index"])
+        asked.append(f"{ASK.get(e['detail'].get('kind'), 'Your request')}, asked {day(e['at'])}" + (f": {e['detail']['text']}" if e["detail"].get("text") else "")
+                     + (f"\n  Answer of {day(a['at'])}: {a['detail'].get('reply', '')}" if a else f"\n  No answer yet. It is due by {day(e['at'] + REPLY_DAYS * 86400)}."))
+    mails, accounts = d.get("mail", {}), d.get("connected_accounts", [])
+    happened = []
+    for e in reversed(events):
+        said = HAPPENED.get(e["kind"], e["kind"])
+        if said:                        # "" is a second entry about the same thing
+            happened.append(f"{day(e['at'])}  {said.format_map(_Gaps({k: v for k, v in e['detail'].items() if isinstance(v, (str, int))} | {'doc': e.get('doc_id') or 'a document'}))}")
+    parts = [("You", [f"{d['name']}, role {d['role'] or 'none'}, since {day(d['created_at'])}"] + [f"Address in LeakTrace: {mails['address']}"] * bool(mails.get("address"))),
+             ("What you asked", asked),
+             ("Your devices", [f"{x['label'] or 'unnamed'}: " + ("removed" if x["revoked"] else f"last contact {day(x['last_seen'])}" if x.get("last_seen") else "no contact yet") for x in d.get("devices", [])]),
+             ("Groups and documents shared with you", [f"Group {g['name']}{until(g.get('ends'))}" for g in d.get("groups", [])]
+              + [f"{s['doc_id']}{', to look at only' if s.get('look_only') else ''}{until(s.get('ends'))}" for s in d.get("shared_with_me", [])]),
+             ("Work accounts you connected", [f"{x['address']}, since {day(x['added_at'])}" for x in accounts]),
+             ("Mail in LeakTrace", [f"{(n := len(mails['messages']))} message{'s' if n > 1 else ''}"] if mails.get("messages") else []),
+             ("What happened, newest first", happened),
+             ("Not shown here", [d["not_included"]] if d.get("not_included") else [])]
+    return "\n\n".join(h.upper() + "\n" + "\n".join("• " + line for line in lines) for h, lines in parts if lines)

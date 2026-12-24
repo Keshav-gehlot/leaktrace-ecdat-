@@ -36,6 +36,7 @@ from . import watch
 from .agent import Agent
 from .leakwatch import Index
 from .network import client_context
+from .privacy import data_as_text
 
 MAX_MAIL = 23 * 1024 * 1024      # bytes of files in one message; the server takes 32 MB with base64 around it
 DEFAULT_DIRS = ["Downloads", "Documents", "Desktop", "Dropbox", "OneDrive*", "Google Drive"]     # * as in "OneDrive - Company"
@@ -224,8 +225,10 @@ class Device:
         self._save(unsent="")
         return True
 
-    def my_data(self) -> dict:
-        return self.call("GET", "/me/data")
+    def my_data(self) -> tuple[str, str]:
+        """Everything recorded about this person: in words, and whole as JSON."""
+        d = self.call("GET", "/me/data", timeout=240)
+        return data_as_text(d), json.dumps(d, indent=2, ensure_ascii=False)
 
     def ask(self, kind: str, text: str = "") -> None:
         self.call("POST", "/me/requests", {"kind": kind, "text": text})
@@ -243,6 +246,13 @@ class Device:
         from . import fetch
         if not (self.keys / "enrolled").exists():
             (self.keys / "enrolled").write_text(fetch.enrol(self._slow, self.keys) + "\n", encoding="utf-8")
+
+    def key_id(self) -> str:
+        """The ID of this device's own signing key, "" before it has one."""
+        try:
+            return (self.keys / "enrolled").read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return ""
 
     def back_up_keys(self, passphrase: str) -> tuple[str, str]:
         """(file name, content) of a backup of this device's own keys."""
@@ -267,6 +277,27 @@ class Device:
     def accept_key(self, key: str) -> None:
         from . import fetch
         fetch.accept_key(self.keys, key)
+
+    def receipts(self) -> dict:
+        """The person's receipts and the state of the server's log, checked just now if the server answers (watch.state)."""
+        titles, away = {}, ""
+        try:
+            self.watch()
+            titles = {d["doc_id"]: d["title"] for d in self.documents()}
+        except (OSError, Refused) as e:
+            away = f"{e}. "
+        got = watch.state(self.home)
+        for r in got["receipts"]:
+            r["title"] = titles.get(r["doc_id"], r["doc_id"])
+            r["state"] = {True: "In the log", False: "Not checked yet", None: "From before the server changed"}[r["in_log"]]
+        if not got["trouble"]:
+            got["says"] = away + (f"This device has checked the server's log itself since {watch.day(got['since'])}, last on {watch.day(got['at'])}: nothing in it was changed or removed." if got["at"]
+                                  else "The server's log was not checked yet.")
+        return got
+
+    def settle(self) -> None:
+        """The person had it explained why the server changed."""
+        watch.settle(self.home)
 
     def documents(self) -> list[dict]:
         return self.call("GET", "/files")
@@ -370,6 +401,20 @@ class Device:
     def status(self) -> dict:
         return self._read("status.json")
 
+    def _news(self, unread: list[int], docs: list[str], wrong: str) -> list[list[str]]:
+        """[[kind, title, text], ...]: what the person was not told before. No names and no titles: a locked screen shows it too."""
+        old = self._read("told.json")
+        new, out = [d for d in docs if d not in old.get("docs", docs)], []       # nothing about what was there before the first check
+        last = old.get("mail", 0)
+        if fresh := [n for n in unread if n > last]:
+            out.append(["mail", "New mail in LeakTrace", "A new message" if len(fresh) == 1 else f"{len(fresh)} new messages"])
+        if new:
+            out.append(["documents", "Shared with you in LeakTrace", "A new document" if len(new) == 1 else f"{len(new)} new documents"])
+        if wrong and not old.get("wrong"):
+            out.append(["server", "Look at LeakTrace", "The server does not fit what this device noted about it. No document is opened until you have looked."])
+        self._write("told.json", {"mail": max([last, *unread]), "docs": docs, "wrong": bool(wrong)})
+        return out
+
     def check(self, roots: list[str | Path], power: Callable[[], bool | None] | None = None,
               sleep: Callable[[float], None] = time.sleep, limit: float = float("inf")) -> dict:
         """One background cycle. Files already checked against the same documents are not read again, so a
@@ -377,6 +422,7 @@ class Device:
         if not self.agreed:
             self.tell_stopped()
             return self.note(state="stopped")
+        self.note(news=[])               # what the last cycle found was told then
         try:
             prints = self.call("GET", "/prints")
         except Refused as e:
@@ -422,14 +468,15 @@ class Device:
                 (self.home / name).unlink(missing_ok=True)
             return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
+        unread, news = self.status().get("unread", 0), []
         try:
-            self.note(log=self.watch())
+            wrong = self.watch()
+            self.note(log=wrong)
+            unread = self.unread_mail()
+            news = self._news([m["id"] for m in self.mail()["messages"] if m["unread"]], [d["doc_id"] for d in self.documents() if not d["ended"]], wrong)
         except (OSError, Refused):      # the next cycle looks again
             pass
-        try:
-            unread = self.unread_mail()
-        except (OSError, Refused):      # it is only a number in the window; the next cycle asks again
-            unread = self.status().get("unread", 0)
+        self.note(news=news)
         if stats.get("skipped_battery"):
             return self.note(unread=unread, state="waiting for mains power", last=stats, why="")
         if (self.home / "queue.jsonl").exists():        # the server went away in the middle: ask again soon, not at the next full cycle
@@ -437,6 +484,31 @@ class Device:
         return self.note(unread=unread, state="running", last=stats, why="")
 
 
+def _moved(home: Path) -> list[Path]:
+    """Downloads, Documents and Desktop where this system really keeps them: on another disk, or under a local name."""
+    if os.name == "nt":
+        import winreg
+        found = []
+        if home != Path.home():         # the registry knows the folders of the person signed in, not of another one
+            return found
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+            for name in ("{374DE290-123F-4565-9164-39C4925E467B}", "Personal", "Desktop"):
+                try:
+                    found.append(Path(os.path.expandvars(str(winreg.QueryValueEx(key, name)[0]))))
+                except OSError:
+                    pass
+        return found
+    try:
+        lines = (home / ".config" / "user-dirs.dirs").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return []
+    return [Path(p.replace("$HOME", str(home), 1)) for p in re.findall(r'^XDG_(?:DOWNLOAD|DOCUMENTS|DESKTOP)_DIR="([^"]+)"', lines, re.M)]
+
+
 def default_roots(home: Path | None = None) -> list[Path]:
     home = home or Path.home()
-    return [p for d in DEFAULT_DIRS for p in sorted(home.glob(d)) if p.is_dir()]
+    here = home.resolve()
+    found = {p.resolve(): p for p in [*(p for d in DEFAULT_DIRS for p in sorted(home.glob(d))), *_moved(home)] if p.is_dir()}
+    # never the whole home folder, which some systems name when there is no such folder, and nothing twice
+    good = {r: p for r, p in found.items() if r != here and r not in here.parents}
+    return [p for r, p in good.items() if not any(o in r.parents for o in good)]

@@ -24,6 +24,7 @@ from pathlib import Path
 TITLE = "LeakTrace Agent"
 TEXT = " ".join(f"clause {i} the supplier shall deliver item {i * 7} before week {i % 50}" for i in range(120))
 
+PHRASE = "seven grey kites over the harbour"
 FIGURES = "month,amount\nJanuary,10\nFebruary,12\n"
 
 
@@ -113,6 +114,7 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp())
     me = tmp / "me"
+    home = me / "local" / "LeakTraceAgent" if os.name == "nt" else me / ".local/share/LeakTraceAgent"
     for d in ("Downloads", "Documents", "Desktop", "AppData/Local", "AppData/Roaming"):
         (me / d).mkdir(parents=True)
     env = os.environ | {"HOME": str(me), "USERPROFILE": str(me), "LOCALAPPDATA": str(me / "local"),
@@ -207,7 +209,45 @@ def main() -> None:
             raise SystemExit("FAIL the page can be taken in a screenshot")
         keys("Return", title="LeakTrace: Board paper")       # "Close"
         time.sleep(1)
+        keys("Tab", "Tab", "Tab", "Return")         # past "Open" and "Back" to "Receipts"
+        kept = home / "server.json"
+        wait("the app finds its receipts in the server's log", lambda: len(json.loads(kept.read_text())["in_log"]) == 2, 30)
+        time.sleep(2)
+        shot(a.out / "3i-receipts.png")
+        keys("Return")                              # the newest one is chosen already
+        time.sleep(3)
+        keys("Return", title="Save the receipt")
+        wait("a receipt is saved", lambda: [json.loads(p.read_text())["log_index"] for p in me.glob("receipt-*.json")], 30)
+        keys("Tab", "Tab", "Return")                # past "Save it" to "Back"
+        time.sleep(3)
+        keys("Tab", "Tab", "Tab", "Tab", "Return")  # to "My keys"
+        time.sleep(1.5)
+        keys(text=PHRASE)
+        keys("Tab")
+        keys(text=PHRASE)
+        shot(a.out / "3j-keys.png")
+        keys("Tab", "Return")                       # "Save a backup"
+        time.sleep(4)
+        keys("Return", title="Save the backup")
+        [backup] = wait("the keys are saved under a passphrase", lambda: [json.loads(p.read_text()) for p in me.glob("leaktrace-keys-*.json")], 30)
+        if (backup["kind"], backup["key_id"]) != ("leaktrace-keys", (home / "my-keys" / "enrolled").read_text().strip()):
+            raise SystemExit("FAIL these are not the keys of this computer")
+        keys("Tab", "Tab", "Return")                # past "Bring keys" to "Back"
+        time.sleep(3)
         keys("Tab", "Tab", "Return")                # "Open", "Back"
+        time.sleep(1.5)
+        keys("Tab", "Tab", "Tab", "Tab", "Return")  # past "Mail", "Documents", "Hand in" and "Check now" to "See my data"
+        time.sleep(3)
+        shot(a.out / "3k-my-data.png")
+        keys("Tab", "Tab", "Return")                # past "Back" and "Save everything" to "Ask the organisation"
+        time.sleep(1.5)
+        keys("Down", "Tab")                         # "Correct something that is wrong"
+        keys(text="My name is Alicia")
+        shot(a.out / "3l-ask.png")
+        keys("Tab", "Return")                       # "Send"
+        wait("the request arrives", lambda: [(r["kind"], r["text"]) for r in api("/privacy/requests")] == [("correct", "My name is Alicia")], 30)
+        time.sleep(1.5)
+        keys("Return")                              # "Back"
         time.sleep(1.5)
         keys("Return")                              # "Mail"
         time.sleep(3)
@@ -230,10 +270,15 @@ def main() -> None:
             raise SystemExit(f"FAIL wrong answer: {back}")
         time.sleep(2)
         shot(a.out / "3d-sent.png")
+        api("/mail", {"to": ["alice"], "subject": "One more", "text": "Hello again.", "files": []}, token=bob)
+        (home / "check-now").touch()
+        wait("the background process has news", lambda: [n[0] for n in json.loads((home / "status.json").read_text()).get("news", [])] == ["mail"], 60)
+        time.sleep(3)
+        shot(a.out / "3m-notification.png")         # what the system makes of it; Linux without a desktop shows nothing
         app.terminate()                             # closing the window must not stop the checks
         app.wait(20)
         (me / "Documents" / "second copy.txt").write_text(TEXT + " end", encoding="utf-8")
-        (me / "local" / "LeakTraceAgent" if os.name == "nt" else me / ".local/share/LeakTraceAgent").joinpath("check-now").touch()
+        (home / "check-now").touch()
         wait("checks go on without the window", lambda: len(events("finding.device")) == 2, 90)
         app = subprocess.Popen(agent, env=env)
         time.sleep(8 if a.agent else 3)
