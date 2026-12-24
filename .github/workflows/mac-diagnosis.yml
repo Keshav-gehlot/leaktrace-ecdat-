@@ -8,7 +8,7 @@ jobs:
   repeat:
     strategy:
       fail-fast: false
-      matrix: {runner: [1, 2, 3]}
+      matrix: {busy: [300, 1500]}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -18,4 +18,5 @@ jobs:
       - run: pip install -e ".[dev,postgres,mongodb,view]" "pyinstaller>=6.22"
       - run: python scripts/build_apps.py
       - run: python scripts/build_installers.py
-      - run: python scripts/mac_diag.py 12
+      - run: python scripts/mac_diag.py 4
+        env: {BUSY: "${{ matrix.busy }}"}

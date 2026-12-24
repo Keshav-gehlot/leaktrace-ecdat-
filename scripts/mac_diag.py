@@ -5,6 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import installer_e2e as e
 from leaktrace import update
 from leaktrace.device import Device
+BUSY = int(os.environ.get("BUSY", "0"))
 HEAD = [Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")]
 
 
@@ -40,6 +41,8 @@ def trial(n, key):
     alice = api("/accounts", {"name": "Alice"})["account_id"]
     api("/documents", {"doc_id": "CONTRACT-1", "title": "Supply contract", "text": e.TEXT})
     (me / "Downloads/copy.txt").write_text(e.TEXT, encoding="utf-8")
+    for i in range(BUSY):          # a check that is still reading files while the app is replaced
+        (me / f"Downloads/other-{i:04d}.txt").write_text(" ".join(f"w{i}x{j}" for j in range(20000)), encoding="utf-8")
     person = Device(where)
     person.agree(person.enrol(api("/devices", {"account_id": alice, "label": "t"})["code"])["version"])
     found = lambda: len([1 for x in api(f"/accounts/{alice}/timeline") if x["kind"] == "finding.device"])
@@ -48,8 +51,9 @@ def trial(n, key):
     out = open(tmp / "old.txt", "w")
     old = subprocess.Popen([str(e.AGENT), "--background"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
     t = time.monotonic()
-    while found() < 1 and time.monotonic() - t < 60:
-        time.sleep(0.5)
+    while found() < 1 and time.monotonic() - t < 90:
+        time.sleep(0.2)
+    print(f"trial {n}: first finding after {time.monotonic() - t:.1f}s, cycle ended: {person.status().get('state')}, old={old.poll()}", flush=True)
     t = time.monotonic(); e.install(); done = time.monotonic() - t
     (me / "Documents/second.txt").write_text(e.TEXT + " end", encoding="utf-8")
     (where / "check-now").touch()
@@ -60,6 +64,7 @@ def trial(n, key):
             last = [now[0], [x.split()[0] for x in now[1]]]; seen.append(f"{time.monotonic() - t:.1f}s old={now[0]} {now[1]}")
         time.sleep(0.5)
     ok = found() >= 2
+    print(f"old process ended with {old.poll()}; state {person.status().get('state')} {person.status().get('why')}", flush=True)
     print(f"TRIAL {n} key={key} {'ok' if ok else 'LOST'} after {time.monotonic() - t:.0f}s (install took {done:.1f}s)", flush=True)
     if not ok:
         print(*seen, sep="\n"); print("old exit:", old.poll(), "said:", (tmp / "old.txt").read_text()[-1500:]); print("status:", {k: v for k, v in person.status().items() if k != "last"})
@@ -78,5 +83,5 @@ def trial(n, key):
 
 
 if __name__ == "__main__":
-    lost = [n for n in range(int(sys.argv[1])) if not trial(n, n % 4 != 3)]
+    lost = [n for n in range(int(sys.argv[1])) if not trial(n, True)]
     print("LOST:", lost or "none")
