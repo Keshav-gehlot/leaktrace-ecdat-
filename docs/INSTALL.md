@@ -28,7 +28,9 @@ For many computers at once: `LeakTrace-Setup.exe /VERYSILENT /COMPONENTS=agent`.
 ## 1. Start the server (on one computer)
 1. Open **LeakTrace Server** (or double-click `leaktrace.exe` from the zip, in a folder where it can stay).
 2. The firewall asks once. Allow **private networks**, or phones and laptops cannot connect.
-3. The console opens in the browser. Copy the admin token from the black window and sign in.
+3. The console opens in the browser. On Windows and a Mac you are signed in as the administrator already. On Linux copy the admin token from the
+   server's window: leave **LeakTrace address** empty and paste it into **Password or token**. To open the console again later, start
+   **LeakTrace Server** once more; the server that runs goes on. Leave its window open.
 4. Open **System Settings**, **Privacy** and fill in the notice first (organisation and contact). Nobody can connect before that.
 5. Add a person under **System Settings**, **People**, and a document under **Evidence Management**, **Add a document**.
 6. Start a witness, or every record stays "Pending". Open PowerShell in the folder of `leaktrace.exe` (after the installer: `cd "$env:LOCALAPPDATA\Programs\LeakTrace"`) and run, with your token:
@@ -123,6 +125,17 @@ search, and how often it is read. LeakTrace then reads it by itself while the se
 - It never signs in and does not read private groups, chats or accounts. Many social networks and paste sites close their
   pages to automated readers; LeakTrace then stays out.
 
+**Getting a copy removed.** The same page lists every copy with its state.
+1. **Ask for removal:** choose the basis (the site's own rules, the EU's Digital Services Act, US or Indian copyright law), fill in the
+   form and read the text. You make its statements, so ask a lawyer when you are not sure. LeakTrace does not send it.
+2. Send the text **and the proof** through the site's report or abuse page. Then choose **I sent it**.
+3. LeakTrace keeps reading the page. It shows **No longer on the page** when the copy is gone, and a new finding if it comes back.
+4. **Find more copies** gives you search words from the text that is public already. **Whose wording?** appears for documents given out as
+   personal copies: the result is a lead, not proof.
+
+The site checks the proof without your server: `leaktrace verify --notice proof-12.json --page page.html --trust trust.json --k 1 --uploaded 2026-12-20`.
+It needs the keys of your witnesses, from the witnesses themselves.
+
 ## 8. Share with a group, or until a date
 **System Settings**, **Groups**: make a group and add people; a membership can end by itself. **Evidence Management**,
 **Sharing**: share a document with a role, a group or one person, with or without an end. When the time is over, the document
@@ -189,7 +202,8 @@ Word and plain text, English wordings, numbers and dates built in, others by han
 2. Keep the witness of section 1 running: it draws the wordings, and the server never learns them.
 3. **Evidence Management**, **Personal copies**: choose the document, **Show the places**, and keep only places where both wordings mean the same.
 4. A person opens it in the app under **Documents**, or with `leaktrace keys` once and then `leaktrace open --keys FOLDER`. The browser cannot do this.
-5. Found a copy? **Compare a copy you found** on the same page. The witness answers within its next round.
+5. Found a copy? **Compare a copy you found** on the same page. The witness first gives the file a number, then answers in the round after. Every file counts,
+   also when nothing fits, and later ones need a better fit ([why](COUNTED_COMPARISONS.md)).
 
 A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
 text removes the mark. With 83 places, about 4,700 words, two people who mix their copies are still found, with 204 places,

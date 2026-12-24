@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from leaktrace import personal
+from leaktrace import accusation, personal
 from leaktrace.accusation import P_ONE, SCALE, AccusationError, Parameters, _exact, by_chance, false_accusation_bound, group_bound, odds_for, parameters, score, together
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,8 +33,9 @@ def test_the_proof_is_about_the_limits_that_the_program_uses():
     assert (ROOT / "proofs" / "Limits.v").read_text(encoding="utf-8") == proof.limits_v()
     text = (ROOT / "proofs" / "Numbers.v").read_text(encoding="utf-8")
     assert (personal.PAIR, personal.TWO, personal.THREE) == tuple(int(re.search(rf"{t}\b.*?\((\d+) <= n", text, re.S)[1]) for t in ("Theorem pair_reported", "Theorem two_named", "Theorem three_reported"))
-    assert (personal.RECEIPTS, personal.COPIES, personal.MOST, personal.LEAST) == (100, 10, 2000, 32) and "threes) 10 0 x)" in text
-    assert int(re.search(r"Definition D1 := (\d+)", text)[1]) == 2 * personal.RECEIPTS * personal.COPIES * 2 / personal.RATE
+    assert (personal.RECEIPTS, accusation.FIRST, personal.MOST, personal.LEAST) == (100, 10, 2000, 32) and "size ones_ <= 100" in text and "reply ends report looks 0 [] x)" in text
+    assert [int(re.search(rf"Definition D{w} := (\d+)", text)[1]) for w in (1, 3, 5)] == [personal.EARLY[w][0] for w in (1, 3, 5)]
+    assert text.count("Print Assumptions") == 6
     assert not re.search(r"\b(Admitted|admit|Axiom|Parameter|Conjecture)\b", text + (ROOT / "proofs" / "PersonalCopies.v").read_text(encoding="utf-8"))
 
 
@@ -71,10 +72,11 @@ def test_every_case_of_a_short_text_keeps_to_the_bounds():
 
 
 def test_the_whole_bound_and_what_a_group_rule_may_be():
-    odds = odds_for(100, 10, 5e-4)
+    odds = odds_for(100, 10, 5e-4)              # what documents from before 24 Dec 2026 hold
     assert odds == (4 * comb(100, 2) * 10 * 4000, 8 * comb(100, 3) * 10 * 4000)
+    assert all(new >= old for new, old in zip(personal.EARLY[1][1:], odds))
     for n in (32, 100, 2000):
-        p = parameters(b"d", 1, [HALF] * n, proof.threshold_for([HALF] * n, 5e-4, 2000), odds=odds)
+        p = parameters(b"d", 1, [HALF] * n, accusation.threshold_for([HALF] * n, 5e-4, 2000), odds=odds)
         assert group_bound(p, 100, 10) == 5e-4 and false_accusation_bound(p, 2000) <= 5e-4 and personal._bound(p) <= personal.RATE
         assert p.threshold == proof.least_limit(n, 4_000_000) * SCALE
     plain = parameters(b"d", 1, [HALF] * 32, SCALE)

@@ -53,8 +53,11 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "17"}
       - run: pip install -e ".[dev]"
+      # Maven Central sometimes answers GitHub's machines with "too many requests" (429): keep the file, and ask for longer when it is not there yet
+      - uses: actions/cache@v4
+        with: {path: bcprov-jdk18on-1.83.jar, key: bcprov-jdk18on-1.83-82cf3a2a}
       - run: |
-          curl -fsS --retry 5 -o bcprov-jdk18on-1.83.jar https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/1.83/bcprov-jdk18on-1.83.jar
+          [ -f bcprov-jdk18on-1.83.jar ] || curl -fsS --retry 8 -o bcprov-jdk18on-1.83.jar https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/1.83/bcprov-jdk18on-1.83.jar
           echo "82cf3a2af766c3bc874f6d36b9f20a8b99a8f09762dc776e8a227a45d8daaafb  bcprov-jdk18on-1.83.jar" | sha256sum -c
       - run: pytest -q tests/test_phone_crypto.py
         env:

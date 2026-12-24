@@ -16,7 +16,7 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 | 10 Cryptographic inventory, 11 Dependencies | US-34, US-08, US-17 | `workspaces.py`, ECDAT CBOM, `nist.py` | Built |
 | 12 Audit workspace | US-34, US-32 | `workspaces.py`, `pins.py` | Built |
 | 13 Phone app | US-31, US-33 | `android/` | Built (pictures from the emulator run in CI) |
-| 14 Public web | US-35, US-19 | `webwatch.py`, `web/` | Built |
+| 14 Public web | US-35, US-19, US-45 | `webwatch.py`, `takedown.py`, `web/` | Built |
 | 15 Key requests | US-13, US-06, US-11 | `keyrequests.py`, `gate.py`, `web/keys.js` | Built |
 | 16 Work accounts | US-36 | `connect.py`, `web/accounts.js` | Built (picture with a stand-in for Google) |
 | 17 Look at a document | US-38 | `viewer.py` | Built, no picture here |

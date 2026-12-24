@@ -29,6 +29,22 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[boneh1998]** Dan Boneh and James Shaw. "Collusion-secure fingerprinting for digital data". *IEEE Transactions on Information Theory*, 1998. https://doi.org/10.1109/18.705568
 - **[tardos2008]** Gabor Tardos. "Optimal probabilistic fingerprint codes". *Journal of the ACM*, 2008. https://doi.org/10.1145/1346330.1346335
 
+### Repeated comparisons and hidden tries (added 24 Dec 2026, for docs/COUNTED_COMPARISONS.md; read in extracts)
+- **[kuribayashi2019]** Minoru Kuribayashi and Nobuo Funabiki. "Decentralized Tracing Protocol for Fingerprinting System". *APSIPA Transactions on Signal and Information Processing*, 2019. https://doi.org/10.1017/atsip.2018.28 (original source, kept)
+- **[servan2019star]** Sacha Servan-Schreiber et al. "STAR: Statistical Tests with Auditable Results". *arXiv*, 2019. https://arxiv.org/abs/1901.10875 (original source, kept)
+- **[bacon2026evidencetree]** Pierre-Luc Bacon et al. "EvidenceTree: An Auditable Confirmation Harness for Adaptive Scientific Agents". *arXiv*, 2026. https://arxiv.org/abs/2612.02770
+- **[vanderplas2024]** Susan VanderPlas et al. "Hidden Multiple Comparisons Increase Forensic Error Rates". *PNAS*, 2024. https://doi.org/10.1073/pnas.2401326121
+- **[tian2021fwer]** Jinjin Tian and Aaditya Ramdas. "Online Control of the Familywise Error Rate". *Statistical Methods in Medical Research*, 2021. https://doi.org/10.1177/0962280220983381
+- **[liu2023falseclaims]** Jian Liu et al. "False Claims against Model Ownership Resolution". *arXiv*, 2023. https://arxiv.org/abs/2304.06607
+- **[cohen2024adaptive]** Aloni Cohen et al. "Watermarking Language Models for Many Adaptive Users". *arXiv*, 2024. https://arxiv.org/abs/2405.11109
+- **[laarhoven2013]** Thijs Laarhoven et al. "Dynamic Tardos Traitor Tracing Schemes". *IEEE Transactions on Information Theory*, 2013. https://doi.org/10.1109/TIT.2013.2251756 (original source, kept)
+- **[meerwald2012]** Peter Meerwald and Teddy Furon. "Toward Practical Joint Decoding of Binary Tardos Fingerprinting Codes". *IEEE TIFS*, 2012. https://doi.org/10.1109/TIFS.2012.2195655 (original source, kept)
+
+### Quantum attacks on hash functions (added 24 Dec 2026; original sources, kept)
+- **[brassard1998]** Gilles Brassard et al. "Quantum Cryptanalysis of Hash and Claw-Free Functions". *LATIN '98*, 1998. https://doi.org/10.1007/BFb0054319
+- **[grover1996]** Lov K. Grover. "A Fast Quantum Mechanical Algorithm for Database Search". *ACM STOC*, 1996. https://doi.org/10.1145/237814.237866
+- **[chailloux2017]** André Chailloux et al. "An Efficient Quantum Collision Search Algorithm and Implications on Symmetric Cryptography". *ASIACRYPT*, 2017. https://doi.org/10.1007/978-3-319-70697-9_8 (abstract read)
+
 ### Post-quantum primitives (pqcore)
 - **[bos2018kyber]** Joppe Bos et al. "CRYSTALS -- Kyber: A CCA-Secure Module-Lattice-Based KEM". *IEEE European Symposium on Security and Privacy*, 2018. https://doi.org/10.1109/EuroSP.2018.00032
 - **[ducas2018dilithium]** Leo Ducas et al. "CRYSTALS-Dilithium: A Lattice-Based Digital Signature Scheme". *IACR Transactions on Cryptographic Hardware and Embedded Systems*, 2018. https://doi.org/10.46586/tches.v2018.i1.238-268
@@ -76,6 +92,9 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[wathiqa]** Mohamed Alhemeiri. "Post-Quantum Evidence Records with Algorithm Agility (Wathīqa Profile)". IETF Internet-Draft draft-alhemeiri-wathiqa-pqc-ers (experimental, not peer reviewed; -02 current). https://datatracker.ietf.org/doc/draft-alhemeiri-wathiqa-pqc-ers/ – closest competitor for evidence renewal
 - **[cbomkit]** IBM CBOMkit (tool, baseline for ECDAT). https://github.com/IBM/cbomkit
 - **[rfc4998]** RFC 4998, Evidence Record Syntax (ERS). https://www.rfc-editor.org/rfc/rfc4998
+- **[rfc5698]** Thomas Kunz, Susanne Okunick and Ulrich Pordesch. RFC 5698, Data Structure for the Security Suitability of Cryptographic Algorithms (DSSC), 2009. https://www.rfc-editor.org/rfc/rfc5698 – original source; Appendix A.1 is our deadline check (added 24 Dec 2026)
+- **[etsi119511]** ETSI TS 119 511 V1.2.1 (2025-10), policy and security requirements for providers of long-term preservation. https://www.etsi.org/deliver/etsi_ts/119500_119599/119511/01.02.01_60/ts_119511v010201p.pdf – read in extracts (added 24 Dec 2026)
+- **[chen2026comsmark]** Mingyue Chen, Xin Liao, Yufeng Wu, Han Fang and Xiaoshuai Wu. "Screen-Conditioned Watermarking Against Multi-Screen Collusion Attacks". arXiv 2607.23553, 2026, not peer reviewed. https://arxiv.org/abs/2607.23553 – read in extracts; collusion of photographed screens, pictures only (added 24 Dec 2026)
 - **[fips205]** NIST FIPS 205, Stateless Hash-Based Digital Signature Standard (SLH-DSA). https://csrc.nist.gov/pubs/fips/205/final
 
 ## Standards, datasets and web sources (not checked against OpenAlex)

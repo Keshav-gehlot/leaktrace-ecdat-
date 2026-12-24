@@ -1,0 +1,5 @@
+files_compared,documents,one_rule,one_rule_expected_percent,counted
+1,1000,0,0.1,0
+10,1000,7,0.6,0
+100,1000,70,6.1,0
+1000,1000,490,46.7,0

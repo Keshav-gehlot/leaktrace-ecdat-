@@ -142,6 +142,22 @@ def services(file: Path) -> list[str]:
     return new
 
 
+def _console(url: str, token: str) -> str:
+    """The console's address, with a link that signs the administrator in. Not on Linux: there everybody on the computer can
+    read the command line a browser is started with."""
+    from .central import sign_in_code
+    return url + ("#once=" + sign_in_code(token) if sys.platform in ("win32", "darwin") else "")
+
+
+def _runs(url: str) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=3) as r:
+            return b"LeakTrace" in r.read(4096)
+    except OSError:
+        return False
+
+
 def start(argv: list[str]) -> int:
     """One-step use: makes the admin token once, serves the console on 127.0.0.1 only and opens it,
     and lets enrolled laptops and phones connect over the local network."""
@@ -173,6 +189,9 @@ def start(argv: list[str]) -> int:
     db = os.environ.get("LEAKTRACE_DB") or str(a.home / "leaktrace.db")
     keys = a.home / "leaktrace-keys"
     token = _seed(keys, "admin").hex()
+    if a.port and not again and _runs(url := f"http://127.0.0.1:{a.port}/"):        # Windows would let two servers share the port
+        print(f"LeakTrace Server is running already: {url}", file=sys.stderr if a.no_browser else sys.stdout)
+        return 1 if a.no_browser else int(not webbrowser.open(_console(url, token)))
     try:
         central = central_from_folder(db, keys)
     except CentralError as e:
@@ -205,9 +224,10 @@ def start(argv: list[str]) -> int:
     keep_to_times(central)
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
           f"Devices connect to: {where}\n{outside}"
-          f"Database: {db_name(db)}\nKeys and settings: {a.home}\nPress Ctrl+C to stop.", flush=True)
+          f"Database: {db_name(db)}\nKeys and settings: {a.home}\nLeave this window open. Press Ctrl+C to stop."
+          + ("" if a.no_browser or sys.platform not in ("win32", "darwin") else "\nThe console opens signed in. To open it again later, start LeakTrace Server once more."), flush=True)
     if not a.no_browser:
-        webbrowser.open(url)
+        webbrowser.open(_console(url, token))
     update.serve(listeners, central.updates, argv, from_file)
     return 0
 
@@ -350,7 +370,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pins", type=Path, help="with --package: what `leaktrace pins` wrote")
     p.add_argument("--dates", type=Path, help='with --package: your own end dates, such as {"ML-DSA-87": "2040-12-31"}, instead of the server\'s')
     p.add_argument("--keys", type=Path, help="with --package: your key folder, if the package was encrypted to you")
-    p.add_argument("--json", action="store_true", help="with --package: the result as JSON")
+    p.add_argument("--notice", type=Path, help="the proof that came with a request to remove a page")
+    p.add_argument("--page", type=Path, help="with --notice: the page or file as you have it")
+    p.add_argument("--uploaded", help="with --notice: when it was uploaded, such as 2026-12-20 or 2026-12-20T14:30 (UTC)")
+    p.add_argument("--json", action="store_true", help="with --package or --notice: the result as JSON")
     p.add_argument("--k", type=int, required=True, help="witness cosignatures required")
     p = sub.add_parser("keys", help="make your own signing and delivery keys on this computer and enrol them")
     p.add_argument("--server", required=True)
@@ -493,20 +516,23 @@ def _give_halves(a, signer, state: dict, save) -> None:
         print(f"gave this witness's half for {done} release(s) of sealed documents", flush=True)
 
 
-def _draw(a) -> None:
+def _draw(a) -> int:
     """The witness's second task: draw the wordings of personal copies and compare found copies with what it drew (personal.py).
-    Whatever goes wrong here is said, but never keeps the witness from signing the log."""
+    Whatever goes wrong here is said, but never keeps the witness from signing the log. Returns how much was done for personal copies:
+    a new comparison needs another round, when the log holds its number."""
     from . import personal
     from .accusation import AccusationError
     from .pqcore import MLDSASigner
     from .receipts import key_id
-    signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
+    from .witness_state import open_witness
+    signer, done = MLDSASigner(seed=_seed(Path(a.keys), a.name)), 0
     state, save = personal.witness_state(Path(a.keys), a.name, _seed(Path(a.keys), a.name))
+    witness = lambda: open_witness(Path(a.keys), a.name, signer, _http(a.server, "", "GET", "/log/key"))
     for what, go in (("sealed documents: no half given", lambda: _give_halves(a, signer, state, save)),
-                     ("personal copies: nothing drawn", lambda: personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), state, save,
+                     ("personal copies: nothing drawn", lambda: personal.witness_turn(signer, key_id(signer.alg, signer.public_key()), witness(), state, save,
                                                                                       lambda b: _http(a.server, "", "POST", "/personal/witness", b)))):
         try:
-            go()
+            done = go() or 0
         except AccusationError as e:
             print(f"REFUSED: {e}", file=sys.stderr, flush=True)
         except urllib.error.HTTPError as e:
@@ -514,6 +540,7 @@ def _draw(a) -> None:
                 print(f"{what}: {e.read().decode('utf-8', 'replace')[:300]}", file=sys.stderr, flush=True)
         except OSError as e:
             print(f"{what}: {e}", file=sys.stderr, flush=True)
+    return done
 
 
 def _keep_signing(a, wait=time.sleep) -> int:
@@ -635,6 +662,28 @@ def _verify_package(a) -> int:
     return 1 if any(p["result"] == offline.FAILED for p in report["checks"]) else 0
 
 
+def _verify_notice(a) -> int:
+    from datetime import datetime, timezone
+
+    from . import notice, webwatch
+    texts = None
+    if a.page:
+        got, why = webwatch.texts(webwatch.Reply(200, a.page.read_bytes()))
+        if not got:
+            print(f"The page cannot be read: {why}", file=sys.stderr)
+        texts = [t for t, _ in got]
+    try:
+        uploaded = datetime.fromisoformat(a.uploaded) if a.uploaded else None
+        proof = notice.load(a.notice.read_bytes())
+    except ValueError as e:
+        print(f"NOTHING CHECKED: {e}", file=sys.stderr)
+        return 2
+    trust = json.loads(Path(a.trust).read_text(encoding="utf-8")) if Path(a.trust).exists() else None
+    report = notice.check(proof, texts, trust, a.k, uploaded and (uploaded if uploaded.tzinfo else uploaded.replace(tzinfo=timezone.utc)).timestamp())
+    print(json.dumps(report, indent=1) if a.json else notice.text(report))
+    return 1 if any(p["result"] == "failed" for p in report["points"]) else 0
+
+
 def _run(a) -> int:
     if a.cmd == "trust":
         got = _http(a.server, "", "GET", "/trust")
@@ -654,7 +703,7 @@ def _run(a) -> int:
             _write(a.out, got["receipt"])
         print(json.dumps({"log_index": got["log_index"]}))
     elif a.cmd == "cosign":
-        return _keep_signing(a) if a.every else _cosign(a) or _draw(a) or 0
+        return _keep_signing(a) if a.every else _cosign(a) or (_draw(a) and (_cosign(a) or _draw(a)) and 0) or 0
     elif a.cmd == "protect-keys":
         from .keystore import protect
         done = protect(Path(a.keys))
@@ -687,6 +736,8 @@ def _run(a) -> int:
         print(f"wrote {len(got)} pin(s) to {a.out}")
     elif a.cmd == "verify" and a.package:
         return _verify_package(a)
+    elif a.cmd == "verify" and a.notice:
+        return _verify_notice(a)
     elif a.cmd == "verify":
         why = verify(json.loads(Path(a.trust).read_text(encoding="utf-8")),
                      json.loads(Path(a.request).read_text(encoding="utf-8")), a.k)

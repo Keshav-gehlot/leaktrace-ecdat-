@@ -76,6 +76,10 @@ hold data about other people. It is therefore encrypted, every look at it is log
 finding when the keeping time ends. Search words go to Firecrawl: do not search for people. The notice tells staff that
 public pages are read; that sentence is new since 23 Dec 2026, so everybody is asked again.
 
+**Requests to remove a copy** hold the name and address of the person who sends them. The server writes the text and forgets it: the log keeps
+only its hash, the law it names, where it was sent and what came of it. The proof that goes with it names nobody and shows only text that is on
+the page already. A site may publish a request, for example in the Lumen database.
+
 ## Connected work accounts
 Off by default. It works only after the administrator switched it on in the notice **and** the person connected their own account.
 

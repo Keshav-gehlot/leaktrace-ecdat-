@@ -1,6 +1,6 @@
-# LeakTrace – novelty position (v4, 22 Dec 2026; v3 20 Dec 2026; v2 3 Dec 2026)
+# LeakTrace – novelty position (v6, 24 Dec 2026; v5 24 Dec 2026; v4 22 Dec 2026; v3 20 Dec 2026; v2 3 Dec 2026)
 
-**Read §8 first:** it corrects §5 W1, §6 and §7 and narrows both parts.
+**Read §10 first** (the wide search of 24 Dec 2026 and the candidate that came out of it: counted comparisons), **then §9** (Keshav's direction: who leaked it, where is it, take it down) **and §8:** it corrects §5 W1, §6 and §7 and narrows both parts.
 
 v2 folds in an external adversarial novelty assessment that Keshav shared ("LeakTrace–ECDAT Research Novelty, Originality & Technical Validation", 3 Dec 2026). Its new sources were checked: the Wathīqa IETF draft (now at -02), the IEEE PKIA 2026 CBOM paper, and Chor et al., IEEE Trans. IT 2000.
 
@@ -237,3 +237,160 @@ An in-project AI reading and code audit, not an outside review. Status of both p
 | Dilly & Martina, SBSeg 2026 | abstract | Still the closest paper for part B |
 
 Citation metadata of these was not checked against OpenAlex (not reachable from the build environment on 22 Dec 2026).
+
+## 9. v5 (24 Dec 2026): who leaked it, where is it, take it down
+
+Keshav's direction: the main point of LeakTrace is to find out who leaked a document, find it wherever it was uploaded, and get it removed. This section
+puts that goal first and says which part of it can be claimed. Status: **candidates only.** An AI reading of public pages and extracts, no outside review.
+
+### 9.1 The goal is a product goal, not a claim
+Marking each copy, searching the web, sending takedown notices and reading the mark in what was found is sold today (docs/COMPETITORS.md: LeakRemover for photos,
+DoveRunner for video). For documents each half is sold: marks by EchoMark, TraceReceipt, Imatag and Markedfile; search with takedown by ReliaQuest, CybelAngel, Group-IB and CloudSEK. We
+found nobody who joins the halves, and joining them would be no contribution. **"Signed receipts anyone can verify" is sold as well (TraceReceipt, since November 2026).** They prove that the
+service produced the verdict, not that the verdict is right. Patents cover parts of it (US 11,350,147 B2 and others). A paper that claims
+"we trace, find and remove leaked documents" would be rejected. It must claim **how sure, and for whom, each answer is.**
+
+### 9.2 The question, put the user's way
+*Who received the copy that leaked, where is it now, and how does it get removed, so that somebody who trusts neither us nor our server can check each answer?*
+
+| Step | What an outsider can check | Basis | Status |
+|---|---|---|---|
+| Who | the copy was made for this person, by a rule fixed before release, and they signed for it; later breaks of public-key methods do not matter | candidate A (§2, §7.1, §8.1) | main proof open; personal copies are a prototype |
+| Where | the page, as it was when it was read, is in the log | logging what was found is known practice | built, not claimed |
+| Remove | the site itself checks that text on its page was registered earlier, and learns nothing else about the document | **candidate C (new)** | built; not reviewed |
+| For years | the evidence is renewed before its algorithms end | candidate B (§7.1, §8.2) | very thin, see §8.2 and §9.6 |
+
+### 9.3 Candidate C: a removal request the site can check
+**Property.** From a request and the public page alone, and with the keys of witnesses it chose, a site can verify that a passage of its page belongs to one
+document registered no later than time *t*. The proof works for partial and reformatted copies. It opens only fingerprints of text that is already on the page, so
+the site learns the size of the document and nothing more about its text, title or recipients.
+
+**Mechanism** (`takedown.py`, `notice.py`): winnowed fingerprints; a salted hash tree over them, ordered by the salts; its root in the witnessed log; one multi-proof for
+the fingerprints on the page; each witness signs the time of its own clock, and the *k*-th earliest counts, so fewer than *k* dishonest ones cannot move it earlier.
+
+**Known parts, cited and not claimed:** winnowing (Schleimer et al., SIGMOD 2003), Merkle trees and multi-proofs, salted hashes for selective disclosure, trusted timestamps,
+transparency logs with witnesses.
+
+| Closest | What it does | Difference, as far as it was read |
+|---|---|---|
+| "Zk-SNARK for String Match", arXiv 2505.13964 (2025), long extracts | proves that a private string stands in a public text without showing it | no registration and no time, exact strings, 1 min 48 s for a proof; says nothing about removal requests |
+| Timestamps attached to DMCA notices (KOHZA/InstantIP; ChainLetter; draft-tempobono-protectchain-00) | a whole file had this hash at this time | a changed or partial copy has another hash, and to show the link the original must be shown |
+| Private plagiarism search (S.A.V.E., arXiv 2201.00696), extracts | finds matches without showing the text | search, not evidence for a third party with a date |
+| Reef, USENIX Security 2024, abstract | proofs about patterns in committed documents | general and heavier; not read in full |
+
+**Measured** (`scripts/notice_experiment.py`; public English texts, simulated changes): see docs/COMPETITORS.md §5.
+
+**Honest limits**
+- The parts are known and the construction is simple. A reviewer may call it an application of selective disclosure. What could carry a paper is the definition (what a site
+  may conclude, against a sender who registers other people's texts), a proof of it, and a study with people who handle such requests.
+- **A sender can register a document full of other people's texts.** The size limit makes that useless in the cases tried (best agreement 66%, 80% needed). That is a
+  measurement on 12 pages, not a proof.
+- It shows earlier registration, not ownership and not who uploaded the page.
+- It needs witnesses the site trusts. None exists today.
+
+**Kill criterion for C:** a paper or service that lets a host check, for a changed or partial copy and without seeing the document, that its text was registered earlier.
+
+### 9.4 Recommendation (Keshav decides)
+1. Tell the story in the order who, where, remove. That is what people understand, and COMPETITORS.md shows the gaps.
+2. Keep **A** as the scientific headline: it is the only part with a property that no paper found so far defines.
+3. Add **C** as the second contribution. It belongs to the goal and does not depend on a real archive, as B does.
+4. **B stays an objective of the project** (O6, and half of the title; the team's problem statement asks for evidence that "stays trustworthy as cryptographic algorithms age"). In the *paper* it
+   belongs in an engineering section, compared with RFC 5698 and ETSI TS 119 511, unless an archive turns up whose records do not name their algorithms (§8.2, §9.6).
+5. The title stays until Keshav changes it. One that would fit: "Who Leaked It, and Can Anyone Check? Verifiable Attribution and Takedown of Leaked Documents".
+
+### 9.5 Searches behind 9.3 (24 Dec 2026)
+Web and paper searches on: proof of earlier registration in takedown notices, private string or document match with a public proof, abuse of DMCA notices, partial or
+redacted document timestamps, commercial document watermarking with web search. Not searched: patent databases in full, IEEE Xplore and ACM full texts. The next step
+before any claim is a systematic search with library access.
+
+### 9.6 The team's six gaps, checked against the market (24 Dec 2026)
+Full table with wording to use: docs/PROJECT_STATEMENT.md. What changes for the claims:
+
+| Gap (Review 0 deck) | Finding | Consequence |
+|---|---|---|
+| G1 marks are not evidence | TraceReceipt sells signed receipts for a trace (Ed25519, offline check, optional RFC 3161 timestamp). By its own whitepaper a receipt proves "that our service produced this verdict" | A's claim must say **what** is checkable: rule fixed before release, receipt by the person, no single party that can make up a match. "Verifiable" alone is taken |
+| G2 collusion under recapture | Chen, Liao, Wu, Fang, Wu, "Screen-Conditioned Watermarking Against Multi-Screen Collusion Attacks", arXiv 2607.23553 (July 2026), long extracts: collusion of up to 100 captured screens, pictures, bit accuracy measured, no bound on naming an innocent | "Screen-shooting watermarks ignore collusion" is no longer true. What was not found: a proven bound for **text** under collusion **and** recapture. We have the bound, but not the recapture on real photos |
+| G4 single-layer discovery | IBM Quantum Safe Explorer, CBOMkit, Keyfactor AgileSec, Binarly, AQtive Guard and others cover source, binaries, containers and CBOM between them | Not a gap. ECDAT claims no novelty (unchanged) |
+| G5 found is not executed | CBOMkit-theia rates how likely Java cryptography can run; DynamicCBOM traces OpenSSL calls at run time | Not a gap for us: ECDAT separates "calls" from "contains" and never observes a run |
+| G6 evidence ages | **RFC 5698 (2009):** list of algorithms with end dates, made for renewing archived signatures; Appendix A.1 (3) demands that the algorithms of each link were suitable when the next link was issued. **ETSI TS 119 511 V1.2.1** (2025-10), OVR-7.14 and 7.15: monitor every algorithm used, augment the evidence before it can no longer be used. **BSI TR-03125** M.3 §5.3: monitor validity periods, policy file by DSSC; renewal "must usually be initiated by an administrator" | **The strongest finding against B so far.** Checking that no deadline was missed is RFC 5698's rule for each record. "Deadline soundness" is not claimed as a new property any more |
+
+**What is left of B:** (1) algorithms a record does *not* name, because they sit inside another one or in the software that made it; (2) labels bound into the chain so that a removed one is noticed; (3) one
+planner for records of different kinds (receipts, tree heads, cosignatures, wrapped keys). (1) needs a real archive (§8.2). (2) and (3) are engineering. The kill criterion of §7.3 asks for a cryptographic *inventory*; an algorithm
+catalogue is not one, so it is not met to the letter. We do not rely on that.
+
+**RFC 5698 Appendix A.1 against `renewal.verify_chain`, rule by rule**
+
+| RFC 5698, A.1 | Ours |
+|---|---|
+| 1, 2: algorithms of a link suitable when it was made | follows from the next two: a link made with an expired algorithm is refused as soon as it has to carry the record |
+| 3: algorithms of the link before still suitable when the next one is made | the same rule: `link.created >= trusted_until(prev)` is refused |
+| 4: algorithms of the last link suitable now | the same rule |
+| not in the RFC | the record's **own** algorithms and those inside them count from the start (`evidence_deps`), are recomputed from the record, and are bound into the first link, so a removed label is refused |
+| not in A.1 (RFC 4998 describes it) | an expired hash needs a rehash made in time, also if a later timestamp exists |
+
+So "deadline soundness" is the RFC's rule plus the record's own dependencies. The paper says that now.
+
+**Not done:** ETSI TS 119 511 and TR-03125 were read in extracts. Products that implement them were not studied.
+
+## 10. v6 (24 Dec 2026): the wide search, and the candidate that came out of it
+
+Keshav's request: search everything for good novelties, then build the best one. Status: **a candidate.** An AI read the sources below, most of them in extracts. No outside review.
+
+### 10.1 Recommended main claim: counted comparisons
+**The gap.** A leak accusation comes with an error rate for *one* comparison. The accuser usually owns the document, runs the software, and can compare as many files as they like. Whoever compares enough of them finds one that
+fits an innocent person and shows only that one. In the papers, patents and products read, nobody states an error that covers all tries **and** lets an outsider check how many there were.
+
+**The property.** (1) *The error covers the search:* the chance that anybody is ever named without a copy of theirs having been used stays below a limit fixed before release, for any number of files, also if each file is made from all
+answers before. (2) *The count can be checked:* from the match, the log and the witness's key, an outsider sees every earlier comparison for this document, failed ones too, or refuses.
+
+**Why it can work at all.** Counting an owner's own tests is hopeless as long as the owner can test alone. In a fingerprinting scheme where the owner does not know the codewords, they cannot: somebody else has to compare. That somebody can count.
+
+**What we have:** the mechanism in the product (`looks.py`), a machine-checked proof of the limit for any number of files (`proofs/`), an outside checker, and a simulation: [COUNTED_COMPARISONS.md](COUNTED_COMPARISONS.md).
+
+| Closest | What it does | What it lacks, as far as it was read |
+|---|---|---|
+| **Kuribayashi and Funabiki 2019**, "Decentralized tracing protocol for fingerprinting system", doi 10.1017/atsip.2018.28. *The closest in cryptography* | A server scores for the seller and answers yes or no. On repeated requests: "the number of request is limited in the proposed method, and hence, it is difficult" | no error over all requests, no proof, no public count |
+| **STAR 2019**, arXiv 1901.10875. *The closest in statistics* | A public list of every statistical test on a data set, with error control over all of them, which anybody can audit | assumes that the data owner does not work with the testers. In a leak case the owner *is* the tester |
+| EvidenceTree, arXiv 2612.02770 (Dec 2026) | An auditable ledger of tests by AI agents, inconclusive ones too | not about leaks, codes or framing; trusts the host |
+| VanderPlas et al., PNAS 2024, doi 10.1073/pnas.2401326121 | Shows that hidden multiple comparisons raise error rates in forensics | the problem, not a mechanism |
+| Dynamic Tardos, Laarhoven et al. 2013, doi 10.1109/tit.2013.2251756, and the line behind it | Error over many rounds of tracing | the tracer is trusted; tries that are kept back are not considered |
+| Tian and Ramdas 2021, doi 10.1177/0962280220983381 | Getting stricter with each test so that all of them stay within one error rate | statistics; we use the principle and cite it |
+| Liu et al., "False Claims against Model Ownership Resolution", arXiv 2304.06607; Cohen et al., arXiv 2405.11109 | Dishonest accusers of AI models; watermarks when many users adapt | no count that an outsider can check |
+| US 12,657,264 B1 | Logs credentials with witness signatures and uses a threshold fixed beforehand | no count of detections |
+| Products: Parchmark, TraceReceipt, EchoMark and others | A log of detections, or a chance of error for each result | the log is the vendor's own; no error over all scans |
+
+**Known parts, cited and not claimed:** getting stricter with each test, committing the rule before release (Charpentier et al. 2011), witnessed logs, group decoding, a second party that scores.
+
+**Strongest rejection argument:** "This is a union bound and a log." **Answer:** both are old. New would be the definition, in which the party that tests is the opponent and owns the data; the order (number first, result second)
+that makes a hidden try show; and a proof against an accuser who learns from every answer. A log alone does not do it, because an owner who knows the codewords can try in private first.
+
+**Honest limits**
+- The witness must not work with the accuser. If it does, it compares without a number. Several witnesses who draw make that harder.
+- The counting is machine-checked; that the protocol really is the game in the proof is argued by hand. **A cryptographer has to check that before submission.**
+- The limit is for each document, not for an organisation with thousands of them.
+- It works with the word mark, which rewriting removes, and with ML-KEM, so it does not give candidate A's property. Joining the two is open.
+- Only simulated recipients.
+
+**Kill criterion:** a paper, patent or product in which the party that accuses cannot hide how many copies it compared, and the stated error covers all of them.
+
+### 10.2 All candidates, compared
+| Candidate | Verdict | Why |
+|---|---|---|
+| **Counted comparisons** | **recommended main claim** | nothing found that does it; built; the bound is proven |
+| A: an accusation that stays sound after a later break of public-key methods | keep as second pillar or later paper | no definition found, but the main proof is open and the mark too weak |
+| C: a removal request the site can check (§9.3) | supporting contribution | built; the construction is simple |
+| B: renewal from an inventory | engineering section | RFC 5698 and ETSI TS 119 511 cover most of it (§9.6) |
+| Proving with zero knowledge that a detection was run correctly | dropped | exists for AI watermarks (PVMark, USENIX Security 2026; seen in extracts) |
+| Text marks that survive collusion, or language models | dropped | crowded, and theirs are stronger |
+| Evidence that can be erased and still checked | dropped | known technique (salted hashes in a log) |
+| Hiding from the log who received a document | dropped | known technique, little to prove |
+| Marking, searching and removing in one product | not research | each half is sold (§9.1) |
+
+**Recommended order in the paper:** counted comparisons, then A as the model it belongs to, then C. The present title names A and B. One that would fit: *"How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search"*.
+Title and order are Keshav's decision; the paper has the new section, and neither was changed.
+
+### 10.3 Searches behind 10.1 (24 Dec 2026)
+Public pages of IEEE Xplore, ACM and USENIX, IACR ePrint, arXiv, PubMed and PNAS, OpenAlex and Crossref, Google Patents, and product sites. Topics: repeated tracing and false accusations; limits on tracing requests; auditable or publicly
+logged tracing; audited statistical tests; multiple comparisons in forensics and in DNA database searches; false claims about model ownership; attacks that use a detector's answers; watermark tests valid at any time; accountable search
+in forensic databases. Also the 12 papers that cite Kuribayashi and Funabiki (titles) and two surveys by Megías, Kuribayashi and Qureshi (extracts): they repeat the limit on requests and add no count or bound.
+**Not reached:** full texts behind the IEEE and ACM paywalls. Before any claim of novelty, somebody with library access has to search there and read the first three rows of the table in full.

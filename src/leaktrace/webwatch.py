@@ -686,7 +686,8 @@ def report(c) -> dict:
     hints = {i for (i,) in c.db.q("SELECT idx FROM events WHERE kind='hint.reworded'")}
     found = [{"watch": w, "url": u, "checked_at": at, "found": [{"doc_id": d, "log_index": i, "reworded": i in hints} for d, i in json.loads(h).items()]}
              for w, u, at, h in c.db.q("SELECT watch, url, checked, hits FROM web_pages WHERE hits <> '{}' ORDER BY url")]
-    return {"watches": rows, "found": found, "search": bool(c.web_key)}
+    from . import takedown
+    return {"watches": rows, "found": found, "search": bool(c.web_key), "places": takedown.places(c)}
 
 
 def visit(c, watch: int, visitor: Visitor, post=None) -> dict:
@@ -777,15 +778,23 @@ def _write(c, watch: int, url: str, before: Mapping[str, int], now: Mapping[str,
     return c._tx(go)
 
 
+def kept(c, index: int) -> tuple[str, bytes] | None:
+    """Kind and bytes of the page as it was, for the server's own work."""
+    from .central import _open
+    row = c.db.q("SELECT kind, wrapped_key, ciphertext FROM web_copies WHERE idx=?", (index,))
+    if not row or not c.master_key:
+        return None
+    kind, wrapped, sealed = row[0]
+    aad = f"leaktrace/web-copy/{index}".encode()
+    return kind, _open(_open(c.master_key, bytes(wrapped), aad), bytes(sealed), aad)
+
+
 def copy(c, index: int, analyst: int | None) -> dict:
     """The page as it was when the copy was found. Every look is logged."""
-    from .central import _open
-    row = c.db.q("SELECT url, kind, wrapped_key, ciphertext FROM web_copies WHERE idx=?", (index,))
-    if not row or not c.master_key:
+    got = kept(c, index)
+    if got is None:
         raise ValueError("no copy of this page is kept")
-    url, kind, wrapped, sealed = row[0]
-    aad = f"leaktrace/web-copy/{index}".encode()
-    data = _open(_open(c.master_key, bytes(wrapped), aad), bytes(sealed), aad)
+    (kind, data), url = got, c.db.q("SELECT url FROM web_copies WHERE idx=?", (index,))[0][0]
     c._tx(lambda: c._event("web.copy_opened", {"finding": index}, account_id=analyst))
     name = re.sub(r"[^\w.-]+", "_", unquote(PurePosixPath(urlsplit(url).path).name))[-80:].strip("._") or "page"
     if "html" in kind.lower() and not name.lower().endswith((".html", ".htm")):
@@ -794,7 +803,7 @@ def copy(c, index: int, analyst: int | None) -> dict:
             "sha384": hashlib.sha384(data).hexdigest(), "source": url}
 
 
-def route(c, admin: bool, analyst: int | None, method: str, parts: list[str], body: Callable[[], dict]):
+def route(c, admin: bool, analyst: int | None, method: str, parts: list[str], body: Callable[[], dict], k: int = 1):
     if method == "GET" and not parts:
         if analyst is not None:
             c._soc_view(analyst, "public web")
@@ -805,6 +814,9 @@ def route(c, admin: bool, analyst: int | None, method: str, parts: list[str], bo
         return 403, {"error": "administrator only"}
     if method == "POST" and not parts:
         return {"id": add(c, body())}
+    if method == "POST" and len(parts) == 3 and parts[0] == "copies":
+        from . import takedown
+        return takedown.route(c, int(parts[1]), parts[2], body(), k)
     if method == "POST" and len(parts) == 2 and parts[1] in ("remove", "check"):
         body()
         (remove if parts[1] == "remove" else check_now)(c, int(parts[0]))

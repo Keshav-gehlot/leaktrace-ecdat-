@@ -1,10 +1,12 @@
 (* Personal copies: the general theorems of PersonalCopies.v with the numbers the program uses (Limits.v).
-   For every document of 32 to 2,000 places, at most 100 copies given out and at most 10 files compared:
-     wrong_report    in at most 1 of 1,000 documents is ever anybody reported, alone or in a group, whose copy was not used
+   For every document of 32 to 2,000 places and at most 100 copies given out:
+     wrong_report    however many files are compared, in at most 1 of 1,000 documents is ever anybody reported, alone or in a group,
+                     whose copy was not used
+   and with the rule for the first 10 files:
      two_named       from 160 places on, one of two people who mix their copies is named in at least 995 of 1,000 cases
      pair_reported   from  83 places on, the two of them are reported together in at least 995 of 1,000 cases
      three_reported  from 204 places on, three of them are reported together in at least 995 of 1,000 cases
-   "whatever they do" is the function (mix, choose) that these statements quantify over. *)
+   "whatever they do" is the function (mix, strat) that these statements quantify over. *)
 From Coq Require Import ZArith List Lia Bool.
 Import ListNotations.
 Require Import PersonalCopies Limits.
@@ -119,8 +121,8 @@ Proof.
 Qed.
 
 Definition D1 := 4000000.        (* one witness: 100 copies * 10 files * 2, in half of 1 in 1,000 *)
-Definition D3 := 6000000.        (* three witnesses draw a part each: in all of it, for each part *)
-Definition D5 := 10000000.
+Definition D3 := 7000000.        (* three witnesses draw a part each: in most of it, for each part *)
+Definition D5 := 12000000.
 
 Lemma limits1_checked : check_limits D1 900 limits1 = true. Proof. vm_cast_no_check (eq_refl true). Qed.
 Lemma limits3_checked : check_limits D3 300 limits3 = true. Proof. vm_cast_no_check (eq_refl true). Qed.
@@ -161,31 +163,68 @@ Variables (n : nat) (limit : Z).
 Hypothesis small : (32 <= n)%nat.
 Hypothesis limit_is : nth_error limits1 (n - 32) = Some limit.      (* so n is at most 2,000, the length of the list *)
 
-Definition one_rule (k : nat) (e : Z) : bool := limit <? e.
-Definition any_report (ones_ pairs threes : list (list bool)) (x : list (list bool)) (y : list (option bool)) : bool :=
-  reported one_rule ones_ x y || reported (group_rule odds2) pairs x y || reported (group_rule odds3) threes x y.
+(* The rule for look h (0, 1, 2, ...): the limits above for the first ten files, then the count itself, 16 times as strict with each block. *)
+Definition block (h : nat) : Z := 16 ^ Z.of_nat (stage (S (h - 10)) (h - 10) 0).
+Definition one_rule (h k : nat) (e : Z) : bool := if (h <? 10)%nat then limit <? e else group_rule (later1 * block h) k e.
+Definition two_rule (h : nat) : nat -> Z -> bool := group_rule (if (h <? 10)%nat then odds2 else later2 * block h).
+Definition three_rule (h : nat) : nat -> Z -> bool := group_rule (if (h <? 10)%nat then odds3 else later3 * block h).
+Definition any_report (ones_ pairs threes : list (list bool)) (h : nat) (x : list (list bool)) (y : list (option bool)) : bool :=
+  reported (one_rule h) ones_ x y || reported (two_rule h) pairs x y || reported (three_rule h) threes x y.
+
+Lemma early h : (0 <= h < 0 + 10)%nat -> (h <? 10)%nat = true. Proof. intros H. apply Nat.ltb_lt. lia. Qed.
+
+Lemma block_is j a : (10 + blocks j 0 <= a < 10 + blocks (S j) 0)%nat -> (a <? 10)%nat = false /\ block a = 16 ^ Z.of_nat j.
+Proof.
+  intros H. split; [apply Nat.ltb_ge; lia|]. unfold block. f_equal. f_equal. pose proof (blocks_far j 0). rewrite (stage_ok j); [reflexivity|lia|lia].
+Qed.
+
+Lemma later_strict m D (P : nat -> nat -> Z -> bool) : 0 <= D -> (forall h, (h <? 10)%nat = false -> P h = group_rule (D * block h)) -> strict n 10 m D P.
+Proof.
+  intros HD HP j a Hj Ha k Hk. destruct (block_is j a Ha) as [L B]. rewrite (HP a L), B. apply group_rule_rare.
+  apply Z.mul_nonneg_nonneg; [assumption|]. apply Z.pow_nonneg. lia.
+Qed.
 
 (* tell: what each person's program tells the server, any one yes or no about their own draw.
-   choose: how the adversary makes the next file from that, from everything else it knows, and from how often the answer was "nothing".
+   strat: how the adversary makes the next file from that and from everything it was told about every file before.
+   reply, ends, report: see `search` in PersonalCopies.v. looks: how many files are compared; there is no limit.
    ones_, pairs, threes: the innocent people, and the groups of two and three of them. *)
-Theorem wrong_report tell choose ones_ pairs threes :
-  (forall t h, length (choose t h) = n) ->
+Theorem wrong_report tell (A : Type) strat reply ends report ones_ pairs threes looks :
+  (forall t seen, length (strat t seen) = n) ->
+  (forall h x y, report h x y = true -> any_report ones_ pairs threes h x y = true) ->
   (forall m, In m ones_ -> length m = length tell /\ members m = 1%nat) -> size ones_ <= 100 ->
   (forall m, In m pairs -> length m = length tell /\ members m = 2%nat) -> size pairs <= 4950 ->
   (forall m, In m threes -> length m = length tell /\ members m = 3%nat) -> size threes <= 161700 ->
-  1000 * sum (fun x => one (game tell choose (any_report ones_ pairs threes) 10 0 x)) (all_draws n tell) <= size (all_draws n tell).
+  1000 * sum (fun x => one (search tell A strat reply ends report looks 0 [] x)) (all_draws n tell) <= size (all_draws n tell).
 Proof.
-  intros Hc M1 S1 M2 S2 M3 S3.
-  destruct (nobody_innocent n tell choose Hc 10 D1 odds2 odds3 one_rule (group_rule odds2) (group_rule odds3) ones_ pairs threes) as (a & b & c & A & B & C & T); auto;
-    try (unfold D1, odds2, odds3; lia); try (intros; apply group_rule_rare; unfold odds2, odds3; lia).
-  { apply (check_limits_ok D1 900 limits1); [unfold D1; lia|exact limits1_checked|assumption|assumption]. }
+  intros Hs Hr M1 S1 M2 S2 M3 S3. set (choose := chosen A strat reply).
+  assert (Hc : forall t h, length (choose t h) = n) by (intros; apply Hs).
+  destruct (nobody_innocent n tell choose Hc 10 0 D1 odds2 odds3 one_rule two_rule three_rule ones_ pairs threes) as (a & b & c & A1 & B1 & C1 & T1); auto;
+    try (unfold D1, odds2, odds3; lia).
+  { intros i Hi. unfold one_rule. rewrite (early i Hi). apply (check_limits_ok D1 900 limits1); [unfold D1; lia|exact limits1_checked|assumption|assumption]. }
+  { intros i Hi k _. unfold two_rule. rewrite (early i Hi). apply group_rule_rare. unfold odds2. lia. }
+  { intros i Hi k _. unfold three_rule. rewrite (early i Hi). apply group_rule_rare. unfold odds3. lia. }
+  destruct (nobody_later n tell choose Hc 10 looks later1 later2 later3 one_rule two_rule three_rule ones_ pairs threes) as (a' & b' & c' & A2 & B2 & C2 & T2); auto;
+    try (unfold later1, later2, later3; lia).
+  { apply later_strict; [unfold later1; lia|]. intros h L. unfold one_rule. now rewrite L. }
+  { apply later_strict; [unfold later2; lia|]. intros h L. unfold two_rule. now rewrite L. }
+  { apply later_strict; [unfold later3; lia|]. intros h L. unfold three_rule. now rewrite L. }
+  change (fun (i : nat) (x : list (list bool)) (y : list (option bool)) => reported (one_rule i) ones_ x y || reported (two_rule i) pairs x y || reported (three_rule i) threes x y)
+    with (any_report ones_ pairs threes) in T1, T2.
+  assert (T : sum (fun x => one (search tell A strat reply ends report looks 0 [] x)) (all_draws n tell) <= (a + b + c) + (a' + b' + c')).
+  { eapply Z.le_trans; [|apply Z.add_le_mono; [exact T1|exact T2]]. rewrite <- sum_add. apply sum_le. intros x _.
+    eapply Z.le_trans; [apply (answers_do_not_help tell A strat reply ends report (any_report ones_ pairs threes) x Hr looks 0)|]. fold choose.
+    eapply Z.le_trans; [apply (game_more tell choose _ x looks (10 + blocks looks 0) 0); pose proof (blocks_far looks 0); lia|].
+    rewrite game_app. change (0 + 10)%nat with 10%nat. apply one_or. }
   assert (P : 0 <= size (all_draws n tell)) by (apply sum_pos; intros; lia).
   set (O := size (all_draws n tell)) in *. change (Z.of_nat 10) with 10 in *.
-  assert (10 * size ones_ * 2 * O <= 2000 * O) by (apply Z.mul_le_mono_nonneg_r; lia).
-  assert (10 * size pairs * 4 * O <= 198000 * O) by (apply Z.mul_le_mono_nonneg_r; lia).
-  assert (10 * size threes * 8 * O <= 12936000 * O) by (apply Z.mul_le_mono_nonneg_r; lia).
-  assert (2000 * a <= O) by (unfold D1 in A; lia). assert (4000 * b <= O) by (unfold odds2 in B; lia). assert (4000 * c <= O) by (unfold odds3 in C; lia).
-  apply Z.le_trans with (1000 * (a + b + c)); [apply Z.mul_le_mono_nonneg_l; [lia|exact T]|lia].
+  assert (size ones_ * 2 * O <= 200 * O) by (apply Z.mul_le_mono_nonneg_r; lia).
+  assert (size pairs * 4 * O <= 19800 * O) by (apply Z.mul_le_mono_nonneg_r; lia).
+  assert (size threes * 8 * O <= 1293600 * O) by (apply Z.mul_le_mono_nonneg_r; lia).
+  replace (10 * size ones_ * 2 * O) with (10 * (size ones_ * 2 * O)) in A1 by ring.
+  replace (10 * size pairs * 4 * O) with (10 * (size pairs * 4 * O)) in B1 by ring.
+  replace (10 * size threes * 8 * O) with (10 * (size threes * 8 * O)) in C1 by ring.
+  unfold D1, odds2, odds3 in A1, B1, C1. unfold later1, later2, later3 in A2, B2, C2.
+  apply Z.le_trans with (1000 * ((a + b + c) + (a' + b' + c'))); [apply Z.mul_le_mono_nonneg_l; [lia|exact T]|]. lia.
 Qed.
 
 (* One person: found as long as fewer than (n - limit) / 2 places were changed. *)

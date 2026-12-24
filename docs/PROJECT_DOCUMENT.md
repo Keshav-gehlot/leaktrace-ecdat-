@@ -13,7 +13,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 **LeakTrace** does three things:
 
 1. It records every handing over of a document as a signed receipt in a log that can only grow. Independent witnesses sign the log too, so nobody can change it unnoticed.
-2. It looks for copies on people's computers and phones, on public web pages, in connected work accounts and in what people hand in.
+2. It looks for copies on people's computers and phones, on public web pages, in connected work accounts and in what people hand in. For a public copy it writes the request to remove it and watches whether it disappears.
 3. It keeps the evidence checkable without the server, and renews it before an algorithm under it becomes unsafe.
 
 **ECDAT**, the *Enterprise Cryptographic Discovery and Analysis Tool*, finds out which cryptography a system really uses. LeakTrace uses that list to decide which evidence must be renewed, and when.
@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,369 test runs in 738 test cases, all passed |
+| Tests | 1,436 test runs in 769 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -64,7 +64,7 @@ Everything inside the green frame is one Python program. It needs no other softw
 | Interfaces | `console.html`, `web/`, `chain3d.html`, `cli.py`, `device_app.py`, `android/` | console, 3D view of the log, command line, apps |
 | Server | `central.py`, `sharing.py`, `keyrequests.py`, `mail.py`, `viewer.py`, `privacy.py`, `workspaces.py` | who may do what, documents, mail, notice, forensic views |
 | Evidence | `merkle.py`, `receipts.py`, `witness.py`, `gate.py`, `records.py`, `package.py`, `verify.py`, `pins.py` | receipts, log, witnesses, key release, evidence package |
-| Finding copies | `leakwatch.py`, `extract.py`, `ocr.py`, `agent.py`, `webwatch.py`, `connect.py`, `handin.py`, `reworded.py`, `screencode.py` | reading files and comparing them |
+| Finding copies | `leakwatch.py`, `extract.py`, `ocr.py`, `agent.py`, `webwatch.py`, `connect.py`, `handin.py`, `reworded.py`, `screencode.py`, `takedown.py`, `notice.py` | reading files and comparing them; getting public copies removed |
 | Cryptography | `pqcore.py`, `keystore.py`, `sealed.py`, `network.py` | signatures, key wrapping, sealed documents, device link |
 | Renewal and ECDAT | `inventory.py`, `renewal.py`, `anchor.py`, `evidence.py`, `ecdat/` | which evidence depends on what, and its renewal |
 | Research | `accusation.py`, `embedding.py`, `lettermark.py`, `opening.py`, `wording.py`, `personal.py` | marks in copies; not evidence |
@@ -142,7 +142,20 @@ It reads PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text f
 
 Text in other words is not a match. The server gives a *hint* instead, in six languages, and for translations by names and numbers.
 
-### 4.5 The same steps in the target architecture
+### 4.5 Getting a public copy removed
+
+| Step | Who | What happens |
+|---|---|---|
+| 1. Found | LeakTrace | the page is kept encrypted, the finding goes into the log |
+| 2. Request | administrator | chooses the basis (the site's rules, EU, US or Indian law), reads the text and confirms its statements |
+| 3. Proof | LeakTrace | adds a file with which the site can check that text of the page was registered earlier (section 11.6) |
+| 4. Sent | administrator | sends it through the site's report page; LeakTrace never sends it by itself |
+| 5. Watched | LeakTrace | shows when the copy is gone, and starts a new finding if it comes back |
+| 6. More copies | administrator | gets search words, taken only from text that is public already |
+
+![Copies on public pages and how far their removal is](review1/ui/22_removal.png)
+
+### 4.6 The same steps in the target architecture
 
 These four pictures belong to the plan of section 3.2. Today the API, the keeper and the worker are one program, and Redis and the object store do not exist. The order of the steps is the same.
 
@@ -297,7 +310,7 @@ The warnings appear because the programs are not signed by a known publisher. Th
 ### 9.2 The server
 
 1. Open **LeakTrace Server**. If the firewall asks, allow **private networks**.
-2. The console opens in the browser. Copy the admin token from the black window and sign in.
+2. The console opens in the browser. On Windows and a Mac you are signed in as the administrator; on Linux paste the admin token from the server's window. Start **LeakTrace Server** once more to open the console again.
 3. **System Settings**, **Privacy**: enter organisation and contact. No device can connect before that.
 4. **System Settings**, **People**: add people. **Evidence Management**, **Add a document**: add a document and share it.
 5. Start a witness, or every record stays "Pending". In PowerShell, in the folder of `leaktrace.exe`:
@@ -398,28 +411,77 @@ The server answers ordinary web requests with JSON. The complete list is at the 
 
 **Status: a candidate claim, not a proven one.** Searches can show that something was done before. They can never show that nothing was. The closest papers still have to be read in full, and no outside expert has judged the claim. The full record, with every search and every correction, is `docs/NOVELTY.md`.
 
-### 11.1 The research question
+### 11.1 The goal, and what can be claimed about it
 
-*Can evidence about who received a leaked document stay sound, and protect innocent people from being framed, after the public-key cryptography used at release has been broken?*
+The goal is easy to say: **find out who leaked a document, find it wherever it was uploaded, and get it removed.** That goal is not new. Services sell it today for photos and video. For documents, one group of services marks each person's copy, and another finds leaked files and has them removed. The study of them is `docs/COMPETITORS.md`.
 
-Leak cases can reach a court years after the release. Most protocols that protect a recipient from being framed rest on public-key assumptions. If those fail, an accuser could forge the old records, and the accusation no longer proves anything.
+What we did not find on their pages is an answer that somebody *else* can check **all the way**. The closest service, TraceReceipt, signs its results, so anyone can see that nothing was changed since. But the signature only shows that the service said so. If it named the wrong person, the signature would be just as valid. A site that gets a takedown request has to believe the sender as well. So the research question is:
+
+*Who received the copy that leaked, where is it now, and how does it get removed, so that somebody who trusts neither us nor our server can check each answer, even years later?*
+
+| Step | What LeakTrace does | What an outsider can check | Claimed as new? |
+|---|---|---|---|
+| Who | signed receipts; personal copies, each in its own wording (experimental) | the rule was fixed before release, the person signed for the copy, and how many files were compared until one fitted | **counted comparisons**; candidate A |
+| Where | reads chosen public pages, devices and work accounts; keeps the page | the page as it was, in the log | no |
+| Remove | writes the request, follows the page, notices when the copy comes back | the site checks that its text was registered earlier | candidate C |
+| For years | renews evidence before its algorithms end | no record was left without cover | mostly known from archive standards; candidate B, very thin |
+
+**Gaps found in LeakRemover, DoveRunner and more than ten other services** ("not stated" on the pages read; we did not test them):
+
+| Gap | LeakTrace's answer |
+|---|---|
+| Each half is sold for text documents, nobody found who joins them. A gap in the market, not a research claim | all four steps, as prototypes |
+| A signed result shows what the service said, not that it is right | rule in a witnessed log beforehand, signature of the person |
+| Wrong names are measured on test files, or stated for one scan. Nobody outside learns how many scans there were | at most 1 in 1,000 documents for any number of compared files, and an outsider can count them; proven by machine, not reviewed yet |
+| When two people mix their copies, the services tested for it name nobody | names one of up to three, in long documents, in simulation |
+| A site cannot check a takedown request | a proof that opens only what is on the page |
+| Nothing on accusations that must hold for years | post-quantum signatures, witnesses, renewal |
+
+These services are clearly ahead in the places they search, in speed, and in marks that survive photos and screenshots.
 
 ### 11.2 What already exists and is not claimed
 
 | Building block | Already published by |
 |---|---|
+| Marking each copy, searching the web, takedown notices | commercial services, see `docs/COMPETITORS.md` |
 | A key is released only against a logged proof | Ryan 2017; Li et al., IEEE TIFS 2024 |
 | A commitment to a watermark in a public ledger | Frattolillo 2020 to 2025; Chen et al. 2026 |
 | Fingerprinting codes that protect against a framing distributor | Pfitzmann and Schunter 1996; Charpentier et al. 2011; Bianchi and Piva 2014; Kiayias et al. 2015 |
 | The same without computational assumptions, with a trusted arbiter | Kurosawa and Desmedt 1998; Safavi-Naini and Wang 2000 |
 | Tamper-evident logs, witnesses | Crosby and Wallach 2009; Syta et al. 2016; RFC 9162 |
-| Renewing old evidence | RFC 4998; Wathīqa Internet-Draft 2026 |
+| Text fingerprints; showing chosen parts of a hashed text | Schleimer et al. 2003; salted hash trees |
+| Signed results of a trace that anyone can check | TraceReceipt, since November 2026 |
+| Collusion of photographed screens, for pictures | Chen et al., arXiv 2607.23553, 2026 |
+| Renewing old evidence, with end dates for algorithms and a check for missed ones | RFC 4998; RFC 5698; ETSI TS 119 511; Wathīqa Internet-Draft 2026 |
 | Lists of cryptography (CBOM) | CycloneDX; IBM CBOMkit |
 | The advice to list each record's algorithms and renew in time | public guidance pages |
 
 Joining known parts is engineering, not novelty. The claim has to rest on what follows.
 
-### 11.3 Candidate A: forward non-frameability
+### 11.3 Recommended main claim: counted comparisons
+
+Compare one found file with everybody's copies, and a good rule names an innocent person once in 1,000 files. Compare 1,000 files, and it is likely to happen. Whoever shows only the file that fitted has a convincing accusation against somebody who did nothing. The accuser usually owns the document and runs the software, so the count cannot be left to them.
+
+**The mechanism.** Only a witness knows the wordings, so the server cannot compare alone. The witness gives each found file the document's next number and signs it. The number has to stand in the log before the witness compares. The later the number, the more has to fit. A match is shown together with every try before it, also those where nothing fitted.
+
+**What holds.** In at most 1 of 1,000 documents is anybody ever reported without a copy of the reported people having been used, for any number of files, also if each file is made from all answers before. The Coq proof checker accepts the counting. An outsider with the witness's key can recount every try.
+
+| Simulated: nobody leaked, files compared | One rule for every file: documents that name an innocent person, of 1,000 | Counted |
+|---|---|---|
+| 1 | 0 | 0 |
+| 10 | 7 | 0 |
+| 100 | 70 | 0 |
+| 1,000 | 490 | 0 |
+
+**What could be new:** an error limit that covers the whole search, against an accuser who is the opponent, together with a count that somebody outside can check. In the papers, patents and products read so far we did not find it. Committing a rule beforehand, getting stricter with each test, logs and witnesses are known, and are cited.
+
+**What is missing:** a cryptographer who checks that the program really is the game in the proof, full texts behind paywalls, and real people. A witness that works together with the accuser can compare without a number. Details: `docs/COUNTED_COMPARISONS.md`.
+
+**The claim is dropped** if a paper, patent or product turns up in which the accuser cannot hide how many copies they compared, and the stated error covers all of them.
+
+### 11.4 Candidate A: an accusation that stays sound ("forward non-frameability")
+
+Leak cases can reach a court years after the release. Most protocols that protect a recipient from being framed rest on public-key assumptions. If those fail, an accuser could forge the old records, and the accusation no longer proves anything.
 
 **The property.** If an accusation still checks at some later time, the accused person really did receive the copy that leaked, even if every public-key method used at release has been broken since. It may rest only on:
 
@@ -440,11 +502,11 @@ It is split into three parts, because each one says less than people expect:
 
 **The claim is dropped** if a paper turns up that already defines soundness of an accusation after a later break of the public-key methods.
 
-### 11.4 Candidate B: renewal driven by a cryptographic inventory
+### 11.5 Candidate B: renewal driven by a cryptographic inventory
 
 **The mechanism.** An inventory says which evidence rests on which algorithm, also on algorithms *inside* others. A planner renews only that evidence, chooses the kind of renewal for each record, and follows open deadlines through the whole chain. A checker confirms *deadline soundness*: no record was left without cover at any end date.
 
-**What could be new:** the mechanism, a proof of deadline soundness and its measurement. The idea itself is public advice and is not claimed.
+**What could be new is little.** Archive standards have demanded renewal before an algorithm's end date for years, and RFC 5698 describes the check for a missed date. *Deadline soundness* is that rule, and is not claimed as new. Left over are algorithms a record does **not** name, because they sit inside another one or in the software that made it, and labels that cannot be removed unnoticed.
 
 A first comparison on a made-up archive (300 records, 3 runs, invented end dates; records made with an algorithm that had already ended are left out):
 
@@ -457,23 +519,57 @@ A first comparison on a made-up archive (300 records, 3 runs, invented end dates
 
 **An honest result against us.** For LeakTrace's own receipts, a planner without any scan does just as well, once it has a small fixed table of what is inside each algorithm. The scan earns its place only for records that do not say what they rest on. We still need a real archive of that kind; without one, part B is an engineering section of the paper and not a contribution.
 
-### 11.5 The closest work
+### 11.6 Candidate C: a removal request the site can check
+
+False takedown requests with fake "originals" are a known problem: one analysis in the Lumen database found 33,988 of them. A site cannot see who had a text first. For a confidential document the owner cannot simply show the original.
+
+**The mechanism.** The log holds one hash for each document, over all its text fingerprints. A request opens only the fingerprints that stand on the public page. The site computes them itself, and sees that this passage was registered, and when the witnesses saw it. It learns the size of the document, but not its title, its other text or who received it. It works for parts of a document and for changed layouts.
+
+| Measured on public English texts, with simulated changes | Result |
+|---|---|
+| Size of the proof | 46 KB for 500 words, 140 KB for 50,000, without signatures |
+| Copies with changed words that still get a proof | all 66 with up to 3% changed, 51 with 10% |
+| Pages with other text | none reached the limit, except texts that quote each other |
+
+**What could be new:** the definition of what a site may conclude, a proof of it, and a study with people who handle such requests. The parts are known.
+
+**What it does not show:** who owns the text, or who uploaded it. It also needs witnesses the site trusts, and none exists today.
+
+### 11.7 The closest work
 
 | Work | Close to | Difference, as far as it was read |
 |---|---|---|
+| Kuribayashi and Funabiki 2019 | counted comparisons | a server answers yes or no and limits requests; no error over all of them, no public count |
+| STAR, arXiv 1901.10875 (2019) | counted comparisons | makes statistical tests auditable, but trusts the owner of the data. In a leak case the owner is the one who tests |
 | Wathīqa, IETF Internet-Draft, 2026 | A and B | keeps *data* authentic across algorithms, not an accusation against a person. The newest version is not read yet |
 | Dilly and Martina, SBSeg 2026 | B | moves old signatures under post-quantum timestamps; in the abstract no inventory decides what is renewed. Not read in full |
 | Charpentier et al. 2011; Bianchi and Piva 2014 | A | protect the recipient, but with public-key methods that a later break would undo |
 | Backes et al. (LIME), IEEE TDSC 2015 | A | tracks who passed data on among dishonest parties. Not read in full |
+| "Zk-SNARK for String Match", arXiv 2505.13964 | C | proves that a secret string stands in a public text; no date, exact strings only |
+| Timestamps attached to takedown notices | C | show that a whole file existed; a changed or partial copy does not fit |
 | Grover et al., IEEE PKIA 2026; IBM CBOMkit | ECDAT | finding cryptography. ECDAT claims no novelty there |
 
-### 11.6 What has to happen before anybody says "novel"
+### 11.8 The team's six gaps today
+
+The gaps on the Review 0 slides were checked again. Full table and text ready to use: `docs/PROJECT_STATEMENT.md`.
+
+| Gap | Still true? | Wording that holds |
+|---|---|---|
+| G1 Marks are not evidence | narrower | A signed result shows what a service decided, not that it is right |
+| G2 Collusion under recapture | only for text | No proven limit on naming an innocent person was found for text that is both mixed and recaptured |
+| G3 Logs need trust | a requirement, the remedy is known | Independent witnesses sign the log |
+| G4 Single-layer crypto discovery | no, several tools do it | Inventories do not say which stored evidence depends on what they find |
+| G5 Found is not executed | partly answered by others | ECDAT separates "calls" from "contains"; it never runs a program |
+| G6 Evidence ages | no, archive standards link both | Algorithms a record does not name are missed |
+
+### 11.9 What has to happen before anybody says "novel"
 
 1. Read the closest papers in full.
-2. Finish the proof and have an applied cryptographer check it.
+2. Have an applied cryptographer check the counted comparisons first, because that proof is written. Then finish the main proof of candidate A.
 3. Measure the mark on real photos and prints.
-4. Find an archive whose records do not name their algorithms.
-5. Freeze the experiment plan before the final measurements.
+4. Compare candidate B with products built on RFC 5698 and ETSI TS 119 511, and find an archive whose records do not name their algorithms. Without one, B is an engineering section.
+5. Find witnesses that hosting companies would trust, and ask people who handle takedown requests whether the proof helps them.
+6. Freeze the experiment plan before the final measurements.
 
 Target journal: IEEE Transactions on Information Forensics and Security (alternative: IEEE TDSC). The draft is short, its experiments are synthetic, and it is not ready to be submitted.
 
@@ -511,7 +607,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,369 of 1,369 runs passed, in 738 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,436 of 1,436 runs passed, in 769 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |
@@ -529,7 +625,8 @@ Found and fixed on 24 December 2026: on macOS the background check sometimes end
 | Code on a look-only page, simulated photo of the whole page | found in 8 of 8 |
 | Personal copies: one person leaks | named from 32 places on, about 1,800 words |
 | Personal copies: two people mix theirs | reported together from 83 places on, about 4,700 words |
-| Personal copies: a report in which no named copy was used | at most 1 document in 1,000 (counting proven by machine, not reviewed) |
+| Personal copies: a report in which no named copy was used | at most 1 document in 1,000, for any number of compared files (counting proven by machine, not reviewed) |
+| Nobody leaked, 1,000 files compared, simulated | one rule for every file names an innocent person in 490 of 1,000 documents, counted comparisons in 0 |
 
 ## 15. Limits, and what comes next
 
@@ -551,7 +648,7 @@ Found and fixed on 24 December 2026: on macOS the background check sometimes end
 | Before Review 1 (9 January 2027; another project paper says 23 to 30 January) | faculty acceptance, names and signatures in the forms, try the app on a real phone | team |
 | After Review 1 | FastAPI and the new tables (section 3.2) | team |
 | For the paper | read the closest work, finish the proof, real photos and prints, an outside archive | team and a cryptographer |
-| Before real use | a lawyer's review, the notice in Indian languages, a publisher's certificate | outside experts |
+| Before real use | a lawyer's review, also of the removal requests, witnesses that hosting companies trust, the notice in Indian languages, a publisher's certificate | outside experts |
 
 ## 16. Where everything is
 

@@ -55,6 +55,14 @@ These are working notes for the design, not legal advice; §3.1 (written confirm
   - Article 29 Working Party, Opinion 2/2017 (WP249): consent at work is highly unlikely to be valid; legitimate interest only when strictly necessary, proportionate and by the least intrusive way. It uses the checking of outgoing mail as an example.
   - These are working notes. A lawyer has to check a real deployment.
 
+- **Update, 24 Dec 2026: requests to remove a copy** (`takedown.py`). LeakTrace writes a request, a person signs and sends it. Sources read for the forms:
+  - Regulation (EU) 2022/2065, Article 16(2)(a) to (d): reasons, exact location, name and email, statement of good faith. Article 16(1): hosts must offer an electronic way.
+  - 17 U.S.C. 512(c)(3)(A)(i) to (vi): work, material and location, contact, good-faith statement, accuracy, and authority under penalty of perjury. Copyright only; a knowingly false notice makes liable (512(f)).
+  - India, Copyright Rules 2013, rule 75(2)(a) to (f): includes an undertaking to sue and to produce the court's order within 21 days. The host acts within 36 hours if satisfied.
+  - India, IT Rules 2021, rule 3(1)(d): a host has actual knowledge only through a court order or a notified authority, so a private request under these rules does not bind it.
+  - Confidentiality is not copyright: an organisation that does not own the copyright must not use the copyright forms. The forms name no person as the uploader.
+  - Working notes. A lawyer has to check a real request.
+
 ## 3. What Keshav must still confirm (only a person can)
 1. Ask SRMIST's legal cell or your guide to confirm §1–§2. Get the answer in writing and keep it with the paper's ethics records.
 2. Ask your guide whether studies by CET students use the SRM MCH&RC ethics sub-committee or a separate committee.

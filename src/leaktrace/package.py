@@ -20,12 +20,13 @@ import os
 import re
 import zipfile
 
-from . import evidence, pins, webwatch
+from . import evidence, personal, pins, webwatch
 from .pqcore import wrap
 from .sealed import wrapped_json
 from .verify import FORMAT, LAST, SEAL_TAG, SEALED
 from .wire import CentralError, _seal, cosig_json, sth_json
 
+PERSONAL = ("personal.fits", "personal.together")
 MOST = 4000             # entries in one package: receipts with two signatures are about 20 KB each
 README = f"""LeakTrace evidence package
 
@@ -35,6 +36,7 @@ What it holds
   keys.json              public keys. Do not trust them: the check uses the keys that you noted yourself
   log/head.json          the state of the log that all proofs lead to, with the witnesses' signatures
   log/chain.json         the hash chain over all states of the log, for the pins held outside the server
+  personal/match.json    for a match with personal copies: the wording that was found, and what the witnesses opened
   renewals/, inventory/  the renewals of the receipts, and the algorithms and end dates behind them, if there are any
   copies/                the copy as it was found, if it is in the package. IT IS A FILE FROM OUTSIDE: open it with care
 
@@ -70,7 +72,7 @@ def _choose(c, finding: int | None, doc: str, person: int | None) -> tuple[list[
         if not rows or rows[0][1] not in c.ALERT_KINDS:
             raise CentralError("no such finding, or its content was erased")
         doc, end = rows[0][4] or "", finding
-        rows += [r for r in _rows(c, "kind IN ('soc.case', 'web.gone') AND idx>?", (finding,)) if finding in (r[5].get("alert"), r[5].get("finding"))]
+        rows += [r for r in _rows(c, "kind IN ('soc.case', 'web.gone', 'takedown.prepared', 'takedown.sent', 'takedown.closed') AND idx>?", (finding,)) if finding in (r[5].get("alert"), r[5].get("finding"))]
     if not doc and finding is None:
         raise CentralError("choose a finding or a document")
     released = _rows(c, "kind IN ('document.released', 'release.person') AND doc_id=?", (doc,)) if doc else []
@@ -92,6 +94,9 @@ def _choose(c, finding: int | None, doc: str, person: int | None) -> tuple[list[
     rows += _rows(c, "kind='document.registered' AND doc_id=?", (doc,)) if doc else []
     for a in sorted(people):
         rows += _rows(c, "kind IN ('account.created', 'keys.enrolled') AND account_id=?", (a,))
+    if finding is not None and rows[0][1] in PERSONAL:      # the rule, and every comparison there was, also those that led to nobody
+        rows += _rows(c, "kind IN ('personal.rule', 'personal.look') AND doc_id=?", (doc,))
+        rows += [r for r in _rows(c, "kind='personal.compared' AND doc_id=?", (doc,)) if r[5]["copy"] == rows[0][5]["copy"]]
     rows += _rows(c, "kind='evidence.policy'", ())[-1:]
     rows += [r for r in _rows(c, "kind='evidence.renewed'", ()) if keep & set(r[5].get("entries", ()))]
     if len(rows) > MOST:
@@ -126,11 +131,19 @@ def make(c, k: int, finding: int | None = None, doc: str = "", person: int | Non
     sth, cos = _head(c, k, rows[-1][0] + 1)
     proof = lambda i, n: [p.hex() for p in c.log.inclusion_proof(i, n)]         # noqa: E731
     out, receipts = [], []
+    match = next((r for r in rows if r[0] == finding and r[1] in PERSONAL), None)
+    if match:
+        rule, compared = personal.evidence(c, doc, match[5]["copy"])
+        parts["personal/match.json"] = line(compared)
     for idx, kind, account, device, d, detail, salt, at, state in rows:
         e = {"idx": idx, "kind": kind, "proof": proof(idx, sth.tree_size)}
         if kind == "document.released":     # the entry is the receipt; the person stands in the entry after it
             e["detail"] = {"receipt": detail["receipt"]}
             receipts.append(idx)
+        elif kind == "personal.rule":       # these two are entries of their own, too
+            e["detail"] = {"rule": rule}
+        elif kind == "personal.look":       # what other files said is not needed, and is not shown
+            e["detail"] = {"look": detail["look"], "part": detail["segment"]}
         else:
             e |= {"at": at, "account_id": account, "device_id": device, "doc_id": d, "detail": detail, "salt": bytes(salt).hex()} | ({"state": state} if state else {})
         out.append(line(e))

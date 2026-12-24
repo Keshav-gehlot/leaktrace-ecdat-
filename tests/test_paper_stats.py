@@ -22,8 +22,23 @@ def committed_rows():
 def paper(tmp_path):
     (tmp_path / "generated").mkdir()
     shutil.copy(PAPER / "results_defaults.tex", tmp_path)
-    shutil.copy(PAPER / "generated" / "renewal_synthetic.csv", tmp_path / "generated")
+    for f in (PAPER / "generated").glob("*.csv"):
+        shutil.copy(f, tmp_path / "generated")
     return tmp_path
+
+
+def search_rows():
+    return [list(csv.DictReader(open(PAPER / "generated" / f"search_{n}.csv", newline=""))) for n in ("synthetic", "framing", "price")]
+
+
+def test_the_search_data_say_what_was_proven_and_mixed_runs_are_refused():
+    runs, framing, price = search_rows()
+    assert all(int(r["counted"]) <= int(r["documents"]) / 100 for r in runs)        # proven: 1 in 1,000 on average
+    assert all(int(a[k]) <= int(b[k]) for a, b in zip(price, price[1:]) for k in a)      # a later number never needs fewer places
+    with pytest.raises(ValueError, match="incomplete"):
+        ps.search_macros(runs[1:], framing, price)
+    with pytest.raises(ValueError, match="different sizes"):
+        ps.search_macros([runs[0] | {"documents": "7"}, *runs[1:]], framing, price)
 
 
 def tex_sources():
@@ -55,6 +70,7 @@ def test_two_runs_are_too_few_for_an_interval():
 def test_synthetic_stamp_is_written_with_the_numbers():
     assert ps.renewal_macros(committed_rows())["RenewalStamp"] == r"\SYN{}"
     assert tex_sources().count(r"\ResRenewalStamp") >= 2        # in the text and on the table
+    assert ps.search_macros(*search_rows())["SearchStamp"] == r"\SYN{}" and tex_sources().count(r"\ResSearchStamp") >= 2
 
 
 def test_numbers_are_formatted_for_latex():

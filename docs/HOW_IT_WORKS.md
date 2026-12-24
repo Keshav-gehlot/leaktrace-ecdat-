@@ -31,7 +31,8 @@ research project of SRMIST, not a finished product.
 5. **Have it witnessed.** Witnesses compare the log with what they saw last time and sign it only if it has just grown. Until
    enough of them have signed, the console shows the record as "Pending".
 6. **Look for copies.** The apps, the public web watch and connected work accounts compare what they see with the fingerprints.
-7. **Follow up.** A match becomes a *finding*. The security team gets an alert, looks at it, writes notes and closes it.
+7. **Follow up.** A match becomes a *finding*. The security team gets an alert, looks at it, writes notes and closes it. For a copy
+   on a public page, LeakTrace writes a request to remove it, with a proof the site can check, and watches whether it goes away.
 8. **Keep it valid.** Before an algorithm reaches its end date, the receipts that depend on it are signed again with another one.
 
 ## 3. Opening a document
@@ -71,6 +72,8 @@ sealed mail only.
 copy is found, its wording is compared with what each person received. A fit names the copy, not who passed it on: a copy
 can be stolen, lent or left open. In a long document it also works when two or three people mix their copies; the report then names them together, and at least one of these
 copies was used: [what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md).
+Whoever compares enough files finds one that fits somebody innocent by chance. So the witness gives every file a number, in the log, before there is a result. The later the number, the
+more has to fit, and somebody outside can count all tries: [counted comparisons](COUNTED_COMPARISONS.md).
 
 **The app checks the server.** At the first contact it notes the keys of the server and the witnesses. After that, about every half hour (on a phone every hour), it
 asks for the state of the log, checks that the log has only grown, and looks up every receipt the person got. If something does not fit, the app shows it in red,
@@ -102,6 +105,12 @@ not say who leaked it.
 compares which uncommon words stand near each other, in English, German, French, Spanish, Portuguese and Dutch. For translations it compares
 names and numbers. Both give a *hint*, never a finding, because two people who write about the same subject share such words too. How often it
 is right: [REWORDED_TEXT.md](REWORDED_TEXT.md).
+
+### Getting a public copy removed
+The administrator chooses the legal basis, reads the text and sends it; LeakTrace never sends it by itself. The request comes with a *proof*:
+the log holds one hash over all fingerprints of each document, and the proof opens only those that stand on the page. The site can check
+that this text was registered, and when the witnesses saw it, without learning the document's title, its other text or who received it. It does not
+show who uploaded the page. LeakTrace keeps reading the page, and says when the copy is gone or has come back.
 
 ## 5. What the security team sees
 
@@ -179,7 +188,7 @@ renews only those, before the date.
 
 | Limit | What helps, and what is still open |
 |-----------|-----------------|
-| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy, or to two or three people who mixed theirs, if the document is long enough. The counting behind it is proven and machine-checked: in at most 1 of 1,000 documents is anybody reported when no named copy was used. That shows whose copy was used, not who passed it on. No cryptographer has reviewed it, and it was tried with simulated people only. Four or more people together, or rewriting the text, defeat it. |
+| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy, or to two or three people who mixed theirs, if the document is long enough. The counting behind it is proven and machine-checked: in at most 1 of 1,000 documents is anybody reported when no named copy was used, however many files are compared. That shows whose copy was used, not who passed it on. No cryptographer has reviewed it, and it was tried with simulated people only. Four or more people together, or rewriting the text, defeat it. |
 | It cannot see copies on private devices, in chats or behind a sign-in, and must not. | People can hand in what they saw there, with a link also without an account. "Nothing found" is not proof that nothing leaked. |
 | Rewritten or translated text is not a match. | The server gives a hint, for rewrites in six languages and for translations with names and numbers in them. It misses many translations, it can be wrong, and text rewritten by an AI model was not measured. |
 | Whoever runs the server can read ordinary documents and mail. | Sealed ones they cannot read alone, and the server can be set to take only those. They still see who is involved and when. Guesses can be tested with the fingerprints, unless the document was added without them; then copies are not found. The app and the command line do not depend on pages from the server, the browser does. |

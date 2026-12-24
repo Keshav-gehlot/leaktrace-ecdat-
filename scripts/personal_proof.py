@@ -14,23 +14,23 @@ import shutil
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from fractions import Fraction
 from math import comb
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 from leaktrace import personal as p  # noqa: E402
-from leaktrace.accusation import P_ONE, SCALE, odds_for, parameters, score, threshold_for, together  # noqa: E402
+from leaktrace.accusation import FIRST, P_ONE, SCALE, by_chance, score, stage, together, whole_bound  # noqa: E402
 
-TRIALS = 2 * p.RECEIPTS * p.COPIES
+ONE = p.EARLY[1][0]
 
 
 def limits_v() -> str:
     def limits(witnesses: int) -> str:
-        rate = p.RATE / 2 if witnesses == 1 else p.RATE
-        return "; ".join(str(threshold_for([P_ONE // 2] * (n * witnesses), rate, TRIALS, witnesses) // SCALE) for n in range(p.LEAST, p.MOST // witnesses + 1))
-    o2, o3 = odds_for(p.RECEIPTS, p.COPIES, p.RATE / 2)
-    return f"""(* Written by scripts/personal_proof.py --write from the program's own functions (accusation.threshold_for, odds_for). Do not edit. *)
+        return "; ".join(str(p.rule(b"d", n * witnesses, witnesses).threshold // SCALE) for n in range(p.LEAST, p.MOST // witnesses + 1))
+    (_, o2, o3), (l1, l2, l3) = p.EARLY[1], p.LATER[1]
+    return f"""(* Written by scripts/personal_proof.py --write from the program's own rule (personal.rule). Do not edit. *)
 From Coq Require Import ZArith List.
 Import ListNotations.
 Open Scope Z_scope.
@@ -43,6 +43,11 @@ Definition limits5 : list Z := [{limits(5)}].
 (* One group of two, and one of three, in so many may pass by chance. *)
 Definition odds2 : Z := {o2}.
 Definition odds3 : Z := {o3}.
+
+(* After the first {FIRST} files: 1, 2 or 3 people in so many may pass by chance, and 16 times as many with each further block of files. *)
+Definition later1 : Z := {l1}.
+Definition later2 : Z := {l2}.
+Definition later3 : Z := {l3}.
 """
 
 
@@ -60,8 +65,11 @@ def missed(n: int, people: int, enough: int) -> float:
 
 
 def numbers() -> None:
-    one = TRIALS * 2000                                        # 1 in 1,000 documents, half of it for people alone
-    groups = {g: 2 ** g * comb(p.RECEIPTS, g) * p.COPIES * 4000 for g in (2, 3)}
+    one, groups = ONE, dict(zip((2, 3), p.EARLY[1][1:]))
+    sizes = [2 ** g * comb(p.RECEIPTS, g) for g in (1, 2, 3)]
+    first, later = (sum(Fraction(files * s, o) for s, o in zip(sizes, odds)) for files, odds in ((10, p.EARLY[1]), (Fraction(800, 3), p.LATER[1])))
+    print(f"wrong reports: {float(1000 * first):.3f} in 1,000 documents from the first ten files, {float(1000 * later):.3f} from all later ones together")
+    assert first + later <= Fraction(1, 1000) and whole_bound(p.rule(b"d", 2000), p.RECEIPTS) <= p.RATE
     enough = {g: next(k for k in range(100) if 2 ** k >= o) for g, o in groups.items()}
     print(f"one group of two in {groups[2]:,}, one of three in {groups[3]:,}; places that must be alike: {enough[2]} and {enough[3]}")
     first = lambda test: next(n for n in range(32, 400) if test(n))
@@ -72,9 +80,27 @@ def numbers() -> None:
     print("\n| Places | about so many words | Limit | One person: changed places allowed | Two people: found alone | as a pair | Three: found as a group |\n|---|---|---|---|---|---|---|")
     for n in (32, 50, 83, 100, 160, 204, 300, 500):
         z = least_limit(n, one)
-        assert z == threshold_for([P_ONE // 2] * n, p.RATE / 2, TRIALS) // SCALE
+        assert z == p.rule(b"d", n).threshold // SCALE
         share = lambda x: "always but for 1 in a million" if x < 1e-6 else f"{100 * (1 - x):.1f}%"
         print(f"| {n} | {round(n / 17.6 * 10) * 100:,} | {z} | {(n - z - 1) // 2} | {share(missed(n, 2, z + 1))} | {share(missed(n, 2, enough[2]))} | {share(missed(n, 3, enough[3]))} |")
+    print("\nThe price of searching: places from which people are found in 995 of 1,000 cases, by the number of the comparison.")
+    print("| File number | One person, nothing changed | Two people: together | one of them alone | Three people |\n|---|---|---|---|---|")
+    for look, *places in prices():
+        print(f"| {look:,} | {' | '.join(map(str, places))} |")
+
+
+def prices():
+    """(number of the comparison, places from which one person, two together, one of two alone and three are found)"""
+    for look in (1, 11, 111, 1111, 11111, 111111):
+        assert stage(look) == (None if look == 1 else len(str(look)) - 2)
+        strict = p.LATER[1] if look > 10 else p.EARLY[1]
+        o1, o2, o3 = (o * 16 ** (stage(look) or 0) for o in strict)
+        same = {g: next(k for k in range(200) if 2 ** k >= o) for g, o in ((1, o1), (2, o2), (3, o3))}
+        # one of the two alone: all n places can be read, and at least so many of them agree
+        most = lambda n: least_limit(n, o1) if look == 1 else next((n - 2 * s for s in range(n, -1, -1) if not by_chance(n, s, o1)), n + 2) - 2
+        at = lambda test: next(n for n in range(5, 2000) if test(n))
+        yield (look, max(p.LEAST, same[1]) if look > 10 else p.LEAST, at(lambda n: missed(n, 2, same[2]) <= .005),
+               at(lambda n: n > 100 and missed(n, 2, most(n) + 1) <= .005), at(lambda n: missed(n, 3, same[3]) <= .005))
 
 
 # --- 3: simulated people ---
@@ -88,6 +114,7 @@ def pick(how: str, got: list[int], rng, i: int, n: int) -> int:
             "always the second wording": lambda: 1}[how]()
 
 
+RULE = {n: p.rule(b"d", n) for n in (p.PAIR, p.TWO, p.THREE)}
 HOW = ("by chance", "what most received", "what the fewest received", "a part from each", "mostly from one", "always the second wording")
 
 
@@ -100,11 +127,11 @@ def leak(job) -> tuple[str, bool, bool, int]:
     for i in rng.sample(range(n), round(n * swapped)):
         found[i] ^= 1
     bias = (P_ONE // 2,) * n
-    limit = threshold_for(bias, p.RATE / 2, TRIALS)
-    named = [k for k, d in enumerate(draws) if score(bias, d, found) > limit]
+    rule = RULE[n]
+    named = [k for k, d in enumerate(draws) if score(bias, d, found) > rule.threshold]
     if named:
         return "alone", min(named) >= people, max(named) >= people
-    got = together(parameters(b"d", 1, bias, limit, odds=odds_for(p.RECEIPTS, p.COPIES, p.RATE / 2)), dict(enumerate(draws)), found)
+    got = together(rule, dict(enumerate(draws)), found)
     return ("group", min(got[0]) >= people, max(got[0]) >= people) if got else ("", False, False)
 
 
