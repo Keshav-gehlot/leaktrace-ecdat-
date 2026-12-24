@@ -104,6 +104,22 @@ def mail_from_bob(api) -> tuple[str, int]:
     return bob, api("/mail", body, token=bob)["id"]
 
 
+def windows_lists(title: str) -> bool:
+    """Whether Windows' own list of notifications holds one with this title. Read from a copy, because the list is in use."""
+    import shutil
+    import sqlite3
+    here = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Notifications"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        for f in here.glob("wpndatabase.db*"):
+            shutil.copy(f, d)
+        db = sqlite3.connect(Path(d) / "wpndatabase.db")
+        try:
+            found = [bytes(p) if isinstance(p, bytes) else str(p).encode() for p, in db.execute("SELECT Payload FROM Notification WHERE Payload IS NOT NULL")]
+        finally:
+            db.close()
+    return any(title.encode() in p or title.encode("utf-16-le") in p for p in found)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out", type=Path)
@@ -273,6 +289,8 @@ def main() -> None:
         api("/mail", {"to": ["alice"], "subject": "One more", "text": "Hello again.", "files": []}, token=bob)
         (home / "check-now").touch()
         wait("the background process has news", lambda: [n[0] for n in json.loads((home / "status.json").read_text()).get("news", [])] == ["mail"], 60)
+        if os.name == "nt":                         # "do not disturb" hides it on the screen, not in Windows' own list
+            wait("Windows has the notification", lambda: windows_lists("New mail in LeakTrace"), 15)
         time.sleep(3)
         shot(a.out / "3m-notification.png")         # what the system makes of it; Linux without a desktop shows nothing
         app.terminate()                             # closing the window must not stop the checks

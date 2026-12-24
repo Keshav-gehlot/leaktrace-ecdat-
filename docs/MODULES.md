@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 24 December 2026: 50 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 24 December 2026: 51 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -45,7 +45,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 26 | `sharing.py` | Who may open what: shares with roles, groups and single people, each with or without an end | Working |
 | 27 | `keyrequests.py` | Key requests: signed by the person, released by the gate only after witnesses have signed the log | Working |
 | 28 | `viewer.py` | Shows a document as pictures with the person's name, so that no file leaves the server | Working; a screen can be photographed |
-| 29 | `fetch.py`, `wire.py` | Opens documents and sealed mail with keys that stay on the person's computer, for the app and the command line; the message formats the server and these programs share | Working |
+| 29 | `fetch.py`, `wire.py` | Opens documents and sealed mail with keys that stay on the person's device, for the apps and the command line, and backs the keys up; the message formats the server and these programs share | Working |
 | 30 | `sealed.py` | Documents and mail that the server cannot read alone: half of each key lies with a witness | Working; not reviewed by a cryptographer |
 | 31 | `update.py` | Installs a new version after its signature was checked | Working in tests; needs the project's signing key |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |
@@ -58,43 +58,44 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 32 | `device.py` | Shared core of all apps: connect, ask for agreement, check, withdraw | Working |
 | 33 | `device_app.py`, `device_look.py` | Window app for Windows, Linux and macOS (`LeakTrace-Agent.exe`) and its look and motion | Working; the window was not tried on a Mac |
 | 34 | `network.py` | Encrypted link between apps and server (TLS 1.3, one key per device) | Working |
+| 35 | `watch.py` | The apps check the server: keys noted at first contact, the log only grows, every own receipt is in it | Working |
 | I1 | `scripts/installer/`, `scripts/build_installers.py` | Installers for Windows, macOS and Linux; removing the app withdraws the person's agreement | Working, tried by machine on all three; not signed by a known publisher |
-| A1 | `android/` | Android app (`LeakTrace-Agent.apk`), same core | Working on an emulator; not tried on a real phone |
+| A1 | `android/` | Android app (`LeakTrace-Agent.apk`), same core. `phone_crypto.py` and `Crypto.java` give it the post-quantum cryptography (Bouncy Castle), `Vault.java` locks the person's keys | Working on an emulator; not tried on a real phone |
 
 ## 5. ECDAT: Enterprise Cryptographic Discovery and Analysis Tool
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 35 | `ecdat/scan.py` | Searches Python, C/C++, Java and Go source code for cryptography | Working |
-| 36 | `ecdat/rules.py` | The rules that say which code means which algorithm | Working |
-| 37 | `ecdat/binary.py` | Looks into compiled programs, Java and Android archives, certificates and keys | Working; packed programs are not seen |
-| 38 | `ecdat/image.py` | Looks into container images as the running container sees them | Working |
-| 39 | `ecdat/nist.py` | End dates from the final NIST IR 8547 | Working |
-| 40 | `ecdat/cbom.py` | Writes the inventory as a signed CycloneDX 1.6 CBOM | Working |
+| 36 | `ecdat/scan.py` | Searches Python, C/C++, Java and Go source code for cryptography | Working |
+| 37 | `ecdat/rules.py` | The rules that say which code means which algorithm | Working |
+| 38 | `ecdat/binary.py` | Looks into compiled programs, Java and Android archives, certificates and keys | Working; packed programs are not seen |
+| 39 | `ecdat/image.py` | Looks into container images as the running container sees them | Working |
+| 40 | `ecdat/nist.py` | End dates from the final NIST IR 8547 | Working |
+| 41 | `ecdat/cbom.py` | Writes the inventory as a signed CycloneDX 1.6 CBOM | Working |
 
 ## 6. Keeping evidence valid when algorithms age
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 41 | `inventory.py` | Which evidence depends on which algorithm | Research |
-| 42 | `renewal.py` | Plans and checks renewal before an algorithm's end date | Research |
-| 43 | `anchor.py` | Hash chain that shows evidence existed before an algorithm was broken | Research |
-| 44 | `evidence.py` | Runs the renewal on the server with the administrator's dates | Working |
+| 42 | `inventory.py` | Which evidence depends on which algorithm | Research |
+| 43 | `renewal.py` | Plans and checks renewal before an algorithm's end date | Research |
+| 44 | `anchor.py` | Hash chain that shows evidence existed before an algorithm was broken | Research |
+| 45 | `evidence.py` | Runs the renewal on the server with the administrator's dates | Working |
 
 ## 7. Naming the person behind a leak
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 45 | `accusation.py` | Scoring rule fixed before release; limits the chance of naming an innocent person | Research |
-| 46 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
-| 47 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
-| 48 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
-| 49 | `wording.py` | A mark made of words: "for example" in one copy, "for instance" in another | Research, candidate |
-| 50 | `personal.py` | Personal copies on the server, with witnesses who draw the wordings; finds one, two or three people who mix theirs; off by default | Experimental, a lead and never proof; counting proven in `proofs/`, not reviewed |
-| 51 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
+| 46 | `accusation.py` | Scoring rule fixed before release; limits the chance of naming an innocent person | Research |
+| 47 | `embedding.py` | Marking a copy on the receiver's side, for a distributor that may cheat | Candidate |
+| 48 | `lettermark.py` | A mark made of letters moved by 0.07 mm in a Word file | Research, candidate |
+| 49 | `opening.py` | Opens the mark after a leak: only what passes is shown, and anybody can repeat the check | Research, candidate |
+| 50 | `wording.py` | A mark made of words: "for example" in one copy, "for instance" in another | Research, candidate |
+| 51 | `personal.py` | Personal copies on the server, with witnesses who draw the wordings; finds one, two or three people who mix theirs; off by default | Experimental, a lead and never proof; counting proven in `proofs/`, not reviewed |
+| 52 | `testmark.py` | Invisible mark per person, only for trying the flow | Test only |
 
 ## 8. Demo and self-check
 | No. | Module | What it does | Status |
 |---|---|---|---|
-| 52 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
-| 53 | `smoke.py` | One command that checks the whole system | Working |
+| 53 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
+| 54 | `smoke.py` | One command that checks the whole system | Working |
 
 ## Not built yet
 - A per-person watermark that counts as evidence. Personal copies are in the product as an experiment: their counting is proven ([PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md)), but nobody outside the

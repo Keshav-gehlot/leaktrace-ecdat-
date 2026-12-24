@@ -4,7 +4,7 @@ LeakTrace protects an organisation's confidential documents. It records who rece
 can quietly change later, and it looks for copies that turn up where they should not be. ECDAT, its second part, finds out
 which cryptography a system uses, so that the evidence can be renewed before an algorithm becomes unsafe.
 
-This page explains the whole application for readers who are new to it. As of 23 December 2026 it is a test version and a
+This page explains the whole application for readers who are new to it. As of 24 December 2026 it is a test version and a
 research project of SRMIST, not a finished product.
 
 ## 1. The parts
@@ -15,7 +15,7 @@ research project of SRMIST, not a finished product.
 |-----|--------------|--------|
 | **LeakTrace Server** | One program on one computer of the organisation. It keeps the documents, the rules, the log and the findings. | The administrator starts it |
 | **Web console** | The pages the server shows in a browser. What you see depends on who signs in. | Administrator, every person, security team |
-| **LeakTrace Agent** | The app on people's computers and Android phones. It looks for copies in agreed folders and has LeakTrace's mail. | Every person who agreed |
+| **LeakTrace Agent** | The app on people's computers and Android phones. It looks for copies in agreed folders, opens documents, has LeakTrace's mail and keeps an eye on the server. | Every person who agreed |
 | **Witness** | A small program that checks the server's log and signs it. For sealed documents it also holds half of the key. | An independent person or department |
 | **ECDAT** | A scanner that lists the cryptography in source code, programs and container images. | Whoever looks after the systems |
 
@@ -50,7 +50,8 @@ There are five ways. The administrator chooses for each document.
 
 ![How a document key is released](diagrams/opening.png)
 
-- The person's keys are made on their own computer, by the app or the browser, and stay there. The server knows only the public halves.
+- The person's keys are made on their own computer or phone, by the app or the browser, and stay there. The server knows only the public halves. A backup locked
+  with a passphrase brings the same keys to another device.
 - The app checks everything itself before it opens a document. The browser gets its program from the server each time, so against a dishonest
   server the app is the safer way.
 - The administrator can make key requests the only way to get documents. The administrator can still release a document
@@ -70,6 +71,11 @@ sealed mail only.
 copy is found, its wording is compared with what each person received. A fit names the copy, not who passed it on: a copy
 can be stolen, lent or left open. In a long document it also works when two or three people mix their copies; the report then names them together, and at least one of these
 copies was used: [what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md).
+
+**The app checks the server.** At the first contact it notes the keys of the server and the witnesses. After that, about every half hour (on a phone every hour), it
+asks for the state of the log, checks that the log has only grown, and looks up every receipt the person got. If something does not fit, the app shows it in red,
+keeps the evidence and opens no document until the person has asked the administrator. It cannot notice a server that was dishonest at the very first
+contact, and it cannot tell an attack from an old backup that was put back.
 
 ## 4. Finding copies
 
@@ -126,7 +132,7 @@ Everybody on the server has an address such as `anna@leaktrace.internal`. It wor
   agree** or **I do not agree**. The notice follows the rules of the EU and India. No lawyer has reviewed it yet.
 - Files that do not match are never reported. LeakTrace does not read chats, received mail, browsing, passwords or typing.
 - **Stop and withdraw** ends the checks at once, also without a connection. Removing the app does the same.
-- People can see, copy, correct and erase their data. After erasure the log still proves that it is complete, because it holds
+- People can see their data in plain words in the app or the console, copy it, and ask to have it corrected or erased. After erasure the log still proves that it is complete, because it holds
   only a hash that no longer leads to the person.
 - When the notice changes, everybody is asked again, and nothing is checked until they answer.
 - Work accounts, personal copies, and sealed documents and mail are off until the administrator ticks them in the notice.

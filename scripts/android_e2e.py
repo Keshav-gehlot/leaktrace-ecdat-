@@ -43,10 +43,10 @@ def nodes() -> list[ET.Element]:
 
 
 def find(label: str = "", cls: str = ""):
-    for n in nodes():
-        if (not label or label.lower() in n.get("text", "").lower()) and n.get("class", "").endswith(cls):
-            return n
-    return None
+    """The first with this text, or else one that contains it: "Back" is also part of "Save a backup"."""
+    of = [n for n in nodes() if n.get("class", "").endswith(cls)]
+    same = [n for n in of if n.get("text", "").lower() == label.lower()]
+    return next(iter(same if label else of), None) or next((n for n in of if label and label.lower() in n.get("text", "").lower()), None)
 
 
 def tap(label: str = "", cls: str = "", scroll: bool = True) -> None:
@@ -311,8 +311,12 @@ def main(apk: str, out: Path, newer: str = "") -> None:
         push("second.txt", TEXT + " end", "Documents")
         api("/mail", {"to": ["alice"], "subject": "One more", "text": "Hello again.", "files": []}, token=bob)
         background("the background job reports a copy with the app closed", 2)
-        told = wait("Android tells the person about new mail", lambda: re.findall(r"android\.(?:title|text)=\S+ \((.*)\)", adb("shell", "dumpsys", "notification", "--noredact", check=False)), 30)
-        if "New mail in LeakTrace" not in told or any("One more" in t or "Bob" in t for t in told):
+
+        def notes() -> list[str]:
+            return re.findall(r"android\.(?:title|text)=\S+ \((.*)\)", adb("shell", "dumpsys", "notification", "--noredact", check=False))
+        wait("Android tells the person about new mail", lambda: "New mail in LeakTrace" in notes(), 60)
+        told = notes()
+        if any("One more" in t or "Bob" in t for t in told):
             raise SystemExit(f"FAIL wrong notifications: {told}")
         adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
         # what "Share" in a chat app does; the page opens although the app was on its mail page

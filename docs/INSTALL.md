@@ -53,6 +53,7 @@ not be erased from it. Move `%LOCALAPPDATA%\LeakTrace\leaktrace.db` away and sta
 3. The terms and privacy notice opens. Nothing is checked before you choose **I am 18 or older and I agree**.
 4. It now checks Downloads, Documents, Desktop and cloud folders about every half hour, also after
    you close the window or restart. It pauses on battery. **Check now** checks at once.
+   When mail or a document has come, the computer says so, without names or titles.
 5. To stop: open the app, **Stop and withdraw**.
 
 Without the installer: do not move the exe while it is active, because LeakTrace takes that as its removal and withdraws.
@@ -60,14 +61,16 @@ Without the installer: do not move the exe while it is active, because LeakTrace
 ## 3. Connect an Android phone
 1. The phone must be on the same Wi-Fi as the server. Copy `LeakTrace-Agent.apk` to it, open it, and
    allow the installation.
-2. Add a device in the console. Scan the QR code with the camera or Google Lens, **copy the text**,
-   and paste it into the app.
+2. Add a device in the console and scan the QR code with the phone's camera. If it offers to open LeakTrace, the code is filled in.
+   Otherwise **copy the text** and paste it into the app.
 3. Read and answer the notice.
 4. Tap **Allow access to files** and turn on **Allow access to manage all files**. LeakTrace opens
    only Download and Documents.
 5. It checks about once an hour, also after a restart, while the battery is not low. A note in the
    notification area shows that it is active, and another one tells you if it lost its file access.
-6. To stop: open the app, **Stop and withdraw**, then uninstall it.
+6. **Documents** opens files on the phone itself and asks where to save them. A copy you save in Download or Documents is a copy
+   LeakTrace finds and reports, as on a computer.
+7. To stop: open the app, **Stop and withdraw**, then uninstall it. Save a backup of your keys first if you have sealed mail (section 9).
 
 A test build made without the project's own key has a different signature each time: uninstall the old one first and add the device again.
 **From 2027** Google blocks apps from makers it does not know, country by country. Then the app must be registered or installed with a cable: [SIGNING.md](SIGNING.md#android-needed-soon).
@@ -96,7 +99,7 @@ Everybody gets an address such as `anna@leaktrace.internal` when they are added.
 server, not with Gmail or Outlook. Open **Mail** in the app. In the console, a person signs in with the token the administrator
 made for them (**System Settings**, **People**, **New token**), and can then set a password and sign in with address and password. A protected document reaches only people who may
 open it. The server compares files before delivery, so ordinary messages are not encrypted from end to end; for that see
-[Sealed documents and mail](#13-sealed-documents-and-mail). The phone looks for new mail about once an hour.
+[Sealed documents and mail](#13-sealed-documents-and-mail). The apps tell you when new mail has come; the phone looks about once an hour.
 
 ## 6. Hand in a copy somebody saw elsewhere
 LeakTrace does not look into chats or private accounts. Whoever sees a copy there can hand it in: **Hand in a copy** in the app or the
@@ -136,9 +139,16 @@ A person opens **Key requests**, makes keys once (they stay in that browser, loc
 asks for a document. The request is signed and logged. When enough witnesses have signed the log, **Get the key and open**
 decrypts the document in the browser. The witness of section 1 must be running, or requests stay "waiting".
 
-**The app is the safer way:** **Documents**, **Open**. It makes the keys itself, keeps them on the computer and checks everything before it opens the
-document, without a page from the server. Keys made in the browser and in the app are different ones, and both count.
-Sealed mail from before a key was made cannot be opened with it. People who already know your keys are told when a new one appears, and should ask you about it.
+**The app is the safer way:** **Documents**, **Open**, on a computer or a phone. It makes the keys itself, keeps them there and checks everything before it opens the
+document, without a page from the server. Sealed mail from before a key was made cannot be opened with it. People who already know your keys are told when a new
+one appears, and should ask you about it.
+
+**The same keys on every device:** **Documents**, **My keys**, **Save a backup**, with a passphrase of 12 characters or more. On the other device, or under
+**Key requests** in the browser, bring it in with the same passphrase. Do this before you lose a device: without a backup, mail that was sealed for its keys is lost.
+
+**Receipts** in the app shows what you signed for and whether the server's log really holds it. The app also notes the keys of the server and the witnesses at the first
+contact and follows the log. If something does not fit, it says so in red and opens nothing. Save the evidence, and ask your administrator in person or by phone. Only when they can
+explain it, for example with a restored backup, choose **My administrator has explained it**.
 
 - Under **Evidence Management**, **Key requests**, the administrator can allow this way only. Then nothing opens directly any more.
 - Browsers allow this only on the server's own computer or over https ([TLS_DEPLOYMENT.md](TLS_DEPLOYMENT.md)). Elsewhere:
@@ -178,7 +188,7 @@ Word and plain text, English wordings, numbers and dates built in, others by han
 1. **System Settings**, **Privacy**: tick personal copies and save. Everybody is asked to answer the new notice.
 2. Keep the witness of section 1 running: it draws the wordings, and the server never learns them.
 3. **Evidence Management**, **Personal copies**: choose the document, **Show the places**, and keep only places where both wordings mean the same.
-4. A person makes keys once with `leaktrace keys` and opens it with `leaktrace open --keys FOLDER`. The browser cannot do this.
+4. A person opens it in the app under **Documents**, or with `leaktrace keys` once and then `leaktrace open --keys FOLDER`. The browser cannot do this.
 5. Found a copy? **Compare a copy you found** on the same page. The witness answers within its next round.
 
 A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
@@ -203,7 +213,7 @@ one needs `LEAKTRACE_ADMIN_TOKEN`. People then open the document with a key requ
 It cannot be shown as "only look" or given out as a personal copy. In the app, **Documents** opens it too.
 
 **A message:** press **Seal it** when you write in the app or tick it in the console, or use `leaktrace mail --to ADDRESS --file FILE --seal --keys FOLDER`. Both sides need keys
-(**Documents** in the app, **Key requests** in the console, or `leaktrace keys`). About 16 MB of files fit. Phones cannot open sealed messages or documents.
+(**Documents** in the app, **Key requests** in the console, or `leaktrace keys`). About 16 MB of files fit. Phones open sealed messages and documents too.
 
 **Nothing but sealed:** the second tick in the notice makes the server refuse new documents and mail that are not sealed. What is there already stays as it is.
 
@@ -232,6 +242,10 @@ LeakTrace marks everything it stores about people, rights, documents and setting
 3. If the tables are right as they are now, accept them: `leaktrace records --accept`. The log keeps a record of it. Changed log records cannot be accepted.
 
 You need step 3 also after using an older LeakTrace version on the same database, because it writes no marks.
+
+## Your own data
+**See my data** in the app shows in plain words what is recorded about you; the whole of it can be saved as a file. **Ask the organisation** sends one of five
+requests: a copy, a correction, erasure, an objection or a complaint. The administrator answers under **System Settings**, **Privacy**, and the answer appears under **See my data**.
 
 ## If something does not work
 - **"cannot reach the LeakTrace server"**: the server must be running, on the same network, and

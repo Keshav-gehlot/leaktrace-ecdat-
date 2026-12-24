@@ -726,6 +726,43 @@ CASES = {
     "test_logs_of_different_length_need_a_proof_from_the_server": ("US-05", "AC6", "Different sizes, with no, an empty and a wrong proof", "Witness stops and keeps both states"),
     "test_a_useless_note_says_nothing_about_the_log": ("US-05", "AC6", "Changed, foreign, own and oversized notes", "Not compared; the log is not blamed"),
     "test_witnesses_compare_their_notes_and_find_a_server_with_two_logs": ("US-05", "AC6", "leaktrace cosign --share --compare against two servers with one log key", "Second log found"),
+    "test_the_log_is_followed_and_every_receipt_is_looked_up_once": ("US-44", "AC1", "App opens a document and checks the log twice", "Log only grew; receipt found, not asked for again"),
+    "test_the_background_check_looks_too_and_says_so": ("US-44", "AC1", "Background check with the server as noted", "Result of the log check in the status"),
+    "test_a_server_with_another_key_opens_nothing": ("US-44", "AC2", "Server or witness with another key than noted", "Named; no document opens"),
+    "test_a_key_the_person_did_not_note_cannot_sign_a_receipt": ("US-44", "AC2", "Receipt signed with a key that was not noted", "Refused, nothing decrypted"),
+    "test_another_log_is_noticed_and_leaves_evidence": ("US-44", "AC2", "Server shows a shorter, an equally long and a longer other log", "Noticed; both signed states kept; nothing opens"),
+    "test_a_receipt_that_is_not_in_the_log_is_noticed": ("US-44", "AC1", "Receipt the log does not hold", "Noticed"),
+    "test_a_receipt_beyond_the_end_of_the_log_is_noticed": ("US-44", "AC1", "Receipt with a number after the end of the log", "Noticed"),
+    "test_a_state_that_the_noted_key_did_not_sign_is_refused": ("US-44", "AC1", "Log state changed after signing", "Refused"),
+    "test_after_it_was_explained_the_device_starts_anew_and_keeps_the_old_receipts": ("US-44", "AC2", "Person settles it after the administrator explained it", "Noted anew; old receipts and evidence kept"),
+    "test_a_damaged_note_is_not_replaced_in_silence": ("US-44", "AC2", "The app's own note of the server is damaged", "Said so; nothing opens"),
+    "test_pages_that_were_looked_at_and_mail_files_leave_receipts_too": ("US-44", "AC1", "Look-only page, protected file from mail", "Both receipts kept and found in the log"),
+    "test_the_proof_route_answers_within_the_log_only": ("US-44", "AC1", "Proof asked for inside and outside the log", "Answered; refused"),
+    "test_documents_open_when_keys_go_out_only_after_the_witnesses_signed": ("US-44", "AC1", "Server set to key requests only; app opens a document", "Request signed, waits for the witness, opens"),
+    "test_receipts_have_a_title_and_a_state": ("US-44", "AC1", "Receipts page after opening", "Title, number, time, in the log or not checked yet"),
+    "test_receipts_are_shown_without_the_server": ("US-44", "AC1", "Receipts page while the server is off", "Shown with what was found last time"),
+    "test_trouble_is_shown_until_it_is_settled": ("US-44", "AC2", "Server that does not fit, then settled", "Shown on every page until settled"),
+    "test_news_is_told_once_and_names_nobody": ("US-44", "AC5", "New mail and a new document between two checks", "Told once, without names, subjects or titles"),
+    "test_a_server_that_does_not_fit_is_news_once": ("US-44", "AC5", "Server that does not fit over two checks", "Told once"),
+    "test_the_background_process_tells_the_news": ("US-44", "AC5", "Background process while mail arrives, on battery", "One notification"),
+    "test_the_own_data_reads_in_words": ("US-44", "AC6", "See my data after opening, asking and an answer", "Words, requests with their answers first; whole data as JSON"),
+    "test_every_kind_of_event_about_a_person_has_words": ("US-44", "AC6", "All event kinds in the code", "Each has words"),
+    "test_folders_with_other_names_are_found": ("US-44", "AC7", "Folders renamed or moved on Linux", "Found"),
+    "test_the_whole_home_folder_is_never_looked_in": ("US-44", "AC7", "System names the home folder as Downloads", "Left out; no folder twice"),
+    "test_windows_says_where_the_folders_are": ("US-44", "AC7", "Folder list on Windows", "Taken from Windows"),
+    "test_the_browser_and_the_apps_read_each_other_s_backups": ("US-44", "AC3", "Backup made by the browser and by the app", "Each opens the other's"),
+    "test_a_backup_from_before_still_opens": ("US-44", "AC3", "Backup file of the first version", "Opens in browser and app"),
+    "test_a_backup_brings_the_keys_to_a_new_device": ("US-44", "AC3", "Backup brought to a second device", "Signs and opens there with the same keys"),
+    "test_a_device_with_keys_keeps_them_and_also_opens_for_the_others": ("US-44", "AC3", "Second device already has keys", "Own ones stay; opens mail for both"),
+    "test_somebody_else_s_keys_are_not_taken": ("US-44", "AC3", "Backup of another person", "Refused"),
+    "test_a_file_that_is_no_backup_or_a_wrong_passphrase_brings_nothing": ("US-44", "AC3", "Wrong passphrase, changed and foreign files", "Refused, nothing written"),
+    "test_a_short_passphrase_makes_no_backup": ("US-44", "AC3", "Passphrase under 12 characters", "Refused"),
+    "test_the_shared_code_works_on_the_phone_s_cryptography": ("US-44", "AC4", "NIST's vectors, gate, receipts and opening on Bouncy Castle", "Same results as on a computer"),
+    "test_the_jar_is_the_one_the_app_is_built_with": ("US-44", "AC4", "Version tested and version packed", "Equal"),
+    "test_every_file_a_packed_file_needs_is_packed_too": ("US-44", "AC4", "Files packed into the phone app", "None missing"),
+    "test_the_phone_signs_for_a_document_and_keeps_the_receipt": ("US-44", "AC4", "The phone's own files against a real server", "Opened, receipt in the log, keys locked on disk"),
+    "test_the_phone_reads_sealed_mail_seals_its_own_and_hands_its_keys_on": ("US-44", "AC4/AC3", "Sealed mail both ways, then a second phone", "Read, sent, keys brought by backup"),
+    "test_the_phone_shows_data_requests_and_a_new_key": ("US-44", "AC4/AC6", "Data, request and check on the phone", "In words; request arrives; log checked"),
 }
 
 
@@ -745,13 +782,15 @@ def main() -> int:
     order = sorted(results, key=lambda b: (CASES[b][0], list(CASES).index(b)))
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    total = sum(len(v) for v in results.values())
+    skipped = [b for b, v in results.items() if "SKIP" in v]
+    total = sum(len(v) - v.count("SKIP") for v in results.values())
     passed = sum(v.count("PASS") for v in results.values())
     lines = [
         "# Functional test case document: Sprint 1",
         "",
         f"Generated by `scripts/review1_testcases.py` from a pytest run on {now} at commit `{commit}`.",
         f"Result: **{passed} of {total} test runs passed** ({len(results)} test cases; parametrised runs are grouped).",
+        *([f"Not run on this computer, and not counted: {', '.join(f'`{b}`' for b in skipped)}. A test for Windows only runs in CI."] if skipped else []),
         *(["Run with PostgreSQL and MongoDB connected; without them the tests that need one are skipped."]
           if os.environ.get("LEAKTRACE_TEST_PG") and os.environ.get("LEAKTRACE_TEST_MONGO") else []),
         "Environment: laboratory (team machine / CI), synthetic data only. Each case comes from an acceptance",
@@ -767,7 +806,7 @@ def main() -> int:
         lines.append(f"| TC-{i:02d} | {story} | {ac} | {steps} | {expected} | **{actual}** | {len(r)} | `{b}` |")
     lines.append("")
     OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"{passed}/{total} passed -> {OUT}")
+    print(f"{passed}/{total} passed, skipped: {skipped} -> {OUT}")
     return 0 if passed == total else 1
 
 

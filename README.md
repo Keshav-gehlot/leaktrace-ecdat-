@@ -28,6 +28,7 @@ python -m ecdat <dir> -o cbom.json --sign  # ECDAT scan of any source tree
 - `src/leaktrace/ocr.py`: text in photos, screenshots and scanned PDFs with Tesseract, on the server only, never on people's devices.
 - `src/leaktrace/privacy.py`: the terms and privacy notice (GDPR, India's DPDP Act), consent, withdrawal, own data, erasure; see docs/PRIVACY.md.
 - `src/leaktrace/device.py`, `device_app.py`, `network.py`, `android/`: the device apps for Windows, Linux, macOS and Android; see docs/INSTALL.md.
+- `src/leaktrace/watch.py`: the apps check the server: the keys noted at first contact, a log that only grows, and every receipt the person got.
 - `src/leaktrace/evidence.py`: renewal of the server's receipts under SLH-DSA before the administrator's date for each algorithm.
 - `src/leaktrace/alerts.py`: tells a chat or incident webhook, or people by mail (Resend), about a new finding, without personal data.
 - `src/leaktrace/pins.py`: gives the log's hash chain to stores outside the server (Cloudflare D1, MongoDB), so a rewritten or rolled-back log no longer fits. Settings and limits: [docs/SERVICES.md](docs/SERVICES.md).
@@ -40,7 +41,7 @@ python -m ecdat <dir> -o cbom.json --sign  # ECDAT scan of any source tree
 - `src/leaktrace/connect.py`: work accounts that people connect themselves (Gmail and Google Drive, or any IMAP server). Off until the privacy notice switches it on; opens only mail sent outside the organisation and Drive files that outsiders can open. Setup: [docs/SERVICES.md](docs/SERVICES.md#google-mail-and-drive-accounts).
 - `src/leaktrace/sharing.py`, `keyrequests.py`: documents shared with roles, groups or people, with an optional end; key requests that a person signs in the browser and the key-release gate answers only after witnesses have signed the log.
 - `src/leaktrace/viewer.py`: documents that people may only look at, as pictures with their name; no file leaves the server. `src/leaktrace/screencode.py`: the code on each such page, and finding it again in a photo that is handed in ([docs/LOOK_ONLY_CODES.md](docs/LOOK_ONLY_CODES.md)).
-- `src/leaktrace/fetch.py`: opens documents and sealed mail with a person's own keys on their own computer, for the desktop app and the command line.
+- `src/leaktrace/fetch.py`: opens documents and sealed mail with a person's own keys on their own device, for the desktop app, the phone and the command line; backs the keys up under a passphrase.
 - `src/leaktrace/handin.py`: links with which people without an account hand in a copy they saw.
 - `src/leaktrace/sealed.py`: documents and mail the server cannot read alone. Half of each document key lies with a witness; mail is encrypted to the people addressed.
 - `src/leaktrace/reworded.py`: a hint, never a finding, at texts that say the same in other words (six languages) and at translations ([docs/REWORDED_TEXT.md](docs/REWORDED_TEXT.md)).

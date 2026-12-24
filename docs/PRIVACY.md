@@ -29,8 +29,8 @@ rules out chats and personal mail.
 | A clear yes, not a preset one | two equal buttons; the keyboard focus starts on "I do not agree"; the pop-up cannot be dismissed on the phone and in the console |
 | Withdrawing as easy as agreeing (GDPR Art. 7(3); DPDP Act s. 6(4)) | "Stop and withdraw" in the same window; checks end at once, also offline (`device.stop`), and the sign-in entry or scheduled job is removed |
 | Proof of the answer (GDPR Art. 7(1); DPDP Act s. 6(10)) | `notice.answered` events with version and time |
-| See and take one's data (GDPR Art. 15, 20; DPDP Act s. 11) | "See my data" / "Save my data", `GET /me/data` |
-| Correction, erasure, objection (GDPR Art. 16, 17, 21; DPDP Act s. 12) | `POST /me/requests`; the administrator answers in the console; due date 30 days (GDPR Art. 12(3): one month) |
+| See and take one's data (GDPR Art. 15, 20; DPDP Act s. 11) | "See my data" in plain words, and the whole as a file; `GET /me/data` |
+| Correction, erasure, objection (GDPR Art. 16, 17, 21; DPDP Act s. 12) | "Ask the organisation" in the apps, `POST /me/requests`; the administrator answers in the console; due date 30 days (GDPR Art. 12(3): one month) |
 | Erasure although the log is append-only | the log holds only a salted SHA-384 commitment of each event; erasing removes details and salt (`central._wipe`), the entry stays and the log still verifies. EDPB Guidelines 02/2025, paragraphs 52 and 53, describe this approach |
 | Kept no longer than needed (GDPR Art. 5(1)(e); DPDP Act s. 8(7)) | `keep_days` and `evidence_days`; `central.purge` runs at start and daily. Rows of an open investigation stay until it is closed |
 | Security (GDPR Art. 32; DPDP Act s. 8(5), Rules r. 6) | TLS 1.3 with a key per device or a certificate; files encrypted at rest; tokens stored hashed; roles; every SOC lookup logged |

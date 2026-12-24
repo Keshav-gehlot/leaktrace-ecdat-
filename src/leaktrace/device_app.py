@@ -133,7 +133,8 @@ def _balloon(title: str, text: str, seconds: float = 20) -> bool:
     user.CreateWindowExW.restype, user.LoadIconW.restype = w.HWND, w.HICON
     user.CreateWindowExW.argtypes = (w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, *[ctypes.c_int] * 4, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID)
     user.LoadIconW.argtypes, user.DestroyWindow.argtypes = (w.HINSTANCE, ctypes.c_void_p), (w.HWND,)
-    window = user.CreateWindowExW(0, "STATIC", "LeakTrace", 0, 0, 0, 0, 0, None, None, None, None)
+    # below HWND_MESSAGE (-3): such a window gets no broadcasts, so no other program waits for this one to answer
+    window = user.CreateWindowExW(0, "STATIC", "LeakTrace", 0, 0, 0, 0, 0, w.HWND(-3), None, None, None)
     d = Data(size=ctypes.sizeof(Data), window=window, id=1, flags=0x2 | 0x4 | 0x10, icon=user.LoadIconW(None, 32516),    # icon, tip, info; the information sign
              tip="LeakTrace Agent", info=text[:255], title=title[:63], kind=1)
     shown = bool(shell.Shell_NotifyIconW(0, ctypes.byref(d)))

@@ -94,11 +94,22 @@ brought along, and take only higher version numbers. On Android the system check
 - The server keeps the fingerprints, so it can test a guess at a passage. It has never seen the text, if the owner used the command line.
 - **Mail:** who, when and how much stay visible. A key is trusted at first use, and a changed one is refused or warned about. A dishonest server could hand out a wrong key the first time; people who
   need more compare keys another way.
-- The browser's pages come from the server (see "Key requests in the browser"). The command line and the desktop app do not have that weakness, as far as the program itself
+- The browser's pages come from the server (see "Key requests in the browser"). The command line and the apps do not have that weakness, as far as the program itself
   came from somewhere else than that server. They remember the witnesses' and other people's keys at first use and refuse a changed one.
 - **Sealed only:** the switch makes the server refuse new unsealed documents and mail. It binds an honest server. A dishonest one can ignore it, but it cannot
   unseal what an owner sealed.
 - Leaks through sealed mail are not noticed on delivery. That is the price, and the notice says so.
+
+## The apps check the server (`watch.py`)
+- At first contact a device notes the log's and the witnesses' keys. After that it accepts a state of the log only if the noted key signed it and it continues the one before, and it
+  looks up every receipt it got. A mismatch is kept as evidence and stops opening until the person settles it.
+- **Not covered:** a server that lies from the first contact, unless the person compares the keys another way; a server that shows this device one log and the witnesses another (the witnesses'
+  notes and the outside pins are for that); a restored old backup looks the same as an attack. Trusting the server again is the person's decision, and a person can be talked into it.
+- **Keys:** on a phone they are encrypted with a key that Android's key store does not give out; whether that is separate hardware depends on the phone. On Windows they are locked to the
+  signed-in account, elsewhere they are files only the person can read. While the app uses them they are in its memory: a compromised device is out of scope.
+- **Backup:** PBKDF2-HMAC-SHA-512 with 600,000 rounds and AES-256-GCM. Whoever has the file can try passphrases without asking anybody, so the passphrase decides.
+- **Phone:** ML-DSA and ML-KEM come from Bouncy Castle 1.83, checked against NIST's test vectors in CI. Nobody measured side channels there.
+- **Notifications** name nobody and no document, because a locked screen shows them too.
 
 ## Out of scope
 A compromised recipient device; an operator who withholds entries (delays evidence, cannot fork it); watermark robustness; reading encrypted chats or personal mail.

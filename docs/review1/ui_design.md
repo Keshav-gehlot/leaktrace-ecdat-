@@ -23,6 +23,7 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 | 18 Personal copies | US-40 | `personal.py`, `web/personal.js` | Built, experimental, no picture here |
 | 19 Sealed documents and mail | US-41 | `sealed.py`, `web/keys.js` | Built, no picture here |
 | 20 Hand in a copy (app and phone) | US-21 | `device_app.py`, `android/` | Built, no picture here |
+| 21 Receipts, my keys, my data, ask the organisation (app and phone) | US-44, US-30 | `watch.py`, `device_app.py`, `android/` | Built (pictures of the desktop app) |
 
 Design choices: every check is shown as its own line with the same wording as the code's refusal reasons, so a user sees exactly which check failed; refusals are never hidden behind a generic error; quantum class is shown as text, not colour alone.
 
@@ -33,7 +34,7 @@ Design choices: every check is shown as its own line with the same wording as th
 ![Screen 5](ui/05_wf_key.png)
 ![Screen 6](ui/06_wf_inventory.png)
 
-## The built interface (23 Dec 2026)
+## The built interface (24 Dec 2026)
 All people, documents, web pages and findings in these pictures are **simulated**. The numbers are what the running program computed from them.
 
 ![Screen 7](ui/07_overview.png)
@@ -46,6 +47,7 @@ All people, documents, web pages and findings in these pictures are **simulated*
 ![Screen 14](ui/14_public_web.png)
 ![Screen 15](ui/15_key_requests.png)
 ![Screen 16](ui/16_work_accounts.png)
+![Screen 21](ui/21_app_pages.png)
 
 ### Look: "Obsidian Evidence"
 | Part | Choice |

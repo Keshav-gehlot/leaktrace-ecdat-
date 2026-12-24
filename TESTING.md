@@ -286,7 +286,13 @@ Steps for the first three: docs/INSTALL.md, sections 8, 12 and 13. What to look 
 - **Only look:** no **Save** button, the person's name and a code across every page, and nothing opens after the end date. Take a screenshot in the browser and hand it in: the
   Evidence Timeline names the look it was taken at. In the desktop app on Windows and on the phone the screenshot is empty or refused.
 - **Sealed document:** without a running witness the key request stays "waiting"; opening it directly is refused.
-- **Documents in the app:** a file opens with keys made on this computer; with a changed witness key it is refused.
+- **Documents in the app, on a computer and a phone:** a file opens with keys made on that device; with a changed witness key it is refused.
+- **Receipts in the app:** every opened document is listed as "In the log". Now stop the server, put back an older copy of its database and start it: at the next check
+  the app shows "What is wrong with the server" in red and opens nothing until you choose that the administrator has explained it.
+- **My keys:** save a backup on one device, bring it to another: sealed mail sent before opens there too. A wrong passphrase brings nothing.
+- **Notifications:** send the person a message; within one check the computer or phone says "New mail in LeakTrace", without a name or subject.
+- **See my data, Ask the organisation:** the request appears in the console under Privacy, and its answer in the app.
+- **Phone code on a computer:** with a JDK installed, `LEAKTRACE_TEST_BC=bcprov-jdk18on-1.83.jar pytest tests/test_phone_crypto.py` (the jar is on Maven Central).
 - **Sealed only:** adding a document in the console is refused, `leaktrace add --sealed` works.
 - **Sealed mail:** the administrator's copy of the database holds no readable text of it.
 - **Personal copy:** two people get different wordings; comparing one person's copy fits that person only. Copy the text into a new file first: it still fits.
