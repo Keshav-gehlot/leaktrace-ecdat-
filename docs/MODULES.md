@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 24 December 2026: 53 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 24 December 2026: 54 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -102,6 +102,11 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 |---|---|---|---|
 | 55 | `takedown.py` | Follows each public copy from found to gone, writes the request to the site, makes the proof, suggests search words for more copies | Working; no request sent to a real site yet |
 | 56 | `notice.py` | The proof itself and its check on the site's own computer (`leaktrace verify --notice`) | Working; not reviewed |
+
+## Added on 24 December 2026: counted comparisons
+| No. | Module | What it does | Status |
+|---|---|---|---|
+| 57 | `looks.py` | A signed number for every file that is compared with personal copies, in the log before there is a result, so that nobody can hide how often they tried ([COUNTED_COMPARISONS.md](COUNTED_COMPARISONS.md)) | Working; the counting is proven, not reviewed. The paper's main candidate |
 
 ## Not built yet
 - A per-person watermark that counts as evidence. Personal copies are in the product as an experiment: their counting is proven ([PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md)), but nobody outside the

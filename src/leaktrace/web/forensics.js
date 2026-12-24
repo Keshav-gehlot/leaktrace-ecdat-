@@ -102,7 +102,8 @@ const sealed = () => { const s = el("span", "encrypted with "); s.append(about("
 const PRIMITIVE = {ae: "authenticated encryption", kem: "key encapsulation", signature: "signature", hash: "hash", kdf: "key derivation", xof: "hash of any length", mac: "message authentication", pke: "public-key encryption"};
 const gap = m => (m.length === 1 ? "entry " : "entries ") + plainly(m);
 const plainly = v => Array.isArray(v) ? v.length > 12 ? v.slice(0, 12).join(", ") + " and " + (v.length - 12) + " more" : v.map(plainly).join(", ") : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => k.replace(/_/g, " ") + " " + plainly(x)).join(", ") : v === true ? "yes" : v === false ? "no" : String(v ?? "");
-const fields = d => Object.entries(d || {}).map(([k, v]) => [k[0].toUpperCase() + k.slice(1).replace(/_/g, " "), (k === "seen_at" || k === "sent_at") && v ? stamp(v) : typeof v === "string" && /^[0-9a-f]{33,}$/.test(v) ? short(v) : plainly(v)]);
+/* a counted comparison is a record of its own inside the details: its fields get their own lines */
+const fields = d => Object.entries(d || {}).flatMap(([k, v]) => k === "look" ? fields(v) : [[k[0].toUpperCase() + k.slice(1).replace(/_/g, " "), (k === "seen_at" || k === "sent_at" || k === "at") && v ? stamp(v) : typeof v === "string" && /^[0-9a-f]{33,}$/.test(v) ? short(v) : k === "previous" && !v ? "none, this is the first" : plainly(v)]]);
 /* records and signed heads in one order; a head stands right after the last entry it covers */
 function inOrder(r) {
   return r.all ??= [...r.records.map(e => ({...e, ref: "entry:" + e.id, at_: e.id})), ...r.heads.map(h => ({...h, ref: "head:" + h.id, at_: h.id - .5}))].sort((a, b) => a.at - b.at || a.at_ - b.at_);

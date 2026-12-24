@@ -1,0 +1,67 @@
+# Counted comparisons
+
+**A candidate for the paper's main claim. No cryptographer has reviewed it, and only simulated people have used it.** Why it may be new, and what is not: [NOVELTY.md, section 10](NOVELTY.md).
+
+## The problem
+Compare one found file with 100 personal copies, and a good rule names an innocent person once in 1,000 files. Compare 1,000 files with the same rule, and it is likely to happen. Whoever then shows
+only the file that fitted has a convincing accusation against somebody who did nothing. **The error rate of one comparison says nothing if nobody knows how many there were.**
+
+The accuser is usually the owner of the document and runs the software. So the count cannot be left to them.
+
+## The idea
+The server cannot compare alone. A witness drew the wordings, and only the witness knows them. That makes it possible to count:
+
+1. The server reads the found file and sends the witness the wording at each place.
+2. The witness gives this reading the document's **next number**, signs it, and names no result. There is none yet.
+3. The server has to put the number into the log. The witness goes on only when it sees it there, under a state of the log that it signed itself.
+4. Now the witness compares. **The later the number, the more has to fit.**
+5. A match is shown with its number. Every earlier number stands in the log, also those where nothing fitted, and each holds the hash of the one before.
+
+## What holds
+| Property | Says | Basis |
+|---|---|---|
+| **The error covers the whole search** | In at most 1 of 1,000 documents is anybody ever reported without a copy of the reported people having been used, for **any** number of files, also if each file is made from all answers before | counting proven, checked by Coq (`wrong_report`); the steps around it argued by hand: [PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md) |
+| **Nobody can hide a try** | A match with number 40 means 40 comparisons. If one is missing, the check fails | the witness's signatures, the hash chain and the log |
+| **An outsider can recount** | `leaktrace verify` needs the evidence package and the witness's key, not the server | points "Every comparison is counted" and "The match meets the rule" |
+
+## The rule
+| Number of the comparison | One person | Two people | Three people |
+|---|---|---|---|
+| 1 to 10 | 1 in 4,000,000 | 1 in 2^30 | 1 in 2^36 |
+| 11 to 110 | 1 in 1,000,000,000 | 1 in 2^37 | 1 in 2^44 |
+| the next 1,000, then 10,000, and so on | 16 times as strict each time | the same | the same |
+
+"1 in so many" is the chance that this one person or group fits by chance. There are 100 people, 4,950 pairs and 161,700 threes. Ten times as many files at a sixteenth of the chance each: the sum
+stays finite. The first ten files take 0.873 of the allowed 1 in 1,000, all later ones together 0.111.
+
+## What it costs, and what it brings
+[SYNTHETIC] 1,000 documents, 100 simulated people, 100 places, nobody leaked (`scripts/search_experiment.py`, [all numbers](paper/generated/search_synthetic.md)):
+
+| Files compared | One rule for every file: documents that name an innocent person | Counted |
+|---|---|---|
+| 1 | 0 | 0 |
+| 10 | 7 | 0 |
+| 100 | 70 | 0 |
+| 1,000 | 490 | 0 |
+
+The price is a longer document when many files were compared before (calculated, found in 995 of 1,000 cases):
+
+| Number of the comparison | Two people together | One of the two alone | Three together |
+|---|---|---|---|
+| 1 | 83 places | 160 | 204 |
+| 11 | 99 | 206 | 242 |
+| 1,111 | 117 | 260 | 279 |
+| 111,111 | 135 | 306 | 316 |
+
+Each comparison also needs a second round with the witness.
+
+## What it does not do
+- **A witness that works with the server** can compare without giving a number. With 3 or 5 witnesses who draw, more than one of them, or more than two, would have to.
+- **The reading is the server's word.** The witness counts what it is asked. Whether the wording really stood in the found file has to be checked with the file, which is in the evidence package.
+- **The 1 in 1,000 is for each document.** Whoever has 1,000 documents must expect one wrong report among them.
+- **Short documents run out.** With 32 places nobody can be named any more after about 110 files.
+- **The draws are hidden only as long as ML-KEM holds.** This is not the property "sound after a later break".
+- **A match shows whose copy was used, never who passed it on.** Rewriting the text removes the mark.
+- Documents set up before 24 December 2026 keep their old rule: ten files, then no more.
+
+Code: `src/leaktrace/looks.py` (numbers), `accusation.py` (`stage`, `Parameters.at`), `personal.py` (`witness_turn`), `verify.py`. Tests: `tests/test_looks.py`.

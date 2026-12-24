@@ -104,7 +104,7 @@ def test_the_search_goes_on_after_ten_files_and_still_finds_the_right_copy(c):
     turn(c)
     assert results(c) == {"Asha": "does not fit", "Ben": "fits", "Chitra": "does not fit"} and numbers(c) == list(range(1, 14))
     [d] = personal.overview(c)["documents"]
-    assert d["copies"][0]["number"] == 13 and not any(p["result"] == "fits" for x in d["copies"][1:] for p in x["people"]) and c.verify_log()
+    assert d["copies"][0]["number"] == d["compared"] == 13 and not any(p["result"] == "fits" for x in d["copies"][1:] for p in x["people"]) and c.verify_log()
     personal.compare(c, None, "PLAN", files[1] + b"\n", "the same words in another file")
     turn(c)
     assert len(numbers(c)) == 13                                        # the same reading is not a new try

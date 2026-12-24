@@ -49,11 +49,11 @@ lean on it.
 ### Abstract
 > Confidential documents reach many recipients, and when a copy leaks, identical files do not show whose it was. Services exist that mark each copy, search the
 > web and request removal. Their answer, however, has to be believed: an outsider cannot check that the rule for naming a recipient was fixed before the leak, that the
-> person received that copy, or that the evidence will still count once today's signatures can be forged.
+> person received that copy, how many files were compared until one fitted, or that the evidence will still count once today's signatures can be forged.
 >
 > This project proposes *Leak Attribution with Inventory-Driven Evidence Renewal*, which combines LeakTrace and the Cryptographic Discovery and Analysis Tool (ECDAT).
 > LeakTrace releases a document key only after the recipient has signed for it and the receipt stands in a log that independent witnesses have signed. Each recipient's
-> copy can carry a wording of its own, so that a leaked copy leads to a candidate recipient with a stated chance of error. Copies found on public pages are
+> copy can carry a wording of its own, so that a leaked copy leads to a candidate recipient. A witness counts every comparison in the log before its result exists, so the stated chance of error covers all of them, and an outsider can check the count. Copies found on public pages are
 > followed until they are gone, and a site can check a removal request without seeing the document. ECDAT finds the algorithms that source code, compiled programs and containers use and
 > records them in a signed cryptographic inventory. The inventory drives the renewal of exactly those evidence records whose protection is about to expire.
 >
@@ -67,7 +67,7 @@ lean on it.
 ### Research gaps, for a slide
 | | Gap |
 |---|---|
-| G1 | **A result is not evidence.** Services sign what they decided; nobody outside can check that it is right |
+| G1 | **A result is not evidence.** Services sign what they decided. Nobody outside can check that it is right, or how many files were compared until one fitted |
 | G2 | **Collusion and recapture together, for text.** No proven limit on naming an innocent person was found |
 | G3 | **Whoever runs the log can rewrite it,** unless independent witnesses sign it |
 | G4 | **Inventories stop at the software.** The tools read do not say which stored evidence depends on what they find |

@@ -50,6 +50,8 @@ There it also says what was checked by a machine, what only by hand, and what a 
 
 - **One name:** the copy given to this person was used. It does not say who passed it on.
 - **Two or three names:** at least one of these copies was used. **The others may have nothing to do with it.**
+- **The number of the comparison:** the witness numbers every file before there is a result, also those where nothing fits. The later the number, the more has to fit, so that searching long does not make
+  an innocent person fit ([COUNTED_COMPARISONS.md](COUNTED_COMPARISONS.md)). The places above are for the first ten files.
 - **Not compared:** an earlier file already told the server something about that copy, so a fit now would prove nothing.
 
 ## What still defeats it

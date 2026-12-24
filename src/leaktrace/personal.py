@@ -611,7 +611,7 @@ def overview(c) -> dict:
                     "changes": max(0, (p["places"] - p["threshold"] // SCALE - 1) // 2) if p["segments"] == 1 else None,
                     "dealers": len(json.loads(dealers)), "leakers": p["coalition"], "given_out": sum(r is not None for *_, r in draws),
                     "waiting": sum(a is not None and r is None for _, a, r in draws), "drawn": len(draws),
-                    "most": RECEIPTS, "copies": copies, "most_copies": None if p.get("later") else FIRST})
+                    "most": RECEIPTS, "compared": max((d["look"]["number"] for _, d in there.values()), default=0), "copies": copies, "most_copies": None if p.get("later") else FIRST})
     return {"documents": out, "rate": RATE, "allowed": bool((c.policy() or {}).get("personal_copies")), "witnesses": len(c.witness_keys()), "experimental": True}
 
 

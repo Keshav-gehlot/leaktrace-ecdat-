@@ -72,6 +72,8 @@ sealed mail only.
 copy is found, its wording is compared with what each person received. A fit names the copy, not who passed it on: a copy
 can be stolen, lent or left open. In a long document it also works when two or three people mix their copies; the report then names them together, and at least one of these
 copies was used: [what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md).
+Whoever compares enough files finds one that fits somebody innocent by chance. So the witness gives every file a number, in the log, before there is a result. The later the number, the
+more has to fit, and somebody outside can count all tries: [counted comparisons](COUNTED_COMPARISONS.md).
 
 **The app checks the server.** At the first contact it notes the keys of the server and the witnesses. After that, about every half hour (on a phone every hour), it
 asks for the state of the log, checks that the log has only grown, and looks up every receipt the person got. If something does not fit, the app shows it in red,
@@ -186,7 +188,7 @@ renews only those, before the date.
 
 | Limit | What helps, and what is still open |
 |-----------|-----------------|
-| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy, or to two or three people who mixed theirs, if the document is long enough. The counting behind it is proven and machine-checked: in at most 1 of 1,000 documents is anybody reported when no named copy was used. That shows whose copy was used, not who passed it on. No cryptographer has reviewed it, and it was tried with simulated people only. Four or more people together, or rewriting the text, defeat it. |
+| **It cannot prove who leaked a file.** | A personal copy can point to one person's copy, or to two or three people who mixed theirs, if the document is long enough. The counting behind it is proven and machine-checked: in at most 1 of 1,000 documents is anybody reported when no named copy was used, however many files are compared. That shows whose copy was used, not who passed it on. No cryptographer has reviewed it, and it was tried with simulated people only. Four or more people together, or rewriting the text, defeat it. |
 | It cannot see copies on private devices, in chats or behind a sign-in, and must not. | People can hand in what they saw there, with a link also without an account. "Nothing found" is not proof that nothing leaked. |
 | Rewritten or translated text is not a match. | The server gives a hint, for rewrites in six languages and for translations with names and numbers in them. It misses many translations, it can be wrong, and text rewritten by an AI model was not measured. |
 | Whoever runs the server can read ordinary documents and mail. | Sealed ones they cannot read alone, and the server can be set to take only those. They still see who is involved and when. Guesses can be tested with the fingerprints, unless the document was added without them; then copies are not found. The app and the command line do not depend on pages from the server, the browser does. |

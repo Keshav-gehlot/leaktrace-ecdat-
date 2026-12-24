@@ -202,7 +202,8 @@ Word and plain text, English wordings, numbers and dates built in, others by han
 2. Keep the witness of section 1 running: it draws the wordings, and the server never learns them.
 3. **Evidence Management**, **Personal copies**: choose the document, **Show the places**, and keep only places where both wordings mean the same.
 4. A person opens it in the app under **Documents**, or with `leaktrace keys` once and then `leaktrace open --keys FOLDER`. The browser cannot do this.
-5. Found a copy? **Compare a copy you found** on the same page. The witness answers within its next round.
+5. Found a copy? **Compare a copy you found** on the same page. The witness first gives the file a number, then answers in the round after. Every file counts,
+   also when nothing fits, and later ones need a better fit ([why](COUNTED_COMPARISONS.md)).
 
 A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
 text removes the mark. With 83 places, about 4,700 words, two people who mix their copies are still found, with 204 places,

@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,415 test runs in 756 test cases, all passed |
+| Tests | 1,436 test runs in 769 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -148,7 +148,7 @@ Text in other words is not a match. The server gives a *hint* instead, in six la
 |---|---|---|
 | 1. Found | LeakTrace | the page is kept encrypted, the finding goes into the log |
 | 2. Request | administrator | chooses the basis (the site's rules, EU, US or Indian law), reads the text and confirms its statements |
-| 3. Proof | LeakTrace | adds a file with which the site can check that text of the page was registered earlier (section 11.5) |
+| 3. Proof | LeakTrace | adds a file with which the site can check that text of the page was registered earlier (section 11.6) |
 | 4. Sent | administrator | sends it through the site's report page; LeakTrace never sends it by itself |
 | 5. Watched | LeakTrace | shows when the copy is gone, and starts a new finding if it comes back |
 | 6. More copies | administrator | gets search words, taken only from text that is public already |
@@ -421,7 +421,7 @@ What we did not find on their pages is an answer that somebody *else* can check 
 
 | Step | What LeakTrace does | What an outsider can check | Claimed as new? |
 |---|---|---|---|
-| Who | signed receipts; personal copies, each in its own wording (experimental) | the rule was fixed before release, and the person signed for the copy | candidate A |
+| Who | signed receipts; personal copies, each in its own wording (experimental) | the rule was fixed before release, the person signed for the copy, and how many files were compared until one fitted | **counted comparisons**; candidate A |
 | Where | reads chosen public pages, devices and work accounts; keeps the page | the page as it was, in the log | no |
 | Remove | writes the request, follows the page, notices when the copy comes back | the site checks that its text was registered earlier | candidate C |
 | For years | renews evidence before its algorithms end | no record was left without cover | mostly known from archive standards; candidate B, very thin |
@@ -432,7 +432,7 @@ What we did not find on their pages is an answer that somebody *else* can check 
 |---|---|
 | Each half is sold for text documents, nobody found who joins them. A gap in the market, not a research claim | all four steps, as prototypes |
 | A signed result shows what the service said, not that it is right | rule in a witnessed log beforehand, signature of the person |
-| Wrong names are measured on test files, not limited beforehand | at most 1 in 1,000 documents by a counting argument, not reviewed yet |
+| Wrong names are measured on test files, or stated for one scan. Nobody outside learns how many scans there were | at most 1 in 1,000 documents for any number of compared files, and an outsider can count them; proven by machine, not reviewed yet |
 | When two people mix their copies, the services tested for it name nobody | names one of up to three, in long documents, in simulation |
 | A site cannot check a takedown request | a proof that opens only what is on the page |
 | Nothing on accusations that must hold for years | post-quantum signatures, witnesses, renewal |
@@ -458,7 +458,28 @@ These services are clearly ahead in the places they search, in speed, and in mar
 
 Joining known parts is engineering, not novelty. The claim has to rest on what follows.
 
-### 11.3 Candidate A: an accusation that stays sound ("forward non-frameability")
+### 11.3 Recommended main claim: counted comparisons
+
+Compare one found file with everybody's copies, and a good rule names an innocent person once in 1,000 files. Compare 1,000 files, and it is likely to happen. Whoever shows only the file that fitted has a convincing accusation against somebody who did nothing. The accuser usually owns the document and runs the software, so the count cannot be left to them.
+
+**The mechanism.** Only a witness knows the wordings, so the server cannot compare alone. The witness gives each found file the document's next number and signs it. The number has to stand in the log before the witness compares. The later the number, the more has to fit. A match is shown together with every try before it, also those where nothing fitted.
+
+**What holds.** In at most 1 of 1,000 documents is anybody ever reported without a copy of the reported people having been used, for any number of files, also if each file is made from all answers before. The Coq proof checker accepts the counting. An outsider with the witness's key can recount every try.
+
+| Simulated: nobody leaked, files compared | One rule for every file: documents that name an innocent person, of 1,000 | Counted |
+|---|---|---|
+| 1 | 0 | 0 |
+| 10 | 7 | 0 |
+| 100 | 70 | 0 |
+| 1,000 | 490 | 0 |
+
+**What could be new:** an error limit that covers the whole search, against an accuser who is the opponent, together with a count that somebody outside can check. In the papers, patents and products read so far we did not find it. Committing a rule beforehand, getting stricter with each test, logs and witnesses are known, and are cited.
+
+**What is missing:** a cryptographer who checks that the program really is the game in the proof, full texts behind paywalls, and real people. A witness that works together with the accuser can compare without a number. Details: `docs/COUNTED_COMPARISONS.md`.
+
+**The claim is dropped** if a paper, patent or product turns up in which the accuser cannot hide how many copies they compared, and the stated error covers all of them.
+
+### 11.4 Candidate A: an accusation that stays sound ("forward non-frameability")
 
 Leak cases can reach a court years after the release. Most protocols that protect a recipient from being framed rest on public-key assumptions. If those fail, an accuser could forge the old records, and the accusation no longer proves anything.
 
@@ -481,7 +502,7 @@ It is split into three parts, because each one says less than people expect:
 
 **The claim is dropped** if a paper turns up that already defines soundness of an accusation after a later break of the public-key methods.
 
-### 11.4 Candidate B: renewal driven by a cryptographic inventory
+### 11.5 Candidate B: renewal driven by a cryptographic inventory
 
 **The mechanism.** An inventory says which evidence rests on which algorithm, also on algorithms *inside* others. A planner renews only that evidence, chooses the kind of renewal for each record, and follows open deadlines through the whole chain. A checker confirms *deadline soundness*: no record was left without cover at any end date.
 
@@ -498,7 +519,7 @@ A first comparison on a made-up archive (300 records, 3 runs, invented end dates
 
 **An honest result against us.** For LeakTrace's own receipts, a planner without any scan does just as well, once it has a small fixed table of what is inside each algorithm. The scan earns its place only for records that do not say what they rest on. We still need a real archive of that kind; without one, part B is an engineering section of the paper and not a contribution.
 
-### 11.5 Candidate C: a removal request the site can check
+### 11.6 Candidate C: a removal request the site can check
 
 False takedown requests with fake "originals" are a known problem: one analysis in the Lumen database found 33,988 of them. A site cannot see who had a text first. For a confidential document the owner cannot simply show the original.
 
@@ -514,10 +535,12 @@ False takedown requests with fake "originals" are a known problem: one analysis 
 
 **What it does not show:** who owns the text, or who uploaded it. It also needs witnesses the site trusts, and none exists today.
 
-### 11.6 The closest work
+### 11.7 The closest work
 
 | Work | Close to | Difference, as far as it was read |
 |---|---|---|
+| Kuribayashi and Funabiki 2019 | counted comparisons | a server answers yes or no and limits requests; no error over all of them, no public count |
+| STAR, arXiv 1901.10875 (2019) | counted comparisons | makes statistical tests auditable, but trusts the owner of the data. In a leak case the owner is the one who tests |
 | Wathīqa, IETF Internet-Draft, 2026 | A and B | keeps *data* authentic across algorithms, not an accusation against a person. The newest version is not read yet |
 | Dilly and Martina, SBSeg 2026 | B | moves old signatures under post-quantum timestamps; in the abstract no inventory decides what is renewed. Not read in full |
 | Charpentier et al. 2011; Bianchi and Piva 2014 | A | protect the recipient, but with public-key methods that a later break would undo |
@@ -526,7 +549,7 @@ False takedown requests with fake "originals" are a known problem: one analysis 
 | Timestamps attached to takedown notices | C | show that a whole file existed; a changed or partial copy does not fit |
 | Grover et al., IEEE PKIA 2026; IBM CBOMkit | ECDAT | finding cryptography. ECDAT claims no novelty there |
 
-### 11.7 The team's six gaps today
+### 11.8 The team's six gaps today
 
 The gaps on the Review 0 slides were checked again. Full table and text ready to use: `docs/PROJECT_STATEMENT.md`.
 
@@ -539,10 +562,10 @@ The gaps on the Review 0 slides were checked again. Full table and text ready to
 | G5 Found is not executed | partly answered by others | ECDAT separates "calls" from "contains"; it never runs a program |
 | G6 Evidence ages | no, archive standards link both | Algorithms a record does not name are missed |
 
-### 11.8 What has to happen before anybody says "novel"
+### 11.9 What has to happen before anybody says "novel"
 
 1. Read the closest papers in full.
-2. Finish the proof and have an applied cryptographer check it.
+2. Have an applied cryptographer check the counted comparisons first, because that proof is written. Then finish the main proof of candidate A.
 3. Measure the mark on real photos and prints.
 4. Compare candidate B with products built on RFC 5698 and ETSI TS 119 511, and find an archive whose records do not name their algorithms. Without one, B is an engineering section.
 5. Find witnesses that hosting companies would trust, and ask people who handle takedown requests whether the proof helps them.
@@ -584,7 +607,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,415 of 1,415 runs passed, in 756 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,436 of 1,436 runs passed, in 769 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |
@@ -602,7 +625,8 @@ Found and fixed on 24 December 2026: on macOS the background check sometimes end
 | Code on a look-only page, simulated photo of the whole page | found in 8 of 8 |
 | Personal copies: one person leaks | named from 32 places on, about 1,800 words |
 | Personal copies: two people mix theirs | reported together from 83 places on, about 4,700 words |
-| Personal copies: a report in which no named copy was used | at most 1 document in 1,000 (counting proven by machine, not reviewed) |
+| Personal copies: a report in which no named copy was used | at most 1 document in 1,000, for any number of compared files (counting proven by machine, not reviewed) |
+| Nobody leaked, 1,000 files compared, simulated | one rule for every file names an innocent person in 490 of 1,000 documents, counted comparisons in 0 |
 
 ## 15. Limits, and what comes next
 

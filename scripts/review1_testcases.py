@@ -91,6 +91,7 @@ CASES = {
     "test_synthetic_stamp_is_written_with_the_numbers": ("US-17", "AC1", "Results from generated data", "[SYNTHETIC] stamp in text and table"),
     "test_numbers_are_formatted_for_latex": ("US-17", "AC1", "Small, large and whole numbers", "Formatted for the paper"),
     "test_incomplete_or_mixed_data_is_refused": ("US-17", "AC1", "Missing, repeated or mixed-size runs", "Refused"),
+    "test_the_search_data_say_what_was_proven_and_mixed_runs_are_refused": ("US-40", "AC8", "Committed data of the search experiment, complete, incomplete and mixed", "Counted comparisons stay under the limit, a later number never needs fewer places; bad data refused"),
     "test_check_reports_missing_and_outdated_results": ("US-17", "AC1", "Results file missing or older than its data", "Check fails until regenerated"),
     "test_value_without_a_default_is_refused": ("US-17", "AC1", "Result with no default in the paper", "Refused"),
     "test_unrenewed_evidence_lapses_at_its_signature_deadline": ("US-17", "AC1", "Record never renewed", "Sound before its signature deadline, refused after"),

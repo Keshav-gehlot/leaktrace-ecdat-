@@ -15,7 +15,7 @@ gets lost on the way. For that you need people. **No such test has been done yet
 4. Every person opens their own copy with `leaktrace open --keys FOLDER`.
 
 ## The leaks
-The organiser draws by lot who does what. At most 10 files can be compared for each document, so use several documents.
+The organiser draws by lot who does what. From the 11th file of a document on more has to fit ([COUNTED_COMPARISONS.md](COUNTED_COMPARISONS.md)), so use several documents.
 
 | Kind | What the person does |
 |---|---|

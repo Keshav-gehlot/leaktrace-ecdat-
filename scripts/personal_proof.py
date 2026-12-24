@@ -83,8 +83,14 @@ def numbers() -> None:
         assert z == p.rule(b"d", n).threshold // SCALE
         share = lambda x: "always but for 1 in a million" if x < 1e-6 else f"{100 * (1 - x):.1f}%"
         print(f"| {n} | {round(n / 17.6 * 10) * 100:,} | {z} | {(n - z - 1) // 2} | {share(missed(n, 2, z + 1))} | {share(missed(n, 2, enough[2]))} | {share(missed(n, 3, enough[3]))} |")
-    print("\nThe price of searching: places from which people are found in 995 of 1,000 cases, if so many files were compared before.")
+    print("\nThe price of searching: places from which people are found in 995 of 1,000 cases, by the number of the comparison.")
     print("| File number | One person, nothing changed | Two people: together | one of them alone | Three people |\n|---|---|---|---|---|")
+    for look, *places in prices():
+        print(f"| {look:,} | {' | '.join(map(str, places))} |")
+
+
+def prices():
+    """(number of the comparison, places from which one person, two together, one of two alone and three are found)"""
     for look in (1, 11, 111, 1111, 11111, 111111):
         assert stage(look) == (None if look == 1 else len(str(look)) - 2)
         strict = p.LATER[1] if look > 10 else p.EARLY[1]
@@ -93,7 +99,8 @@ def numbers() -> None:
         # one of the two alone: all n places can be read, and at least so many of them agree
         most = lambda n: least_limit(n, o1) if look == 1 else next((n - 2 * s for s in range(n, -1, -1) if not by_chance(n, s, o1)), n + 2) - 2
         at = lambda test: next(n for n in range(5, 2000) if test(n))
-        print(f"| {look:,} | {max(p.LEAST, same[1]) if look > 10 else p.LEAST} | {at(lambda n: missed(n, 2, same[2]) <= .005)} | {at(lambda n: n > 100 and missed(n, 2, most(n) + 1) <= .005)} | {at(lambda n: missed(n, 3, same[3]) <= .005)} |")
+        yield (look, max(p.LEAST, same[1]) if look > 10 else p.LEAST, at(lambda n: missed(n, 2, same[2]) <= .005),
+               at(lambda n: n > 100 and missed(n, 2, most(n) + 1) <= .005), at(lambda n: missed(n, 3, same[3]) <= .005))
 
 
 # --- 3: simulated people ---
