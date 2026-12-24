@@ -44,9 +44,9 @@ def nodes() -> list[ET.Element]:
 
 def find(label: str = "", cls: str = ""):
     """The first with this text, or else one that contains it: "Back" is also part of "Save a backup"."""
-    of = [n for n in nodes() if n.get("class", "").endswith(cls)]
+    of = [n for n in nodes() if n.get("class", "").endswith(cls) and label.lower() in n.get("text", "").lower()]
     same = [n for n in of if n.get("text", "").lower() == label.lower()]
-    return next(iter(same if label else of), None) or next((n for n in of if label and label.lower() in n.get("text", "").lower()), None)
+    return next(iter((label and same) or of), None)
 
 
 def tap(label: str = "", cls: str = "", scroll: bool = True) -> None:
