@@ -3,6 +3,10 @@
 Read this first in every session. Details live in the linked files; this page says what the
 project is, what is decided, what is built, what is open, and the rules.
 
+**Then read CONTEXT.md:** the working memory: what is being done right now, what was found, what waits. Read it again after a
+summary or a restart, or when a fact is missing; update it before long runs, after decisions and results, and before a session
+ends. It is public like everything here, so nothing private goes in.
+
 ## 1. What the project is
 - **Who:** M.Tech Cybersecurity & Digital Forensics major project, SRMIST, team of three
  (Keshav Gehlot and two teammates). Guide: Dr. M. Jeyaselvi. Never write teammates' names or
