@@ -190,7 +190,7 @@
 <text text-anchor="middle" x="682" y="-228.3" font-family="Helvetica,sans-Serif" font-size="9.00">ecdat.rules</text>
 <polyline fill="none" stroke="#333333" points="558.5,-221.5 805.5,-221.5 "/>
 <text text-anchor="start" x="566.5" y="-210.3" font-family="Helvetica,sans-Serif" font-size="9.00">Rule(algorithm, primitive, quantum, level, pattern)</text>
-<text text-anchor="start" x="566.5" y="-200.3" font-family="Helvetica,sans-Serif" font-size="9.00">RULES: 27 algorithms, plus UNRESOLVED</text>
+<text text-anchor="start" x="566.5" y="-200.3" font-family="Helvetica,sans-Serif" font-size="9.00">RULES: 43 algorithms, plus UNRESOLVED</text>
 </g>
 <!-- scan -->
 <g id="node7" class="node">

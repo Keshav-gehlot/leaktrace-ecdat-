@@ -6,7 +6,7 @@ digraph E {
   walk [label="Walk files\nskip .git, venv,\nnode_modules, >2 MB"];
   py [label="Python: blank comments\n(tokenize) and docstrings (ast)"];
   cl [label="C-like: blank // and /* */\nkeep string literals"];
-  match [label="Match 21 rules per line\n(API calls, algorithm strings)"];
+  match [label="Match 44 rules per line\n(API calls, algorithm strings)"];
   find [label="Findings\n(path, line, algorithm,\nprimitive, quantum class)"];
   cbom [label="CycloneDX 1.6 CBOM\none component per algorithm\noccurrences as evidence"];
   sig [label="Detached signature\nover canonical JSON"];

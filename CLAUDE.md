@@ -18,6 +18,7 @@ project is, what is decided, what is built, what is open, and the rules.
     watermark) on post-quantum cryptography, and finds leaked copies (LeakWatch).
   - **ECDAT** = Enterprise Cryptographic Discovery and Analysis Tool (write it out in docs):
     finds the cryptography a system uses and writes a signed CycloneDX 1.6 CBOM.
+- **Everything in one document (for people, dated 24 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it.
 - **Brief:** docs/PROJECT_BRIEF.md. **References and gap:** docs/REFERENCES.md.
 
 ## 2. Dates

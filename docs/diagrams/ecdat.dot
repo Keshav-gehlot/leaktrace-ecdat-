@@ -1,0 +1,11 @@
+// dot -Tsvg docs/diagrams/ecdat.dot -o docs/diagrams/ecdat.svg    ECDAT and what LeakTrace does with its result
+digraph ecdat {
+  graph [rankdir=LR, compound=true, fontname="Helvetica", fontsize=13, nodesep=.28, ranksep=.5, pad=.15, bgcolor=white];
+  node [fontname="Helvetica", fontsize=11.5, shape=box, style="rounded,filled", fillcolor="#eef3f2", color="#397C78", fontcolor="#101719", margin="0.13,0.08"];
+  edge [fontname="Helvetica", fontsize=10.5, color="#5c6b70", fontcolor="#33474d"];
+  src [label="Source code\nPython, C/C++, Java, Go", fillcolor=white]; bin [label="Compiled programs,\nJava and Android archives,\ncertificates and keys", fillcolor=white]; img [label="Container images", fillcolor=white];
+  scan [label="scan.py, rules.py\n44 rules, comments\nand docstrings blanked"]; b [label="binary.py\nknown constants,\nnames, libraries"]; i [label="image.py\nlayers as the running\ncontainer sees them"];
+  cbom [label="cbom.py\nCycloneDX 1.6 CBOM,\nsigned with ML-DSA-87", fillcolor="#d3e6e3"]; nist [label="nist.py\nend dates of\nNIST IR 8547", fillcolor="#efe6cf", color="#A96F4C"];
+  plan [label="inventory.py, renewal.py\nwhich receipts rest on\nan ageing algorithm?", fillcolor="#f4e7dc", color="#A96F4C"]; ren [label="evidence.py\nrenews only those,\nSLH-DSA signature", fillcolor="#f4e7dc", color="#A96F4C"];
+  src -> scan -> cbom; bin -> b -> cbom; img -> i; i -> b [constraint=false]; i -> cbom; nist -> cbom; cbom -> plan -> ren;
+}
