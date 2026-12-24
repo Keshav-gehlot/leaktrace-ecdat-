@@ -189,6 +189,15 @@ def test_a_new_key_of_somebody_known_is_not_used_quietly(net, tmp_path):
     with pytest.raises(fetch.Refusal, match="has a new key"):
         asha.send_mail(["ben"], "Two", "text", [], seal=True)
     assert len(net.db.q("SELECT 1 FROM mails")) == 1
+    new = json.loads((asha.keys / "new-key.json").read_text())["key"]
+    for wrong in ("", "00" * 48, new[:20]):
+        with pytest.raises(fetch.Refusal, match="no such key"):
+            asha.accept_key(wrong)
+    asha.accept_key(new)
+    asha.send_mail(["ben"], "Two", "text", [], seal=True)
+    assert len(net.db.q("SELECT 1 FROM mails")) == 2
+    with pytest.raises(fetch.Refusal, match="no such key"):
+        asha.accept_key(new)
 
 
 # --- only sealed ---
@@ -211,3 +220,73 @@ def test_a_server_that_takes_sealed_things_only(net):
         asha.send_mail(["ben"], "Hello", "readable", [])
     assert asha.send_mail(["ben"], "Hello", "shut", [], seal=True)
     assert asha.open_document("PLAN / 1")[0] == TEXT.encode()                   # what was there before stays
+
+
+# --- the same person's keys on another device ---
+PHRASE = "a long enough phrase"
+
+
+def second(net, tmp_path, name="Asha"):
+    """Another device of the same person."""
+    got = call(net.url, "/devices", ADMIN, "POST", {"account_id": net.who[name], "label": "second"})[1]
+    app = Device(tmp_path / f"{name}-second")
+    app.agree(app.enrol(got["code"])["version"])
+    return app
+
+
+def sealed_for(net, who):
+    to = next(p["address"] for p in net.app["Ben"].people() if p["name"] == who)
+    return net.app["Ben"].send_mail([to], "Before", "sealed words", [], seal=True)
+
+
+def test_a_backup_brings_the_keys_to_a_new_device(net, tmp_path):
+    first = net.app["Asha"]
+    first.make_keys()
+    mail = sealed_for(net, "Asha")
+    new = second(net, tmp_path)
+    assert new.read_mail(mail)["text"] != "sealed words"                        # these keys are not here yet
+    name, content = first.back_up_keys(PHRASE)
+    assert name.startswith("leaktrace-keys-") and not any((first.keys / f"{n}.seed").read_bytes().hex() in content for n in fetch.SEEDS)
+    assert "signs with them" in new.bring_keys(content, PHRASE)
+    assert new.read_mail(mail)["text"] == "sealed words"
+    assert new.open_document("PLAN / 1")[0] == TEXT.encode()
+    assert len(net.db.q("SELECT 1 FROM recipient_keys WHERE account_id=?", (net.who["Asha"],))) == 1     # still one pair
+
+
+def test_a_device_with_keys_keeps_them_and_also_opens_for_the_others(net, tmp_path):
+    first, new = net.app["Asha"], second(net, tmp_path)
+    first.make_keys()
+    old = sealed_for(net, "Asha")
+    new.make_keys()
+    own = fetch.my_keys(new.keys)[0].public_key()
+    assert "goes on signing with its own" in new.bring_keys(first.back_up_keys(PHRASE)[1], PHRASE)
+    assert new.read_mail(old)["text"] == "sealed words"
+    assert fetch.my_keys(new.keys)[0].public_key() == own
+    with pytest.raises(fetch.Refusal, match="already"):
+        new.bring_keys(first.back_up_keys(PHRASE)[1], PHRASE)
+
+
+def test_somebody_else_s_keys_are_not_taken(net, tmp_path):
+    net.app["Ben"].make_keys()
+    kept, asha = net.app["Ben"].back_up_keys(PHRASE)[1], net.app["Asha"]
+    with pytest.raises(Refused, match="already enrolled"):
+        asha.bring_keys(kept, PHRASE)
+    assert not asha.keys.exists()
+
+
+@pytest.mark.parametrize("change, says", [
+    (lambda b: b, "passphrase is not right"), (lambda b: b | {"key_id": "00" * 48}, "passphrase is not right"), (lambda b: b | {"rounds": 1000}, "not a backup"),
+    (lambda b: b | {"rounds": 10**9}, "not a backup"), (lambda b: b | {"version": 9}, "not a backup"), (lambda b: b | {"salt": "x"}, "not a backup"), (lambda b: [], "not a backup")])
+def test_a_file_that_is_no_backup_or_a_wrong_passphrase_brings_nothing(net, tmp_path, change, says):
+    net.app["Asha"].make_keys()
+    kept, new = json.loads(net.app["Asha"].back_up_keys(PHRASE)[1]), second(net, tmp_path)
+    with pytest.raises(fetch.Refusal, match=says):
+        new.bring_keys(json.dumps(change(kept)), "not the right one at all")
+    assert not new.keys.exists()
+    with pytest.raises(fetch.Refusal, match="not a backup"):
+        new.bring_keys(b"\x00\x01", PHRASE)
+
+
+def test_a_short_passphrase_makes_no_backup(net):
+    with pytest.raises(fetch.Refusal, match="12 characters"):
+        net.app["Asha"].back_up_keys("short")

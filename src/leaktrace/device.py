@@ -10,8 +10,11 @@ Rules this file keeps:
 - a finding holds the file's name below the checked folder, never its full path or contents;
 - the token goes only to a server that proves it knows this device's key (network.py), or, for a
   server with a public name, one with a valid certificate;
-- what is kept on the device: the enrolment, hashed names of files already checked, and findings
-  still waiting to be sent. Withdrawing deletes the last two.
+- the server is checked too: its keys and its log must stay what this device noted (watch.py), or
+  no document is opened;
+- what is kept on the device: the enrolment, hashed names of files already checked, findings
+  still waiting to be sent, the server's keys and last log state, and the person's own receipts.
+  Withdrawing deletes the second and third.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
+from . import watch
 from .agent import Agent
 from .leakwatch import Index
 from .network import client_context
@@ -240,22 +244,55 @@ class Device:
         if not (self.keys / "enrolled").exists():
             (self.keys / "enrolled").write_text(fetch.enrol(self._slow, self.keys) + "\n", encoding="utf-8")
 
+    def back_up_keys(self, passphrase: str) -> tuple[str, str]:
+        """(file name, content) of a backup of this device's own keys."""
+        from . import fetch
+        self.make_keys()
+        kept = fetch.back_up(self.keys, passphrase)
+        return f"leaktrace-keys-{kept['key_id'][:8]}.json", json.dumps(kept)
+
+    def bring_keys(self, content: str | bytes, passphrase: str) -> str:
+        """Keys from another device or a browser, on this one too. What came out, in words."""
+        from . import fetch
+        try:
+            kept = json.loads(content)
+        except ValueError:
+            kept = None
+        kid, own = fetch.bring(self._slow, self.keys, kept if isinstance(kept, dict) else {}, passphrase)
+        if own:
+            (self.keys / "enrolled").write_text(kid + "\n", encoding="utf-8")
+            return "Your keys are on this device now. It signs with them and opens what was sealed for them."
+        return "Added. This device goes on signing with its own keys, and also opens mail that was sealed for the ones you brought."
+
+    def accept_key(self, key: str) -> None:
+        from . import fetch
+        fetch.accept_key(self.keys, key)
+
     def documents(self) -> list[dict]:
         return self.call("GET", "/files")
 
     def page(self, doc: str, session: str, page: int, width: int) -> dict:
         """A page of a document that may only be looked at, as a picture."""
-        return self._slow("GET", f"/files/{quote(doc, safe='')}/view?" + urlencode({"page": page, "session": session, "width": width}))
+        watch.known(self._slow, self.home)
+        got = self._slow("GET", f"/files/{quote(doc, safe='')}/view?" + urlencode({"page": page, "session": session, "width": width}))
+        if "receipt" in got:            # an older server sends none
+            watch.keep(self.home, got.pop("receipt"))
+        return got
 
     def open_document(self, doc: str, say: Callable[[str], None] = lambda text: None) -> tuple[bytes, int]:
         """Sign for it, check what comes back, decrypt it here: the content and the number of the receipt, which is kept."""
         from . import fetch
         self.make_keys()
-        got, content = fetch.open_document(self._slow, self.keys, doc, say)
-        index = int(got["receipt"]["log_index"])
-        (self.home / "receipts").mkdir(exist_ok=True)
-        self._write(f"receipts/{index}.json", got["receipt"])
-        return content, index
+        got, content = fetch.open_document(self._slow, self.keys, doc, say, noted=self.home)
+        return content, watch.keep(self.home, got["receipt"])
+
+    def watch(self) -> str:
+        """Check the server's keys, its log and the person's receipts in it. What does not fit, in words, or ""."""
+        try:
+            watch.look(self._slow, self.home)
+        except watch.Trouble as e:
+            return str(e)
+        return ""
 
     # --- LeakTrace's own mail (mail.py on the server) ---
     def mail(self, box: str = "inbox", before: int | None = None) -> dict:
@@ -316,6 +353,8 @@ class Device:
 
     def mail_file(self, mail: int, n: int) -> tuple[str, bytes]:
         got = self.call("GET", f"/mail/{int(mail)}/files/{int(n)}", timeout=240)
+        for r in got["receipts"]:
+            watch.keep(self.home, r)
         return safe_name(got["filename"]), base64.b64decode(got["content_b64"])
 
     def delete_mail(self, mail: int) -> None:
@@ -383,6 +422,10 @@ class Device:
                 (self.home / name).unlink(missing_ok=True)
             return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
+        try:
+            self.note(log=self.watch())
+        except (OSError, Refused):      # the next cycle looks again
+            pass
         try:
             unread = self.unread_mail()
         except (OSError, Refused):      # it is only a number in the window; the next cycle asks again

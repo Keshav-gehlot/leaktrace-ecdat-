@@ -4,6 +4,8 @@ With LEAKTRACE_KEY_PASSPHRASE set, each seed is stored encrypted (scrypt, then
 AES-256-GCM bound to the key's name) in `<name>.seed.enc`. Without it, seeds are
 plain owner-only files, which is enough for a laptop trial only.
 
+On a phone the seeds are locked with a key that the phone's own key store never gives out (`guard`).
+
 A key that exists but cannot be used is always an error, never replaced by a new
 key: a new signing key would orphan every receipt, a new master key every file.
 
@@ -24,6 +26,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 ENV = "LEAKTRACE_KEY_PASSPHRASE"
 MAGIC = b"leaktrace/keystore/v1\n"
 MIN_PASSPHRASE = 12
+guard = None        # a phone sets (lock, unlock) here, each bytes -> bytes (android/app/src/main/python/bridge.py)
 
 
 def _passphrase() -> bytes | None:
@@ -73,8 +76,12 @@ def replace_private(path: Path, data: bytes) -> None:
 
 def seed(folder: Path, name: str) -> bytes:
     """The named seed, created on first use."""
-    folder.mkdir(mode=0o700, exist_ok=True)
-    plain, enc, passphrase = folder / f"{name}.seed", folder / f"{name}.seed.enc", _passphrase()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    plain, enc, held, passphrase = folder / f"{name}.seed", folder / f"{name}.seed.enc", folder / f"{name}.seed.phone", _passphrase()
+    if held.exists():
+        if guard is None:
+            raise SystemExit(f"key {name} is locked by the phone it was made on")
+        return guard[1](held.read_bytes())
     if enc.exists():
         if passphrase is None:
             raise SystemExit(f"key {name} is encrypted: set {ENV}")
@@ -87,11 +94,20 @@ def seed(folder: Path, name: str) -> bytes:
             raise SystemExit(f"key {name}: expected 32 bytes, found {len(value)}")
         return value
     value = secrets.token_bytes(32)
-    if passphrase is None:
-        _create(plain, value)
-    else:
-        _create(enc, _encrypt(name, value, passphrase))
+    put(folder, name, value)
     return value
+
+
+def put(folder: Path, name: str, value: bytes) -> None:
+    """Store a seed that is not there yet."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    passphrase = _passphrase()
+    if guard is not None:
+        _create(folder / f"{name}.seed.phone", guard[0](value))
+    elif passphrase is None:
+        _create(folder / f"{name}.seed", value)
+    else:
+        _create(folder / f"{name}.seed.enc", _encrypt(name, value, passphrase))
 
 
 def protect(folder: Path) -> list[str]:

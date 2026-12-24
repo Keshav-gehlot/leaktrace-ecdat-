@@ -138,6 +138,22 @@ def test_command_line_keys_and_signed_open(people, tmp_path, monkeypatch, capsys
         assert gate.release(c.release_request(receipt["log_index"], 1)) == b"k" * 32
         assert main(["open", "--server", url, "--doc", "DOC-B", "--out", "b.txt", "--keys", "mine"]) == 1        # role check first
         assert not (tmp_path / "b.txt").exists()
+        # the same keys on another computer
+        import getpass
+        said = iter(["a long passphrase", "another one here", "a long passphrase", "a long passphrase", "a long passphrase"])
+        monkeypatch.setattr(getpass, "getpass", lambda text: next(said))
+        with pytest.raises(SystemExit, match="differ"):
+            main(["keys", "--server", url, "--keys", "mine", "--backup", "k.json"])
+        assert main(["keys", "--server", url, "--keys", "mine", "--backup", "k.json"]) == 0
+        assert main(["keys", "--server", url, "--keys", "other", "--restore", "k.json"]) == 0
+        assert main(["open", "--server", url, "--doc", "DOC-A", "--out", "c.txt", "--keys", "other"]) == 0 and len(c.recipient_keys(carol)) == 1
+        # a server that signs with another key than the one noted
+        c.distributor = MLDSASigner(seed=b"n" * 32)
+        with pytest.raises(SystemExit, match="other signing keys"):
+            main(["open", "--server", url, "--doc", "DOC-A", "--out", "d.txt", "--keys", "mine"])
+        assert not (tmp_path / "d.txt").exists()
+        assert main(["keys", "--server", url, "--keys", "mine", "--settle"]) == 0
+        assert main(["open", "--server", url, "--doc", "DOC-A", "--out", "d.txt", "--keys", "mine"]) == 0
     finally:
         srv.shutdown()
         srv.server_close()

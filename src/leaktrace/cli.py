@@ -15,6 +15,7 @@
     leaktrace verify  --trust trust.json --package F --pins pins.json --k K    check it without the server
     leaktrace notice  --server URL [--answer agreed]    a person reads and answers the privacy notice
     leaktrace keys    --server URL --keys DIR           a person makes and enrols their own keys
+                      [--backup FILE | --restore FILE | --accept KEY | --settle]    take them to another device; settle a changed key
     leaktrace open    --server URL --doc D --out FILE [--keys DIR]   a person opens a file their role allows;
                                                         with --keys their own signature goes into the receipt
     leaktrace scan    --server URL --urls urls.txt      LeakWatch public scan
@@ -38,7 +39,7 @@ import urllib.error
 import urllib.parse
 from pathlib import Path
 
-from . import fetch
+from . import fetch, watch
 from .agent import _http
 from .central import _seed, cosig_from, cosign_remote, receipt_from, sth_from
 from .gate import GateRefused, KeyReleaseGate, ReleaseRequest
@@ -246,6 +247,36 @@ def _records(a) -> int:
     return 0 if not wrong or a.accept else 1
 
 
+def _own_keys(a) -> None:
+    """leaktrace keys: make and enrol them, or bring them to another device and back."""
+    import getpass
+    folder = Path(a.keys)
+    if a.settle:
+        print(f"noted anew. What was noted before is kept in {watch.settle(folder)}")
+    elif a.accept:
+        waiting = folder / "new-key.json"
+        key = json.loads(waiting.read_text(encoding="utf-8"))["key"] if waiting.exists() else ""
+        fetch.accept_key(folder, key if len(a.accept) >= 16 and key.startswith(a.accept) else "")
+        print("accepted. Now try again what you wanted to do.")
+    elif a.backup:
+        phrase = getpass.getpass("Passphrase for the backup, 12 characters or more: ")
+        if phrase != getpass.getpass("The same again: "):
+            raise fetch.Refusal("the two passphrases differ")
+        kept = fetch.back_up(folder, phrase)
+        with os.fdopen(os.open(a.backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+        print(f"written: {a.backup}. Whoever has it and the passphrase can sign as you.")
+    elif a.restore:
+        try:
+            kept = json.loads(a.restore.read_bytes())
+        except ValueError:
+            kept = {}
+        kid, own = fetch.bring(_ask(a), folder, kept, getpass.getpass("Passphrase of the backup: "))
+        print(f"your keys {kid[:16]} are in {folder} now." if own else f"added {kid[:16]}. You go on signing with the keys that were there.")
+    else:
+        print(f"enrolled. Your key ID, to compare with your administrator in person:\n{fetch.enrol(_ask(a), folder)}")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["start"]:
@@ -324,6 +355,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("keys", help="make your own signing and delivery keys on this computer and enrol them")
     p.add_argument("--server", required=True)
     p.add_argument("--keys", default="leaktrace-mykeys", help="folder for your private keys; keep it, share it with nobody")
+    p.add_argument("--backup", type=Path, metavar="FILE", help="write your keys to a file under a passphrase, for another device or a browser")
+    p.add_argument("--restore", type=Path, metavar="FILE", help="take your keys from such a file")
+    p.add_argument("--settle", action="store_true", help="note the server anew, after your administrator explained in another way why its keys or its log changed")
+    p.add_argument("--accept", metavar="KEY", help="accept the new key of a person or witness you asked about it (its whole ID, or the part you were shown)")
     p = sub.add_parser("open", help="open a file your role allows (signed, logged release)")
     p.add_argument("--server", required=True)
     p.add_argument("--doc", required=True)
@@ -369,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     except WitnessError as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 1
-    except fetch.Refusal as e:
+    except (fetch.Refusal, watch.Trouble) as e:
         raise SystemExit(f"REFUSED: {e}") from None
 
 
@@ -658,7 +693,7 @@ def _run(a) -> int:
         print("VALID: receipt signed, head witnessed, release included in the log" if why is None else f"INVALID: {why}")
         return 0 if why is None else 1
     elif a.cmd == "keys":
-        print(f"enrolled. Your key ID, to compare with your administrator in person:\n{fetch.enrol(_ask(a), Path(a.keys))}")
+        _own_keys(a)
     elif a.cmd == "open":
         got, content = fetch.open_document(_ask(a), Path(a.keys), a.doc, _say) if a.keys else _open_plain(a)
         Path(a.out).write_bytes(content)

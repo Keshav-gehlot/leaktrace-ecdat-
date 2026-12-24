@@ -165,8 +165,9 @@ def switch_on(c, doc_id: str, keep: list[int], own, dealers: int = 1) -> dict:
 def ask(c, account_id: int, doc_id: str, key: str) -> dict:
     """The draw for one person and one opening: asked for once, answered when the witnesses have drawn."""
     if not on(c, doc_id):
+        from . import keyrequests           # the server only: the app has no such module
         c._document(doc_id)
-        return {"personal": False, "sealed": sealed.on(c, doc_id)}
+        return {"personal": False, "sealed": sealed.on(c, doc_id), "by_request": keyrequests.only_way(c)}
     if why := sharing.refusal(c, account_id, doc_id):
         raise AccessDenied(f"you may not open this document: {why}")
     if not c.db.q("SELECT 1 FROM recipient_keys WHERE key_id=? AND account_id=?", (key, account_id)):

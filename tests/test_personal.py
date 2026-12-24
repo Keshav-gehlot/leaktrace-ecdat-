@@ -407,9 +407,12 @@ def test_from_the_console_to_a_match_over_http_and_the_command_line(dbpath, tmp_
         known = tmp_path / "Asha" / "witnesses.json"
         known.write_text(json.dumps({ID(W3).hex(): {"alg": W3.alg, "public_key": W3.public_key().hex()}}))
         monkeypatch.setenv("LEAKTRACE_TOKEN", tokens["Asha"])
-        with pytest.raises(SystemExit, match="does not know the witness"):
+        with pytest.raises(SystemExit, match="There is a new witness"):
             main(["open", "--server", url, "--doc", "PLAN", "--keys", "Asha", "--out", "again.txt"])
         assert not (tmp_path / "again.txt").exists()
+        new = json.loads(known.with_name("new-key.json").read_text())["key"]
+        assert main(["keys", "--server", url, "--keys", "Asha", "--accept", new[:16]]) == 0
+        assert set(json.loads(known.read_text())) == {ID(W3).hex(), new}
     finally:
         srv.shutdown()
         srv.server_close()

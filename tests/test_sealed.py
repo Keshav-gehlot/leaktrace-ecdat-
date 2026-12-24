@@ -321,6 +321,11 @@ def test_from_the_owner_s_computer_to_the_reader_s_over_http(dbpath, tmp_path, m
         (tmp_path / "Asha" / "people.json").write_text(json.dumps({a: ["00" * 48] for a in known}))
         with pytest.raises(SystemExit, match="has a new key"):
             main(["mail", "--server", url, "--read", n, "--keys", "Asha"])
+        with pytest.raises(SystemExit, match="no such key"):
+            main(["keys", "--server", url, "--keys", "Asha", "--accept", "ab"])
+        key = json.loads((tmp_path / "Asha" / "new-key.json").read_text())["key"]
+        assert main(["keys", "--server", url, "--keys", "Asha", "--accept", key[:16]]) == 0
+        assert main(["mail", "--server", url, "--read", n, "--keys", "Asha"]) == 0
     finally:
         srv.shutdown()
         srv.server_close()

@@ -126,6 +126,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     GET  /trust                 public keys of the distributor, the log and every witness (pin once)
     GET  /log/head              latest signed tree head + cosignatures
     GET  /log/consistency?first=<m>&second=<n>
+    GET  /log/proof?index=<i>&size=<n>   that entry i is in the log's first n entries (watch.py: a device checks its own receipts)
     POST /log/cosign            {"tree_size", "cosignature"}  (must verify against a registered witness)
 """
 
@@ -773,11 +774,12 @@ class Central:
         now, mine = self.clock(), (account_id, doc_id, session_id)
         self.views = {k: v for k, v in self.views.items() if now - v[0] < VIEW_SECONDS}
         if mine not in self.views:
-            self.views[mine] = now, self.record_release(doc_id, account_id, session).log_index
-        index = self.views[mine][1]
+            self.views[mine] = now, self.record_release(doc_id, account_id, session)
+        receipt = self.views[mine][1]
+        index = receipt.log_index
         name = self.db.q("SELECT name FROM accounts WHERE id=?", (account_id,))[0][0]
         png = viewer.stamp(picture, *viewer.labels(name, account_id, now, index, screencode.code(self.master_key, index)), width)
-        return {"page": page, "pages": pages, "png_b64": base64.b64encode(png).decode(), "shown_as": shown_as, "note": note, "log_index": index,
+        return {"page": page, "pages": pages, "png_b64": base64.b64encode(png).decode(), "shown_as": shown_as, "note": note, "log_index": index, "receipt": receipt_json(receipt),
                 "ends": sharing.access(self, account_id, doc_id, look=True).get(doc_id)}
 
     def _stored(self, account_id: int, doc_id: str, session_id: str, held: bool = False, look: bool = False) -> tuple[str, bytes]:
@@ -790,7 +792,7 @@ class Central:
             raise AccessDenied({"ended": "your access to this document has ended", "look only": "you may look at this document in the console, but not save it"}
                                .get(why, "this document is not shared with you"))
         if not held and keyrequests.only_way(self):
-            raise CentralError("documents are given out only after the witnesses signed: use Key requests in the console")
+            raise CentralError("documents are given out only after the witnesses signed: open it in the app, or use Key requests in the console")
         if not held and not look and personal.on(self, doc_id):
             raise CentralError("this document is given out as personal copies. Open it on a computer with: leaktrace open --keys")
         if not held and sealed.on(self, doc_id):
@@ -1455,6 +1457,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if not 0 < first <= second <= central.log.size:
                     raise CentralError("bad range")
                 return {"proof": [p.hex() for p in central.log.consistency_proof(first, second)]}
+            if method == "GET" and parts == ["log", "proof"]:
+                index, size = int(qs["index"][0]), int(qs["size"][0])
+                if not 0 <= index < size <= central.log.size:
+                    raise CentralError("bad range")
+                return {"proof": [p.hex() for p in central.log.inclusion_proof(index, size)]}
             if method == "POST" and parts == ["log", "cosign"]:
                 b = self._body()
                 central.add_cosignature(int(b["tree_size"]), cosig_from(b["cosignature"]))

@@ -1,8 +1,8 @@
 """Opening documents and sealed mail with a person's own keys, in the person's own program.
 
 Used by the command line (`leaktrace open --keys`, `leaktrace mail --keys`) and by the desktop app. Nothing here comes
-from the server but data: the program checks the receipt, remembers the witnesses and the other people's keys at their
-first use, refuses a changed one, and decrypts on this computer. A page in the browser cannot promise that, because the
+from the server but data: the program checks the receipt, remembers the server's keys (watch.py), the witnesses and the
+other people's keys at their first use, refuses a changed one, and decrypts on this computer. A page in the browser cannot promise that, because the
 page itself comes from the server.
 
 `http(method, path, body)` asks the server; it raises an OSError or something with a `status` or `code` when that fails.
@@ -11,9 +11,11 @@ page itself comes from the server.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import secrets
 import time
+import unicodedata
 import urllib.parse
 from pathlib import Path
 
@@ -21,11 +23,34 @@ from cryptography.exceptions import InvalidTag
 
 TRIES = 200
 pause = time.sleep          # between two looks whether the witnesses have answered
+SEEDS = ("sign", "receive-1", "receive-2")
 NOBODY = "no witness has answered yet. Ask your administrator whether one is running, then try again"
 
 
 class Refusal(ValueError):
     """What came back is not what was asked for, or cannot be opened here. Nothing was opened."""
+
+
+class NewKey(Refusal):
+    """Somebody this device knows shows a key it has not seen before. Only the person can say whether that is right: accept_key()."""
+
+    def __init__(self, folder: Path, file: str, who: str, entry, key: str, text: str) -> None:
+        super().__init__(text)
+        self.key = key
+        (folder / "new-key.json").write_text(json.dumps({"file": file, "who": who, "entry": entry, "key": key}), encoding="utf-8")
+
+
+def accept_key(folder: Path, key: str) -> None:
+    """The person asked, in another way than through LeakTrace, and the key is right."""
+    asked = folder / "new-key.json"
+    new = json.loads(asked.read_text(encoding="utf-8")) if asked.exists() else {}
+    if not key or new.get("key") != key:
+        raise Refusal("there is no such key to accept; try again what you wanted to do")
+    path = folder / new["file"]
+    known = json.loads(path.read_text(encoding="utf-8"))
+    known[new["who"]] = [*known[new["who"]], new["entry"]] if new["who"] in known else new["entry"]
+    path.write_text(json.dumps(known, indent=1), encoding="utf-8")
+    asked.unlink()
 
 
 def my_keys(folder: Path, make: bool = False):
@@ -34,14 +59,17 @@ def my_keys(folder: Path, make: bool = False):
     from .pqcore import MLDSASigner, Recipient
     if not make and not folder.is_dir():
         raise Refusal(f"no keys in {folder}; make them with: leaktrace keys --keys {folder}")
-    return MLDSASigner(seed=_seed(folder, "sign")), Recipient(seed=_seed(folder, "receive-1") + _seed(folder, "receive-2"))
+    return MLDSASigner(seed=_seed(folder, SEEDS[0])), Recipient(seed=_seed(folder, SEEDS[1]) + _seed(folder, SEEDS[2]))
 
 
 def enrol(http, folder: Path) -> str:
     """Make the keys if there are none, and tell the server their public half. Returns the key ID."""
+    return _enrol(http, *my_keys(folder, make=True))
+
+
+def _enrol(http, signer, box) -> str:
     from .wire import enrol_message
     from .receipts import key_id
-    signer, box = my_keys(folder, make=True)
     keys = (signer.alg, signer.public_key(), box.alg, box.public_key())
     mine = key_id(*keys[:2]).hex()
     got = http("POST", "/me/keys", {"alg": keys[0], "public_key": keys[1].hex(), "kem_alg": keys[2], "kem_key": keys[3].hex(),
@@ -49,6 +77,68 @@ def enrol(http, folder: Path) -> str:
     if got != mine:
         raise Refusal("the server enrolled a different key")
     return mine
+
+
+# --- the same keys on another device: a file under a passphrase, which the browser reads and writes too (web/keys.js) ---
+ROUNDS = 600_000
+BACKUPS = {("leaktrace-keys", 2): ("sha512", "leaktrace/keys/v2/"),
+           ("leaktrace-browser-keys", 1): ("sha256", "leaktrace/browser-keys/v1/")}         # written by the browser until December 2026; only read
+
+
+def _lock_with(kind: tuple, passphrase: str, salt: bytes, rounds: int, kid: str) -> tuple:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    hash_, tag = BACKUPS[kind]
+    return AESGCM(hashlib.pbkdf2_hmac(hash_, unicodedata.normalize("NFKC", passphrase).encode(), salt, rounds, 32)), (tag + kid).encode()
+
+
+def back_up(folder: Path, passphrase: str) -> dict:
+    """A person's keys as a file that only the passphrase opens."""
+    from .keystore import MIN_PASSPHRASE
+    from .keystore import seed as _seed
+    from .receipts import key_id
+    if len(passphrase) < MIN_PASSPHRASE:
+        raise Refusal(f"the passphrase needs {MIN_PASSPHRASE} characters or more")
+    signer = my_keys(folder)[0]
+    kid, salt, nonce, (kind, version) = key_id(signer.alg, signer.public_key()).hex(), secrets.token_bytes(16), secrets.token_bytes(12), next(iter(BACKUPS))
+    lock, aad = _lock_with((kind, version), passphrase, salt, ROUNDS, kid)
+    data = lock.encrypt(nonce, b"".join(_seed(folder, n) for n in SEEDS), aad)
+    return {"kind": kind, "version": version, "key_id": kid, "rounds": ROUNDS, "salt": salt.hex(), "nonce": nonce.hex(), "data": data.hex()}
+
+
+def _more(folder: Path) -> list[Path]:
+    """Keys brought from other devices, beside this one's own."""
+    return sorted(p for p in (folder / "more").glob("*") if p.is_dir())
+
+
+def bring(http, folder: Path, kept: dict, passphrase: str) -> tuple[str, bool]:
+    """Take the keys out of a backup: (their ID, whether they are this device's own keys now). Where a device has keys
+    already, both stay: it goes on signing with its own and can also open what was sent to the others."""
+    from .keystore import put
+    from .pqcore import MLDSASigner, Recipient
+    from .receipts import key_id
+    no = "this is not a backup of LeakTrace keys"
+    try:
+        kind, rounds, kid = (kept["kind"], kept["version"]), int(kept["rounds"]), str(kept["key_id"])
+        if kind not in BACKUPS or not ROUNDS <= rounds <= 10_000_000:
+            raise Refusal(no)
+        lock, aad = _lock_with(kind, passphrase, bytes.fromhex(kept["salt"]), rounds, kid)
+        seeds = lock.decrypt(bytes.fromhex(kept["nonce"]), bytes.fromhex(kept["data"]), aad)
+    except InvalidTag:
+        raise Refusal("the passphrase is not right, or the file was changed") from None
+    except (KeyError, TypeError, ValueError) as e:
+        raise e if isinstance(e, Refusal) else Refusal(no) from None
+    signer, box = MLDSASigner(seed=seeds[:32]), Recipient(seed=seeds[32:])
+    if len(seeds) != 96 or key_id(signer.alg, signer.public_key()).hex() != kid:
+        raise Refusal("these keys are damaged")
+    own = any(folder.glob("sign.seed*"))
+    if own and kid in {key_id(s.alg, s.public_key()).hex() for s, _ in map(my_keys, [folder, *_more(folder)])}:
+        raise Refusal("these keys are on this device already")
+    if kid not in {k["key_id"] for k in http("GET", "/me/keys", None)}:
+        _enrol(http, signer, box)           # refused when they are somebody else's; nothing was written until here
+    to = folder / "more" / kid[:32] if own else folder
+    for i, name in enumerate(SEEDS):
+        put(to, name, seeds[32 * i:32 * i + 32])
+    return kid, not own
 
 
 def _not_yet(e: Exception) -> bool:
@@ -78,13 +168,15 @@ def _sign(doc: str, signer, box, trust: dict, mark: bytes = b"") -> tuple[str, i
                                      box.alg, box.public_key(), mark)
 
 
-def open_document(http, folder: Path, doc: str, say=lambda text: None) -> tuple[dict, bytes]:
-    """Sign for exactly this release, check the receipt that comes back, decrypt the copy: (the server's answer, the content)."""
+def open_document(http, folder: Path, doc: str, say=lambda text: None, noted: Path | None = None) -> tuple[dict, bytes]:
+    """Sign for exactly this release, check the receipt that comes back, decrypt the copy: (the server's answer, the content).
+    `noted`: where this device keeps the server's keys, if not beside its own."""
+    from . import watch
     from .wire import ack_json
     from .receipts import key_id
     signer, box = my_keys(folder)
     path = "/" + urllib.parse.quote(doc, safe="")
-    trust = http("GET", "/trust", None)["distributor"]
+    trust = watch.known(http, noted or folder)["distributor"]       # not what it shows now: it could sign with any key then
     draw = http("POST", f"/personal{path}/ask", {"key_id": key_id(signer.alg, signer.public_key()).hex()})
     if draw["personal"]:
         return _open_personal(http, folder, doc, path, signer, box, trust, draw, say)
@@ -93,6 +185,9 @@ def open_document(http, folder: Path, doc: str, say=lambda text: None) -> tuple[
         say("This document is sealed. Waiting for a witness to give its half of the key…")
         got, r, package = _by_request(http, doc, signer, box, trust)
         return got, sealed.join(doc, package, got["halves"], box, r.body())
+    if draw.get("by_request"):
+        say("Here documents are given out only after the witnesses signed the log. Waiting for them…")
+        return _by_request(http, doc, signer, box, trust)[::2]
     session, now, ack = _sign(doc, signer, box, trust)
     got = http("POST", f"/files{path}", {"session_id": session, "issued_at": now, "ack": ack_json(ack)})
     return got, _checked(got, doc, session, now, ack, trust, box)[1]
@@ -108,7 +203,8 @@ def known_witnesses(folder: Path, shown: dict, say=lambda text: None) -> dict[st
             "Compare them once with what your administrator tells you in another way.")
     known = {k: (w["alg"], bytes.fromhex(w["public_key"])) for k, w in json.loads(path.read_text()).items()}
     if new := [k for k in shown if k not in known]:
-        raise Refusal(f"this computer does not know the witness {new[0][:16]}. Ask your administrator in another way whether it is real. If so, delete {path} and try again")
+        raise NewKey(folder, path.name, new[0], shown[new[0]], new[0],
+                     f"There is a new witness, {new[0][:16]}. Ask your administrator in another way whether it is real. Accept its key only then")
     if any(key_id(*w).hex() != k for k, w in known.items()):
         raise Refusal(f"{path} was damaged")
     return known
@@ -162,7 +258,8 @@ def known_people(folder: Path, shown: list[dict], say=lambda text: None) -> None
             known[p["address"]] = ids
             say(f"First time with {p['address']}. Their key ID: {', '.join(i[:16] for i in ids)}. Compare it with them once in another way.")
         elif new := [i for i in ids if i not in known[p["address"]]]:
-            raise Refusal(f"{p['address']} has a new key, {new[0][:16]}. Ask them whether they made it. If so, delete their line in {path} and try again")
+            raise NewKey(folder, path.name, p["address"], new[0], new[0],
+                         f"{p['name']} ({p['address']}) has a new key, {new[0][:16]}. Ask them in another way whether they made it, for example on a new device. Accept it only then")
     path.write_text(json.dumps(known, indent=1))
 
 
@@ -184,12 +281,15 @@ def seal_mail(http, folder: Path, to: list[str], subject: str, text: str, files:
 def unseal_mail(http, folder: Path, m: dict, say=lambda text: None) -> dict:
     """A sealed message as an ordinary one, opened and checked here."""
     from . import sealed
+    from .receipts import key_id
     people = _people(http, [m["from"]["address"]])
     key = next((k for k in people[0]["keys"] if k["key_id"] == m["sealed"]["from"]), None)
     if key is None:
         raise Refusal("the message is signed with a key that is not one of the sender's")
     known_people(folder, people, say)
-    inner = sealed.open_mail(my_keys(folder)[1], m["sealed"], (key["alg"], bytes.fromhex(key["public_key"])))
+    boxes = [my_keys(d)[1] for d in (folder, *_more(folder))]
+    mine = next((b for b in boxes if key_id(b.alg, b.public_key()).hex() in m["sealed"]["keys"]), boxes[0])
+    inner = sealed.open_mail(mine, m["sealed"], (key["alg"], bytes.fromhex(key["public_key"])))
     files = [{"n": n, "name": f["name"], "filename": f["name"], "content_b64": f["content_b64"], "size": len(f["content_b64"]) * 3 // 4, "protected": False,
               "note": "the message was sealed"} for n, f in enumerate(inner["files"])]
     return m | {"subject": inner["subject"], "text": inner["text"], "files": files}

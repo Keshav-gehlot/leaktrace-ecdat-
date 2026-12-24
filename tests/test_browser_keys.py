@@ -130,3 +130,29 @@ return {same: hex(back.sign.secretKey) === hex(keys.sign.secretKey) && hex(back.
   weak: await no(() => Keys.unlock({...kept, rounds: 1}, "nine green bottles")), other: await no(() => Keys.unlock({}, "x"))};""")
     assert got == {"same": True, "seed_inside": False, "rounds": 600000, "wrong": "the passphrase is not right", "renamed": "the passphrase is not right",
                    "weak": "this is not a backup of LeakTrace keys", "other": "this is not a backup of LeakTrace keys"}
+
+
+def test_the_browser_and_the_apps_read_each_other_s_backups(tmp_path):
+    from leaktrace import fetch
+    asked = []
+
+    def http(method, path, body):
+        asked.append(path)
+        return [] if method == "GET" else {"key_id": key_id("ml-dsa-87", bytes.fromhex(body["public_key"])).hex()}
+    out = js("const keys = await Keys.make(); return [await Keys.lock(keys, given), hex(keys.box.publicKey)];", "nine gréen bottles")
+    kid, own = fetch.bring(http, tmp_path / "a", out[0], "nine gréen bottles")
+    assert own and kid == out[0]["key_id"] and fetch.my_keys(tmp_path / "a")[1].public_key().hex() == out[1] and asked == ["/me/keys"] * 2
+    back = js("const k = await Keys.unlock(given[0], given[1]); return hex(k.box.publicKey);", [fetch.back_up(tmp_path / "a", "another long one"), "another long one"])
+    assert back == out[1]
+
+
+# what the page wrote until 24 December 2026; the seeds are b"a" * 32 and b"b" * 64, the passphrase is "nine green bottles"
+OLD = Path(__file__).parent / "fixtures" / "browser-keys-v1.json"
+
+
+def test_a_backup_from_before_still_opens(alice, tmp_path):
+    from leaktrace import fetch
+    old = json.loads(OLD.read_text())
+    assert old["kind"] == "leaktrace-browser-keys" and js("return hex((await Keys.unlock(given, 'nine green bottles')).id);", old) == old["key_id"]
+    kid, _ = fetch.bring(lambda m, p, b: [{"key_id": old["key_id"]}], tmp_path / "b", old, "nine green bottles")
+    assert kid == key_id(alice[0].alg, alice[0].public_key()).hex()

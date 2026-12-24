@@ -5,7 +5,7 @@
    `leaktrace open --keys` do the same with a program that does not come from the server. */
 "use strict";
 const Keys = (() => {
-  const SIGN = "ml-dsa-87", BOX = "ml-kem-1024", ROUNDS = 600000;      // PBKDF2 rounds: OWASP's figure for SHA-256
+  const SIGN = "ml-dsa-87", BOX = "ml-kem-1024", ROUNDS = 600000;      // PBKDF2 rounds: OWASP asks for 210,000 with SHA-512
   const utf8 = s => new TextEncoder().encode(s), random = n => crypto.getRandomValues(new Uint8Array(n));
   const hex = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
   const unhex = s => { if (!/^([0-9a-f]{2})*$/.test(s)) throw new Error("not a hexadecimal value"); return Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16)); };
@@ -21,19 +21,22 @@ const Keys = (() => {
     return {seeds, sign: s, box: b, id: await keyId(SIGN, s.publicKey), boxId: await keyId(BOX, b.publicKey)};
   }
   const make = () => from({sign: random(32), box: random(64)});
-  const lockWith = async (passphrase, salt, rounds) => crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt, iterations: rounds},
+  // [hash, context]; the first is what is written, the second what this page wrote until December 2026. fetch.py reads and writes the same file
+  const KINDS = {"leaktrace-keys/2": ["SHA-512", "leaktrace/keys/v2/"], "leaktrace-browser-keys/1": ["SHA-256", "leaktrace/browser-keys/v1/"]};
+  const lockWith = async (hash, passphrase, salt, rounds) => crypto.subtle.deriveKey({name: "PBKDF2", hash, salt, iterations: rounds},
     await crypto.subtle.importKey("raw", utf8(passphrase.normalize("NFKC")), "PBKDF2", false, ["deriveKey"]), {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
   /* the seeds under a passphrase, as text: for this browser's storage and for a backup file */
   async function lock(keys, passphrase) {
-    const salt = random(16), nonce = random(12), id = hex(keys.id), aad = utf8("leaktrace/browser-keys/v1/" + id);
-    const data = await crypto.subtle.encrypt({name: "AES-GCM", iv: nonce, additionalData: aad}, await lockWith(passphrase, salt, ROUNDS), cat(keys.seeds.sign, keys.seeds.box));
-    return {kind: "leaktrace-browser-keys", version: 1, key_id: id, rounds: ROUNDS, salt: hex(salt), nonce: hex(nonce), data: hex(new Uint8Array(data))};
+    const salt = random(16), nonce = random(12), id = hex(keys.id), [hash, context] = KINDS["leaktrace-keys/2"];
+    const data = await crypto.subtle.encrypt({name: "AES-GCM", iv: nonce, additionalData: utf8(context + id)}, await lockWith(hash, passphrase, salt, ROUNDS), cat(keys.seeds.sign, keys.seeds.box));
+    return {kind: "leaktrace-keys", version: 2, key_id: id, rounds: ROUNDS, salt: hex(salt), nonce: hex(nonce), data: hex(new Uint8Array(data))};
   }
   async function unlock(kept, passphrase) {
-    if (kept?.kind !== "leaktrace-browser-keys" || kept.version !== 1 || !(kept.rounds >= ROUNDS && kept.rounds <= 1e7)) throw new Error("this is not a backup of LeakTrace keys");
+    const [hash, context] = KINDS[kept?.kind + "/" + kept?.version] || [];
+    if (!hash || !(kept.rounds >= ROUNDS && kept.rounds <= 1e7)) throw new Error("this is not a backup of LeakTrace keys");
     let seeds;
     try {
-      seeds = new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: unhex(kept.nonce), additionalData: utf8("leaktrace/browser-keys/v1/" + kept.key_id)}, await lockWith(passphrase, unhex(kept.salt), kept.rounds), unhex(kept.data)));
+      seeds = new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: unhex(kept.nonce), additionalData: utf8(context + kept.key_id)}, await lockWith(hash, passphrase, unhex(kept.salt), kept.rounds), unhex(kept.data)));
     } catch { throw new Error("the passphrase is not right"); }
     const keys = await from({sign: seeds.slice(0, 32), box: seeds.slice(32, 96)});
     if (hex(keys.id) !== kept.key_id) throw new Error("these keys are damaged");
