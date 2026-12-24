@@ -104,20 +104,25 @@ def mail_from_bob(api) -> tuple[str, int]:
     return bob, api("/mail", body, token=bob)["id"]
 
 
-def windows_list() -> list[tuple]:
-    """Windows' own list of notifications: who sent each one, and what. Read from a copy, because the list is in use."""
-    import shutil
-    import sqlite3
-    here = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Notifications"
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        for f in here.glob("wpndatabase.db*"):
-            shutil.copy(f, d)
-        db = sqlite3.connect(Path(d) / "wpndatabase.db")
+def windows_takes(program: str) -> bool:
+    """Whether Windows has noted this program as one that sends notifications. The message itself cannot be looked for: in the first hour of a
+    new account, which is all this test machine ever has, Windows takes them and shows none ("quiet time")."""
+    import winreg
+
+    def keys_in(path: str) -> list[str]:
         try:
-            found = db.execute("SELECT h.PrimaryId, n.Type, n.Payload FROM Notification n LEFT JOIN NotificationHandler h ON h.RecordId = n.HandlerId").fetchall()
-        finally:
-            db.close()
-    return [(who, kind, what.decode("utf-8", "replace") if isinstance(what, bytes) else str(what)) for who, kind, what in found]
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
+                return [winreg.EnumKey(k, i) for i in range(winreg.QueryInfoKey(k)[0])]
+        except FileNotFoundError:
+            return []
+    signs, senders = r"Control Panel\NotifyIconSettings", keys_in(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings")
+    seen = {}
+    for number in keys_in(signs):
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{signs}\\{number}") as k:
+            values = {name: value for name, value, _ in (winreg.EnumValue(k, i) for i in range(winreg.QueryInfoKey(k)[1]))}
+        seen[number] = str(values.get("ExecutablePath", ""))
+    windows_takes.saw = seen, senders
+    return any(path.lower().endswith(program.lower()) and any(x.endswith(f"_{number}") for x in senders) for number, path in seen.items())
 
 
 def main() -> None:
@@ -289,9 +294,12 @@ def main() -> None:
         api("/mail", {"to": ["alice"], "subject": "One more", "text": "Hello again.", "files": []}, token=bob)
         (home / "check-now").touch()
         wait("the background process has news", lambda: [n[0] for n in json.loads((home / "status.json").read_text()).get("news", [])] == ["mail"], 60)
-        if os.name == "nt":                         # "do not disturb" hides it on the screen, not in Windows' own list
-            print("Windows' list:", [n for n in windows_list() if "LeakTrace" in str(n)], flush=True)
-            subprocess.run([sys.executable, str(Path(__file__).with_name("notification_check.py")), str(a.out)], timeout=120)
+        if os.name == "nt":
+            try:
+                wait("Windows takes notifications from the app", lambda: windows_takes("LeakTrace-Agent.exe"), 15)
+            except SystemExit:
+                print("Windows knows:", windows_takes.saw, flush=True)
+                raise
         time.sleep(3)
         shot(a.out / "3m-notification.png")         # what the system makes of it; Linux without a desktop shows nothing
         app.terminate()                             # closing the window must not stop the checks
