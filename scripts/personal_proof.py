@@ -87,6 +87,22 @@ def numbers() -> None:
     print("| File number | One person, nothing changed | Two people: together | one of them alone | Three people |\n|---|---|---|---|---|")
     for look, *places in prices():
         print(f"| {look:,} | {' | '.join(map(str, places))} |")
+    print("\nWithout a count: one rule for every file, strict enough for so many comparisons that nobody can see.")
+    print("| Hidden files | One person, nothing changed | Two people: together | one of them alone | Three people |\n|---|---|---|---|---|")
+    for hidden, *places in fixed_rules():
+        print(f"| {hidden:,} | {' | '.join(map(str, places))} |")
+
+
+def places_needed(odds, limit=None) -> tuple[int, int, int, int]:
+    """Places from which one person with an unchanged copy, two together, one of the two alone and three are found in 995 of 1,000 cases, if one,
+    two and three people in ``odds`` may pass by chance. ``limit``: the rule for the first ten files, a limit on the score instead of a count."""
+    o1, o2, o3 = odds
+    same = {g: next(k for k in range(400) if 2 ** k >= o) for g, o in ((1, o1), (2, o2), (3, o3))}
+    # one of the two alone: all n places can be read, and at least so many of them agree
+    most = limit or (lambda n: next((n - 2 * s for s in range(n, -1, -1) if not by_chance(n, s, o1)), n + 2) - 2)
+    at = lambda test: next(n for n in range(5, 3000) if test(n))
+    return (max(p.LEAST, same[1]), at(lambda n: missed(n, 2, same[2]) <= .005),
+            at(lambda n: n > 100 and missed(n, 2, most(n) + 1) <= .005), at(lambda n: missed(n, 3, same[3]) <= .005))
 
 
 def prices():
@@ -94,13 +110,21 @@ def prices():
     for look in (1, 11, 111, 1111, 11111, 111111):
         assert stage(look) == (None if look == 1 else len(str(look)) - 2)
         strict = p.LATER[1] if look > 10 else p.EARLY[1]
-        o1, o2, o3 = (o * 16 ** (stage(look) or 0) for o in strict)
-        same = {g: next(k for k in range(200) if 2 ** k >= o) for g, o in ((1, o1), (2, o2), (3, o3))}
-        # one of the two alone: all n places can be read, and at least so many of them agree
-        most = lambda n: least_limit(n, o1) if look == 1 else next((n - 2 * s for s in range(n, -1, -1) if not by_chance(n, s, o1)), n + 2) - 2
-        at = lambda test: next(n for n in range(5, 2000) if test(n))
-        yield (look, max(p.LEAST, same[1]) if look > 10 else p.LEAST, at(lambda n: missed(n, 2, same[2]) <= .005),
-               at(lambda n: n > 100 and missed(n, 2, most(n) + 1) <= .005), at(lambda n: missed(n, 3, same[3]) <= .005))
+        yield look, *places_needed([o * 16 ** (stage(look) or 0) for o in strict], (lambda n: least_limit(n, strict[0])) if look == 1 else None)
+
+
+HIDDEN = (10, 10 ** 3, 10 ** 6, 10 ** 9, 10 ** 12, 2 ** 64)
+
+
+def fixed_rules():
+    """(comparisons nobody can see, places as in ``prices``): one rule for every file, strict enough for so many of them. It may name an innocent
+    person as rarely as the counted rule, in 1 of 1,000 documents, and shares that among one, two and three people as the first ten files do."""
+    sizes = [2 ** g * comb(p.RECEIPTS, g) for g in (1, 2, 3)]
+    first = sum(Fraction(10 * s, o) for s, o in zip(sizes, p.EARLY[1]))
+    for hidden in HIDDEN:
+        odds = [-(-o * hidden * first * 1000 // 10) for o in p.EARLY[1]]
+        assert sum(Fraction(hidden * s, o) for s, o in zip(sizes, odds)) <= Fraction(1, 1000)
+        yield hidden, *places_needed(odds)
 
 
 # --- 3: simulated people ---

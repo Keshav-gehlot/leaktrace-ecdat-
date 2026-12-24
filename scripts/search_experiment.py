@@ -7,6 +7,7 @@
    if the comparisons are counted (looks.py, accusation.stage)?
 2. Somebody wants to frame one certain person. How many files does it take if the answer to each file is a score, and what comes out
    if the answer is a name or "nobody"?
+3. What does the count cost, and what would one rule cost that is strict enough for so many files that nobody can see? Calculated.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 from leaktrace import personal  # noqa: E402
 from leaktrace.accusation import by_chance  # noqa: E402
-from personal_proof import prices  # noqa: E402
+from personal_proof import fixed_rules, prices  # noqa: E402
 
 PEOPLE, PLACES, MARKS = 100, 100, (1, 10, 100, 1000)
 PER_FILE = 1_000                # the other rule: at most one wrong name in so many files, for all people together
@@ -106,6 +107,12 @@ With a score as the answer to every file, changing one place after the other mak
 Calculated from the rule, not simulated: places a document needs so that people are found in 995 of 1,000 cases, by the number of the comparison.
 
 {table("search_price.csv", ["number", "one_person", "two_together", "one_of_two_alone", "three_together"], [list(r) for r in prices()], write)}
+
+## Why not simply one very strict rule?
+That works, too, up to a number that has to be guessed beforehand. Calculated: places a document needs if one rule for every file has to name an innocent person in at most
+1 of 1,000 documents, although somebody made so many comparisons that nobody can see.
+
+{table("search_fixed.csv", ["hidden", "one_person", "two_together", "one_of_two_alone", "three_together"], [list(r) for r in fixed_rules()], write)}
 """
     if write:
         (ROOT / "docs" / "paper" / "generated" / "search_synthetic.md").write_text(text, encoding="utf-8", newline="\n")
