@@ -4,7 +4,7 @@ Runs on organisation-managed laptops/desktops (or a work profile), only after
 employees have been told (docs/paper/LEGAL_NOTES.md section 2.1). It looks for
 copies of protected documents appearing where they leave the organisation:
 cloud-sync folders (Dropbox, OneDrive, Google Drive upload whatever lands
-there), Downloads and Desktop. It does NOT read network traffic, chats or mail,
+there), Downloads and Desktop, in PDF, Office, Access and text files (extract.py). It does NOT read network traffic, chats or mail,
 and it cannot see a file uploaded through a browser or an encrypted app.
 
 Light on the device by design:
@@ -12,9 +12,12 @@ Light on the device by design:
 - each cycle reads only files whose size or modification time changed;
 - skips the cycle on battery (configurable), runs at the lowest CPU priority,
   and sleeps between files so it uses at most `duty` of one core;
-- reads at most `max_bytes` of a file and ignores files over `max_size`;
+- ignores files over `max_size` and judges a file by its first `max_chars` characters of text;
 - writes to disk only when it has a finding (no state file churn, so no
   extra SSD wear); findings hold the file's hash, not its content.
+
+This module is the checking itself and a command-line client. The apps people install
+(device_app.py, android/) add enrolment, the privacy notice and withdrawal (device.py).
 
 Usage (standalone): python -m leaktrace.agent --prints prints.json --outbox findings.jsonl [--once]
 Usage (central):    LEAKTRACE_DEVICE_TOKEN=<token> python -m leaktrace.agent --server https://lt.example.org --outbox queue.jsonl
@@ -26,26 +29,24 @@ finding waits in the outbox and is sent on the next cycle.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
 import time
 import urllib.request
-import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .extract import TYPES, Unreadable, text_of
 from .leakwatch import Index
 from .merkle import DEFAULT_HASHER
 
-TEXT_TYPES = {".txt", ".md", ".html", ".htm", ".csv", ".eml", ".json", ".xml", ".rtf"}
 DEFAULT_DIRS = ["Downloads", "Desktop", "Dropbox", "OneDrive", "Google Drive"]
-OFFICE_TYPES = {".docx"}   # ponytail: DOCX via stdlib zipfile; PDF needs a parser dependency, add when asked
 
 
 def pmset_on_battery(out: str) -> bool | None:
@@ -55,14 +56,6 @@ def pmset_on_battery(out: str) -> bool | None:
     if "'AC Power'" in out:
         return False
     return None
-
-
-def docx_text(path: Path, max_bytes: int) -> str:
-    """Visible text of a .docx (word/document.xml), reading at most max_bytes of XML."""
-    with zipfile.ZipFile(path) as z, z.open("word/document.xml") as f:
-        xml = f.read(max_bytes).decode("utf-8", "ignore")
-    xml = re.sub(r"</w:p>|<w:tab/>|<w:br/>", " ", xml)
-    return html.unescape(re.sub(r"<[^>]+>", "", xml))
 
 
 def on_battery() -> bool | None:
@@ -110,64 +103,73 @@ class Agent:
     outbox: Path
     roots: list[Path]
     duty: float = 0.05                 # fraction of one core while scanning
-    max_size: int = 5 * 1024 * 1024
-    max_bytes: int = 512 * 1024
+    max_size: int = 24 * 1024 * 1024    # the largest file the central server registers
+    max_chars: int = 512 * 1024
     run_on_battery: bool = False
     power: Callable[[], bool | None] = on_battery
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     seen: dict[str, tuple[int, int]] = field(default_factory=dict)
     upload: Callable[[dict], bool] | None = None   # True when the server accepted it
+    go_on: Callable[[], bool] = lambda: True       # asked before each file: False once the person withdrew
 
-    def _candidates(self) -> Iterable[Path]:
+    def _candidates(self) -> Iterable[tuple[Path, Path]]:
+        """(folder being watched, file in it)"""
         for root in self.roots:
             if not root.is_dir():
                 continue
             for dirpath, dirnames, filenames in os.walk(root):
                 dirnames[:] = [d for d in dirnames if not d.startswith(".")]
                 for name in filenames:
-                    if Path(name).suffix.lower() in TEXT_TYPES | OFFICE_TYPES:
-                        yield Path(dirpath, name)
+                    if Path(name).suffix.lower() in TYPES:
+                        yield root, Path(dirpath, name)
 
     def scan_once(self) -> dict[str, int]:
-        stats = {"read": 0, "skipped": 0, "findings": 0}
+        stats = {"read": 0, "skipped": 0, "unreadable": 0, "findings": 0}
         if self.power() and not self.run_on_battery:
             stats["skipped_battery"] = 1
             return stats
         self._flush()
-        for path in self._candidates():
+        for root, path in self._candidates():
+            if not self.go_on():
+                break
             try:
                 st = path.stat()
             except OSError:
                 continue
-            key, sig = str(path), (st.st_size, st.st_mtime_ns)
+            key, sig = hashlib.sha256(str(path).encode("utf-8", "replace")).hexdigest()[:32], (st.st_size, st.st_mtime_ns)
             if self.seen.get(key) == sig or st.st_size > self.max_size:
                 stats["skipped"] += 1
                 self.seen[key] = sig
                 continue
-            self.seen[key] = sig
             start = self.clock()
             try:
                 with path.open("rb") as f:
-                    data = f.read(self.max_bytes)
-                text = (docx_text(path, self.max_bytes) if path.suffix.lower() in OFFICE_TYPES
-                        else data.decode("utf-8", "ignore"))
-            except (OSError, KeyError, zipfile.BadZipFile):   # unreadable, or not really a .docx
+                    data = f.read(self.max_size)
+            except OSError:      # in use by another program, or not allowed right now: try again next time
+                stats["locked"] = stats.get("locked", 0) + 1
+                continue
+            self.seen[key] = sig
+            try:
+                text = text_of(data, self.max_chars)
+            except Unreadable:   # password-protected, damaged or an unknown format: counted, not judged
+                stats["unreadable"] += 1
                 continue
             stats["read"] += 1
             for m in self.index.match(text):
-                self._report(path, data, m.doc_id, m.containment)
+                self._report(Path(root.name, path.relative_to(root)), data, m.doc_id, m.containment)
                 stats["findings"] += 1
             busy = self.clock() - start
             self.sleep(busy * (1 / self.duty - 1))  # keep average CPU use at `duty`
         return stats
 
     def _report(self, path: Path, data: bytes, doc_id: str, containment: float) -> None:
-        rec = {"doc_id": doc_id, "sha384": DEFAULT_HASHER(data).hex(), "path": str(path),
+        """`path` starts at the watched folder: the rest would name the person's user folder for no use."""
+        rec = {"doc_id": doc_id, "sha384": DEFAULT_HASHER(data).hex(), "path": path.as_posix(),
                "seen_at": int(time.time()), "containment": round(containment, 3)}
         if self.upload and self._try(rec):
             return
-        with self.outbox.open("a") as f:
+        with self.outbox.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
 
     def _try(self, rec: dict) -> bool:
@@ -180,10 +182,15 @@ class Agent:
         """Send findings that waited in the outbox while the server was unreachable."""
         if not self.upload or not self.outbox.exists():
             return
-        pending = [json.loads(x) for x in self.outbox.read_text().splitlines() if x.strip()]
+        pending = []
+        for line in self.outbox.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                pending.append(json.loads(line))
+            except ValueError:       # half a line: switched off while writing; its file is read again
+                continue
         left = [r for r in pending if not self._try(r)]
         if left:
-            self.outbox.write_text("".join(json.dumps(r) + "\n" for r in left))
+            self.outbox.write_text("".join(json.dumps(r) + "\n" for r in left), encoding="utf-8")
         else:
             self.outbox.unlink()
 
@@ -193,13 +200,13 @@ class Agent:
             self.sleep(interval)
 
 
-def _http(server: str, token: str, method: str, path: str, body: dict | None = None):
+def _http(server: str, token: str, method: str, path: str, body: dict | None = None, timeout: float = 20):
     if not server.startswith("https://") and not server.startswith("http://127.0.0.1"):
         raise SystemExit("server must be https (http only for 127.0.0.1 testing)")
     req = urllib.request.Request(server.rstrip("/") + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read())
 
 

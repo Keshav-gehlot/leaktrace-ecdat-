@@ -132,3 +132,32 @@ def test_verifiers_reject_out_of_range_sizes():
     assert not verify_consistency(0, 3, b"", b"", [])
     assert not verify_consistency(4, 3, b"", b"", [])
     assert not verify_consistency(2, 3, b"a" * 32, b"b" * 32, [])
+
+
+def test_kept_nodes_give_what_the_definitions_give_from_the_leaves_alone():
+    """RFC 9162 2.1.1, worked out from the leaves every time, against the log that keeps its inner nodes."""
+    def mth(leaves):
+        if len(leaves) < 2:
+            return leaves[0] if leaves else sha384(b"")
+        k = 1 << (len(leaves) - 1).bit_length() - 1
+        return sha384(b"\x01" + mth(leaves[:k]) + mth(leaves[k:]))
+    log, leaves = MerkleLog(), []
+    for i in range(70):
+        assert [log.root(n) for n in range(i + 1)] == [mth(leaves[:n]) for n in range(i + 1)]
+        log.append(b"%d" % i)
+        leaves.append(sha384(b"\x00%d" % i))
+
+
+def test_forgetting_the_newest_entries_leaves_the_log_as_it_was():
+    for size in range(20):
+        log, short = MerkleLog(), MerkleLog()
+        for i in range(size):
+            short.append(b"%d" % i)
+        for i in range(20):
+            log.append(b"%d" % i)
+        log.forget_from(size)
+        assert log.size == size and log.root() == short.root()
+        for x in (log, short):                      # and it goes on from there in the same way
+            for i in range(9):
+                x.append(b"new %d" % i)
+        assert log.root() == short.root() and [log.inclusion_proof(i) for i in range(log.size)] == [short.inclusion_proof(i) for i in range(log.size)]

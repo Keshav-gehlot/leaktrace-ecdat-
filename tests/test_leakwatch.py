@@ -5,11 +5,9 @@ import pytest
 from leaktrace.leakwatch import (
     Index,
     LeakWatchError,
-    crawl,
     finding_entry,
     fingerprint,
     record_finding,
-    scan,
 )
 from leaktrace.merkle import MerkleLog, verify_inclusion
 
@@ -115,51 +113,3 @@ def test_entry_is_domain_separated():
 def test_negative_time_is_refused():
     with pytest.raises(LeakWatchError):
         finding_entry("D", b"x", "s", -1)
-
-
-class FakeWeb:
-    def __init__(self, pages):
-        self.pages, self.requests = pages, []
-
-    def __call__(self, url):
-        self.requests.append(url)
-        return self.pages.get(url, (404, ""))
-
-
-def test_crawl_honours_robots_txt():
-    web = FakeWeb({
-        "https://site.example/robots.txt": (200, "User-agent: *\nDisallow: /private/\n"),
-        "https://site.example/pub/1": (200, "public"),
-        "https://site.example/private/2": (200, "secret"),
-    })
-    got = list(crawl(["https://site.example/pub/1", "https://site.example/private/2"], web))
-    assert got == [("https://site.example/pub/1", "public")]
-    assert "https://site.example/private/2" not in web.requests
-
-
-def test_crawl_refuses_http_and_credentials():
-    web = FakeWeb({"http://site.example/a": (200, "x"), "https://u:p@site.example/b": (200, "y")})
-    assert list(crawl(["http://site.example/a", "https://u:p@site.example/b"], web)) == []
-    assert web.requests == []
-
-
-def test_crawl_stays_out_when_robots_is_access_controlled():
-    web = FakeWeb({"https://site.example/robots.txt": (403, ""), "https://site.example/a": (200, "x")})
-    assert list(crawl(["https://site.example/a"], web)) == []
-
-
-def test_crawl_skips_failed_pages():
-    web = FakeWeb({"https://site.example/a": (500, "x")})
-    assert list(crawl(["https://site.example/a"], web)) == []
-
-
-def test_scan_logs_only_matching_pages(index):
-    leaked = synthetic_doc(1)
-    web = FakeWeb({
-        "https://paste.example/leak": (200, "Leaked!! " + leaked.upper()),
-        "https://paste.example/other": (200, synthetic_doc(50)),
-    })
-    log = MerkleLog()
-    found = scan(index, ["https://paste.example/leak", "https://paste.example/other"], web, log, 1766300000)
-    assert [(u, m.doc_id) for u, m, _ in found] == [("https://paste.example/leak", "DOC-A")]
-    assert log.size == 1

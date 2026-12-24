@@ -1,0 +1,20 @@
+sequenceDiagram
+  autonumber
+  participant S as Device, web page, mail or hand-in
+  participant A as API
+  participant D as PostgreSQL
+  participant R as Redis
+  participant W as Worker
+  participant O as Object store
+  participant I as Investigator
+  S->>A: A copy, or its fingerprint
+  A->>O: The copy, encrypted with a key of its own
+  A->>D: Outbox: "match object 81"
+  D-->>R: Wake-up call with the number 81
+  R-->>W: Next job
+  W->>D: Compare fingerprints. Log entry, findings, finding_people
+  Note over D: "found on their device", "had received it": never "leaked it"
+  I->>A: Make an evidence package for case 12
+  W->>O: Package: entries, proofs, receipts, renewals, signed state of the log
+  O-->>I: The package file
+  I->>I: Offline verifier with pinned keys and pins, no server and no database

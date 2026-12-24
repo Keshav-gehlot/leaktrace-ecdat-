@@ -4,181 +4,748 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LeakTrace console</title>
+<link rel="stylesheet" href="/web/look.css">
+<link rel="stylesheet" href="/web/forensics.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101719'/%3E%3Cpath d='M12 11h6l2 2v8h-8z' fill='%23c18b65'/%3E%3Ccircle cx='16' cy='16' r='11.5' fill='none' stroke='%2355a69b' stroke-width='2.4'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f7f6,#131715);--card:light-dark(#fff,#1b211e);--ink:light-dark(#17211c,#e6ece8);
---soft:light-dark(#55635b,#9dada4);--line:light-dark(#d5dcd8,#323c36);--accent:light-dark(#0b6b4b,#5fcf9f);--on:light-dark(#fff,#0d1a14);--bad:light-dark(#a3271b,#ff9384)}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line)}
-h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 12px}
-header form{margin-left:auto}form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
-main{max-width:1120px;margin:0 auto;padding:24px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
-section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;min-width:0}.wide{grid-column:1/-1}
-label{display:grid;gap:3px;font-size:13px;color:var(--soft);min-width:0}
-input,select,button{font:inherit;color:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);max-width:100%}
-button{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600;cursor:pointer}button.quiet{background:none;color:var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:12px}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--soft);font-weight:600}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
-code{font-family:Consolas,ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
-#msg{padding:10px 24px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#msg.bad,.bad{color:var(--bad)}.ok{color:var(--accent)}p{margin:10px 0 0}.soft{color:var(--soft)}
+.brand{display:flex;align-items:center;gap:10px;font:600 16px/1 Geist,sans-serif;letter-spacing:-.015em;color:var(--ink);text-decoration:none}.mark{width:26px;height:26px;fill:none;flex:none}.mark path{fill:var(--copper)}.mark circle{stroke:var(--accent);stroke-width:2.4}
+#app.on{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100dvh}
+#rail{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;gap:16px;padding:18px 10px 12px;background:var(--deep);overflow-y:auto}#rail .brand{padding:2px 10px}
+#nav{position:relative;display:grid;gap:1px}#nav a{position:relative;display:flex;align-items:center;gap:11px;padding:7px 10px;border-radius:6px;color:var(--soft);text-decoration:none;font-weight:500;font-size:13.5px;transition:color var(--quick)}#nav a:hover{color:var(--ink)}#nav a[aria-current]{color:var(--ink)}#nav a[aria-current] svg{color:var(--glow)}#nav .part{padding:14px 10px 5px;font-size:12px;color:var(--mute)}
+#here{position:absolute;left:0;top:0;width:100%;height:34px;border-radius:6px;background:var(--card);box-shadow:inset 2px 0 0 var(--accent);pointer-events:none;transition:transform var(--calm) var(--spring)}
+.badge{margin-left:auto;min-width:19px;padding:0 5px;border-radius:4px;background:var(--lift);color:var(--ink);font:600 11.5px/1.6 Geist,sans-serif;text-align:center;font-variant-numeric:tabular-nums}.badge.bad{background:var(--copper);color:light-dark(#fff,#080d0f)}
+#find{justify-content:flex-start;background:var(--bg);color:var(--soft);font-weight:450;padding-left:10px;border-color:var(--line)}#find kbd{margin-left:auto}.foot{margin-top:auto;display:flex;align-items:center;gap:2px;padding:10px 0 0 10px;border-top:1px solid var(--line)}#who{flex:1;min-width:0;font-size:12.5px}
+#top{display:flex;align-items:flex-start;gap:10px 24px;flex-wrap:wrap;padding:22px 28px 0;max-width:1480px}#top>div:first-child{flex:1 1 320px;display:grid;gap:3px}#title{outline:none}#desc{font-size:13.5px}
+#strip{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;color:var(--soft);text-decoration:none;font-size:12.5px;padding:7px 0}#strip:hover #entries{text-decoration:underline}#strip .pill{font-size:12.5px;color:var(--soft)}#strip b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:14px 28px 0;border-bottom:1px solid var(--line);max-width:1424px}#tabs a{padding:8px 12px 9px;color:var(--soft);text-decoration:none;font-weight:500;font-size:13.5px;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color var(--quick),border-color var(--quick)}#tabs a:hover{color:var(--ink)}#tabs a[aria-current]{color:var(--ink);border-color:var(--accent)}
+main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start}main>.wide{grid-column:1/-1}#obody{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start}#obody>.wide{grid-column:1/-1}#obody:not([data-full]){background:var(--card);border-radius:8px;padding:20px;display:block}
+[data-full]{display:grid;gap:16px}#page{min-width:0;transition:padding var(--calm) var(--ease)}
+/* signed out */
+#door{display:grid;grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:56px;align-items:center;min-height:min(100dvh,820px);max-width:1240px;margin:0 auto;padding:32px 36px}#door .in{display:grid;gap:26px}#door h1{font-size:clamp(28px,3.2vw,38px);line-height:1.14;letter-spacing:-.03em}#door form{grid-template-columns:1fr}#door form>button{justify-self:stretch;min-height:42px}
+#door .pic{position:relative;display:grid;place-items:center;min-width:0}#door .pic img{width:100%;max-width:680px;height:auto;display:block;border-radius:10px}#door .bar-right{position:absolute;top:18px;right:24px}
+.off main{margin:0 auto;padding-top:0;max-width:1240px}.secret{position:relative}.secret input{padding-right:42px}.secret button{position:absolute;right:1px;bottom:0}
+/* small parts */
+.steps{list-style:none;margin:0;padding:0;display:grid}.steps a{display:flex;align-items:center;gap:12px;padding:8px 0;color:var(--ink);text-decoration:none}.steps a:hover span:last-child{text-decoration:underline;text-underline-offset:3px}.steps .dot{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--edge);display:grid;place-items:center;flex:none;position:relative}.steps .done .dot{background:var(--fill);border-color:var(--accent)}.steps .done{color:var(--soft)}.steps .tick{width:13px;height:13px}
+.gauge{height:4px;border-radius:3px;background:var(--lift);overflow:hidden}.gauge i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;transform:scaleX(var(--v,0));transition:transform .5s var(--ease)}
+.seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:2px;border-radius:7px;background:var(--bg);margin:0;min-width:0;width:max-content;max-width:100%}.seg::before{content:"";position:absolute;inset:2px auto 2px 2px;width:calc((100% - 4px)/var(--n));border-radius:5px;background:var(--press);transform:translateX(calc(var(--at)*100%));transition:transform var(--calm) var(--spring)}
+.seg label,.seg button{position:relative;display:flex;justify-content:center;align-items:center;min-height:30px;padding:4px 13px;background:none;color:var(--soft);border:0;font:500 13px/1.3 Geist,sans-serif;cursor:pointer;white-space:nowrap}.seg button:hover{background:none;color:var(--ink)}.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;cursor:pointer}.seg label:has(:checked),.seg [aria-pressed=true]{color:var(--ink)}.seg label:has(:focus-visible){outline:2px solid var(--glow);border-radius:5px}
+.tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}.tile{display:grid;gap:12px;align-content:space-between;padding:14px 16px;border-radius:6px;background:var(--bg)}.tile>svg{width:20px;height:20px;color:var(--accent)}.tile h3{overflow-wrap:anywhere}.tile button{justify-self:start}
+#postbox{display:grid;gap:16px;grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:start}.letters{list-style:none;margin:0;padding:0;display:grid;gap:1px}.letters button{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:1px 10px;width:100%;padding:9px 10px;text-align:left;justify-content:stretch;background:none;color:var(--ink);font-weight:400}.letters button:hover{background:var(--lift)}.letters button[aria-current]{background:var(--tint)}.letters b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.letters .new b{font-weight:650}.letters span{color:var(--soft);font-size:12.5px}.letters u{width:7px;height:7px;border-radius:50%;background:transparent;align-self:center;text-decoration:none}.letters .new u{background:var(--accent)}.letters .sub{grid-column:2/-1;display:flex;gap:6px;align-items:center;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#letter{scroll-margin-top:124px;background:var(--bg);border-radius:8px;padding:18px 20px;display:grid;gap:16px;min-width:0;min-height:220px;align-content:start}.words{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6}.att{list-style:none;margin:0;padding:0;display:grid;gap:6px}.att li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 12px;border-radius:6px;background:var(--card)}.att li>div{grid-column:2/-1;font-size:13px}.att b{font-weight:500;overflow-wrap:anywhere}
+.alert{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}.alert:last-child{border:0}.glyph{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;background:var(--bg);color:var(--soft)}.alert.find .glyph{color:var(--copper)}.alert>div{display:grid;gap:9px;min-width:0}.alert form{display:flex;flex-wrap:wrap;gap:8px}.alert form input:not([type=radio]){flex:1 1 200px;width:auto}.notes{margin:0;padding:0 0 0 12px;border-left:2px solid var(--press);list-style:none;display:grid;gap:4px;font-size:13px}
+/* the receipt slides out of its slot and is stamped */
+.slot{overflow:hidden}.slip{position:relative;padding:18px 20px;background:var(--bg);border-radius:6px;border-top:2px solid var(--copper);display:grid;gap:12px}.slip code{color:var(--soft)}.stamp{position:absolute;right:18px;top:14px;width:52px;height:52px;color:var(--accent);fill:none;stroke:currentColor;stroke-width:2}
+.checks{list-style:none;margin:0;padding:0;display:grid}.checks li{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.checks li:last-child{border:0}.checks svg{width:22px;height:22px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.checks .no svg{stroke:var(--bad)}.checks span:last-child{margin-left:auto;font-weight:550}
+/* messages, search, notice */
+#toast{position:fixed;inset:auto 0 24px;margin:0 auto;width:max-content;max-width:min(600px,calc(100% - 32px));padding:9px 9px 9px 14px;display:none;align-items:center;gap:11px;border:1px solid var(--press);border-radius:8px;background:light-dark(#101719,#243235);color:#f0f1eb;box-shadow:var(--float)}#toast:popover-open{display:flex}#msg{overflow-wrap:anywhere;font-weight:500}#toast>svg{position:static;color:#8ccbc0;width:18px;height:18px}#toast.bad{border-color:var(--bad)}#toast.bad>svg{color:#e19a9a}#toast .icon{color:inherit;min-height:28px;width:28px}#toast .icon:hover{background:#ffffff1f}
+#palette{margin-top:12vh;width:min(540px,calc(100% - 32px))}#palette input{border:0;border-bottom:1px solid var(--press);border-radius:0;box-shadow:none;padding:15px 18px;font-size:15.5px;background:none}#hits{list-style:none;margin:0;padding:6px;max-height:52vh;overflow:auto}#hits li{display:flex;align-items:center;gap:11px;padding:8px 12px;border-radius:6px;cursor:pointer}#hits li[aria-selected=true]{background:var(--lift)}#hits li[aria-selected=true] svg{color:var(--glow)}#hits svg{color:var(--mute)}
+#notice{grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}#notice[open]{display:grid}#notice h2{padding:20px 22px 14px;font-size:18px}#notice .gauge{border-radius:0;height:2px}#nbody{overflow:auto;padding:4px 22px 20px;overscroll-behavior:contain}#nbody h3{margin:18px 0 6px}#nbody ul{margin:0;padding-left:20px;display:grid;gap:5px}#nform{display:grid;grid-template-columns:1fr 1fr;padding:14px 22px;border-top:1px solid var(--press)}#nform button{justify-self:stretch;min-height:40px}#nform button:only-child{grid-column:1/-1}
+#added{display:flex;flex-wrap:wrap;gap:20px}#added>div{flex:1 1 280px;display:grid;gap:12px;justify-items:start}#added canvas{image-rendering:pixelated;background:#fff;border-radius:6px;border:10px solid #fff;max-width:100%}
+.len{height:4px;border-radius:3px;background:var(--lift);overflow:hidden}.len i{display:block;height:100%;background:var(--warn);transform-origin:left;transform:scaleX(var(--v,0));transition:transform var(--calm) var(--ease),background-color var(--calm)}.len.enough i{background:var(--accent)}
+@media (max-width:900px){#app.on{display:block}#rail{position:sticky;z-index:5;height:auto;flex-flow:row wrap;align-items:center;gap:8px;padding:10px 14px 0}#rail .brand{padding:0;flex:1}#find{width:42px;padding:0;justify-content:center}#find span,#find kbd,#who,#nav .part{display:none}.foot{margin:0;border:0;padding:0}#nav{order:9;display:flex;width:calc(100% + 28px);margin:0 -14px;padding:0 10px;overflow-x:auto;scrollbar-width:none}#nav a{padding:10px 11px 12px;white-space:nowrap}#here{top:auto;bottom:0;height:2px;border-radius:0;background:var(--accent);box-shadow:none;width:var(--w)}#top{padding:18px 16px 0;position:relative}#top>div:first-child{padding-right:44px}#again{position:absolute;right:10px;top:13px}#tabs{margin:12px 16px 0}main{padding:14px 16px 56px}#strip{padding:0}
+#door{grid-template-columns:1fr;padding:64px 16px 28px;min-height:0;gap:22px}#door .pic{order:-1}#door .pic img{max-width:300px}#postbox{grid-template-columns:1fr}#door .bar-right{right:12px;top:12px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>LeakTrace console</h1><span id="who" class="soft">Not signed in</span>
-  <form id="signin"><label>Token<input id="token" type="password" autocomplete="off" required></label><button>Sign in</button>
-  <button type="button" class="quiet" id="signout" hidden>Sign out</button></form>
-</header>
-<div id="msg" role="status" hidden></div>
+<div id="door" hidden>
+  <div class="bar-right"><button type="button" class="icon" data-theme></button></div>
+  <div class="in"><span class="brand">LeakTrace</span>
+    <div style="display:grid;gap:12px"><h1>Evidence that can be traced and verified.</h1><p class="soft">Every release of a protected document leaves a signed receipt in a log that witnesses check. Sign in to open your files, read your mail or work on an investigation.</p></div>
+    <form id="signin"><label>LeakTrace address (leave empty with a token)<input id="address" autocomplete="username" spellcheck="false" autocapitalize="none"></label>
+      <label class="secret">Password or token<input id="token" type="password" autocomplete="current-password" required></label><button>Sign in</button></form></div>
+  <div class="pic"><img src="/web/log.webp" width="1400" height="1200" alt=""></div>
+</div>
+<div id="app">
+<div id="rail" hidden><a class="brand" href="#">LeakTrace</a>
+  <button type="button" class="quiet" id="find" aria-label="Search and commands"><span>Search</span><kbd>Ctrl K</kbd></button>
+  <nav id="nav" aria-label="Pages"></nav>
+  <div class="foot"><span id="who" class="soft">Not signed in</span><button type="button" class="icon" data-theme></button><button type="button" class="icon" id="signout" aria-label="Sign out" title="Sign out"></button></div></div>
+<div id="page">
+<header id="top" hidden><div><h1 id="title" tabindex="-1"></h1><p id="desc" class="soft"></p></div>
+  <a id="strip" href="#audit" title="The state of the log"><span><b id="entries">0</b> entries in the log</span><span id="state" class="row"></span></a>
+  <button type="button" class="quiet" id="newer" hidden></button><button type="button" class="icon" id="again" aria-label="Load again" title="Load again"></button></header>
+<nav id="tabs" aria-label="Parts of this page" hidden></nav>
 <main>
-  <section><h2>Log and witnesses</h2><dl id="log"></dl></section>
-  <section><h2>Verify a receipt</h2>
-    <form id="verify"><label>Receipt file (JSON)<input type="file" name="f" accept=".json" required></label><button>Verify</button></form>
-    <div id="checks" class="scroll"></div></section>
+  <section class="card wide" id="setup" data-view="overview" data-for="admin"><div class="head"><h2>Get started</h2><span class="soft" id="progress"></span></div><div class="gauge" id="gauge"><i></i></div><ol class="steps" id="steps"></ol></section>
+  <section class="wide" id="obody" data-view="overview" data-for="admin soc"></section>
+  <section class="card wide" data-view="investigations" data-for="admin soc"><div id="ifilters"></div><div id="alerts"></div></section>
+  <section class="card wide" data-view="timeline" data-for="admin soc"><div id="tlfilters"></div><div id="tlbody"></div></section>
+  <section class="card wide" data-view="graph" data-for="admin soc"><div id="gfilters"></div><div id="gbody"></div></section>
 
-  <section data-for="admin"><h2>Release a document</h2>
+  <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="register"><div id="efilters"></div><div id="ebody"></div></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="release"><h2>Release a document</h2>
     <form id="release"><label>Document<select name="doc" required></select></label><label>To<select name="acc" required></select></label><button>Release</button></form>
-    <div id="released"></div></section>
-  <section data-for="admin"><h2>Add a document</h2>
+    <div id="released" class="slot" hidden></div></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="add"><h2>Add a document</h2>
     <form id="adddoc"><label>ID<input name="docid" required></label><label>Title<input name="title" required></label>
-    <label>Roles that may open it<input name="roles" placeholder="finance, board"></label><label>File<input type="file" name="f" required></label><button>Add document</button></form>
-    <div id="docs" class="scroll"></div></section>
-  <section data-for="admin" class="wide"><h2>People</h2>
-    <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><button>Add person</button></form>
-    <div id="people" class="scroll"></div></section>
+    <label class="full">Roles that may open it<input name="roles" placeholder="finance, board. Groups, people and end dates: Sharing, afterwards"></label>
+    <div class="drop full"><span>Drop the file here, or choose one</span><input type="file" name="f" required aria-label="File"></div><button>Add document</button></form>
+    <p class="soft">Copies are recognised in PDF, Word, PowerPoint, Excel, Access, OpenDocument, RTF, web and text files, up to 24 MB. A file that this server must not be able to read is added from your own computer: <code>leaktrace add FILE --doc ID --role ROLE --sealed --server ADDRESS</code></p></section>
 
-  <section data-for="person soc"><h2>Files you may open</h2><div id="files" class="scroll"></div></section>
-  <section data-for="person soc admin"><h2>Report a copy</h2>
-    <form id="report"><label>Text file you found<input type="file" name="f" required></label><label>Where you saw it<input name="source" required></label><button>Report copy</button></form>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="share"><h2>Share a document</h2>
+    <form id="share"><label>Document<select name="doc" required></select></label><label>With<select name="kind"><option value="role">A role</option><option value="group">A group</option><option value="person">A person</option></select></label>
+    <label id="shareword">Role<input name="role" required maxlength="80" list="roles" placeholder="finance"><datalist id="roles"></datalist></label><label id="sharewho" hidden><span>Group</span><select name="who"></select></label>
+    <label>They may<select name="look"><option value="">open and save the file</option><option value="look">only look at it here</option></select></label>
+    <label>Until (empty: no end)<input type="datetime-local" name="ends"></label><button>Share</button></form>
+    <p class="soft">When the time is over, nobody can open the document through this share any more, also not in a mail. A file somebody saved before that stays with them. If you let them only look, no file leaves the server: they see pages with their own name on them. A screen can still be photographed.</p></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="share"><h2>Who may open what</h2><div id="shares" class="scroll stack"></div></section>
+
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="requests"><div class="head"><h2>Key requests</h2><div class="row"><span id="gatestate"></span><span id="gateonly"></span></div></div>
+    <p class="soft">A person signs for a document with their own keys. When enough witnesses have signed the log that holds the receipt, the gate releases the document's key to them. Your own releases under Release a document are logged, but do not wait.</p><div id="gatelist"></div></section>
+
+  <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="personal"><div class="head"><h2>Personal copies</h2><span class="pill wait">Experimental, not proof</span></div>
+    <p class="soft">Each person receives the document in a slightly different wording. When a copy is found, its wording is compared with what each person received. If it fits, the copy given to that person was used. If no single copy fits, two and three copies are compared together, in case people mixed theirs. It does not show who passed it on: a copy can be stolen, lent or left open. No cryptographer has reviewed the method, and whoever rewrites the text removes the mark.</p>
+    <div id="personalrule"></div><div id="personallist" class="stacked"></div></section>
+  <section class="card wide" id="personalfound" data-view="evidence" data-for="admin soc" data-tab="personal" hidden><h2>Compare a copy you found</h2>
+    <form id="personalcompare"><label>Document<select name="doc" required></select></label><label>Where you saw it<input name="source" required maxlength="2048"></label>
+    <div class="drop full"><span>Drop the file you found here, or choose it</span><input type="file" name="f" required aria-label="File you found"></div><button>Compare</button></form>
+    <p class="soft">The text is read from PDF, Office, web and text files, and from photos if Tesseract is installed. The file itself is not kept.</p></section>
+  <section class="card wide" id="personalnew" data-view="evidence" data-for="admin" data-tab="personal" hidden><h2>Give a document out as personal copies</h2>
+    <form id="personalplaces"><label>Document, Word or plain text<select name="doc" required></select></label>
+    <label class="full">Wordings of your own, one pair in each line (empty: only the built-in English ones)<textarea name="own" placeholder="the big hall = the large hall"></textarea></label><button class="quiet">Show the places</button></form>
+    <div id="placelist"></div></section>
+
+  <section class="card wide" data-view="evidence" data-for="admin soc" data-tab="web"><p class="soft">LeakTrace reads these public pages on a schedule and compares them with the protected documents. It never signs in, keeps to each site's robots.txt and waits between two requests. Pages built with JavaScript, private groups and anything behind a sign-in cannot be read.</p><div id="webbody"></div></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="web"><h2>Add to the list</h2>
+    <form id="addweb"><label>What<select name="kind"><option value="site">Whole site</option><option value="page">One page or file</option><option value="search">Web search</option></select></label>
+    <label id="webaddress">Address<input name="address" required maxlength="2000" autocapitalize="none" spellcheck="false" placeholder="https://forum.example"></label>
+    <label>How often<select name="hours"><option value="24">Every day</option><option value="1">Every hour</option><option value="6">Every 6 hours</option><option value="168">Every week</option></select></label>
+    <label id="webpages">Pages for each visit, at most<input name="pages" type="number" min="1" max="500" value="50" required></label>
+    <label class="check full" id="webterms"><input type="checkbox" name="terms" required> I have checked that this site's terms of use allow automated reading</label>
+    <p class="soft full" id="websearch" hidden>These words are sent to Firecrawl, which searches the web for them. Use words that give nothing away: no passage of a protected document and no person's name.</p><button>Add to the list</button></form></section>
+
+  <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="overview"><div id="cbody_overview"></div></section>
+  <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="algorithms"><div id="cbody_algorithms"></div></section>
+  <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="map"><div id="cbody_map"></div></section>
+  <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="components"><div id="cbody_components"></div></section>
+  <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="lifecycle"><div id="cbody_lifecycle"></div></section>
+  <section class="card wide" data-view="crypto" data-for="admin soc" data-tab="keys"><div id="cbody_keys"></div></section>
+  <section class="card wide" data-view="crypto" data-for="admin" data-tab="renewal"><h2>Trusted until</h2>
+    <p class="soft">ECDAT lists the algorithms this server is built on. Give the first day on which you no longer trust each one. The date is your decision: NIST has set end dates for older algorithms only, none for the ones LeakTrace uses. Receipts that end soon are then signed again with a hash-based signature, and only those.</p>
+    <form id="dates"><div id="algs" class="scroll stack full"></div><label class="check full"><input type="checkbox" name="nist"> Use NIST's end dates in empty rows</label>
+    <label>Date for the other empty rows<input type="date" name="fill"></label>
+    <div class="drop full"><span>Another inventory (CycloneDX file from ECDAT)</span><input type="file" name="cbom" accept=".json" aria-label="Another inventory (CycloneDX file from ECDAT)"></div><button>Save dates</button></form></section>
+  <section class="card wide" data-view="crypto" data-for="admin" data-tab="renewal"><h2>Renewal</h2><dl id="evidence"></dl>
+    <form id="renew"><label>Renew what ends within (days)<input name="margin" type="number" min="0" max="36500" value="365" required></label><button>Renew</button></form></section>
+
+  <section class="card wide" data-view="audit" data-for="admin soc" data-tab="records"><div id="afilter"></div><div id="abody_records"></div></section>
+  <section class="card wide" data-view="audit" data-for="admin soc" data-tab="chain"><div id="abody_chain"></div></section>
+  <section class="card wide" data-view="audit" data-for="admin soc" data-tab="checks"><div id="abody_checks"></div></section>
+
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="people"><h2>Add a person</h2>
+    <form id="addacc"><label>Name<input name="person" required></label><label>Role<input name="role" placeholder="finance, soc"></label><label>LeakTrace address<input name="address" placeholder="made from the name"></label><button>Add person</button></form></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="people"><h2>People</h2><div id="people" class="scroll stack"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="groups"><h2>Make a group</h2>
+    <form id="addgroup"><label>Name<input name="group" required maxlength="80" placeholder="Audit 2027"></label><button>Make group</button></form>
+    <p class="soft">Share a document with a group, and everybody in it may open it. A membership can end by itself, for a project or a temporary worker.</p></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="groups"><h2>Add somebody</h2>
+    <form id="addmember"><label>Group<select name="group" required></select></label><label>Person<select name="acc" required></select></label><label>Until (empty: no end)<input type="datetime-local" name="ends"></label><button>Add to group</button></form></section>
+  <section class="wide stacked" id="groups" data-view="settings" data-for="admin" data-tab="groups"></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="devices"><h2>Add a device</h2>
+    <form id="adddev"><label>Person<select name="acc" required></select></label><label>Device name<input name="label" required placeholder="laptop, phone"></label><button>Add device</button></form><div id="added"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="devices"><h2>Devices</h2><div id="devices" class="scroll stack"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="privacy"><h2>Privacy notice</h2>
+    <p id="nopolicy" class="bad" hidden>Fill this in first. Nobody can connect a device or open files before they have read and answered this notice.</p>
+    <form id="policy"><label>Organisation<input name="organisation" required></label><label>Privacy contact (mail or phone)<input name="contact" required></label>
+    <label>Data protection officer, if any<input name="officer"></label><label>People are in<select name="regions"><option value="eu,in">EU and India</option><option value="in">India</option><option value="eu">EU</option></select></label>
+    <label>Keep findings (days)<input name="keep_days" type="number" min="1" max="36500" required></label><label>Keep who received what (days)<input name="evidence_days" type="number" min="1" max="36500" required></label>
+    <label>EU authority for complaints<input name="authority"></label><label>Others who see the data<input name="recipients" placeholder="nobody"></label><label>Sent to other countries<input name="transfers" placeholder="no"></label>
+    <label class="full">Legal ground in the EU<input name="basis_eu"></label><label class="full">Legal ground in India<input name="basis_in"></label>
+    <label class="check full"><input type="checkbox" name="acc_mail"> People may connect their work mail account, so that the mail they send outside is compared</label>
+    <label class="check full"><input type="checkbox" name="acc_drive"> People may connect their work Google Drive, so that files open to outsiders are compared</label>
+    <label class="full">Your organisation's mail domains, needed for connected accounts<input name="work_domains" placeholder="example.org" spellcheck="false" autocapitalize="none"></label>
+    <label class="check full"><input type="checkbox" name="personal_copies"> Documents may be given out as personal copies, whose wording differs from person to person (experimental)</label>
+    <label class="check full"><input type="checkbox" name="sealed"> Allow sealed documents and sealed mail, which this server cannot read. Sealed mail is not compared with the protected documents</label>
+    <label class="check full"><input type="checkbox" name="sealed_only"> Take new documents and mail in sealed form only. Documents are then added with <code>leaktrace add --sealed</code></label>
+    <div class="row full"><button>Save notice</button><button type="button" class="quiet" id="preview">Read it</button></div></form>
+    <div id="warnings"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="accounts"><h2>Connected accounts</h2><p class="soft">Each person decides for themself whether to connect their own work account. You see that it is connected and how often a copy was found, never what is in it.</p><div id="accountdesk" class="stacked"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="updates"><h2>Updates</h2><p class="soft">A new version is built and tested on GitHub after each change to the main branch, and signed only if every test passed. The server looks for one every ten minutes. People's devices get it from this server.</p><dl id="updates"></dl></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="privacy"><h2>Privacy requests</h2><div id="requests" class="scroll stack"></div></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="addresses"><h2>Addresses</h2>
+    <form id="domain"><label>Addresses end in @<input name="domain" required spellcheck="false"></label><button class="quiet">Save ending</button></form>
+    <p class="soft">These addresses work only inside LeakTrace, between the people listed here. Nothing goes out to the internet.</p></section>
+
+  <section class="card wide" data-view="mail" data-for="person soc"><div class="head"><p>Your address: <strong id="myaddress"></strong> <span class="soft">It works only inside LeakTrace. Files are compared with the protected documents before they are delivered, except in sealed messages.</span></p></div>
+    <div class="row"><button type="button" id="write">Write a message</button><div class="seg" style="--n:2;--at:0" id="boxes"><button type="button" id="inbox">Inbox</button><button type="button" id="sent">Sent</button></div></div>
+    <div id="postbox"><div id="mailbox"></div><div id="letter"></div></div></section>
+  <section class="card wide" data-view="files" data-for="person soc"><h2>Files you may open</h2><div id="files"></div></section>
+  <section class="card wide" data-view="requests" data-for="person soc"><h2>Your keys</h2><p id="nokeys" class="bad" hidden>This page needs https, or the server on this computer, before a browser allows keys. Use the leaktrace program instead: leaktrace keys, then leaktrace open --keys.</p><div id="keystate" class="stacked" style="--gap:12px"></div>
+    <form id="makekeys" hidden><label>Passphrase, 12 characters or more<input type="password" name="one" required minlength="12" autocomplete="new-password"></label><label>The same again<input type="password" name="two" required minlength="12" autocomplete="new-password"></label><button>Make my keys</button></form>
+    <form id="restorekeys" hidden><div class="drop full"><span>Your backup file</span><input type="file" name="f" accept=".json" required aria-label="Your backup file"></div><label>Its passphrase<input type="password" name="pass" required autocomplete="current-password"></label><button class="quiet">Load backup</button></form></section>
+  <section class="card wide" data-view="requests" data-for="person soc"><h2>Ask for a document</h2><p class="soft" id="onlyway"></p>
+    <form id="askkey" hidden><label>Document<select name="doc" required></select></label><button>Sign and ask</button></form></section>
+  <section class="card wide" data-view="requests" data-for="person soc"><h2>Your requests</h2><div id="requestlist"></div></section>
+  <section class="card" data-view="log evidence" data-for="out declined person soc admin device" data-tab="verify"><h2>Verify a receipt</h2>
+    <form id="verify"><div class="drop full"><span>Drop a receipt here (JSON), or choose one</span><input type="file" name="f" accept=".json" required aria-label="Receipt file (JSON)"></div><button>Verify</button></form>
+    <ul id="checks" class="checks" hidden></ul></section>
+  <section class="card" data-view="log evidence" data-for="out declined person soc admin device" data-tab="verify"><h2>Log and witnesses</h2><dl id="log"></dl></section>
+  <section class="card wide" data-view="report evidence" data-for="person soc admin" data-tab="report"><h2>Hand in a copy you found</h2>
+    <form id="report"><div class="drop full"><span>Drop the file or photo you found here, or choose it</span><input type="file" name="f" aria-label="File you found"></div><label class="full">Or type the code you can read on a photo of a page<input name="code" placeholder="TRFU-KFXR-CHKA" autocomplete="off" spellcheck="false"></label><label class="full">Where you saw it<input name="source" required></label><button>Report copy</button></form>
     <p class="soft">Only the file's hash is kept, not the file.</p></section>
-  <section data-for="soc"><h2>Log integrity</h2><dl id="integrity"></dl></section>
-  <section data-for="soc" class="wide"><h2>Alerts</h2><p class="soft">An alert is evidence to weigh, not proof that a person leaked a file.</p><div id="alerts" class="scroll"></div></section>
-  <section id="tl" class="wide" hidden><h2>Timeline</h2><div id="timeline" class="scroll"></div></section>
+  <section class="card wide" data-view="evidence" data-for="admin" data-tab="report"><h2>Links for people without an account</h2>
+    <p>For a customer, a former colleague or a security researcher who saw a copy where LeakTrace cannot look. Whoever has the link can hand in files, photos and text, and nothing else. They never learn whether it matched.</p>
+    <form id="addlink"><label>Who or what the link is for<input name="name" required maxlength="120" placeholder="Suppliers"></label><label>Works until (optional)<input type="date" name="ends"></label><button>Make link</button></form>
+    <p class="soft" id="linkhint"></p><div id="links"></div></section>
+  <section class="card" data-view="me" data-for="person soc"><h2>Your sign-in</h2>
+    <form id="password"><label class="full secret">Old password, if you have one<input type="password" name="old" autocomplete="current-password"></label>
+    <label class="full secret">New password (15 characters or more)<input type="password" name="new" minlength="15" required autocomplete="new-password"></label><div class="len full" id="len"><i></i></div><button>Save password</button></form>
+    <p class="soft">Then you can sign in with your LeakTrace address instead of a token. Four or five unrelated words are good.</p></section>
+  <section class="card wide" data-view="me" data-for="person soc"><h2>Work accounts</h2><div id="accounts" class="stacked"></div>
+    <form id="mailboxform" hidden><label>Work mail address<input type="email" name="address" required autocomplete="off"></label><label>App password, never your normal one<input type="password" name="pass" required autocomplete="off"></label><button class="quiet">Connect mailbox</button></form></section>
+  <section class="card" data-view="me" data-for="person soc"><h2>Your privacy</h2>
+    <p class="soft">See what is stored about you, ask for its erasure, or stop.</p>
+    <div class="row"><button type="button" class="quiet" id="mydata" data-i="save">Save my data</button><button type="button" class="quiet" id="mynotice" data-i="privacy">Read the notice</button>
+    <button type="button" class="quiet" id="erase" data-i="bin">Ask for erasure</button><button type="button" class="quiet" id="withdraw" data-i="leave">Stop and withdraw</button></div></section>
 </main>
+</div>
+</div>
+
+<div id="toast" popover="manual"><span id="msg" role="status"></span><button type="button" class="icon" id="hush" aria-label="Close message"></button></div>
+<aside id="inspector" aria-label="Details" hidden></aside>
+<dialog id="notice" aria-labelledby="ntitle"><h2 id="ntitle"></h2><div class="gauge" id="nread"><i></i></div><div id="nbody" tabindex="0"></div><form method="dialog" id="nform"></form></dialog>
+<dialog id="letterhead" aria-labelledby="ltitle"><div class="pad"><h2 id="ltitle">New message</h2>
+  <form id="compose"><label class="full">To (separate several with commas)<input name="to" required spellcheck="false" autocapitalize="none"></label>
+  <label class="full">Add from the address book<select name="book"></select></label><label class="full">Subject<input name="subject" maxlength="200"></label><label class="full">Message<textarea name="text"></textarea></label>
+  <div class="drop full"><span>Drop files here, or choose them. Up to 23 MB together</span><input type="file" name="files" multiple aria-label="Files, up to 23 MB together"></div>
+  <label class="check full" id="sealit" hidden><input type="checkbox" name="seal"> Seal it: only the people above can read it. The server cannot, and does not compare it with protected documents. Everybody needs their own keys</label>
+  <div class="row full"><button>Send</button><button type="button" class="quiet" id="discard">Discard</button></div></form></div></dialog>
+<dialog id="ask" aria-labelledby="qtitle"><form class="pad" id="qform" style="grid-template-columns:1fr"><h2 id="qtitle"></h2><p id="qtext"></p><label id="qfield"><span></span><input name="value"></label><label id="qtick" class="check"><input type="checkbox" name="tick"><span></span></label>
+  <div class="row"><button id="qyes"></button><button type="button" class="quiet" id="qno">Cancel</button></div></form></dialog>
+<dialog id="once" aria-labelledby="otitle"><div class="pad"><h2 id="otitle"></h2><p id="otext"></p><textarea class="code" id="ovalue" readonly rows="3"></textarea><div class="row" id="obar"></div></div></dialog>
+<dialog id="viewer" aria-labelledby="vtitle"><div class="head"><h2 id="vtitle"></h2><div class="row"><button type="button" class="quiet" id="vback">Back</button><span id="vcount" role="status"></span><button type="button" class="quiet" id="vnext">Next</button><button type="button" class="quiet" id="vclose">Close</button></div></div>
+  <div id="vbox" tabindex="0"><img id="vpage" alt="" draggable="false"></div><p class="soft" id="vnote"></p></dialog>
+<dialog id="palette" aria-label="Search and commands"><input id="q" placeholder="Go to a page or do something" aria-label="Search" role="combobox" aria-expanded="true" aria-controls="hits" autocomplete="off" spellcheck="false"><ul id="hits" role="listbox"></ul></dialog>
+
+<script src="/web/anime.umd.min.js"></script>
+<script src="/web/icons.js"></script>
+<script src="/web/look.js"></script>
+<script src="/web/forensics.js"></script>
+<script src="/web/pq.min.js"></script>
+<script src="/web/keys.js"></script>
+<script src="/web/keyrequests.js"></script>
+<script src="/web/accounts.js"></script>
+<script src="/web/personal.js"></script>
+<script src="/web/viewer.js"></script>
 <script>
 "use strict";
-const $ = id => document.getElementById(id);
-let token = sessionStorage.getItem("lt-token") || "", kind = "";
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const when = t => new Date(t * 1000).toLocaleString();
-const say = (text, bad) => { const m = $("msg"); m.hidden = !text; m.textContent = text || ""; m.className = bad ? "bad" : ""; };
+let token = sessionStorage.getItem("lt-token") || "", kind = "", route = {view: "", id: "", q: {}}, quietly = 0;
+const facts = {};
+const all = q => document.querySelectorAll(q), shown = n => n && n.offsetParent !== null;
+const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what has been checked, and what waits for a decision."],
+  ["investigations", "Investigations", "admin soc", "Findings and refusals to look into. A finding is evidence to weigh, not proof that a person leaked a file."],
+  ["timeline", "Evidence Timeline", "admin soc", "Everything the log holds, in order. Each event names the log entry it comes from."],
+  ["graph", "Attribution Graph", "admin soc", "How documents, copies, people and findings are connected, drawn from the receipts and findings on record."],
+  ["evidence", "Evidence Management", "admin soc", "Protected documents, their fingerprints, who received them, and the receipts that show it."],
+  ["crypto", "Cryptographic Inventory", "admin soc", "The algorithms this server is built on, what each protects here, and how long it can be relied on."],
+  ["audit", "Audit Workspace", "admin soc", "The log itself: what was recorded, what was checked, and what the check found."],
+  ["settings", "System Settings", "admin", "People, devices, the privacy notice and the addresses for internal mail."],
+  ["mail", "Mail", "person soc", "Messages and files between people on this server."], ["files", "Files", "person soc", "Documents shared with you. Every opening leaves a receipt."], ["requests", "Key requests", "person soc", "Sign for a document with your own keys. The key comes when the witnesses have seen it in the log."], ["report", "Report a copy", "person", "Hand in a file you think is a copy of a protected document."],
+  ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
+const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["personal", "Personal copies"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
+  crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
+  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["updates", "Updates"], ["addresses", "Addresses"]]};
+const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests, me: openAccounts};
+
+// ---- messages and questions ----
+function say(text, bad) {
+  const t = $("toast"); clearTimeout(quietly); if (t.matches(":popover-open")) t.hidePopover();
+  if (!text) { $("msg").textContent = ""; return; }
+  (document.querySelector("dialog[open]") || document.body).append(t);      // a message must stay usable above an open window
+  t.className = bad ? "bad" : ""; t.querySelector(":scope>svg")?.remove(); t.showPopover(); t.prepend(tick(!bad)); $("msg").textContent = text[0].toUpperCase() + text.slice(1);
+  move(t, {y: {from: 24}, opacity: {from: 0}, duration: 320, ease: soft}); if (bad) shake($("msg"));
+  if (!bad) { const wait = () => { quietly = setTimeout(() => t.matches(":hover,:focus-within") ? wait() : t.matches(":popover-open") && t.hidePopover(), 7000); }; wait(); }
+}
+const home = d => d.addEventListener("close", () => { const t = $("toast"); if (d.contains(t)) { const on = t.matches(":popover-open"); document.body.append(t); if (on) t.showPopover(); } });
+all("dialog").forEach(home);
+function ask(q) {
+  const d = $("ask"), f = $("qform").elements; $("qtitle").textContent = q.title; $("qtext").textContent = q.text || ""; $("qtext").hidden = !q.text;
+  $("qfield").hidden = !q.field; $("qfield").firstChild.textContent = q.field || ""; f.value.type = q.type || "text"; f.value.value = q.value || ""; f.value.required = !!q.field && !q.optional;
+  $("qtick").hidden = !q.tick; $("qtick").lastChild.textContent = q.tick || ""; f.tick.checked = false; $("qyes").textContent = q.yes; $("qyes").className = q.danger ? "danger" : "";
+  return new Promise(done => {
+    let got = null; $("qform").onsubmit = e => { e.preventDefault(); got = {value: f.value.value.trim(), tick: f.tick.checked}; d.close(); };
+    $("qno").onclick = () => d.close(); d.onclose = () => done(got); d.showModal(); if (q.field) f.value.select?.(); else if (q.danger) $("qno").focus();
+  });
+}
+/* something shown a single time, such as a token: it stays until the person closes it */
+function once(title, text, value) {
+  $("otitle").textContent = title; $("otext").textContent = text; $("ovalue").value = value;
+  $("obar").replaceChildren(copier("Copy", value), button("Done", async () => $("once").close())); $("once").onclose = () => { $("ovalue").value = ""; $("obar").replaceChildren(); }; $("once").showModal();
+}
+
+// ---- the server ----
 async function api(path, body) {
   const r = await fetch(path, {method: body ? "POST" : "GET", headers: token ? {Authorization: "Bearer " + token} : {}, body: body && JSON.stringify(body)});
   const out = await r.json();
   if (!r.ok) throw new Error(out.error || "The server refused the request (" + r.status + ")");
   return out;
 }
-function table(box, heads, rows, empty) {
-  box.replaceChildren();
-  if (!rows.length) { box.append(el("p", empty, "soft")); return; }
-  const t = el("table"), h = t.createTHead().insertRow(), b = t.createTBody();
-  heads.forEach(x => h.append(el("th", x)));
-  rows.forEach(r => { const tr = b.insertRow(); r.forEach(c => tr.insertCell().append(c instanceof Node ? c : String(c ?? ""))); });
-  box.append(t);
+/* runs something; its button shows that it is at work and how it ended */
+async function run(fn, b) {
+  if (b?.dataset.state === "busy") return;
+  say(""); if (b) { b.dataset.state = "busy"; b.setAttribute("aria-busy", "true"); }
+  let ok = true;
+  try { await fn(); } catch (e) { ok = false; say(e.message, true); }
+  if (!b) return;
+  b.removeAttribute("aria-busy"); delete b.dataset.state;
+  if (!ok) shake(b.closest("form") || b);
+  else if (shown(b) && !still()) { b.dataset.state = "done"; const t = tick(); b.append(t); setTimeout(() => { t.remove(); delete b.dataset.state; }, 900); }
 }
-const list = (dl, pairs) => dl.replaceChildren(...pairs.flatMap(([k, v]) => { const d = el("dd"); d.append(v instanceof Node ? v : String(v)); return [el("dt", k), d]; }));
-const button = (text, fn) => { const b = el("button", text, "quiet"); b.type = "button"; b.onclick = () => run(fn); return b; };
-const run = async fn => { say(""); try { await fn(); } catch (e) { say(e.message, true); } };
-const on = (id, fn) => $(id).addEventListener("submit", e => { e.preventDefault(); const form = e.target; run(() => fn(form.elements, form)); });
+const button = (text, fn, name, cls = "quiet") => { const b = el("button", null, cls); b.type = "button"; if (name) b.append(icon(name)); b.append(el("span", text)); b.onclick = () => run(fn, b); return b; };
+const copier = (text, value) => button(text, () => navigator.clipboard.writeText(value), "copy");
+const on = (id, fn) => $(id).addEventListener("submit", e => { e.preventDefault(); const form = e.target; run(() => fn(form.elements, form), e.submitter || form.querySelector("button")); });
+const press = (id, fn) => { $(id).onclick = () => run(fn, $(id)); };
 function save(name, data, type) {
   const a = el("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+const unpack = (g, t = "application/octet-stream") => save(g.filename, Uint8Array.from(atob(g.content_b64), c => c.charCodeAt(0)), t);
 async function b64(file) {
   const u = new Uint8Array(await file.arrayBuffer()); let s = "";
   for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(s);
 }
+
+// ---- parts ----
+const nothing = (text, name = "log") => { const d = el("div", null, "empty"); d.append(icon(name), el("p", text)); return d; };
+function table(box, heads, rows, empty, name) {
+  const old = box.keys; box.keys = new Set(rows.map(r => String(r[0])));
+  if (!rows.length) { box.replaceChildren(nothing(empty, name)); return; }
+  const t = el("table"), h = t.createTHead().insertRow(), b = t.createTBody(), fresh = [];
+  heads.forEach(x => { const th = el("th", x); th.scope = "col"; h.append(th); });
+  rows.forEach(r => { const tr = b.insertRow(); r.forEach((c, i) => { const td = tr.insertCell(); td.dataset.label = heads[i]; td.append(c instanceof Node ? c : String(c ?? "")); }); if (old && !old.has(String(r[0]))) fresh.push(tr); });
+  box.replaceChildren(t);
+  if (fresh.length && fresh.length < 9 && shown(box)) { enter(fresh, -6, 40); fresh.forEach(tr => changed(tr)); }
+}
+const list = (dl, pairs) => dl.replaceChildren(...pairs.flatMap(([k, v]) => { const d = el("dd"); d.append(v instanceof Node ? v : String(v)); const t = el("dt"); t.append(k); return [t, d]; }));
+const row = (...x) => { const d = el("div", null, "row"); d.append(...x); return d; };
+function seg(name, options, value, label) {
+  const f = el("div", null, "seg"), all_ = Array.isArray(options) ? options.map(x => [x, x]) : Object.entries(options); f.style.setProperty("--n", all_.length); f.setAttribute("role", "radiogroup"); f.setAttribute("aria-label", label);
+  all_.forEach(([x, text], i) => { const l = el("label", text), r = el("input"); r.type = "radio"; r.name = name; r.value = x; r.checked = x === value; if (r.checked) f.style.setProperty("--at", i); r.onchange = () => f.style.setProperty("--at", i); l.append(r); f.append(l); });
+  return f;
+}
+
+// ---- pages: the address holds the page, the thing looked at, and the filters ----
+function read() { const m = location.hash.slice(1).match(/^([a-z]*)(?:\/([^?]*))?(?:\?(.*))?$/) || []; let id = ""; try { id = decodeURIComponent(m[2] || ""); } catch { /* a broken address opens the page without a selection */ } return {view: m[1] || "", id, q: Object.fromEntries(new URLSearchParams(m[3] || ""))}; }
+function setQ(q) { route.q = Object.fromEntries(Object.entries({...route.q, ...q}).filter(x => x[1])); history.replaceState(null, "", link(route.view, route.id, route.q)); }
+const may = roles => !roles || roles.split(" ").includes(kind || "out");
+function go(v, id = "", q = {}, still_here) {
+  const mine = VIEWS.filter(x => may(x[2])), was = route; let me = mine.find(x => x[0] === v); if (!me) { me = mine[0]; id = ""; q = {}; } v = me[0];
+  const tabs = (TABS[v] || []).filter(t => may(t[2])), tab = tabs.length ? (tabs.find(t => t[0] === q.tab) || tabs[0])[0] : ""; if (q.tab && q.tab !== tab) q = {...q, tab: ""};
+  const changed_ = v !== was.view || tab !== was.tab; route = {view: v, id, q, tab};
+  all("main>section").forEach(s => s.hidden = !s.dataset.view.split(" ").includes(v) || !may(s.dataset.for) || (tabs.length > 0 && s.dataset.tab !== tab) || s.dataset.done === "yes");
+  if (kind) {
+    const here = link(v, id, q); if (location.hash !== here) history[still_here ? "replaceState" : "pushState"](null, "", here);
+    const nav = $("nav"), own = mine.findIndex(x => x[0] === "mail"); nav.replaceChildren($("here") || Object.assign(el("span"), {id: "here"}), ...mine.flatMap(([i, text], n) => { const a = nav.querySelector(`[href="#${i}"]`) || el("a"); if (!a.href) { a.href = "#" + i; a.append(icon(i), el("span", text)); } if (i === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); return n === own && own > 0 ? [el("span", "Personal", "part"), a] : [a]; }));
+    $("title").textContent = me[1]; $("desc").textContent = me[3]; document.title = me[1] + " · LeakTrace"; mark();
+  } else document.title = "LeakTrace console";
+  $("tabs").hidden = !tabs.length || !kind; $("tabs").replaceChildren(...tabs.map(([t, text]) => { const a = to(link(v, "", {tab: t}), text); if (t === tab) a.setAttribute("aria-current", "page"); return a; })); { const a = $("tabs").querySelector("[aria-current]"); if (a) $("tabs").scrollLeft = a.offsetLeft - $("tabs").offsetLeft - 40; }
+  if (id && OPEN[v]) details(id, !still_here); else shut(true);
+  OPEN[v]?.(); if (tab === "accounts") run(openAccountDesk); if (tab === "updates") run(openUpdates); if (!changed_) return;
+  enter([...all("main>section:not([hidden])")], 6, 30); enter([...all("main>section:not([hidden]) :is(tbody tr,.tile,.steps li,.letters li)")].slice(0, 24), 5, 14);
+  if (kind && !still_here && !id && v !== was.view) { scrollTo(0, 0); $("title").focus({preventScroll: true}); }
+}
+function mark() { const a = $("nav").querySelector("[aria-current]"), m = $("here"); if (!a || !m) return; const small = innerWidth <= 900; m.style.height = small ? "" : a.offsetHeight + "px"; m.style.setProperty("--w", a.offsetWidth + "px"); m.style.transform = small ? `translateX(${a.offsetLeft}px)` : `translateY(${a.offsetTop}px)`; if (small) a.scrollIntoView({block: "nearest", inline: "center"}); }
+addEventListener("resize", mark); addEventListener("popstate", () => { if (kind) { const r = read(); go(r.view, r.id, r.q, true); } });
+function badge(id, n, bad) { const a = $("nav").querySelector(`[href="#${id}"]`); if (!a) return; const b = a.querySelector(".badge"); if (!n) { b?.remove(); return; } if (b) { b.textContent = n; return; } const x = el("span", n, "badge" + (bad ? " bad" : "")); a.append(x); pop(x); }
+
+async function openUpdates() {
+  const r = await api("/updates"), dl = $("updates");
+  if (!r.on) return list(dl, [["State", pill("Switched off in services.txt", "none")]]);
+  const news = r.newest && r.newest !== r.installed, state = !r.able ? pill("This server does not update itself: no installer with updates put it here", "none")
+    : r.why && !r.newest ? pill("No version could be fetched: " + r.why, "wait") : news ? pill("A newer version is being installed", "wait") : pill("Up to date", "good");
+  list(dl, [["State", state], ["This server", r.installed ? r.installed + " (commit " + r.commit.slice(0, 10) + ")" : "run without an installer"],
+    ["Newest version", r.newest ? r.newest + (r.made ? ", made " + new Date(r.made).toLocaleString() : "") : "none seen yet"], ["Last look", r.looked_at ? when(r.looked_at) : "not yet"]]);
+}
+
+// ---- the log ----
+/* the line at the top: how much of the log was checked, and with what result */
+function showState(r) {
+  count($("entries"), r.size); const c = tally(r.records), first = r.start > 0 ? " of the newest " + r.records.length : "";
+  $("state").replaceChildren(...["failed", "verified", "pending"].filter(s => c[s] || s === "verified").map(s => { const p = statePill(s); p.lastChild.replaceWith(el("b", c[s].toLocaleString()), " " + STATES[s][0].toLowerCase() + first); return p; }), ...(r.missing.length ? [pill(r.missing.length + " missing", "wrong")] : []));
+}
+let base = null;
 async function showLog() {
-  const [log, trust] = await Promise.all([api("/log"), api("/trust")]);
-  const pairs = [["Entries", log.size], ["Root", el("code", log.root)], ["Known witnesses", trust.witnesses.length]];
+  drop(); base = null; $("newer").hidden = true; const [log, trust] = await Promise.all([api("/log"), api("/trust")]);
+  const root = $("root") || Object.assign(el("code"), {id: "root"}), pairs = [["Entries", log.size], ["Root", root], ["Known witnesses", trust.witnesses.length]];
   if (log.size) {
-    const h = await api("/log/head");
-    pairs.push(["Latest signed head", h.sth.tree_size + " entries, " + when(h.sth.timestamp)], ["Cosigned by", h.cosignatures.length + " of " + trust.witnesses.length + " witnesses"]);
+    const h = await api("/log/head"), of = trust.witnesses.length;
+    pairs.push(["Latest signed head", h.sth.tree_size + " entries, " + when(h.sth.timestamp)], ["Cosigned by", h.cosignatures.length + " of " + of + " witnesses"]);
   }
-  list($("log"), pairs);
+  list($("log"), pairs); hash(root, log.root); count($("entries"), log.size); if (may("admin soc") && OPEN[route.view]) await OPEN[route.view](); else if (kind === "admin") await theRecords(); if (kind && may("admin soc")) base = await state();
+}
+/* new records and new witness signatures show up by themselves. For the security team they are only
+   announced, because each of their looks is itself written to the log */
+const state = async () => { const s = await api("/forensics/state"); return {...s, now: s.others + "/" + s.signatures}; };
+async function watch() {
+  if (document.hidden || !may("admin soc") || !kind) return;
+  try {
+    const was = base, s = await state(); if (was !== base || !was || s.now === was.now) { base ??= s; return; }
+    if (kind === "soc") { const n = s.others - was.others; $("newer").hidden = false; $("newer").replaceChildren(icon("renew"), el("span", n > 0 ? many(n, "newer record") : "New witness signature")); return; }
+    if (document.querySelector("dialog[open]") || document.activeElement?.closest?.(".filters,form")) return;
+    base = s; drop(); if (OPEN[route.view]) await OPEN[route.view](); else await theRecords();
+  } catch { /* the next look tries again */ }
+}
+setInterval(watch, 5000);
+const again = async () => { base = null; $("newer").hidden = true; drop(); if (route.id) details(route.id); await OPEN[route.view]?.(); if (kind === "admin" && !OPEN[route.view]) await showAdmin(); if (kind && may("admin soc")) base = await state(); };
+$("again").append(icon("renew")); $("again").onclick = () => run(again, $("again")); $("newer").onclick = () => run(again, $("newer"));
+
+// ---- the notice as a pop-up: true for "I agree", false for "I do not agree", null when it was only read ----
+function readNotice(n, wants) {
+  $("ntitle").textContent = n.title;
+  $("nbody").replaceChildren(...n.sections.flatMap(s => { const u = el("ul"); u.append(...s.text.map(t => el("li", t))); return [el("h3", s.heading), u]; }));
+  const d = $("notice"), no = el("button", wants ? n.decline : "Close", "quiet"), yes = el("button", n.agree, "quiet");      // both answers look the same
+  $("nform").replaceChildren(...(wants ? [no, yes] : [no])); no.value = "no"; yes.value = "yes"; d.returnValue = "";
+  const far = () => { const b = $("nbody"), rest = b.scrollHeight - b.clientHeight; $("nread").style.setProperty("--v", rest > 1 ? b.scrollTop / rest : 1); };
+  $("nbody").onscroll = far;
+  return new Promise(done => {
+    d.oncancel = e => { if (wants) e.preventDefault(); };
+    d.onclose = () => done(wants ? d.returnValue === "yes" : null);
+    d.showModal(); $("nbody").scrollTop = 0; far(); $("nbody").focus({preventScroll: true}); enter([...$("nbody").children].slice(0, 8), 12, 35);
+  });
+}
+// True when this person may go on. Nothing about them is loaded or recorded before that.
+async function agreed() {
+  const n = await api("/notice");
+  if (n.answer === "agreed") return true;
+  const yes = await readNotice(n, true);
+  await api("/notice/answer", {version: n.version, answer: yes ? "agreed" : "declined"});
+  return yes;
+}
+
+// ---- administrator ----
+async function showPrivacy() {
+  const [p, devices, requests] = await Promise.all([api("/privacy/policy"), api("/devices"), api("/privacy/requests")]);
+  const f = $("policy").elements, v = p.policy || {keep_days: 365, evidence_days: 1095};
+  $("nopolicy").hidden = !!p.policy; $("preview").hidden = !p.policy;
+  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = ["personal_copies", "sealed", "sealed_only"].includes(x.name) ? !!v[x.name] : (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
+  if (v.regions) f.regions.value = v.regions.join(",");
+  $("preview").onclick = () => readNotice(p.notice, false);
+  $("warnings").replaceChildren(...p.warnings.map(w => el("p", w, "soft")));
+  table($("devices"), ["ID", "Device", "Person", "Notice", "Last contact", ""], devices.map(d => [d.device_id, d.label, d.name,
+    d.revoked ? pill("removed") : d.answer === "agreed" ? pill("agreed", "good") : pill(d.answer || "not answered", d.answer ? "wrong" : "wait"), d.last_seen ? when(d.last_seen) : "never",
+    d.revoked ? "" : button("Remove", async () => { if (!await ask({title: "Remove " + d.label + "?", text: "It can no longer send anything to this server.", yes: "Remove device", danger: true})) return; await api("/devices/" + d.device_id + "/revoke", {}); await showPrivacy(); showHome(); await showLog(); }, "bin")]), "No devices yet.", "devices");
+  const open = requests.filter(r => !r.reply).length;
+  table($("requests"), ["Asked", "Answer due", "Person", "Request", "Your answer"], requests.map(r => {
+    const what = r.kind + (r.text ? ": " + r.text : "");
+    if (r.reply) return [when(r.at), when(r.due), r.name, what, r.reply];
+    const g = el("form"), i = el("input"); i.required = true; i.setAttribute("aria-label", "Answer"); g.append(i, el("button", "Answer", "quiet"));
+    g.onsubmit = e => { e.preventDefault(); run(async () => { await api("/privacy/requests/" + r.log_index, {reply: i.value}); await showPrivacy(); await showLog(); say("Answer sent."); }, e.submitter); };
+    return [when(r.at), when(r.due), r.name, what, g];
+  }), "No requests. People can send them from the app or their own page here.", "privacy");
+  Object.assign(facts, {notice: !!p.policy, devices: devices.filter(d => !d.revoked).length, requests: open}); badge("settings", open || (p.policy ? 0 : "!"), !p.policy);
+}
+async function showEvidence(given) {
+  const s = given || await api("/evidence");
+  table($("algs"), ["Algorithm", "Built on", "NIST IR 8547 (October 2026)", "Trusted until"], s.algorithms.map(a => {
+    const i = el("input"); i.type = "date"; i.dataset.alg = a.name; i.value = a.date; i.setAttribute("aria-label", "Trusted until: " + a.name); return [el("strong", a.name), a.built_on.join(", "), a.nist, i];
+  }), "Nothing in the inventory.");
+  list($("evidence"), [["Receipts", s.receipts], ...(s.configured ? [["Renewed so far", s.renewed], ["Can no longer be trusted", s.lapsed.length],
+    ...Object.entries(s.trusted_until).map(([d, n]) => ["Trusted until " + d, n])] : [["State", "no dates given yet"]])]);
+  $("renew").hidden = !s.configured; facts.dates = s.configured; if (s.outside) facts.outside = s.outside.length;
+}
+function showCode(got) {
+  const c = el("canvas"), n = got.qr.length, x = c.getContext("2d"), t = el("textarea", null, "code"), left = el("div"), right = el("div");
+  c.width = c.height = n; c.style.width = n * 4 + 20 + "px"; x.fillStyle = "#fff"; x.fillRect(0, 0, n, n); x.fillStyle = "#000";
+  let done = 0; const to = d => { for (; done < d; done++) for (let i = 0; i <= done; i++) if (got.qr[i]?.[done - i] === "1") x.fillRect(done - i, i, 1, 1); };
+  if (still()) to(2 * n); else { const o = {d: 0}; A.animate(o, {d: 2 * n, duration: 800, ease: "out(2)", onUpdate: () => to(Math.floor(o.d)), onComplete: () => to(2 * n)}); setTimeout(() => to(2 * n), 1500); }
+  c.setAttribute("role", "img"); c.setAttribute("aria-label", "Enrolment code as a QR code");
+  t.readOnly = true; t.rows = 7; t.value = got.code; t.setAttribute("aria-label", "Enrolment code");
+  left.append(el("p", "Computer: paste this code into LeakTrace Agent. Phone: scan the picture, copy the text, paste it into the app. It is shown once and works like a password, so give it only to this person."), t, copier("Copy code", got.code));
+  right.append(c); $("added").replaceChildren(left, right); enter([left, right], 14, 90);
+}
+function showHome() {
+  const steps = [["Write the privacy notice", facts.notice, link("settings", "", {tab: "privacy"})], ["Add people", facts.people > 0, link("settings", "", {tab: "people"})], ["Add a document", facts.docs > 0, link("evidence", "", {tab: "add"})], ["Add a device", facts.devices > 0, link("settings", "", {tab: "devices"})], ["Say how long each algorithm is trusted", facts.dates, link("crypto", "", {tab: "renewal"})], ["Keep the log's hash at another company", facts.outside > 0, link("audit", "", {tab: "chain"})]], done = steps.filter(s => s[1]).length;
+  $("progress").textContent = done + " of " + steps.length; $("gauge").style.setProperty("--v", done / steps.length); $("setup").dataset.done = done === steps.length ? "yes" : ""; if (done === steps.length) $("setup").hidden = true;
+  const were = [...all("#steps .done")].map(a => a.textContent), had = all("#steps li").length;
+  $("steps").replaceChildren(...steps.map(([text, ok, v]) => { const li = el("li"), a = el("a", null, ok ? "done" : ""), d = el("span", null, "dot"); if (ok) { d.append(had && !were.includes(text) ? tick() : icon("check", "i tick")); } a.href = v; a.append(d, el("span", text)); li.append(a); return li; }));
 }
 async function showAdmin() {
-  const [people, docs] = await Promise.all([api("/accounts"), api("/documents")]);
-  const r = $("release").elements;
+  const [people, docs, end, groups] = await Promise.all([api("/accounts"), api("/documents"), api("/mail-domain"), api("/groups"), showPrivacy(), showEvidence()]);
+  $("domain").elements.domain.value = end.domain;
+  const gone = p => p.name === "erased " + p.account_id, r = $("release").elements;
   r.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id)));
-  r.acc.replaceChildren(...people.map(p => new Option(p.name, p.account_id)));
-  table($("docs"), ["ID", "Title", "Roles"], docs.map(d => [d.doc_id, d.title, d.roles.join(", ") || "none"]), "No documents yet. Add one above.");
-  table($("people"), ["ID", "Name", "Role", "", ""], people.map(p => [p.account_id, p.name, p.role || "none",
-    button("New token", async () => { const t = await api("/accounts/" + p.account_id + "/token", {}); say("Token for " + p.name + ", shown once: " + t.token); }),
-    button("Timeline", async () => showTimeline(await api("/accounts/" + p.account_id + "/timeline")))]), "Nobody yet. Add a person above.");
+  for (const s of [r.acc, $("adddev").elements.acc, $("addmember").elements.acc]) s.replaceChildren(...people.filter(p => !gone(p)).map(p => new Option(p.name, p.account_id)));
+  table($("people"), ["ID", "Name", "Role", "LeakTrace address", ""], people.map(p => gone(p) ? [p.account_id, "erased", "", "", ""] : [p.account_id, el("strong", p.name), p.role || "none", p.address, row(
+    button("Change address", async () => { const a = await ask({title: "New address for " + p.name, field: "Address", value: p.address, yes: "Change address"}); if (a) { await api("/accounts/" + p.account_id + "/address", {address: a.value}); await showAdmin(); await showLog(); say("Address changed."); } }),
+    button("New token", async () => { const t = await api("/accounts/" + p.account_id + "/token", {}); once("Token for " + p.name, "It is shown only once and works like a password. Give it to this person only.", t.token); }),
+    button("Timeline", async () => go("timeline", "", {person: String(p.account_id)})),
+    button("Erase", async () => {
+      const a = await ask({title: "Erase " + p.name + "?", text: "Name, tokens and devices go now. Findings and receipts go when their keeping time ends. This cannot be undone.", tick: "Erase the findings and receipts now too. Leave this empty while a legal claim is open.", yes: "Erase", danger: true}); if (!a) return;
+      const got = await api("/accounts/" + p.account_id + "/erase", {now: a.tick}); await showAdmin(); await showLog();
+      say("Erased " + got.erased + " records. " + got.left_until_their_keeping_time + " stay until their keeping time ends.");
+    }, null, "quiet danger"))]), "Nobody yet. Add a person above.", "people");
+  Object.assign(facts, {people: people.filter(p => !gone(p)).length, docs: docs.length, names: docs.map(d => d.doc_id)}); showHome(); showSharing(people.filter(p => !gone(p)), docs, groups);
 }
-function showTimeline(events) {
-  $("tl").hidden = false;
-  table($("timeline"), ["Entry", "Time", "Event", "Document", "Detail"], events.map(e => {
-    const d = {...e.detail}, c = el("div"), r = d.receipt;
-    delete d.receipt;
-    if (Object.keys(d).length) c.append(el("code", JSON.stringify(d)), " ");
-    if (r) c.append(button("Save receipt", () => save("receipt-" + r.log_index + ".json", JSON.stringify(r, null, 2), "application/json")));
-    return [e.log_index, when(e.at), e.kind, e.doc_id, c];
-  }), "No events.");
-  $("tl").scrollIntoView();
+/* times are typed and shown in the person's own time zone, and sent as seconds */
+const seconds = v => v ? Math.floor(new Date(v).getTime() / 1000) : null, typed = t => { if (t == null) return ""; const d = new Date(t * 1000); return new Date(t * 1000 - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const newEnd = async (title, ends) => ask({title, text: "Leave it empty for no end.", field: "Until", type: "datetime-local", optional: true, value: typed(ends), yes: "Save"});
+const ending = x => x.ended ? pill("Ended " + brief(x.ends), "", "historical") : x.ends == null ? "no end" : pill("Until " + brief(x.ends), "wait");
+let sharers = {};
+function showSharing(people, docs, groups) {
+  const s = $("share").elements, keep = s.doc.value, done = async text => { await showAdmin(); await showLog(); say(text); };
+  s.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id))); if (keep) s.doc.value = keep;
+  $("roles").replaceChildren(...[...new Set([...people.map(p => p.role), ...docs.flatMap(d => d.shared.filter(x => x.kind === "role").map(x => x.who))])].filter(Boolean).sort().map(x => new Option(x)));
+  sharers = {group: groups.map(g => new Option(g.name, g.group_id)), person: people.map(p => new Option(p.name, p.account_id))}; whom();
+  table($("shares"), ["Document", "Shared with", "Until", ""], docs.flatMap(d => d.shared.map(x => { const w = el("span", null, "row"), at = "/documents/" + encodeURIComponent(d.doc_id) + "/access"; w.append(icon({role: "layers", group: "people", person: "recipient"}[x.kind]), el("span", WITH[x.kind], "soft"), el("strong", x.name)); if (x.look_only) w.append(pill("Look only", "", "eye")); return [about("doc:" + d.doc_id, d.doc_id, "plain mono"), w, ending(x), row(
+    button("Change end", async () => { const a = await newEnd(d.doc_id + " for " + x.name, x.ends); if (a) { await api(at, {kind: x.kind, who: x.who, ends: seconds(a.value), look_only: x.look_only}); await done("End changed."); } }),
+    button("Stop sharing", async () => { await api(at + "/remove", {kind: x.kind, who: x.who}); await done("No longer shared with " + x.name + "."); }, null, "quiet danger"))]; })), "No document is shared yet.", "people");
+  const m = $("addmember").elements.group, was = m.value; m.replaceChildren(...groups.map(g => new Option(g.name, g.group_id))); if (was) m.value = was;
+  $("groups").replaceChildren(...groups.map(g => {
+    const c = el("section", null, "card"), h = el("div", null, "head"), t = el("div", null, "scroll stack"), at = "/groups/" + g.group_id;
+    h.append(el("h2", g.name), button("Delete group", async () => { if (await ask({title: "Delete " + g.name + "?", text: "Its members can no longer open " + (g.documents.length ? g.documents.join(", ") : "what is shared with it") + " through this group.", yes: "Delete group", danger: true})) { await api(at + "/delete", {}); await done("Group deleted."); } }, null, "quiet danger"));
+    table(t, ["Name", "Member", ""], g.members.map(x => [el("strong", x.name), ending(x), row(
+      button("Change end", async () => { const a = await newEnd(x.name + " in " + g.name, x.ends); if (a) { await api(at + "/members", {account_id: x.account_id, ends: seconds(a.value)}); await done("End changed."); } }),
+      button("Take out", async () => { await api(at + "/members/remove", {account_id: x.account_id}); await done(x.name + " is no longer in " + g.name + "."); }, null, "quiet danger"))]), "Nobody is in this group yet.", "people");
+    c.append(h, el("p", g.documents.length ? "May open " + g.documents.join(", ") : "Nothing is shared with this group yet.", "soft"), t); return c;
+  }));
 }
+function whom() { const s = $("share").elements, k = s.kind.value, word_ = k !== "role"; $("shareword").hidden = word_; s.role.required = !word_; $("sharewho").hidden = !word_; s.who.required = word_; $("sharewho").firstChild.textContent = WITH[k]; s.who.replaceChildren(...(sharers[k] || [])); }
+$("share").elements.kind.onchange = whom;
+/* the receipt comes out of its slot and is stamped */
+function receipt(box, r, extra) {
+  const s = el("div", null, "slip"), dl = el("dl"), stamp = shape("svg", {viewBox: "0 0 64 64", class: "stamp", "aria-hidden": "true"}), c = shape("circle", {cx: 32, cy: 32, r: 29}), i = shape("circle", {cx: 32, cy: 32, r: 23, "stroke-dasharray": "2.500 3.500"}), p = shape("path", {d: "M21 33l8 8 15-17", "stroke-width": 3.500, "stroke-linecap": "round", "stroke-linejoin": "round"});
+  stamp.append(c, i, p); list(dl, [["Document", r.document_id], ["To", extra], ["Log entry", r.log_index], ["Time", when(r.issued_at)], ["Signed with", r.alg], ["Signature", el("code", r.signature.slice(0, 32) + "…")]]);
+  s.append(el("h3", "Released"), dl, row(about("entry:" + r.log_index, "All checks", "quiet"), button("Save receipt", async () => save("receipt-" + r.log_index + ".json", JSON.stringify(r, null, 2), "application/json"), "save")), stamp);
+  box.hidden = false; box.replaceChildren(s);
+  move(s, {y: {from: "-101%"}, duration: 560, ease: soft}); move(stamp, {scale: {from: 1.5}, opacity: {from: 0}, delay: 480, duration: 320, ease: soft}); draw([p], {delay: 660});
+}
+
+// ---- person ----
 async function showFiles() {
-  table($("files"), ["ID", "Title", ""], (await api("/files")).map(f => [f.doc_id, f.title, button("Open", async () => {
-    const g = await api("/files/" + encodeURIComponent(f.doc_id));
-    save(g.filename, Uint8Array.from(atob(g.content_b64), c => c.charCodeAt(0)), "application/octet-stream");
-    await showLog();
-    say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
-  })]), "No files are shared with your role.");
+  const [files, gate] = await Promise.all([api("/files"), api("/key-requests")]), box = el("div", null, "tiles");
+  box.append(...files.map(f => { const t = el("article", null, "tile"), h = el("div"); h.append(el("h3", f.title), el("p", f.doc_id, "soft")); if (f.ends != null) h.append(ending(f)); t.append(icon("files"), h); if (f.sealed && !f.ended) t.append(el("span", "Sealed: it opens with your keys and the help of a witness.", "soft"), button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock")); else if (f.personal && !f.look_only && !f.ended) t.append(el("span", "Personal copy: your wording is slightly different from others. Open it on a computer:", "soft"), el("code", "leaktrace open --server " + location.origin + " --doc " + f.doc_id + " --keys KEYS --out FILE")); else if (!f.ended) t.append(f.look_only ? (gate.only_way ? el("span", "Looking is switched off: documents are given out only by key request.", "soft") : button("Look", async () => lookAt(f), "eye")) : gate.only_way ? button("Ask for the key", async () => go("requests", "", {doc: f.doc_id}), "lock") : button("Open", async () => {
+    const g = await api("/files/" + encodeURIComponent(f.doc_id)); unpack(g); await showLog(); say("Saved " + g.filename + ". This open is log entry " + g.receipt.log_index + ".");
+  }, "save")); return t; }));
+  $("files").replaceChildren(files.length ? box : nothing("No files are shared with you.", "files"));
 }
-async function showSoc() {
-  const i = await api("/soc/integrity");
-  list($("integrity"), [["Stored events match the log", el("span", i.log_ok ? "Yes" : "No: rows were changed", i.log_ok ? "ok" : "bad")], ["Entries", i.size], ["Latest signed head", i.latest_signed_head ?? "none"], ["Cosignatures", i.cosignatures]]);
-  table($("alerts"), ["Entry", "Time", "Alert", "Person", "Document", "Case"], (await api("/soc/alerts")).map(a => {
-    const who = a.account_id ? button(a.name, async () => showTimeline(await api("/soc/accounts/" + a.account_id + "/timeline"))) : "not attributed";
-    const box = el("div"), f = el("form"), s = el("select"), n = el("input"), go = el("button", "Save note", "quiet");
-    a.notes.forEach(x => box.append(el("div", when(x.at) + ", " + x.status + ": " + x.note)));
-    ["open", "investigating", "closed"].forEach(x => s.append(new Option(x, x, false, x === a.status)));
-    s.setAttribute("aria-label", "Case status"); n.setAttribute("aria-label", "Case note"); n.placeholder = "Case note";
-    f.append(s, n, go);
-    f.onsubmit = e => { e.preventDefault(); run(async () => { await api("/soc/cases/" + a.log_index, {status: s.value, note: n.value}); await showSoc(); }); };
-    box.append(f);
-    return [a.log_index, when(a.at), a.kind, who, a.doc_id, box];
-  }), "No alerts.");
+const names = ps => ps.map(p => p.address ? p.name + " <" + p.address + ">" : p.name).join(", ");
+const bytes = n => n < 1024 ? n + " bytes" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+const blank = () => $("letter").replaceChildren(nothing("Choose a message to read it.", "mail"));
+async function showMail(which, before, current) {
+  const got = await api("/mail?box=" + which + (before == null ? "" : "&before=" + before)), last = got.messages.at(-1);
+  $("myaddress").textContent = got.address; $("inbox").textContent = "Inbox" + (got.unread ? " (" + got.unread + " new)" : ""); badge("mail", got.unread);
+  for (const b of ["inbox", "sent"]) $(b).setAttribute("aria-pressed", b === which); $("boxes").style.setProperty("--at", which === "inbox" ? 0 : 1);
+  const other = $("mailbox").dataset.box !== which + before; $("mailbox").dataset.box = which + before;
+  const ul = el("ul", null, "letters"), today = new Date().toDateString();
+  ul.append(...got.messages.map(m => {
+    const li = el("li", null, m.unread ? "new" : ""), b = el("button"), at = new Date(m.at * 1000), s = el("span", null, "sub"); b.type = "button"; b.onclick = () => run(() => openMail(m.id, which)); if (m.id === current) b.setAttribute("aria-current", "true");
+    s.append(m.subject || "(no subject)"); if (m.files.length) s.append(icon("clip"));
+    b.append(el("u"), el("b", which === "inbox" ? m.from.name : m.to.map(p => p.name).join(", ")), el("span", at.toDateString() === today ? at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : at.toLocaleDateString()), s); if (m.unread) b.ariaDescription = "new"; li.append(b); return li;
+  }));
+  $("mailbox").replaceChildren(got.messages.length ? ul : nothing(which === "inbox" ? "No messages." : "Nothing sent.", "mail")); if (other) enter([...ul.children].slice(0, 20), 10, 28);
+  if (got.messages.length === 100) $("mailbox").append(button("Older messages", () => showMail(which, last.id)));
 }
+async function openMail(id, which) {
+  const m = await unseal(await api("/mail/" + id)), box = $("letter"), files = el("ul", null, "att"), dl = el("dl");
+  list(dl, [["From", names([m.from])], ["To", names(m.to)], ["Sent", when(m.at)], ...(m.deleted_on ? [["Deleted by itself on", new Date(m.deleted_on * 1000).toLocaleDateString()]] : [])]);
+  m.files.forEach(f => {
+    const li = el("li"), n = el("span"); n.append(el("b", f.name), " ", el("span", bytes(f.size), "soft"));
+    li.append(icon("files"), n, button("Save", async () => {
+      const g = f.content_b64 == null ? await api("/mail/" + id + "/files/" + f.n) : {filename: f.name, content_b64: f.content_b64, receipts: []}; unpack(g); await showLog();
+      say("Saved " + g.filename + "." + (g.receipts.length ? " It holds a protected document, so you have a signed receipt: log entry " + g.receipts.map(r => r.log_index).join(", ") + "." : ""));
+    }, "save"));
+    if (f.protected) li.append(el("div", "Holds a protected document. Saving it is recorded like opening the document.", "soft"));
+    if (f.note) li.append(el("div", "Not checked for protected documents: " + f.note + ".", "bad"));
+    files.append(li);
+  });
+  box.replaceChildren(el("h2", m.subject || "(no subject)"), ...(m.sealed ? [pill(m.opened ? "Sealed: opened here, signature checked" : "Sealed", m.opened ? "good" : "wait", "lock")] : []), dl, el("p", m.text, "words"), ...(m.files.length ? [files] : []), row(button("Reply", () => write(m.from.address, /^re:/i.test(m.subject) ? m.subject : "Re: " + m.subject, m.opened), "reply"),
+    button("Delete", async () => { if (!await ask({title: "Delete this message?", text: "It leaves your mail only. The other people keep theirs.", yes: "Delete", danger: true})) return; await api("/mail/" + id + "/delete", {}); blank(); await showMail(which); say("Deleted."); }, "bin")));
+  enter([...box.children], 14, 45); await showMail(which, null, id); await showLog(); if (innerWidth <= 900) box.scrollIntoView({block: "start"});
+}
+async function write(to, subject, sealed_) {
+  const f = $("compose").elements, {people: book, sealed, sealed_only: only} = await api("/mail/people"); $("sealit").hidden = !sealed || !window.isSecureContext; f.seal.disabled = !!only;
+  f.book.replaceChildren(new Option("Choose a person", ""), ...book.map(p => new Option(p.name + " <" + p.address + ">", p.address)));
+  $("compose").reset(); f.to.value = to || ""; f.subject.value = subject || ""; f.seal.checked = !!(sealed_ || only) && sealed; $("letterhead").showModal(); (to ? f.text : f.to).focus();
+}
+
+// ---- investigations: the security team works on them, the administrator can only read ----
+const CASES = {open: "Open", investigating: "Being looked into", closed: "Closed"};
+async function openCases() {
+  await fill($("alerts"), async () => {
+    const alerts = kind === "soc" ? await fetched("alerts", "../soc/alerts") : (await theRecords()).records.filter(e => e.case).map(e => ({log_index: e.id, kind: e.kind, doc_id: e.doc_id, account_id: e.account_id, name: e.name, at: e.at, status: e.case, notes: []}));
+    badge("investigations", alerts.filter(a => a.status === "open").length, true);
+    filters($("ifilters"), [["state", "Status", Object.entries(CASES)], ["kind", "Kind", [...new Set(alerts.map(a => a.kind))].map(k => [k, word(k)])], ["doc", "Document", [...new Set(alerts.map(a => a.doc_id).filter(Boolean))].sort().map(d => [d, d])]], () => paint());
+    const paint = () => {
+      const q = route.q, hit = alerts.filter(a => (!q.state || a.status === q.state) && (!q.kind || a.kind === q.kind) && (!q.doc || a.doc_id === q.doc)).sort((a, b) => b.log_index - a.log_index); found($("ifilters"), many(hit.length, "case"));
+  $("alerts").replaceChildren(...hit.map(a => {
+    const card = el("article", null, "alert " + group(a.kind)), g = el("span", null, "glyph"), box = el("div"), f = el("form"), n = el("input"), head = el("div", null, "head"), s = seg("status", CASES, a.status, "Case status");
+    g.append(icon(group(a.kind) === "find" ? "finding" : "lock")); head.append(el("h3", word(a.kind) + (a.doc_id ? ": " + a.doc_id : "")), pill(CASES[a.status], a.status === "closed" ? "" : a.status === "open" ? "wait" : "lead", a.status === "closed" ? "historical" : a.status === "open" ? "pending" : "search"));
+    const text = el("p", null, "soft"); text.append(about("entry:" + a.log_index, "Entry " + a.log_index), ", " + when(a.at) + ". "); box.append(head, text);
+    if (a.account_id) text.append("On the account of ", about("person:" + a.account_id, a.name || "account " + a.account_id), "."); else text.append("Not attributed to a person.");
+    if (a.notes.length) { const u = el("ul", null, "notes"); u.append(...a.notes.map(x => el("li", when(x.at) + ", " + x.status + (x.note ? ": " + x.note : "")))); box.append(u); }
+    box.append(row(to(link("graph", "entry:" + a.log_index, a.doc_id ? {doc: a.doc_id} : {person: a.account_id}), "Graph", "button quiet"), to(link("timeline", "entry:" + a.log_index, a.doc_id ? {doc: a.doc_id} : {person: a.account_id}), "Timeline", "button quiet"), ...(a.account_id && kind === "soc" ? [button("Everything about this person", async () => { await api("/soc/accounts/" + a.account_id + "/timeline"); go("timeline", "", {person: String(a.account_id)}); }, "me")] : [])));
+    if (kind !== "soc") { card.append(g, box); return card; }
+    n.setAttribute("aria-label", "Case note"); n.placeholder = "Case note"; f.append(s, n, el("button", "Save note", "quiet"));
+    f.onsubmit = e => { e.preventDefault(); run(async () => { await api("/soc/cases/" + a.log_index, {status: new FormData(f).get("status"), note: n.value}); await showLog(); say("Case note saved."); }, e.submitter); };
+    box.append(f); card.append(g, box); return card;
+  }));
+      if (!hit.length) $("alerts").append(nothing(alerts.length ? "No case fits these filters." : "Nothing waits to be looked into.", "privacy"));
+    }; paint();
+  });
+}
+
+// ---- in and out ----
 async function refresh() {
-  document.querySelectorAll("[data-for]").forEach(s => s.hidden = !s.dataset.for.split(" ").includes(kind));
-  $("tl").hidden = true; $("signout").hidden = !kind;
-  $("who").textContent = kind ? "Signed in: " + {admin: "administrator", soc: "SOC analyst", person: "person", device: "device"}[kind] : "Not signed in";
+  const inside = !!kind, start = read(); route = {view: "", id: "", q: {}}; drop(); known = null; $("door").hidden = inside; $("rail").hidden = $("top").hidden = !inside; $("app").className = inside ? "on" : "off";
+  $("who").textContent = inside ? {admin: "Administrator", soc: "Security team", person: "Signed in", device: "Device"}[kind] : "Not signed in";
+  if ((kind === "person" || kind === "soc") && !await agreed()) {
+    kind = "declined"; await showLog(); go("log", "", {}, true); say("You did not agree, so nothing is recorded and no files are shown. Sign in again to change your answer.", true); return;
+  }
   if (kind === "admin") await showAdmin();
-  if (kind === "person" || kind === "soc") await showFiles();
-  if (kind === "soc") await showSoc();
-  await showLog();
+  if (kind === "person" || kind === "soc") { blank(); $("mailbox").dataset.box = ""; go(kind === "soc" ? "me" : "mail", "", {}, true); await showMail("inbox"); await showFiles(); }
+  const moved = kind === "admin" && !!route.view;      // somebody was quicker than the first load: stay where they went
+  if (kind === "admin" && !moved) go("settings", "", {}, true); const here = route; await showLog(); if (route === here && !moved) go(start.view, start.id, start.q, true); else await OPEN[route.view]?.();
+  if (kind === "admin") await showPrivacy();
+  if (!inside) { enter([...all("#door .in>*,#door form>*")], 8, 40); move("#door .pic", {opacity: {from: 0}, duration: 700, ease: soft}); }
+  if (inside) run(finishConnecting);
+  all(inside ? "#rail .mark circle" : "#door .mark circle").forEach(c => draw([c], {duration: 640, delay: 80})); mark();
 }
+const forget = () => { lockKeys(); token = kind = ""; sessionStorage.removeItem("lt-token"); history.replaceState(null, "", location.pathname); };
 async function signIn(t) {
   token = t;
   try { kind = (await api("/whoami")).kind; sessionStorage.setItem("lt-token", t); }
-  catch { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); throw new Error("That token is not valid here."); }
+  catch { const was = $("door").hidden; forget(); if (was) await refresh(); throw new Error("You are not signed in: that token is not valid here, or its time is over."); }
   await refresh();
 }
-on("signin", async () => { const t = $("token").value.trim(); $("token").value = ""; await signIn(t); });
-$("signout").onclick = () => run(async () => { token = kind = ""; sessionStorage.removeItem("lt-token"); await refresh(); });
+on("signin", async () => {
+  const a = $("address").value.trim(), t = $("token").value; token = $("token").value = "";
+  await signIn(a ? (await api("/login", {address: a, password: t})).token : t.trim());
+});
+press("signout", async () => { if (kind !== "admin") await api("/logout", {}).catch(() => {}); forget(); await refresh(); });
+
+// ---- forms ----
+on("compose", async f => {
+  const files = [...f.files.files];
+  if (files.reduce((n, x) => n + x.size, 0) > 23 * 1048576) throw new Error("The files are too large together: at most 23 MB per message.");
+  const to_ = f.to.value.split(/[,;]/).map(x => x.trim()).filter(Boolean), letter = {subject: f.subject.value, text: f.text.value, files: await Promise.all(files.map(async x => ({name: x.name, content_b64: await b64(x)})))};
+  if (f.seal.checked && !$("sealit").hidden) { const s = await sealFor(to_, letter); if (!s) return; await api("/mail", {to: to_, sealed: s}); } else await api("/mail", {to: to_, ...letter});
+  $("letterhead").close(); await showMail("sent"); await showLog(); say("Sent.");
+});
+$("compose").elements.book.onchange = e => { const t = $("compose").elements.to, have = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean), x = e.target.value;
+  if (x && !have.includes(x)) { t.value = [...have, x].join(", "); move(t, {scale: [1, 1.015, 1], duration: 260, ease: soft}); } e.target.value = ""; };
+press("write", () => write()); $("discard").onclick = () => $("letterhead").close();
+$("inbox").onclick = () => run(() => showMail("inbox")); $("sent").onclick = () => run(() => showMail("sent"));
+on("password", async (f, form) => { await api("/me/password", {old: f.old.value, new: f.new.value}); form.reset(); $("len").style.setProperty("--v", 0); say("Password saved. Next time you can sign in with " + $("myaddress").textContent + "."); });
+$("password").elements.new.oninput = e => { const n = [...e.target.value].length; $("len").style.setProperty("--v", Math.min(1, n / 15)); $("len").classList.toggle("enough", n >= 15); };
+on("policy", async f => {
+  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked), personal_copies: f.personal_copies.checked, sealed: f.sealed.checked, sealed_only: f.sealed_only.checked};
+  for (const x of f) if (x.name && x.name !== "regions" && x.type !== "checkbox" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
+  await api("/privacy/policy", p); await showPrivacy(); showHome(); await showLog(); say("Saved. Everybody is asked to read and answer the new notice.");
+});
+on("adddev", async (f, form) => { const got = await api("/devices", {account_id: +f.acc.value, label: f.label.value.trim()}); form.reset(); await showPrivacy(); showHome(); await showLog();
+  if (got.code) showCode(got); else once("Token for this device", "This server has no address for devices, so there is no enrolment code. The token is shown only once.", got.token); });
+on("dates", async (f, form) => {
+  const dates = {}, body = {dates, nist: f.nist.checked, otherwise: f.fill.value};
+  all("#algs input").forEach(i => { if (i.value) dates[i.dataset.alg] = i.value; });
+  if (f.cbom.files[0]) {
+    try { body.cbom = JSON.parse(await f.cbom.files[0].text()); } catch { throw new Error("That file is not JSON."); }
+    const names = new Set((body.cbom.components || []).filter(c => c.type === "cryptographic-asset").map(c => c.name));
+    for (const n of Object.keys(dates)) if (!names.has(n)) delete dates[n];
+  }
+  const got = await api("/evidence/policy", body); form.reset(); await showEvidence(got); showHome(); await showLog(); say("Dates saved.");
+});
+on("renew", async f => {
+  const got = await api("/evidence/renew", {margin_days: +f.margin.value}); await showEvidence(); await showLog();
+  say(got.renewed + " renewed, " + got.untouched + " not due" + (got.lapsed.length ? ", " + got.lapsed.length + " too late to renew" : "") + ".");
+});
+press("mydata", async () => save("my-leaktrace-data.json", JSON.stringify(await api("/me/data"), null, 2), "application/json"));
+press("mynotice", async () => { readNotice(await api("/notice"), false); });
+press("erase", async () => { if (!await ask({title: "Ask for erasure?", text: "The administrator gets your request and must answer it.", yes: "Send request"})) return; await api("/me/requests", {kind: "erase", text: ""}); say("Your request was sent. The answer appears in your data."); });
+press("withdraw", async () => { if (!await ask({title: "Stop and withdraw?", text: "You are signed out and nothing more is recorded from this sign-in. Devices are stopped in their own app.", yes: "Stop and withdraw"})) return; await api("/notice/answer", {version: "", answer: "withdrawn"}); forget(); await refresh(); say("Withdrawn. Nothing more is recorded from this sign-in. Devices are stopped in their own app."); });
 on("verify", async f => {
   let r; try { r = JSON.parse(await f.f.files[0].text()); } catch { throw new Error("That file is not JSON."); }
-  const got = await api("/verify", {receipt: r.receipt || r});
-  table($("checks"), ["Check", "Result"], got.checks.map(c => [c.check, el("span", c.ok ? "Passed" : "Failed", c.ok ? "ok" : "bad")]), "");
+  const got = await api("/verify", {receipt: r.receipt || r}), box = $("checks"); box.hidden = false;
+  box.replaceChildren(...got.checks.map(c => { const li = el("li", null, c.ok ? "" : "no"), s = shape("svg", {viewBox: "0 0 24 24", "aria-hidden": "true"}); s.append(shape("circle", {cx: 12, cy: 12, r: 10}), shape("path", {d: c.ok ? "M7.500 12.500l3 3 6-6.500" : "M8.500 8.500l7 7 M15.500 8.500l-7 7"})); li.append(s, el("span", c.check), el("span", c.ok ? "Passed" : "Failed", c.ok ? "ok" : "bad")); return li; }));
+  [...box.children].forEach((li, i) => { move(li, {opacity: {from: 0}, x: {from: -14}, delay: i * 170, duration: 360, ease: soft}); draw(li.querySelectorAll("circle"), {delay: i * 170, duration: 420}); draw(li.querySelectorAll("path"), {delay: i * 170 + 260, duration: 260}); });
 });
 on("release", async f => {
   const got = await api("/releases", {doc_id: f.doc.value, account_id: +f.acc.value, session_id: "console-" + Date.now()});
-  const p = el("p", "Released. The receipt is log entry " + got.log_index + ". ");
-  p.append(button("Save receipt", () => save("receipt-" + got.log_index + ".json", JSON.stringify(got.receipt, null, 2), "application/json")));
-  $("released").replaceChildren(p); await showLog();
+  receipt($("released"), got.receipt, f.acc.selectedOptions[0].textContent); await showLog();
 });
 on("adddoc", async (f, form) => {
-  await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
-  form.reset(); await showAdmin(); await showLog(); say("Document added.");
+  const got = await api("/documents", {doc_id: f.docid.value.trim(), title: f.title.value, roles: f.roles.value.split(",").map(x => x.trim()).filter(Boolean), filename: f.f.files[0].name, content_b64: await b64(f.f.files[0])});
+  form.reset(); await showAdmin(); await showLog(); say(got.fingerprinted ? "Document added." : "Document added, but copies of it cannot be recognised: " + got.note + ".", !got.fingerprinted);
 });
-on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
+on("addweb", async (f, form) => {
+  await api("/web", {kind: f.kind.value, address: f.address.value.trim(), pages: +f.pages.value, hours: +f.hours.value, terms_checked: f.terms.checked});
+  form.reset(); f.kind.onchange(); await openWeb(); await showLog(); say("Added. The first visit starts within a minute.");
+});
+$("addweb").elements.kind.onchange = () => { const f = $("addweb").elements, k = f.kind.value, s = k === "search"; $("webaddress").firstChild.textContent = s ? "Words to search for" : "Address"; f.address.placeholder = {site: "https://forum.example", page: "https://files.example/report.pdf", search: "\"Project Falcon\" budget"}[k]; f.address.type = s ? "text" : "url"; $("webpages").hidden = k === "page"; f.terms.required = !s; $("webterms").hidden = s; $("websearch").hidden = !s; };
+on("domain", async f => { await api("/mail-domain", {domain: f.domain.value}); await showAdmin(); await showLog(); say("Saved. All addresses now end in @" + f.domain.value + "."); });
+on("addacc", async (f, form) => { await api("/accounts", {name: f.person.value, role: f.role.value.trim(), address: f.address.value.trim()}); form.reset(); await showAdmin(); await showLog(); say("Person added."); });
+on("personalplaces", async f => { const own = ownPairs(f.own.value); showPlaces(f.doc.value, own, await api("/personal/" + encodeURIComponent(f.doc.value) + "/places", {own})); });
+$("personalplaces").onchange = () => { offered = null; $("placelist").replaceChildren(); };
+on("personalcompare", async (f, form) => { const got = await api("/personal/" + encodeURIComponent(f.doc.value) + "/compare", {content_b64: await b64(f.f.files[0]), source: f.source.value}); form.reset(); await openPersonal(); await showLog();
+  say(got.read ? "Compared. " + got.read + " of " + got.of + " places could be read. The witnesses answer next." : "None of the places could be read in this file.", !got.read); });
+on("share", async f => { await api("/documents/" + encodeURIComponent(f.doc.value) + "/access", {kind: f.kind.value, who: f.kind.value === "role" ? f.role.value.trim() : f.who.value, ends: seconds(f.ends.value), look_only: f.look.value === "look"}); f.role.value = f.ends.value = f.look.value = ""; await showAdmin(); await showLog(); say("Shared."); });
+on("mailboxform", async (f, form) => { const got = await api("/connections/mailbox", {address: f.address.value, password: f.pass.value}); form.reset(); await openAccounts(); await showLog(); say("Connected: " + got.address + ". The first look starts now."); });
+on("makekeys", async (f, form) => {
+  if (f.one.value !== f.two.value) throw new Error("the two passphrases are different"); const keys = await Keys.make(), id = Keys.hex(keys.id); keep(id, await Keys.lock(keys, f.one.value));
+  try { const got = await api("/me/keys", Keys.enrolment(keys)); if (got.key_id !== id) throw new Error("the server enrolled a different key"); } catch (e) { keep(id); throw e; }
+  unlocked = keys; form.reset(); await openRequests(); await showLog(); say("Your keys are ready. Save a backup now: nobody else can restore them.");
+});
+on("restorekeys", async (f, form) => {
+  let blob; try { blob = JSON.parse(await f.f.files[0].text()); } catch { throw new Error("this is not a backup of LeakTrace keys"); } const keys = await Keys.unlock(blob, f.pass.value), id = Keys.hex(keys.id);
+  if (!enrolled.some(k => k.key_id === id)) throw new Error("these keys are not enrolled for you"); keep(id, blob); unlocked = keys; form.reset(); await openRequests(); say("Your keys are in this browser again.");
+});
+on("askkey", async f => {
+  const keys = await myKeys(); if (!keys) return; const d = (await api("/trust")).distributor, asked = {doc: f.doc.value, session: Keys.hex(Keys.random(16)), at: Math.floor(Date.now() / 1000)};
+  asked.ack = Keys.acknowledge(keys, asked.doc, asked.session, asked.at, await Keys.keyId(d.alg, Keys.unhex(d.public_key)));
+  const got = await api("/key-requests", {doc_id: asked.doc, session_id: asked.session, issued_at: asked.at, ack: asked.ack});
+  if (!await Keys.genuine(got.receipt, asked, d)) throw new Error("the server's receipt is not for what you signed"); await openRequests(); await showLog(); say("Signed. Your receipt is entry " + got.request + " in the log.");
+});
+on("addgroup", async (f, form) => { await api("/groups", {name: f.group.value}); form.reset(); await showAdmin(); await showLog(); say("Group made. Add people to it below."); });
+on("addmember", async f => { const who = f.acc.selectedOptions[0].text; await api("/groups/" + f.group.value + "/members", {account_id: +f.acc.value, ends: seconds(f.ends.value)}); f.ends.value = ""; await showAdmin(); await showLog(); say(who + " is in the group."); });
+async function openLinks() {
+  if (kind !== "admin") return;
+  const r = await api("/hand-in/links"), t = el("div", null, "scroll stack");
+  $("linkhint").textContent = r.outside ? "The links lead to " + r.address + "." : "These links work only on this computer so far, because no address for the page is set. docs/SERVICES.md says how to let people outside reach it, and only it.";
+  table(t, ["Link", "For", "State", "Handed in", "Last", ""], r.links.map(x => [x.link, x.name, x.state === "open" ? pill(x.ends ? "Open, " + until(x.ends) : "Open", "good") : pill(x.state === "ended" ? "Ended" : "Over since " + brief(x.ends), "", "historical"),
+    x.received + (x.waiting ? ", " + x.waiting + " not compared yet" : ""), x.last ? stamp(x.last) : "", x.state === "open" ? button("End link", async () => { if (await ask({title: "End this link?", text: "Nobody can hand in anything with it any more. What came in stays.", yes: "End link", danger: true})) { await api("/hand-in/links/" + x.link + "/end", {}); await openLinks(); say("The link has ended."); } }, null, "quiet danger") : ""]), "No links yet.", "send");
+  $("links").replaceChildren(t);
+}
+on("addlink", async (f, form) => {
+  const got = await api("/hand-in/links", {name: f.name.value, ends: f.ends.value ? Math.floor(new Date(f.ends.value + "T23:59:59") / 1000) : null}); form.reset(); await openLinks();
+  once("The link", "Copy it now: it is shown only once. Give it only to the people it is for.", got.address);
+});
 on("report", async (f, form) => {
-  const got = await api("/findings/reported", {content_b64: await b64(f.f.files[0]), source: f.source.value});
-  form.reset(); say(got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It does not match a protected document.");
+  if (!f.f.files[0] && !f.code.value.trim()) throw new Error("choose a file, or type the code you can read on the page");
+  const got = await api("/findings/reported", {...(f.f.files[0] ? {content_b64: await b64(f.f.files[0])} : {text: f.code.value.trim()}), source: f.source.value});
+  form.reset(); await showLog(); say(got.unreadable ? "Reported, but the file could not be checked: " + got.unreadable + "." : got.matches ? "Reported. It matches a protected document; the SOC team can see it." : "Reported. It is no copy of a protected document. If it may be a rewrite of one, the security team sees that.");
 });
+
+// ---- small behaviour ----
+all(".brand").forEach(b => b.prepend(brand())); all("[data-theme]").forEach(themeButton); $("signout").append(icon("leave")); $("hush").append(icon("close")); $("find").prepend(icon("search")); $("write").prepend(icon("plus"));
+all("[data-i]").forEach(b => b.prepend(icon(b.dataset.i)));
+$("hush").onclick = () => say("");
+all(".secret").forEach(l => { const i = l.querySelector("input"), b = el("button", null, "icon"); b.type = "button"; b.append(icon("eye")); b.ariaLabel = "Show what you type"; b.onclick = () => { const on = i.type === "password"; i.type = on ? "text" : "password"; b.setAttribute("aria-pressed", on); b.style.color = on ? "var(--accent)" : ""; pop(b.firstChild); }; l.append(b); });
+all(".drop").forEach(d => {
+  const i = d.querySelector("input"), t = d.querySelector("span"), empty = t.textContent; d.prepend(icon("up"));
+  const show = () => { const n = i.files.length; d.classList.toggle("chosen", n > 0); t.replaceChildren(...(n ? [...i.files].flatMap(f => [el("b", f.name), " " + bytes(f.size) + " "]) : [empty])); if (n) { pop(d.firstChild); enter([t], 8); } };
+  i.addEventListener("change", () => { d.classList.remove("over"); show(); }); i.form.addEventListener("reset", () => setTimeout(show));
+  for (const [e, over] of [["dragenter", 1], ["dragover", 1], ["dragleave", 0], ["drop", 0]]) d.addEventListener(e, () => d.classList.toggle("over", !!over));
+});
+$("ovalue").onfocus = e => e.target.select();
+
+// ---- search and commands ----
+const DO = [["Write a message", "plus", "person soc", () => { go("mail"); run(() => write()); }], ["Add a person", "people", "admin", () => { go("settings", "", {tab: "people"}); $("addacc").elements.person.focus(); }], ["Release a document", "send", "admin", () => { go("evidence", "", {tab: "release"}); $("release").elements.doc.focus(); }],
+  ["Add a document", "document", "admin", () => { go("evidence", "", {tab: "add"}); $("adddoc").elements.docid.focus(); }], ["Watch a public site", "search", "admin", () => { go("evidence", "", {tab: "web"}); $("addweb").elements.address.focus(); }], ["Add a device", "devices", "admin", () => { go("settings", "", {tab: "devices"}); $("adddev").elements.acc.focus(); }], ["Check the whole log", "verification", "admin soc", () => { go("audit", "", {tab: "checks"}); }], ["Verify a receipt", "privacy", "", () => { may("admin soc") ? go("evidence", "", {tab: "verify"}) : go("log"); $("verify").elements.f.focus(); }],
+  ["See the log in 3D", "cube", "admin", () => location.assign("/3d")], ["Change the colours", "dark", "", () => document.querySelector("#rail [data-theme]").click()], ["Sign out", "leave", "", () => $("signout").click()]];
+let hits = [], at = 0;
+function choose(n) { at = (n + hits.length) % hits.length || 0; [...$("hits").children].forEach((li, i) => li.setAttribute("aria-selected", i === at)); const li = $("hits").children[at]; if (li?.id) { $("q").setAttribute("aria-activedescendant", li.id); li.scrollIntoView({block: "nearest"}); } }
+function look() {
+  const q = $("q").value.trim().toLowerCase(), work = may("admin soc") && kind, things = !work || !q ? [] : [...(/^\d+$/.test(q) ? [["Log entry " + q, "audit", "", () => go("audit", "entry:" + q)]] : []), ...(facts.names || []).map(d => ["Document " + d, "document", "", () => go("evidence", "doc:" + d)])];
+  hits = [...things, ...VIEWS.filter(v => may(v[2])).flatMap(v => [[v[1], v[0], v[2], () => go(v[0])], ...(TABS[v[0]] || []).slice(1).filter(t => may(t[2])).map(t => [v[1] + ": " + t[1], v[0], "", () => go(v[0], "", {tab: t[0]})])]), ...DO.filter(d => may(d[2]))].filter(h => q.split(/\s+/).every(w => h[0].toLowerCase().includes(w))).slice(0, 40);
+  $("hits").replaceChildren(...hits.map((h, i) => { const li = el("li"); li.id = "hit" + i; li.setAttribute("role", "option"); li.append(icon(h[1]), h[0]); li.onclick = () => take(i); li.onpointermove = () => at !== i && choose(i); return li; }));
+  if (!hits.length) $("hits").append(el("li", "Nothing found.", "soft")); choose(0);
+}
+function take(i) { const h = hits[i]; $("palette").close(); if (h) h[3](); }
+function palette() { if (!kind || document.querySelector("dialog[open]")) return; $("q").value = ""; look(); $("palette").showModal(); enter([...$("hits").children].slice(0, 12), 8, 18); }
+$("find").onclick = palette; $("q").oninput = look; $("palette").onclick = e => { if (e.target === $("palette")) $("palette").close(); };
+$("q").onkeydown = e => { const step = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (step) { e.preventDefault(); choose(at + step); } else if (e.key === "Enter") { e.preventDefault(); take(at); } };
+addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } });
+if (/Mac|iPhone|iPad/.test(navigator.platform)) $("find").querySelector("kbd").textContent = "⌘ K";
+
 run(async () => { if (token) await signIn(token); else await refresh(); });
 </script>
 </body>

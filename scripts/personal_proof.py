@@ -1,0 +1,154 @@
+"""The proof behind personal copies (proofs/, docs/PERSONAL_COPIES_PROOF.md), checked in three ways that do not rest on each other.
+
+    python scripts/personal_proof.py             all three; the first needs the Coq proof checker (Ubuntu: apt install coq)
+    python scripts/personal_proof.py --write     writes proofs/Limits.v anew from the program's own functions
+
+1. Coq reads proofs/*.v and accepts them without an axiom.
+2. The numbers in the document are computed again here from the definitions alone, without the program's functions.
+3. [SYNTHETIC] Simulated people mix their copies in many ways, and the counts are compared with what the proof promises.
+"""
+from __future__ import annotations
+
+import random
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from math import comb
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from leaktrace import personal as p  # noqa: E402
+from leaktrace.accusation import P_ONE, SCALE, odds_for, parameters, score, threshold_for, together  # noqa: E402
+
+TRIALS = 2 * p.RECEIPTS * p.COPIES
+
+
+def limits_v() -> str:
+    def limits(witnesses: int) -> str:
+        rate = p.RATE / 2 if witnesses == 1 else p.RATE
+        return "; ".join(str(threshold_for([P_ONE // 2] * (n * witnesses), rate, TRIALS, witnesses) // SCALE) for n in range(p.LEAST, p.MOST // witnesses + 1))
+    o2, o3 = odds_for(p.RECEIPTS, p.COPIES, p.RATE / 2)
+    return f"""(* Written by scripts/personal_proof.py --write from the program's own functions (accusation.threshold_for, odds_for). Do not edit. *)
+From Coq Require Import ZArith List.
+Import ListNotations.
+Open Scope Z_scope.
+
+(* The limit for one person, for 32, 33, 34, ... places: one witness draws, then three, then five (places for each witness). *)
+Definition limits1 : list Z := [{limits(1)}].
+Definition limits3 : list Z := [{limits(3)}].
+Definition limits5 : list Z := [{limits(5)}].
+
+(* One group of two, and one of three, in so many may pass by chance. *)
+Definition odds2 : Z := {o2}.
+Definition odds3 : Z := {o3}.
+"""
+
+
+# --- 2: from the definitions alone ---
+def least_limit(n: int, one_in: int) -> int:
+    """The smallest limit that n fair +1/-1 values, or one fewer, exceed at most once in ``one_in``."""
+    over = lambda k, z: sum(comb(k, up) for up in range(k + 1) if 2 * up - k > z)
+    return next(z for z in range(1, n + 1) if all(one_in * over(k, z) <= 2 ** k for k in (n, n - 1)))
+
+
+def missed(n: int, people: int, enough: int) -> float:
+    """The chance that ``people`` receive the same wording at fewer than ``enough`` of n places."""
+    same, ways = 2, 2 ** people
+    return sum(comb(n, k) * same ** k * (ways - same) ** (n - k) for k in range(enough)) / ways ** n
+
+
+def numbers() -> None:
+    one = TRIALS * 2000                                        # 1 in 1,000 documents, half of it for people alone
+    groups = {g: 2 ** g * comb(p.RECEIPTS, g) * p.COPIES * 4000 for g in (2, 3)}
+    enough = {g: next(k for k in range(100) if 2 ** k >= o) for g, o in groups.items()}
+    print(f"one group of two in {groups[2]:,}, one of three in {groups[3]:,}; places that must be alike: {enough[2]} and {enough[3]}")
+    first = lambda test: next(n for n in range(32, 400) if test(n))
+    found = {p.PAIR: first(lambda n: missed(n, 2, enough[2]) <= .005), p.THREE: first(lambda n: missed(n, 3, enough[3]) <= .005),
+             p.TWO: first(lambda n: n > 100 and missed(n, 2, least_limit(n, one) + 1) <= .005)}
+    assert all(a == b for a, b in found.items()), found
+    print(f"places from which they are found in 995 of 1,000 cases: a pair {p.PAIR}, one of the two alone {p.TWO}, three {p.THREE}")
+    print("\n| Places | about so many words | Limit | One person: changed places allowed | Two people: found alone | as a pair | Three: found as a group |\n|---|---|---|---|---|---|---|")
+    for n in (32, 50, 83, 100, 160, 204, 300, 500):
+        z = least_limit(n, one)
+        assert z == threshold_for([P_ONE // 2] * n, p.RATE / 2, TRIALS) // SCALE
+        share = lambda x: "always but for 1 in a million" if x < 1e-6 else f"{100 * (1 - x):.1f}%"
+        print(f"| {n} | {round(n / 17.6 * 10) * 100:,} | {z} | {(n - z - 1) // 2} | {share(missed(n, 2, z + 1))} | {share(missed(n, 2, enough[2]))} | {share(missed(n, 3, enough[3]))} |")
+
+
+# --- 3: simulated people ---
+def pick(how: str, got: list[int], rng, i: int, n: int) -> int:
+    ones = sum(got)
+    if ones in (0, len(got)):
+        return ones // len(got)
+    return {"by chance": lambda: rng.choice(got), "what most received": lambda: int(2 * ones > len(got)) if 2 * ones != len(got) else got[0],
+            "what the fewest received": lambda: int(2 * ones < len(got)) if 2 * ones != len(got) else got[1],
+            "a part from each": lambda: got[i * len(got) // n], "mostly from one": lambda: got[0] if rng.random() < .8 else got[1],
+            "always the second wording": lambda: 1}[how]()
+
+
+HOW = ("by chance", "what most received", "what the fewest received", "a part from each", "mostly from one", "always the second wording")
+
+
+def leak(job) -> tuple[str, bool, bool, int]:
+    """(who was reported: "alone", "group" or "", a report without any of those who mixed, somebody else in the group)"""
+    n, people, how, swapped, seed = job
+    rng = random.Random(str(job))
+    draws = [[rng.getrandbits(1) for _ in range(n)] for _ in range(p.RECEIPTS)]
+    found = [pick(how, [d[i] for d in draws[:people]], rng, i, n) for i in range(n)]
+    for i in rng.sample(range(n), round(n * swapped)):
+        found[i] ^= 1
+    bias = (P_ONE // 2,) * n
+    limit = threshold_for(bias, p.RATE / 2, TRIALS)
+    named = [k for k, d in enumerate(draws) if score(bias, d, found) > limit]
+    if named:
+        return "alone", min(named) >= people, max(named) >= people
+    got = together(parameters(b"d", 1, bias, limit, odds=odds_for(p.RECEIPTS, p.COPIES, p.RATE / 2)), dict(enumerate(draws)), found)
+    return ("group", min(got[0]) >= people, max(got[0]) >= people) if got else ("", False, False)
+
+
+def simulate(rounds: int) -> None:
+    print(f"\n[SYNTHETIC] {p.RECEIPTS} simulated people for each document, {rounds} documents for each line")
+    print("| People who mix | Places | How | Named alone | Reported as a group | Not found | Group also holds somebody else |\n|---|---|---|---|---|---|---|")
+    wrong = total = 0
+    with ProcessPoolExecutor(3) as pool:
+        for people, n in ((2, p.PAIR), (2, p.TWO), (3, p.THREE)):
+            ways = HOW if people > 2 else [h for h in HOW if "received" not in h]
+            for how, swapped in [(h, 0) for h in ways] + [("by chance", .05), ("by chance", .1)]:
+                got = list(pool.map(leak, [(n, people, how, swapped, s) for s in range(rounds)], chunksize=5))
+                wrong, total = wrong + sum(g[1] for g in got), total + rounds
+                count = lambda what: sum(g[0] == what for g in got)
+                print(f"| {people} | {n} | {how}{f', and {swapped:.0%} of all places swapped' if swapped else ''} | {count('alone')} | {count('group')} | {count('')} | {sum(g[2] for g in got)} |", flush=True)
+    print(f"\nReports in which nobody's copy was really used: {wrong} of {total:,} documents. The proof says at most 1 in 1,000.")
+
+
+def coq() -> None:
+    here = ROOT / "proofs"
+    if not shutil.which("coqc"):
+        print("Coq is not installed here, so the machine-checked part was not checked.")
+        return
+    for f in ("PersonalCopies.v", "Limits.v", "Numbers.v"):
+        r = subprocess.run(["coqc", "-q", f], cwd=here, capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f"{f} was not accepted (exit {r.returncode}):\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
+    if r.stdout.split("\n").count("Closed under the global context") != 6:
+        sys.exit(f"something rests on an unproven step:\n{r.stdout}")
+    print("Coq accepted the proofs, and none of the six statements rests on an axiom or an unproven step.")
+
+
+def main() -> int:
+    if "--write" in sys.argv:
+        (ROOT / "proofs" / "Limits.v").write_text(limits_v(), encoding="utf-8", newline="\n")
+        return 0
+    if (ROOT / "proofs" / "Limits.v").read_text(encoding="utf-8") != limits_v():
+        sys.exit("proofs/Limits.v is not what the program uses; run with --write and check the proof again")
+    if "--no-coq" not in sys.argv:
+        coq()
+    numbers()
+    simulate(int(next((a for a in sys.argv[1:] if a.isdigit()), 200)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

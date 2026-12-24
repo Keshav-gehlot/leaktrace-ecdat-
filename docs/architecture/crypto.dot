@@ -1,0 +1,12 @@
+digraph crypto {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=18, label="Cryptographic boundaries: which key is where, and what leaves", labelloc=t, nodesep=.35, ranksep=.75, pad=.3];
+  node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor=white, color="#33474d", margin="0.14,0.08"];
+  edge [fontname="Helvetica", fontsize=9.5, color="#5c6b70", fontcolor="#33474d"];
+  subgraph cluster_p { label="A person's own computer"; style="rounded,bold"; color="#397c78"; pk [label="ML-DSA-87 private key\nsigns: \"I ask for this document\"", fillcolor="#cfe3df"]; pd [label="ML-KEM-1024 private key\nopens what is sent to them", fillcolor="#cfe3df"]; }
+  subgraph cluster_k { label="Keeper (today: key files the server program reads)"; style="rounded,bold"; color="#397c78"; dk [label="Distributor key, ML-DSA-87\nsigns receipts", fillcolor="#efe6cf"]; lk [label="Log key, ML-DSA-87\nsigns the state of the log", fillcolor="#efe6cf"]; rk [label="Renewal key, SLH-DSA-SHA2-256s\nrenews evidence", fillcolor="#efe6cf"]; mk [label="Master key, AES-256\nwraps one key per file", fillcolor="#efe6cf"]; }
+  subgraph cluster_w { label="Each witness, on another computer"; style="rounded,bold"; color="#397c78"; wk [label="ML-DSA-87 private key\nsigns only a log that grew", fillcolor="#cfe3df"]; wh [label="Half of the key of a\nsealed document", fillcolor="#cfe3df"]; }
+  subgraph cluster_d { label="Database, queues and object store: public keys, wrapped keys and ciphertext only"; style="rounded,dashed"; color="#a0562c"; rec [label="Receipt\nperson's + distributor's signature"]; tree [label="Log\nSHA-384 hash tree"]; head [label="Signed state of the log\n+ witnesses' signatures"]; obj [label="File\nAES-256-GCM, own key, wrapped"]; ren [label="Renewal links"]; }
+  subgraph cluster_v { label="Whoever checks, without the database"; style="rounded,bold"; color="#397c78"; v [label="Offline verifier\npinned public keys + package + pins", fillcolor="#cfe3df"]; }
+  pk -> rec [label="signs"]; dk -> rec [label="signs"]; rec -> tree [label="hash"]; lk -> head [label="signs"]; tree -> head [label="size, root"]; wk -> head [label="signs"]; mk -> obj [label="wraps"]; wh -> pd [label="sealed: their half", constraint=false]; obj -> pd [label="key, wrapped to the person\n(ML-KEM + HKDF-SHA-256)", constraint=false]; rk -> ren [label="signs before\nan algorithm ends"]; rec -> ren;
+  {rec tree head ren} -> v;
+}

@@ -7,7 +7,8 @@ where codewords and receipts are *bound*, so its collision resistance carries th
 non-frameability argument, and generic quantum collision search is O(2^(n/3)) queries,
 about 2^128 for n = 384 but only about 2^85 for n = 256). `sha256` stays available for
 RFC 9162 interoperability and its test vectors.
-Proof *generation* follows the recursive definitions (MTH, PATH, PROOF/SUBPROOF);
+Proof *generation* follows the recursive definitions (MTH, PATH, PROOF/SUBPROOF), over inner nodes
+that are kept once they are complete, so a root or a proof costs a few dozen hashes, not the whole log;
 proof *verification* follows the iterative algorithms in 2.1.3.2 and 2.1.4.2, so the
 two sides are implemented independently and tests check that they agree.
 
@@ -47,11 +48,12 @@ def _largest_pow2_below(n: int) -> int:
 
 
 class MerkleLog:
-    """In-memory append-only log. Entries are opaque bytes; only their leaf hashes are kept."""
+    """In-memory append-only log. Entries are opaque bytes; only their hashes are kept."""
 
     def __init__(self, hasher: Hasher = DEFAULT_HASHER) -> None:
         self._h = hasher
-        self._leaves: list[bytes] = []
+        # _full[h][i]: the root over the 2**h leaves from leaf i * 2**h on; _full[0] are the leaf hashes themselves
+        self._full: list[list[bytes]] = [[]]
 
     # --- hashing -------------------------------------------------------------
     def leaf_hash(self, entry: bytes) -> bytes:
@@ -60,60 +62,78 @@ class MerkleLog:
     def _node(self, left: bytes, right: bytes) -> bytes:
         return self._h(b"\x01" + left + right)
 
-    def _mth(self, leaves: Sequence[bytes]) -> bytes:
-        n = len(leaves)
+    def _mth(self, start: int, n: int) -> bytes:
+        """MTH over the n leaves from ``start`` on. The definitions only ever ask for ranges that begin at a multiple of
+        the power of two they are split at, so a range of 2**h leaves is a node that is already there."""
         if n == 0:
             return self._h(b"")
-        if n == 1:
-            return leaves[0]
+        if n & (n - 1) == 0:
+            return self._full[n.bit_length() - 1][start // n]
         k = _largest_pow2_below(n)
-        return self._node(self._mth(leaves[:k]), self._mth(leaves[k:]))
+        return self._node(self._mth(start, k), self._mth(start + k, n - k))
 
     # --- log operations ------------------------------------------------------
     def append(self, entry: bytes) -> int:
         """Append an entry; returns its index. Entries can never be changed or removed."""
-        self._leaves.append(self.leaf_hash(entry))
-        return len(self._leaves) - 1
+        return self.append_leaf(self.leaf_hash(entry))
+
+    def append_leaf(self, leaf: bytes) -> int:
+        """Rebuild a log from storage where an entry's bytes were erased and only its leaf hash was kept."""
+        level = 0
+        self._full[0].append(leaf)
+        while len(self._full[level]) % 2 == 0:
+            if level + 1 == len(self._full):
+                self._full.append([])
+            self._full[level + 1].append(self._node(*self._full[level][-2:]))
+            level += 1
+        return self.size - 1
+
+    def forget_from(self, size: int) -> None:
+        """Back to the first ``size`` entries, for entries whose storing failed: they were never part of a signed head."""
+        for level, nodes in enumerate(self._full):
+            del nodes[size >> level:]
+
+    @property
+    def leaves(self) -> Sequence[bytes]:
+        return self._full[0]
 
     @property
     def size(self) -> int:
-        return len(self._leaves)
+        return len(self._full[0])
 
     def root(self, tree_size: int | None = None) -> bytes:
         n = self.size if tree_size is None else tree_size
         if not 0 <= n <= self.size:
             raise ProofError(f"tree_size {n} outside 0..{self.size}")
-        return self._mth(self._leaves[:n])
+        return self._mth(0, n)
 
     def inclusion_proof(self, index: int, tree_size: int | None = None) -> list[bytes]:
         n = self.size if tree_size is None else tree_size
         if not 0 < n <= self.size or not 0 <= index < n:
             raise ProofError(f"no inclusion proof for index {index} in tree of size {n}")
-        return self._path(index, self._leaves[:n])
+        return self._path(index, 0, n)
 
-    def _path(self, m: int, leaves: Sequence[bytes]) -> list[bytes]:
-        n = len(leaves)
+    def _path(self, m: int, start: int, n: int) -> list[bytes]:
         if n == 1:
             return []
         k = _largest_pow2_below(n)
         if m < k:
-            return self._path(m, leaves[:k]) + [self._mth(leaves[k:])]
-        return self._path(m - k, leaves[k:]) + [self._mth(leaves[:k])]
+            return self._path(m, start, k) + [self._mth(start + k, n - k)]
+        return self._path(m - k, start + k, n - k) + [self._mth(start, k)]
 
     def consistency_proof(self, first: int, second: int | None = None) -> list[bytes]:
         n = self.size if second is None else second
         if not 0 < first <= n <= self.size:
             raise ProofError(f"no consistency proof from size {first} to {n}")
-        return self._subproof(first, self._leaves[:n], True)
+        return self._subproof(first, 0, n, True)
 
-    def _subproof(self, m: int, leaves: Sequence[bytes], complete: bool) -> list[bytes]:
-        n = len(leaves)
+    def _subproof(self, m: int, start: int, n: int, complete: bool) -> list[bytes]:
         if m == n:
-            return [] if complete else [self._mth(leaves)]
+            return [] if complete else [self._mth(start, n)]
         k = _largest_pow2_below(n)
         if m <= k:
-            return self._subproof(m, leaves[:k], complete) + [self._mth(leaves[k:])]
-        return self._subproof(m - k, leaves[k:], False) + [self._mth(leaves[:k])]
+            return self._subproof(m, start, k, complete) + [self._mth(start + k, n - k)]
+        return self._subproof(m - k, start + k, n - k, False) + [self._mth(start, k)]
 
 
 # --- verification (RFC 9162 2.1.3.2 and 2.1.4.2), independent of MerkleLog ---------

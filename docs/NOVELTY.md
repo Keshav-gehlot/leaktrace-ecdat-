@@ -1,4 +1,6 @@
-# LeakTrace – novelty position (v3, 20 Dec 2026; v2 3 Dec 2026)
+# LeakTrace – novelty position (v4, 22 Dec 2026; v3 20 Dec 2026; v2 3 Dec 2026)
+
+**Read §8 first:** it corrects §5 W1, §6 and §7 and narrows both parts.
 
 v2 folds in an external adversarial novelty assessment that Keshav shared ("LeakTrace–ECDAT Research Novelty, Originality & Technical Validation", 3 Dec 2026). Its new sources were checked: the Wathīqa IETF draft (now at -02), the IEEE PKIA 2026 CBOM paper, and Chor et al., IEEE Trans. IT 2000.
 
@@ -60,7 +62,7 @@ The old gap statement claimed a combination of features. Two of them are already
 - **OpenAlex (full-text search, 20 queries) + IACR ePrint (5 queries), 21 Dec 2026 (embedding direction 4):** listed in docs/paper/EMBEDDING_PROTOCOL.md. Found unconditionally secure asymmetric traceability with a trusted arbiter (Kurosawa–Desmedt 1998; Safavi-Naini & Wang 2000; Wang thesis 2001), which corrects the §2 observation (see the correction under §2); a lattice-based joint fingerprinting and decryption scheme (Xu, ePrint 2010/247); honest-majority MPC watermarking of LLM output (PrivMark 2026). None computes a recipient's fingerprinted decryption key among several parties with information-theoretic hiding. Not searched: Google Scholar, IEEE Xplore, ACM DL, DBLP.
 - **OpenAlex (search, all years), 24 Dec 2026 (nightly refresh):** "forward non-frameability leak attribution after cryptographic break" (8 results); "cryptographic inventory driven evidence record renewal post-quantum archive timestamp" (8 results). Titles only. Nothing on either claim by title; W7219803192 "Post-Quantum Digital Archival Authentication System" (Pasupuleti, 2026, doi 10.62311/nesx/rb-94sep-978-81-17475-06-5) is close to part B and should be read. Google Scholar, IEEE Xplore, ACM DL, ePrint and DBLP not searched tonight. This does not show novelty.
 - **Context found the same night (affects the assumptions, not the claim):** a quantum algorithm against structured lattice problems was published on 30 Nov 2026; a preprint about it (Nájera Ramírez, doi 10.5281/zenodo.25165947, abstract read, not peer reviewed) calls it asymptotic and useless at the parameters in use. NIST, 3 Dec 2026 (statement read in full, https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security): "remains confident in the security of our post-quantum cryptography standards", and will publish a more aggressive deprecation timeline. The original paper has not been read. ML-DSA-87 and ML-KEM-1024 stay (Keshav's decision, 20 Dec 2026); renewal with hash-based SLH-DSA does not rest on lattices.
-- **NIST IR 8547 is final (October 2026):** https://csrc.nist.gov/pubs/ir/8547/final. Only a search excerpt was seen, so the deadlines in the code stay illustrative. The 3 Dec statement announces a newer timeline, so check for a revision before citing dates.
+- **NIST IR 8547 is final (October 2026):** https://csrc.nist.gov/pubs/ir/8547/final. The nightly run saw only a search excerpt; the report's end dates were read on 22 Dec 2026 and are in `src/ecdat/nist.py`. The deadlines of the synthetic renewal experiment stay illustrative. The 3 Dec statement says that NIST "will soon release a revised and more aggressive deprecation timeline", so check for a revision before citing dates.
 - **Not done yet:**
   - full-text reading of Kiayias 2015 and Chen 2026, to confirm which assumptions each relies on (21 Dec 2026: Charpentier 2011 read in full and Bianchi–Piva 2014 read to the end of its security and scalability sections; both protect the buyer's fingerprint in the release transcript only with Paillier, discrete-log or RSA primitives, which confirms the §2 observation for these two; details and read depth in docs/paper/EMBEDDING_PROTOCOL.md). **Credit:** Charpentier et al. already commit the material that fixes the Tardos bias vector in a write-once public directory before codewords are drawn, and a judge recomputes scores from it; construction part 2 (pre-committed accusation) is therefore *not* new by itself and the paper now cites them for it;
   - IACR ePrint, DBLP and a backward/forward citation chase from Pfitzmann–Schunter 1996 and Tardos 2008.
@@ -83,7 +85,7 @@ The old gap statement claimed a combination of features. Two of them are already
 
 **Weaknesses to fix before any proof:**
 - **W1 – "hashes are quantum-safe" is too broad.** Generic quantum collision search (Brassard–Høyer–Tapp) is about 2^(n/3) in query complexity, so SHA-256 does not give 128-bit quantum collision security. Fix: state the quantum adversary model, the exact hash, output length and domain separation, and justify the parameters. Consider SHA-384/SHA3-384 for the binding commitments; the hash is already a parameter in merkle.py.
-  - Code fixed 21 Dec 2026: the log (and every receipt, witness and gate check) defaults to SHA-384 (`merkle.DEFAULT_HASHER`), matching the paper's "Quantum margin" paragraph; SHA-256 stays selectable for RFC 9162 interoperability. Not done: key IDs (`receipts.key_id`) still use SHA-256; they name keys and do not bind codewords, but a collision there should be argued harmless in the proof. SHA3-384 was not chosen (no reason it is needed over SHA-384; stated, not proved). The parameter count `2^128` in the paper is a query count under the BHT model and is still [CN] there.
+  - Code fixed 21 Dec 2026: the log (and every receipt, witness and gate check) defaults to SHA-384 (`merkle.DEFAULT_HASHER`), matching the paper's "Quantum margin" paragraph; SHA-256 stays selectable for RFC 9162 interoperability. Key IDs (`receipts.key_id`) followed the same day and are SHA-384 too. SHA3-384 was not chosen (no reason it is needed over SHA-384; stated, not proved). The parameter count `2^128` in the paper is a query count under the BHT model and is still [CN] there.
 - **W2 – the renewal model is inconsistent.** v1 lets the adversary break "every public-key primitive" but renews with SLH-DSA, which is also a public-key signature (its security reduces to hash properties). Fix: a **bounded-compromise model**. Legacy classical schemes (and optionally lattice schemes) may be broken after a stated epoch. Hash functions and SLH-DSA are assumed to hold. The witness system is assumed as in W4. This is not a claim of security against arbitrary compromise.
 - **W3 – re-signing does not prove historical time.** A new signature only proves a new record was signed. Fix: the original commitment must be **anchored by hash** into independent temporal evidence (witnessed tree heads, a hash-chained beacon) **before** the old primitive becomes insecure. The renewal then commits to that hash chain (RFC 4998 hash-tree renewal, as in Wathīqa). Define the trusted time, witness and renewal assumptions.
 - **W4 – "honest minority of witnesses" is not precise.** Fix: n witnesses, k signatures needed per checkpoint, at most f Byzantine, with quorum intersection 2k − n > f. Also specify gossip/equivocation detection, availability and recovery.
@@ -121,7 +123,7 @@ Working title: *Evidence That Outlives Its Cryptography: Forward-Non-Frameable L
 Still true from v1: this is a candidate claim. The kill criterion in §4 also applies to Wathīqa and to anything found in the full-text reading.
 
 ## 6. Client-side embedding prior art (3 Dec 2026)
-**Bianchi, Piva, Shullani, "Anticollusion solutions for asymmetric fingerprinting protocols based on client side embedding", EURASIP J. on Information Security 2015, art. 6, doi 10.1186/s13635-015-0023-y.** Publisher record checked by Keshav (Springer, 3 Dec 2026); DOI, title, authors and year also match OpenAlex W2166483402 (checked 3 Dec 2026). Content not yet read in full in this project.
+**Bianchi, Piva, Shullani, "Anticollusion solutions for asymmetric fingerprinting protocols based on client side embedding", EURASIP J. on Information Security 2015, art. 6, doi 10.1186/s13635-015-0023-y.** Publisher record checked by Keshav (Springer, 3 Dec 2026); DOI, title, authors and year also match OpenAlex W2166483402 (checked 3 Dec 2026). Read on 21 Dec 2026: sections 1–3 and 6 in full, 4–5 skimmed (docs/paper/EMBEDDING_PROTOCOL.md).
 - Consequence: client-side embedding + asymmetric fingerprinting + collusion resistance is **already published (2015)**. LeakTrace claims none of these elements. Its candidate claim stays the post-break attribution properties of §5 (assignment, receipt, attribution soundness after the legacy public-key break; witnessed hash commitments; evidence renewal).
 - Age does not weaken it as prior art. What matters is the newer work that builds on it.
 
@@ -150,7 +152,7 @@ Status: **candidate claim, not a proven novelty.** Nothing below was read in ful
 
 **Secondary (part B, new):** *inventory-driven, dependency-aware evidence renewal.* Part A assumes that the timeline (the commitment existed before the leak) is re-anchored **before** the release-time signature scheme breaks (§2, step 3; W3). Today that is a scheduling assumption nobody enforces. Part B makes it a checked property:
 - every evidence record (receipt, signed tree head, cosignature, wrapped key) records which algorithms it depends on, as CycloneDX CBOM component references produced by ECDAT;
-- each algorithm carries a deadline (the deck uses the NIST IR 8547 transition dates; to be checked against the final IR 8547 text before the paper cites them);
+- each algorithm carries a deadline (the end dates of the final NIST IR 8547, October 2026, doi 10.6028/NIST.IR.8547, are in `src/ecdat/nist.py` since 22 Dec 2026);
 - a renewal planner re-anchors **only** the records that depend on an at-risk algorithm, under hash-based SLH-DSA, keeping the previous record hash (RFC 4998-style chain), before that algorithm's deadline minus a margin.
 
 **Measurable property (deadline soundness, working name):** for every record e and every algorithm a that e depends on, e has a renewal under algorithms not in the at-risk set, logged before deadline(a) − margin. Measured against scheduled whole-archive renewal (RFC 4998 practice): records renewed, signatures computed, verification cost, and the number of records left uncovered at each deadline (target 0).
@@ -192,3 +194,46 @@ Algorithm, verifier, tests and a [SYNTHETIC] comparison exist: docs/paper/RENEWA
 2. Build the evidence-dependency map and the deadline-driven planner (AUTOPILOT queue) with a failing test for a record left uncovered at a deadline.
 3. Run the cost comparison against scheduled whole-archive renewal on a synthetic archive, stamped [SYNTHETIC] until real data exists.
 4. Wording stays "candidate" and "within the searches listed" in every file that ships (paper, README, slides).
+
+## 8. v4 (22 Dec 2026): what an internal check changed
+
+An in-project AI reading and code audit, not an outside review. Status of both parts: **still candidates, both narrower than in v3.**
+
+### 8.1 Part A
+- **Receipts.** The paper said the recipient's key signs each receipt; the code had the distributor sign and named no recipient. A distributor could therefore write receipts in anybody's name. Receipts can now carry the recipient's own signature, and the gate and the judge require it (`receipts.py`, `gate.py`, `accusation.py`). The central server still issues receipts without one, because its users hold no signing key: those support an investigation lead and must not be used to accuse.
+- **Wrong person.** The chance of naming an innocent recipient now has an upper bound that anyone can recompute from the committed parameters, whatever the coalition, the mixing strategy, the noise or the distributor's choice of p (docs/paper/EMBEDDING_PROTOCOL.md, "Bound on naming the wrong person"). It is the standard Chernoff argument: **not a novelty claim.** None of the six watermarking papers in the project's reading set reports this figure or analyses framing or collusion, on the extracted text we could read.
+- **Embedding.** Direction 5 is a complete candidate protocol for a malicious distributor whose hiding does not rest on public-key cryptography. Its parts are known (dealt oblivious transfer, Tardos codes, hash commitments) and LIME (Backes et al., IEEE TDSC 2015) and Kurosawa–Desmedt 1998 are close. What could still be claimed, if a cryptographer agrees: a definition of accusation soundness after a later break, and a construction that meets it with at most f bad dealers instead of one trusted arbiter.
+- **What limits part A now is the mark, not only the cryptography.** The design needs about a thousand to several thousand marked positions. In simulation [SYNTHETIC] a full page of text carries 1,403 readable letter shifts: enough for two leakers on about one page, and with one dishonest dealer as well on 2.2 to 4.4 pages (EMBEDDING_PROTOCOL.md, direction 5). No real photo or print is measured yet, and retyping the text removes the mark. Until then part A is a protocol and a bound, not a working leak-attribution system.
+
+### 8.2 Part B
+**The idea itself is public.** DeployOpen's guidance pages (undated, retrieved 20 Dec 2026) say: "Operators should inventory which hash and signature algorithms each archived record depends on, and schedule renewals before those algorithms reach end of acceptable use"; a sister page separates timestamp renewal from rehashing. A Vista Security blog post (6 Nov 2026) gives similar advice. These are web pages, not papers, and give no algorithm, proof or measurement, so the kill criterion of §7.3 ("a paper that …") is not met to the letter. We do not rely on that: **"inventory-driven renewal" is not claimed as an idea any more.** What is left to claim is the mechanism (renewal kind per record, open hash deadlines followed across the chain, dependencies bound into the chain), a proof of deadline soundness, and measurements.
+- https://deployopen.com/post-quantum/readiness/e-signature-and-document-signing/long-term-signature-validation/public-key-dependencies
+- https://deployopen.com/post-quantum/use-cases/data-protection/long-lived-signatures/migration
+
+**The verifier had a hole.** An expired, never renewed record passed once its dependency label was removed. Fixed: dependencies are inside the hashed origin link and are compared with the ones recomputed from the record. Results produced before the fix are unchanged by it (same table on re-running), because the experiment never tampered with labels.
+
+**Does the inventory earn its place?** `scripts/planner_baselines.py` compares the inventory planner with one that reads only what each receipt says about itself ([SYNTHETIC], docs/paper/generated/planner_baselines_synthetic.md):
+
+| At-risk component | Records resting on it (of 200) | Lost by the record-only planner | Lost with a fixed table added | Lost by the inventory planner |
+|---|---|---|---|---|
+| ML-DSA-65 | 50 | 0 | 0 | 0 |
+| ML-DSA-87 | 150 | 0 | 0 | 0 |
+| SHA-384 | 200 | 0 | 0 | 0 |
+| SHAKE-256 (inside ML-DSA) | 200 | **200** | 0 | 0 |
+
+- For every algorithm a receipt names, **the two tie.** A CBOM is not needed for those.
+- The inventory wins only for a primitive *inside* a scheme, and refuses, instead of staying silent, when the scanner missed something.
+- **That win does not come from scanning.** It comes from the table of what each scheme is built on (`ecdat.cbom.CONSTITUENTS`). A record-only planner given the same table, without any scan, also loses nothing (fourth column). SHAKE-256 is an example for the mechanism, not a prediction that it weakens.
+- So the measured case for joining ECDAT to renewal is thin today. To make it, part B needs evidence whose records do **not** name what they rest on (older formats, third-party archives, keys wrapped by a service), and an archive where that happens for real. If none is found, part B should be presented as an engineering section, as §7.2 already says.
+
+### 8.3 New leads, not yet read in full
+| Work | Read | Why |
+|---|---|---|
+| "Cryptographic Migration with Implicit Dependencies", ACM 2026, doi 10.1145/3839338.3857243 | abstract | Dependencies nobody declares: the same gap as the SHAKE row above |
+| "A Formal Model and Lower-Bound Intuition for Cryptographic Migration", MAgiCS 2026 | title | Formal model of migration order |
+| "The Anatomy of Cryptography Bills of Materials", MAgiCS 2026, doi 10.1007/978-3-032-28946-9_1 | extracts | Describes CycloneDX `dependsOn` between a scheme and its primitives, which our CBOM now uses |
+| Herzinger et al., MAgiCS 2026, doi 10.1007/978-3-032-28946-9_3 | long extracts | Models cryptography in network traffic; nothing on archived evidence seen in the extracts |
+| Wathīqa draft -02 (29 Oct 2026) | not read | -01 puts operational renewal policy out of scope and requires one |
+| Dilly & Martina, SBSeg 2026 | abstract | Still the closest paper for part B |
+
+Citation metadata of these was not checked against OpenAlex (not reachable from the build environment on 22 Dec 2026).

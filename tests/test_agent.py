@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from test_leakwatch import synthetic_doc
@@ -50,11 +51,27 @@ def test_changed_file_is_read_again(setup):
     assert agent.scan_once()["read"] == 1
 
 
+def test_a_file_in_use_is_read_the_next_time(setup, monkeypatch):
+    agent, root, _ = setup
+    (root / "open.txt").write_text(synthetic_doc(1))
+    real, busy = Path.open, [True]
+
+    def opened(self, *a, **k):
+        if self.name == "open.txt" and busy:
+            raise PermissionError(13, "in use by another program")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "open", opened)
+    s = agent.scan_once()
+    assert s["locked"] == 1 and s["read"] == 0 and not findings(agent)
+    busy.clear()
+    assert agent.scan_once()["findings"] == 1
+
+
 def test_skips_cycle_on_battery(setup):
     agent, root, _ = setup
     (root / "a.txt").write_text(synthetic_doc(1))
     agent.power = lambda: True
-    assert agent.scan_once() == {"read": 0, "skipped": 0, "findings": 0, "skipped_battery": 1}
+    assert agent.scan_once() == {"read": 0, "skipped": 0, "unreadable": 0, "findings": 0, "skipped_battery": 1}
     assert not agent.outbox.exists()
 
 
@@ -130,14 +147,14 @@ def test_copy_inside_a_docx_is_reported(setup):
     assert f["path"].endswith("report.docx") and "text" not in f
 
 
-def test_broken_or_fake_docx_is_skipped(setup):
+def test_text_named_docx_is_still_read_and_a_broken_docx_is_counted(setup):
     agent, root, _ = setup
-    (root / "fake.docx").write_text(synthetic_doc(1))            # plain text named .docx: not a zip
+    (root / "fake.docx").write_text(synthetic_doc(1))            # plain text named .docx
     import zipfile
     with zipfile.ZipFile(root / "empty.docx", "w") as z:          # a zip without word/document.xml
         z.writestr("x.txt", "nothing")
     stats = agent.scan_once()
-    assert stats["findings"] == 0 and stats["read"] == 0
+    assert (stats["findings"], stats["read"], stats["unreadable"]) == (1, 1, 1)
 
 
 def test_service_files_run_at_lowest_priority_without_the_token(capsys):

@@ -14,6 +14,7 @@ DIST, LOGK = MLDSASigner(seed=b"d" * 32), MLDSASigner(seed=b"l" * 32)
 
 def serve(tmp_path, name="c.db", dist=DIST):
     c = Central(tmp_path / name, distributor=dist, log_signer=LOGK, master_key=bytes(32))
+    c.set_policy({"organisation": "Example Org", "contact": "privacy@example.org"})
     srv = make_server(c, ADMIN, k=1)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
@@ -108,10 +109,15 @@ def test_open_is_role_checked_and_returns_file_and_receipt(flow, monkeypatch, ca
     url, alice, tmp = flow
     bob = _http(url, ADMIN, "POST", "/accounts", {"name": "Bob", "role": "sales"})["account_id"]
     monkeypatch.setenv("LEAKTRACE_TOKEN", _http(url, ADMIN, "POST", f"/accounts/{alice}/token", {})["token"])
+    assert main(["open", "--server", url, "--doc", "DOC-A", "--out", "a.txt"]) == 1
+    assert "leaktrace notice" in capsys.readouterr().err and not (tmp / "a.txt").exists()
+    assert main(["notice", "--server", url, "--answer", "agreed"]) == 0
+    assert "Example Org" in capsys.readouterr().out
     assert main(["open", "--server", url, "--doc", "DOC-A", "--out", "a.txt"]) == 0
     assert (tmp / "a.txt").read_text() == "budget " * 50
     assert load(tmp, "a.txt.receipt.json")["document_id"] == "DOC-A"
     monkeypatch.setenv("LEAKTRACE_TOKEN", _http(url, ADMIN, "POST", f"/accounts/{bob}/token", {})["token"])
+    assert main(["notice", "--server", url, "--answer", "agreed"]) == 0
     assert main(["open", "--server", url, "--doc", "DOC-A", "--out", "b.txt"]) == 1
     assert "REFUSED by server (403)" in capsys.readouterr().err
     assert not (tmp / "b.txt").exists()
@@ -137,7 +143,7 @@ def test_scan_with_no_urls_reports_nothing(flow, capsys):
     url, _, tmp = flow
     (tmp / "urls.txt").write_text("# none yet\n")
     assert main(["scan", "--server", url, "--urls", "urls.txt"]) == 0
-    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"urls": 0, "findings": 0}
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"urls": 0, "findings": 0, "not_read": 0}
 
 
 def test_server_showing_a_second_history_is_caught_and_the_evidence_kept(flow, tmp_path, capsys):
@@ -155,3 +161,24 @@ def test_server_showing_a_second_history_is_caught_and_the_evidence_kept(flow, t
     assert "two roots signed" in err and "two histories" in err
     (a, b), = json.loads((tmp / "wkeys" / "w1.state.json").read_text())["evidence"]
     assert a["tree_size"] == b["tree_size"] == size and a["root"] != b["root"]
+
+
+def test_witnesses_compare_their_notes_and_find_a_server_with_two_logs(flow, capsys):
+    url, alice, tmp = flow
+    (tmp / "shared").mkdir()
+    witness = lambda server, name: main(["cosign", "--server", server, "--keys", name, "--name", name, "--register", "--share", "shared", "--compare", "shared"])  # noqa: E731
+    assert witness(url, "w2") == 0
+    assert main(["release", "--server", url, "--doc", "DOC-A", "--account", str(alice)]) == 0
+    assert witness(url, "w3") == 0
+    out = capsys.readouterr().out
+    assert "w2 (key " in out and "saw the same log" in out and "back" in out
+    # the same log key, another log: each witness alone sees nothing wrong
+    srv, other = serve(tmp, "other.db")
+    try:
+        for i in range(12):
+            _http(other, ADMIN, "POST", "/accounts", {"name": f"Person {i}"})
+        assert witness(other, "w4") == 1
+    finally:
+        srv.shutdown()
+    err = capsys.readouterr().err
+    assert "grew out of" in err and "both are kept" in err

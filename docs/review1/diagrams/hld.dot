@@ -1,5 +1,5 @@
 digraph HLD {
-  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.5, size="16,7", ratio=compress, label="LeakTrace + ECDAT: high-level design (Sprint 1)", labelloc=t, fontsize=14];
+  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.5, size="16,7", ratio=compress, label="LeakTrace + ECDAT: high-level design (Review 1)", labelloc=t, fontsize=14];
   node  [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#333333"];
   edge  [fontname="Helvetica", fontsize=9, color="#333333"];
 
@@ -15,15 +15,15 @@ digraph HLD {
     log  [label="Transparency log\nRFC 9162 Merkle tree\ninclusion + consistency proofs", fillcolor="#dbeaf5"];
     sth  [label="Log operator\nsigned tree heads", fillcolor="#dbeaf5"];
     wit  [label="Witnesses (n)\ncosign if consistent\nquorum k of n", fillcolor="#dbeaf5"];
-    gate [label="Key-release gate\n5 checks, named refusals", fillcolor="#dbeaf5"];
-    pq   [label="pqcore\nML-DSA-65, ML-KEM-768,\nHKDF", fillcolor="#ffffff", style="rounded,dashed"];
-    wm   [label="Receipt-bound watermark\nTardos + ECC", fillcolor="#ffffff", style="rounded,dashed"];
-    ren  [label="Evidence renewal\nSLH-DSA + anchoring", fillcolor="#ffffff", style="rounded,dashed"];
+    gate [label="Key-release gate\n6 checks, named refusals", fillcolor="#dbeaf5"];
+    pq   [label="pqcore\nML-DSA-87, ML-KEM-1024,\nSLH-DSA, HKDF", fillcolor="#dbeaf5"];
+    wm   [label="Receipt-bound watermark\nresearch prototype only", fillcolor="#ffffff", style="rounded,dashed"];
+    ren  [label="Evidence renewal\nSLH-DSA + anchoring", fillcolor="#e3f1e4"];
   }
   subgraph cluster_ec { label="ECDAT"; color="#7a4b00"; style="rounded";
     scan [label="Scanner\nsource code (v0)", fillcolor="#f7e6c7"];
     cbom [label="CBOM writer\nCycloneDX 1.6 + signature", fillcolor="#f7e6c7"];
-    bin  [label="Binary / container\nscanning", fillcolor="#ffffff", style="rounded,dashed"];
+    bin  [label="Binary / container\nscanning", fillcolor="#e3f1e4"];
   }
 
   owner -> enc [label="document"];
@@ -39,18 +39,20 @@ digraph HLD {
   engineer -> scan [label="source tree"];
   scan -> cbom [label="findings"];
   cbom -> engineer [label="signed CBOM"];
-  pq -> rcpt [style=dashed, color="#888888"];
+  pq -> rcpt [label="signatures"];
   wm -> enc [style=dashed, color="#888888"];
-  cbom -> ren [label="legacy algorithm\nfound", style=dashed, color="#888888"];
-  bin -> cbom [style=dashed, color="#888888"];
+  cbom -> ren [label="legacy algorithm\nfound"];
+  bin -> cbom [label="findings"];
 
   subgraph cluster_legend { label="Legend"; color="#999999"; style=dashed; fontsize=10;
     l1 [label="Built in Sprint 1", fillcolor="#dbeaf5"];
     l2 [label="ECDAT, built in Sprint 1", fillcolor="#f7e6c7"];
-    l3 [label="Planned (Sprint 2-3)", style="rounded,dashed", fillcolor="#ffffff"];
+    l5 [label="Prototype, started early", fillcolor="#e3f1e4"];
+    l3 [label="Planned (Sprint 3)", style="rounded,dashed", fillcolor="#ffffff"];
     l4 [label="Actor", shape=ellipse, fillcolor="#f2f2f2"];
     l1 -> l2 [label="solid arrow: data flow", fontsize=8];
-    l2 -> l3 [label="dashed: planned flow", style=dashed, color="#888888", fontsize=8];
+    l2 -> l5 [style=invis];
+    l5 -> l3 [label="dashed: planned flow", style=dashed, color="#888888", fontsize=8];
     l3 -> l4 [style=invis];
   }
 }

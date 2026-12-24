@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a piece of evidence inside its sealed ring -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp" android:height="28dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="@color/copper" android:pathData="M12,11 h6 l2,2 v8 h-8 z" />
+    <path android:strokeColor="@color/accent" android:strokeWidth="2.4" android:pathData="M4.5,16 a11.5,11.5 0 1,0 23,0 a11.5,11.5 0 1,0 -23,0" />
+</vector>

@@ -1,7 +1,9 @@
+import base64
 import json
 import os
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -11,14 +13,16 @@ from leaktrace import testmark
 from leaktrace.agent import Agent, _http
 from leaktrace.central import Central, CentralError, cosign_remote, make_server
 from leaktrace.gate import KeyReleaseGate
-from leaktrace.leakwatch import Index, scan_to_server
+from leaktrace.leakwatch import Index
+from leaktrace.webwatch import Reply, Visitor, scan_to_server
 from leaktrace.pqcore import MLDSASigner
 from leaktrace.receipts import key_id
 from leaktrace.witness import Witness
 
-from test_leakwatch import FakeWeb, synthetic_doc
+from test_leakwatch import synthetic_doc
 
 ADMIN = "admin-token-for-tests-only"
+POLICY = {"organisation": "Example Org", "contact": "privacy@example.org"}
 SHA = "ab" * 48
 DIST, LOGK = MLDSASigner(seed=b"d" * 32), MLDSASigner(seed=b"l" * 32)
 W1, W2 = MLDSASigner(seed=b"1" * 32), MLDSASigner(seed=b"2" * 32)
@@ -49,6 +53,35 @@ def central(dbpath):
     return open_central(dbpath)
 
 
+def test_a_second_that_ends_while_an_entry_is_written_does_no_harm(dbpath):
+    """A clock that has moved on at every look, as a real one does now and then."""
+    import itertools
+    ticks = itertools.count(1_800_000_000)
+    c = Central(dbpath, clock=lambda: next(ticks), distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    asha = c.create_account("Asha", "finance")
+    c.register_document("PLAN", "Plan", synthetic_doc(1), ["finance"])
+    c.record_release("PLAN", asha, "s")
+    c.reported_copy(asha, synthetic_doc(1).encode(), "a forum")
+    assert c.log.size >= 4 and c.verify_log()
+
+
+def test_times_from_before_are_corrected_once_and_openly(dbpath):
+    c = Central(dbpath, distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    for n in ("Asha", "Ben", "Chitra"):
+        c.create_account(n)
+    c.db.q("UPDATE events SET at=at+1 WHERE idx=1")             # what the old fault left behind
+    c.db.q("DELETE FROM settings WHERE name='entry_times'")
+    root = c.log.root()
+    assert not c.verify_log()
+    c = Central(dbpath, distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    assert c.verify_log() and c.log.size == 4 and c._load_log().root(3) == root
+    [(detail,)] = c.db.q("SELECT detail FROM events WHERE kind='log.times_corrected'")
+    assert json.loads(detail) == {"entries": [1]}
+    c.db.q("UPDATE events SET at=at+1 WHERE idx=2")             # from now on this is a change like any other
+    c = Central(dbpath, distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    assert not c.verify_log() and c.log.size == 4
+
+
 def test_everything_about_a_person_is_on_their_timeline(central):
     alice = central.create_account("Alice", "finance")
     bob = central.create_account("Bob")
@@ -59,8 +92,8 @@ def test_everything_about_a_person_is_on_their_timeline(central):
     central.device_finding(dev, alice, {"doc_id": "DOC-A", "sha384": SHA, "containment": 0.9,
                                         "seen_at": 1, "path": "/home/alice/Dropbox/x.txt"})
     kinds = [e["kind"] for e in central.timeline(alice)]
-    assert kinds == ["account.created", "document.released", "device.enrolled", "finding.device"]
-    assert [e["kind"] for e in central.timeline(bob)] == ["account.created", "document.released"]
+    assert kinds == ["account.created", "document.released", "release.person", "device.enrolled", "finding.device"]
+    assert [e["kind"] for e in central.timeline(bob)] == ["account.created", "document.released", "release.person"]
 
 
 def test_every_event_is_in_the_log_and_survives_restart(dbpath):
@@ -69,7 +102,7 @@ def test_every_event_is_in_the_log_and_survives_restart(dbpath):
     c.register_document("DOC-A", "t", synthetic_doc(1))
     c.record_release("DOC-A", a, "s")
     size, root = c.log.size, c.log.root()
-    assert size == 3
+    assert size == 4                    # the account, the document, the receipt and whom it went to
     again = open_central(dbpath)
     assert (again.log.size, again.log.root()) == (size, root)
 
@@ -121,10 +154,31 @@ def test_device_tokens_are_stored_hashed_and_can_be_revoked(central):
 
 @pytest.fixture
 def server(central):
+    central.set_policy(POLICY)
     srv = make_server(central, ADMIN, k=2)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
+
+
+def test_a_document_whose_id_has_a_space_or_a_slash_opens_over_http(server, central):
+    central.master_key = b"m" * 32
+    central.records.accept(first=True)
+    a = central.create_account("Alice", "finance")
+    t = central.issue_user_token(a)
+    agree(server, t)
+    central.register_document("Plan 2027/b ü", "Plan", "the text", roles=["finance"])
+    code, got = call(server, "/files/" + urllib.parse.quote("Plan 2027/b ü", safe=""), t)
+    assert code == 200 and base64.b64decode(got["content_b64"]).endswith(b"text") and got["receipt"]["document_id"] == "Plan 2027/b ü"
+    for sly in ("..%2F..%2Fcentral.py", "%2e%2e/central.py", "web/..%2f..%2fcentral.py"):
+        assert call(server, "/" + sly, t)[0] in (401, 403, 404)
+
+
+def agree(url, *tokens):
+    """What a person does in the pop-up: read the notice, agree to that version."""
+    for t in tokens:
+        version = call(url, "/notice", t)[1]["version"]
+        assert call(url, "/notice/answer", t, "POST", {"version": version, "answer": "agreed"})[0] == 200
 
 
 def call(url, path, token="", method="GET", body=None):
@@ -146,6 +200,8 @@ def test_admin_routes_need_the_admin_token(server):
 def test_device_token_cannot_use_admin_routes(server):
     _, a = call(server, "/accounts", ADMIN, "POST", {"name": "Alice"})
     _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
+    assert call(server, "/accounts", d["token"], "POST", {"name": "Eve"})[0] == 403      # no answer to the notice yet
+    agree(server, d["token"])
     assert call(server, "/accounts", d["token"], "POST", {"name": "Eve"})[0] == 401
     assert call(server, "/prints", "not-a-token")[0] == 401
 
@@ -155,6 +211,7 @@ def test_agent_syncs_findings_to_the_person_account(server, tmp_path):
     call(server, "/documents", ADMIN, "POST", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1)})
     _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
     tok = d["token"]
+    agree(server, tok)
     prints = _http(server, tok, "GET", "/prints")
     assert synthetic_doc(1)[:20] not in json.dumps(prints)
     root = tmp_path / "OneDrive"
@@ -166,6 +223,23 @@ def test_agent_syncs_findings_to_the_person_account(server, tmp_path):
     assert not agent.outbox.exists()
     _, tl = call(server, f"/accounts/{a['account_id']}/timeline", ADMIN)
     assert tl[-1]["kind"] == "finding.device" and tl[-1]["device_id"] == d["device_id"]
+
+
+def test_devices_get_table_pairs_only_for_documents_their_person_may_have(server):
+    rows = "\n".join(f"employee {i},{40000 + 137 * i},department {i % 5}" for i in range(30))
+    for doc, roles in (("PAY", ["finance"]), ("GIVEN", [])):
+        call(server, "/documents", ADMIN, "POST", {"doc_id": doc, "title": doc, "text": rows, "roles": roles})
+    fine = {}
+    for name, role in (("Alice", "finance"), ("Bob", "sales")):
+        _, a = call(server, "/accounts", ADMIN, "POST", {"name": name, "role": role})
+        _, d = call(server, "/devices", ADMIN, "POST", {"account_id": a["account_id"], "label": "laptop"})
+        if name == "Bob":
+            call(server, "/releases", ADMIN, "POST", {"doc_id": "GIVEN", "account_id": a["account_id"], "session_id": "s"})
+        agree(server, d["token"])
+        prints = _http(server, d["token"], "GET", "/prints")
+        assert all(any(p >= 0 for p in x) for x in prints.values())          # the text of each is still recognised
+        fine[name] = {doc for doc, x in prints.items() if any(p < 0 for p in x)}
+    assert fine == {"Alice": {"PAY"}, "Bob": {"GIVEN"}}
 
 
 def test_agent_queues_findings_while_offline_and_sends_later(tmp_path):
@@ -200,7 +274,8 @@ def test_release_is_a_signed_receipt_in_the_central_log(central):
     r = central.record_release("DOC-A", a, "s-1")
     assert central.log.leaf_hash(r.entry()) == central.log.leaf_hash(
         bytes(central.db.q("SELECT entry FROM events WHERE idx=?", (r.log_index,))[0][0]))
-    assert central.timeline(a)[-1]["detail"]["receipt"]["log_index"] == r.log_index
+    assert central.timeline(a)[-2]["detail"]["receipt"]["log_index"] == r.log_index
+    assert central.timeline(a)[-1]["detail"] == {"release": r.log_index} and central.went_to(r.log_index) == a
     assert central.verify_log()
 
 
@@ -251,10 +326,11 @@ def test_public_scan_posts_findings_to_the_server(server):
     def http(m, p, b):
         return _http(server, ADMIN, m, p, b)
     http("POST", "/documents", {"doc_id": "DOC-A", "title": "Q4", "text": synthetic_doc(1)})
-    web = FakeWeb({"https://paste.example/1": (200, synthetic_doc(1)), "https://paste.example/2": (200, synthetic_doc(9))})
-    sent = scan_to_server(["https://paste.example/1", "https://paste.example/2"], web, http, 1766300000)
+    pages = {"https://paste.example/1": synthetic_doc(1), "https://paste.example/2": synthetic_doc(9)}
+    web = Visitor(lambda url, headers: Reply(200, pages[url].encode()) if url in pages else Reply(404), gap=0)
+    sent, _ = scan_to_server(list(pages), web, http, 1766300000)
     assert [f["source"] for f in sent] == ["https://paste.example/1"]
-    assert call(server, "/log")[1]["size"] == 2  # document registered + one public finding
+    assert call(server, "/log")[1]["size"] == 3  # policy set + document registered + one public finding
 
 
 def test_testmark_names_the_recipient_of_a_leaked_copy(central):
@@ -308,8 +384,8 @@ def test_opening_an_allowed_file_is_a_signed_logged_release(sharing):
     assert name == "DOC-A.txt"
     assert Index.load(c.prints()).match(content.decode())[0].doc_id == "DOC-A"
     assert testmark.identify(content.decode(), MARK, "DOC-A", [alice]) == [alice]
-    assert c.timeline(alice)[-1]["kind"] == "document.released"
-    assert c.timeline(alice)[-1]["log_index"] == r.log_index and c.verify_log()
+    assert c.timeline(alice)[-2]["kind"] == "document.released"
+    assert c.timeline(alice)[-2]["log_index"] == r.log_index and c.verify_log()
 
 
 def test_refused_access_is_refused_and_logged(sharing):
@@ -356,6 +432,7 @@ def test_binary_file_is_shared_but_not_fingerprinted(sharing):
 def test_sharing_over_http_with_person_tokens(dbpath):
     import base64
     c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    c.set_policy(POLICY)
     srv = make_server(c, ADMIN)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -366,6 +443,7 @@ def test_sharing_over_http_with_person_tokens(dbpath):
                                                 "roles": ["finance"]})
         ta = call(url, f"/accounts/{a}/token", ADMIN, "POST", {})[1]["token"]
         tb = call(url, f"/accounts/{b}/token", ADMIN, "POST", {})[1]["token"]
+        agree(url, ta, tb)
         assert [f["doc_id"] for f in call(url, "/files", ta)[1]] == ["DOC-A"]
         code, got = call(url, "/files/DOC-A", ta)
         assert code == 200 and base64.b64decode(got["content_b64"]).decode() == synthetic_doc(1)
@@ -397,6 +475,7 @@ def test_soc_sees_alerts_and_every_lookup_is_logged(sharing):
 
 def test_soc_routes_are_soc_only_and_soc_cannot_administer(dbpath):
     c = Central(dbpath, clock=lambda: 1766300000, distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    c.set_policy(POLICY)
     srv = make_server(c, ADMIN)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -405,6 +484,7 @@ def test_soc_routes_are_soc_only_and_soc_cannot_administer(dbpath):
         ann = call(url, "/accounts", ADMIN, "POST", {"name": "Ann", "role": "finance"})[1]["account_id"]
         ts = call(url, f"/accounts/{sam}/token", ADMIN, "POST", {})[1]["token"]
         ta = call(url, f"/accounts/{ann}/token", ADMIN, "POST", {})[1]["token"]
+        agree(url, ts, ta)
         assert call(url, "/soc/alerts", ts)[0] == 200
         assert call(url, f"/soc/accounts/{ann}/timeline", ts)[0] == 200
         assert call(url, "/soc/integrity", ts)[1]["log_ok"] is True
@@ -437,3 +517,38 @@ def test_database_with_old_sha256_key_ids_is_refused_with_a_reason(tmp_path, tab
         c.db.q("UPDATE events SET detail=? WHERE idx=?", (json.dumps({**d, "receipt": {**d["receipt"], "key_id": short}}), idx))
     with pytest.raises(CentralError, match="SHA-384"):
         open_central(path)
+
+
+def test_many_requests_at_once(dbpath):
+    """Requests share one database connection: none may disturb another or read half a transaction."""
+    from concurrent.futures import ThreadPoolExecutor
+    central = open_central(dbpath)
+    central.set_policy(POLICY)
+    one = central.create_account("One", "finance")
+    token = central.issue_user_token(one)
+    central.answer_notice(one, None, central.notice(one, None)["version"], "agreed")
+    central.register_document("D", "Title", "some words to be read", ["finance"])
+    srv = make_server(central, ADMIN, port=0, k=1)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    asks = [ask for i in range(12) for ask in (("/log", None, "GET", None), ("/files", token, "GET", None), ("/forensics/records", ADMIN, "GET", None), ("/accounts", ADMIN, "POST", {"name": f"N{i}", "role": "sales"}),
+            ("/forensics/state", ADMIN, "GET", None), ("/log/head", None, "GET", None))]
+    try:
+        with ThreadPoolExecutor(12) as pool:
+            got = list(pool.map(lambda a: call(url, *a), asks))
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert [g[0] for g in got] == [200] * len(asks)
+    assert all(not r["missing"] and not r["holes"] for a, (_, r) in zip(asks, got) if a[0] == "/forensics/records")
+    assert len(central.db.q("SELECT id FROM accounts")) == 13 and central.verify_log()
+    central.db.conn.close()                                 # the database file is gone from under the server
+    if not central.db.pg:
+        srv = make_server(central, ADMIN, port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            status, said = call(f"http://127.0.0.1:{srv.server_address[1]}", "/documents", ADMIN, "GET", None)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        assert status == 500 and "fault" in said["error"]

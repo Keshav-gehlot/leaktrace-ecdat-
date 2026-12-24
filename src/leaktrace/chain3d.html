@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The log in 3D · LeakTrace</title>
+<link rel="stylesheet" href="/web/look.css">
+<style>
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+:root{--out:light-dark(#6f807c,#aebab6);--find:var(--copper);--rest:light-dark(#b3bfbb,#4a5d62);--ring:var(--accent)}
+body{display:flex;flex-direction:column;min-height:100dvh}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:16px 24px}header h1{font-size:20px}header .button{margin-left:auto}
+.brand{display:flex;color:inherit}.mark{width:28px;height:28px;fill:none}.mark path{fill:var(--copper)}.mark circle{stroke:var(--accent);stroke-width:2.4}
+#stage{position:relative;flex:1 1 auto;min-height:max(440px,calc(100dvh - 128px));margin:0 24px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--deep)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline-offset:-4px;border-radius:8px;cursor:grab}canvas:active{cursor:grabbing}canvas.over{cursor:pointer}
+#legend{position:absolute;left:20px;top:18px;display:grid;gap:7px;margin:0;padding:0;list-style:none;font-size:13px;pointer-events:none}#legend li{display:flex;gap:9px;align-items:center}#legend i{width:12px;height:12px;border-radius:3px;flex:none}#legend i.r{border-radius:50%;background:none!important;border:3px solid}#legend i.f{background:none!important;border:2px solid}
+#bar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:min(560px,calc(100% - 32px));padding:8px 16px 8px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);box-shadow:var(--float)}
+#bar output{min-width:9ch;font-family:Mono,monospace;font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{appearance:none;flex:1;min-height:24px;padding:0;border:0;background:none;box-shadow:none;cursor:pointer}input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--v,100%),var(--press) 0)}input[type=range]::-moz-range-track{height:4px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--v,100%),var(--press) 0)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:4px;background:var(--glow);border:0;transition:transform .35s var(--spring)}input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:4px;background:var(--glow);border:0}input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
+#tip{position:absolute;left:0;top:0;pointer-events:none;display:grid;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--float);padding:9px 12px;font-size:13px;max-width:270px;transition:opacity .15s}#tip b{font-size:14.500px}
+.name{position:absolute;left:0;top:0;padding:3px 9px;border-radius:5px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none}
+#msg{margin:24px;padding:22px}details{padding:18px 24px 32px}summary{cursor:pointer;font-weight:600;width:max-content}#rows{display:grid;gap:24px;margin-top:14px}
+@media (max-width:640px){header{padding:12px 16px}#stage{margin:0 12px}#legend{font-size:12.500px;left:14px;top:14px;gap:5px}header .button span{display:none}}
+</style>
+<script type="importmap">{"imports": {"three": "/three/three.module.min.js"}}</script>
+</head>
+<body>
+<header><a class="brand" href="/" aria-label="LeakTrace console"></a><h1>The log in 3D</h1><span id="sum" class="soft"></span><a class="button quiet" href="/"><span>Back to the console</span></a><button type="button" class="icon" id="theme"></button></header>
+<div id="stage"><canvas id="c" tabindex="0" role="img" aria-label="Log entries as a rising spiral of blocks. The table below holds the same data. Arrow keys turn it, plus and minus change the distance."></canvas><ul id="legend"></ul>
+<div id="bar"><button type="button" class="icon" id="play" aria-label="Play the log from its first entry" title="Play the log from its first entry"></button><input type="range" id="upto" min="0" aria-label="Show the log up to this entry"><output id="shown" for="upto"></output><button type="button" class="icon" id="turn" aria-label="Turning" title="Turn by itself"></button></div><div id="tip" hidden></div></div>
+<p id="msg" class="card" hidden></p>
+<details><summary>The same as a table</summary><div id="rows"></div></details>
+<script src="/web/anime.umd.min.js"></script>
+<script src="/web/icons.js"></script>
+<script src="/web/look.js"></script>
+<script type="module">
+const css = n => { const e = el("i"); e.style.color = `var(${n})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+const fail = text => { $("stage").hidden = true; $("msg").hidden = false; $("msg").textContent = text; };
+const token = sessionStorage.getItem("lt-token") || "";
+const chain = () => fetch("/chain", {headers: {Authorization: "Bearer " + token}}).then(r => r.ok ? r.json() : null, () => null);
+document.querySelector(".brand").append(brand()); document.querySelector("header .button").prepend(icon("back")); themeButton($("theme")); draw([document.querySelector(".mark circle")], {duration: 900});
+
+function words(d) {
+  const renewed = new Set(d.renewed), table = (heads, rows) => { const t = el("table"), h = t.createTHead().insertRow(), b = t.createTBody(); heads.forEach(x => { const th = el("th", x); th.scope = "col"; h.append(th); });
+    rows.forEach(r => { const tr = b.insertRow(); r.forEach(x => tr.insertCell().textContent = x); }); const box = el("div", null, "scroll card"); box.append(t); return box; };
+  $("sum").textContent = d.size + " entries" + (d.start ? ", the newest " + d.kinds.length + " shown" : "");
+  $("rows").replaceChildren(table(["Signed at entry", "Time", "Witnesses", "Held outside by"], d.heads.map(h => [h.size, when(h.at), h.witnesses + " of " + d.k + " needed", h.held.join(", ") || "nobody"])),
+    table(["Entry", "What", "Renewed"], d.kinds.map((k, i) => [d.start + i, word(k), renewed.has(d.start + i) ? "yes" : ""])));
+  const legend = [["--out", "Document handed over"], ["--find", "Copy found"], ["--rest", "Anything else"], ["--ring", "Signed by enough witnesses", "r"], ["--rest", "Signed by this server only", "r"], ...(renewed.size ? [["--ink", "Evidence renewed", "f"]] : [])];
+  $("legend").replaceChildren(...legend.map(([c, text, cls]) => { const li = el("li"), i = el("i", null, cls); i.style.background = i.style.borderColor = `var(${c})`; li.append(i, text); return li; }));
+}
+
+const first = token && await chain();
+if (!first) fail("Sign in to the console as administrator first, then open this page from there.");
+else if (!first.kinds.length) fail("The log is empty. Add a person or a document in the console first.");
+else { words(first); try { await scene(first); } catch (e) { fail("This browser cannot show 3D here. The table below holds the same data."); document.querySelector("details").open = true; console.error(e); } }
+
+async function scene(d) {
+  const [T, {OrbitControls}, {GLTFLoader}, {RoomEnvironment}] = await Promise.all([import("three"), import("/three/OrbitControls.js"), import("/three/loaders/GLTFLoader.js"), import("/three/RoomEnvironment.js")]);
+  const canvas = $("c"), stage = $("stage"), renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: true}), world = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .1, 600), controls = new OrbitControls(camera, canvas);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = T.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  world.environment = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; world.environmentIntensity = .75;
+  const sun = new T.DirectionalLight(0xfff6ea, 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; world.add(sun, sun.target);
+  // the models were made in Blender (scripts/blender_log.py); each brings its own shading
+  const made = (await new GLTFLoader().loadAsync("/web/log.glb")).scene, part = n => made.getObjectByName(n);
+  const TURN = 14, R = 3, RISE = 1.12, TALL = .78, OUT = 5.4, angle = i => i / TURN * 2 * Math.PI, height = i => i / TURN * RISE, mat = (n, more) => Object.assign(part(n).material.clone(), more);
+  const skins = {}, skin = (n, colour, more) => (skins[n + colour] ||= {m: mat(n, more), colour}).m, colours = {};
+  const solid = (n, colour, more) => { const o = new T.Mesh(part(n).geometry, skin(n, colour, more)); o.castShadow = o.receiveShadow = true; return o; };
+  let log, items = [], rings = [], names = [], meshes = {}, renewed, cage, upto = 0, top = 0, dirty = true;
+  const o3 = new T.Object3D(), out = new T.Vector3();
+
+  // one entry: `on` runs from 0 (away) to 1 (in its place), `pull` moves it out while the pointer is on it
+  function place(it) {
+    const away = 1 - it.on, a = angle(it.i) + away * .5, r = R + away * 2.4 + it.pull * .3;
+    o3.position.set(r * Math.cos(a), height(it.i) + away * 1.7, r * Math.sin(a)); o3.rotation.set(away * .5, -a, 0); o3.scale.setScalar(it.on <= .001 ? 0 : Math.min(1, it.on * 2.500)); o3.updateMatrix();
+    it.mesh.setMatrixAt(it.slot, o3.matrix); it.mesh.instanceMatrix.needsUpdate = true;
+    if (it.cage != null) { cage.setMatrixAt(it.cage, o3.matrix); cage.instanceMatrix.needsUpdate = true; }
+    dirty = true;
+  }
+  function placeRing(r) { r.o.visible = r.on > .001; r.o.scale.set(1 + (1 - r.on) * .5, 1, 1 + (1 - r.on) * .5); r.o.rotation.y = -angle(r.at) + (1 - r.on) * 1.200; r.o.position.y = r.y + (1 - r.on) * .8; for (const x of r.holds) x.visible = r.on > .95; dirty = true; }
+  function put(list, how, on, step) {
+    if (!list.length) return;
+    A?.utils.remove(list);
+    if (still()) { list.forEach(x => { x.on = on; how(x); }); return; }
+    A.animate(list, {on, duration: on ? 620 : 260, delay: A.stagger(step), ease: on ? bounce : "in(2)", onUpdate: () => list.forEach(how), onComplete: () => list.forEach(x => { x.on = on; how(x); })});
+  }
+  function show(n, step = 0) {
+    n = Math.max(0, Math.min(items.length, n)); const add = items.filter(x => x.want !== 1 && x.i < n), go = items.filter(x => x.want !== 0 && x.i >= n); add.forEach(x => x.want = 1); go.forEach(x => x.want = 0);
+    put(add, place, 1, step); put(go.reverse(), place, 0, 0);
+    const wait = still() ? 0 : add.length * step + (add.length ? 260 : 0), radd = rings.filter(r => r.want !== 1 && r.at < n), rgo = rings.filter(r => r.want !== 0 && r.at >= n); radd.forEach(r => r.want = 1); rgo.forEach(r => r.want = 0);
+    put(rgo, placeRing, 0, 0); if (radd.length) wait ? setTimeout(() => put(radd.filter(r => r.want), placeRing, 1, 90), wait) : put(radd, placeRing, 1, 0);
+    upto = n; $("upto").value = n; $("upto").style.setProperty("--v", (items.length ? n / items.length * 100 : 0) + "%"); $("shown").textContent = n ? "Entry " + (log.start + n - 1) : "Empty";
+  }
+
+  function build(d, from) {
+    if (world.getObjectByName("log")) { const old = world.getObjectByName("log"); world.remove(old); old.traverse(x => x.isInstancedMesh && x.dispose()); names.forEach(([n]) => n.remove()); }
+    log = d; items = []; rings = []; names = []; meshes = {}; renewed = new Set(d.renewed); const g = new T.Group(); g.name = "log"; world.add(g);
+    const model = {out: "entry_out", find: "entry_find", rest: "entry_rest"}, count = {out: 0, find: 0, rest: 0}; d.kinds.forEach(k => count[group(k)]++);
+    for (const k in model) if (count[k]) { const m = meshes[k] = new T.InstancedMesh(part(model[k]).geometry, skin(model[k], "--" + k), count[k]); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.items = []; g.add(m); }
+    if (d.renewed.length) { cage = new T.InstancedMesh(part("cage").geometry, skin("cage", "--ink", {metalness: .2}), d.renewed.length); cage.castShadow = true; cage.frustumCulled = false; g.add(cage); }
+    let c = 0; d.kinds.forEach((kind, i) => { const m = meshes[group(kind)], it = {i, kind, mesh: m, slot: m.userData.items.length, on: i < from ? 1 : 0, want: i < from ? 1 : 0, pull: 0, cage: renewed.has(d.start + i) ? c++ : null}; m.userData.items.push(it); items.push(it); place(it); });
+    top = height(items.length - 1);
+    // rings that would touch are drawn as one, which stands for the newest of them
+    for (const h of [...d.heads].reverse()) {
+      const at = h.size - d.start - 1, y = height(at) + TALL / 2 + .1, enough = h.witnesses >= d.k, near = rings.at(-1);
+      if (near && near.y - y < .34) { near.also++; near.held = [...new Set([...near.held, ...h.held])]; continue; }
+      const o = solid(enough ? "ring" : "ring_thin", enough ? "--ring" : "--rest"); g.add(o); rings.push({at, y, o, h, held: h.held, also: 0, on: 0, want: 0, holds: []});
+    }
+    rings.reverse();
+    d.stores.forEach((store, s) => {
+      const a = [0, Math.PI, Math.PI / 2, -Math.PI / 2][s % 4], x = OUT * Math.cos(a), z = OUT * Math.sin(a), base = -TALL / 2 - .1, tall = top + 1.6, foot = solid("store_foot", "--soft"), pole = solid("store_pole", "--soft"), head = solid("store_head", "--soft");
+      foot.position.set(x, base, z); pole.position.set(x, base + .3, z); pole.scale.y = tall; head.position.set(x, base + .3 + tall, z); g.add(foot, pole, head); let held = 0;
+      for (const r of rings) if (r.held.includes(store)) {
+        held++; const clamp = solid("store_clamp", "--ring"), wire = solid("store_pole", "--ring"), from = R + 1; clamp.position.set(x, r.y, z); clamp.rotation.y = -a + Math.PI; clamp.userData.ring = r;
+        wire.scale.set(.45, OUT - from - .3, .45); wire.position.set(from * Math.cos(a), r.y, from * Math.sin(a)); wire.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(Math.cos(a), 0, Math.sin(a))); r.holds.push(clamp, wire); g.add(clamp, wire);
+      }
+      const label = el("span", store + (held ? "" : ": nothing held yet"), "name"); stage.append(label); names.push([label, new T.Vector3(x, base + tall + 1.2, z)]);
+    });
+    rings.forEach(placeRing); $("upto").max = items.length;
+    sun.position.set(8, top + 14, 10); sun.target.position.set(0, top / 2, 0); const s = sun.shadow.camera, w = Math.max(9, top * .75 + 5); Object.assign(s, {left: -w, right: w, top: w, bottom: -w, near: 1, far: top + 45}); s.updateProjectionMatrix();
+  }
+  function tint() { for (const v of ["--out", "--find", "--rest", "--ring", "--soft", "--ink", "--press"]) colours[v] = new T.Color(css(v)); for (const k in skins) skins[k].m.color.copy(colours[skins[k].colour]); }
+
+  const ground = solid("ground", "--press"); ground.position.y = -TALL / 2 - .1; ground.castShadow = false; world.add(ground);
+  build(d, 0); tint(); addEventListener("lt-theme", tint); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", tint);
+
+  const size = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  size(); new ResizeObserver(size).observe(stage);
+  const HALF = Math.tan(21 * Math.PI / 180), span = Math.max(top + 5, 8), far = Math.max(span / 2 / HALF * 1.250, 7 / (HALF * camera.aspect));        // HALF: half of the view's height at distance 1
+  controls.target.set(0, top / 2 - .2, 0); controls.enableDamping = true; controls.minDistance = 4; controls.maxDistance = far * 2.500; controls.maxPolarAngle = Math.PI * .52; controls.autoRotateSpeed = .5;
+  const seat = new T.Vector3(.5, .42, .78).normalize().multiplyScalar(far).add(controls.target); camera.position.copy(seat);
+  const turning = on => { controls.autoRotate = on; $("turn").setAttribute("aria-pressed", on); $("turn").style.color = on ? "var(--accent)" : ""; }; $("turn").append(icon("renew")); $("turn").onclick = () => turning(!controls.autoRotate); turning(!calm.matches);
+  controls.addEventListener("start", () => turning(false));
+  if (!still()) { const from = {k: 1.500}; camera.position.copy(controls.target).addScaledVector(out.copy(seat).sub(controls.target), from.k); let was = from.k; A.animate(from, {k: 1, duration: 1700, ease: "out(4)", onUpdate: () => { camera.position.sub(controls.target).multiplyScalar(from.k / was).add(controls.target); was = from.k; }}); }
+
+  // ---- pointer, keys, the bar ----
+  const ray = new T.Raycaster(), p = new T.Vector2(), tip = $("tip"); let over = null, mouse = null;
+  const pull = (it, v) => { if (!it) return; A?.utils.remove(it, "pull"); if (still()) { it.pull = v; place(it); } else A.animate(it, {pull: v, duration: 300, ease: v ? bounce : soft, onUpdate: () => place(it), onComplete: () => { it.pull = v; place(it); }}); };
+  function point() {
+    const b = canvas.getBoundingClientRect(); p.set((mouse.x - b.left) / b.width * 2 - 1, 1 - (mouse.y - b.top) / b.height * 2); ray.setFromCamera(p, camera);
+    Object.values(meshes).forEach(m => m.boundingSphere = null);
+    const hit = ray.intersectObjects([...Object.values(meshes), ...rings.filter(r => r.on > .9).flatMap(r => [r.o, ...r.holds.filter(x => x.userData.ring)])])[0], it = hit?.instanceId != null ? hit.object.userData.items[hit.instanceId] : null, r = hit && !it ? rings.find(x => x.o === hit.object || x.holds.includes(hit.object)) : null;
+    if (it !== over) { pull(over, 0); pull(it, 1); over = it; } canvas.classList.toggle("over", !!it); tip.hidden = !it && !r; if (tip.hidden) return;
+    const n = it && log.start + it.i;
+    tip.replaceChildren(...(it ? [el("b", word(it.kind)), el("span", "Entry " + n + (renewed.has(n) ? ", evidence renewed" : ""), "soft")]
+      : [el("b", r.h.size + " entries signed"), el("span", when(r.h.at), "soft"), el("span", r.h.witnesses + " of " + log.k + " witnesses needed"), ...(r.held.length ? [el("span", "Held by " + r.held.join(" and "))] : []), ...(r.also ? [el("span", r.also + " older signed heads close by", "soft")] : [])]));
+    tip.style.transform = `translate(${Math.min(mouse.x - b.left + 16, b.width - tip.offsetWidth - 8)}px,${Math.min(mouse.y - b.top + 16, b.height - tip.offsetHeight - 8)}px)`;
+  }
+  canvas.addEventListener("pointermove", e => { mouse = e.buttons ? null : {x: e.clientX, y: e.clientY}; if (!mouse) tip.hidden = true; });
+  canvas.addEventListener("pointerleave", () => { mouse = null; tip.hidden = true; pull(over, 0); over = null; });
+  canvas.addEventListener("dblclick", () => { if (!over) return; const to = new T.Vector3(0, height(over.i), 0), o = {y: controls.target.y}; turning(false); if (still()) controls.target.y = to.y; else A.animate(o, {y: to.y, duration: 700, ease: soft, onUpdate: () => controls.target.y = o.y}); });
+  canvas.addEventListener("keydown", e => {
+    const v = camera.position.clone().sub(controls.target), a = {ArrowLeft: -.15, ArrowRight: .15}[e.key], z = {"+": .9, "-": 1.1}[e.key], y = {ArrowUp: 1, ArrowDown: -1}[e.key]; if (!a && !z && !y) return;
+    turning(false); if (a) v.applyAxisAngle(new T.Vector3(0, 1, 0), a); if (z) v.multiplyScalar(z); if (y) controls.target.y = Math.max(0, Math.min(top, controls.target.y + y)); camera.position.copy(controls.target).add(v); e.preventDefault();
+  });
+  $("play").append(icon("play")); $("play").onclick = () => { const n = items.length; show(0); setTimeout(() => show(n, Math.min(120, 4500 / n)), still() ? 0 : 420); };
+  $("upto").oninput = e => show(+e.target.value, 12);
+  show(items.length, Math.min(45, 2200 / items.length));
+
+  // a new entry in the log drops in here too
+  setInterval(async () => { if (document.hidden) return; const now = await chain(); if (!now || now.size === log.size && JSON.stringify(now.heads) === JSON.stringify(log.heads)) return; const had = now.start === log.start ? items.length : now.kinds.length, all = upto === items.length; words(now); build(now, all ? had : 0); tint(); show(all ? items.length : upto, all ? 160 : 0); }, 4000);
+  const v = new T.Vector3();
+  renderer.setAnimationLoop(() => {
+    controls.update(); if (mouse) point(); if (dirty) { renderer.shadowMap.needsUpdate = true; dirty = false; } renderer.render(world, camera);
+    for (const [label, pos] of names) { v.copy(pos).project(camera); label.hidden = v.z > 1; label.style.transform = `translate(calc(${(v.x + 1) / 2 * stage.clientWidth}px - 50%),${(1 - v.y) / 2 * stage.clientHeight}px)`; }
+  });
+  document.body.dataset.ready = "yes";
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#eceee8</color>
+    <color name="card">#ffffff</color>
+    <color name="lift">#f4f5f1</color>
+    <color name="press">#e0e4dd</color>
+    <color name="ink">#101719</color>
+    <color name="soft">#43524f</color>
+    <color name="mute">#5a6966</color>
+    <color name="line">#d3d9d1</color>
+    <color name="edge">#7a8985</color>
+    <color name="fill">#397c78</color>
+    <color name="accent">#2b6662</color>
+    <color name="glow">#2b6662</color>
+    <color name="on">#ffffff</color>
+    <color name="copper">#8a5333</color>
+    <color name="bad">#a24446</color>
+    <color name="ripple">#332b6662</color>
+</resources>

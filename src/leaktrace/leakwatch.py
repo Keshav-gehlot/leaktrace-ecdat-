@@ -10,12 +10,14 @@ What it does:
 - fingerprint(): character k-grams of normalised text, hashed and winnowed
   (Schleimer, Wilkerson and Aiken, SIGMOD 2003; the MOSS method). Survives
   reformatting, partial copying and light retyping/OCR noise.
+- pairs(): for tables, which two values stand in the same row, in any order, so
+  a copy with columns moved or removed (two or more left) is still recognised.
 - Index: register released documents, match a suspect text by containment
-  (share of the suspect's fingerprints found in a registered document).
+  (share of the suspect's fingerprints, or of its pairs, found in a registered
+  document; the larger of the two).
 - finding_entry() / record_finding(): domain-separated log entry with the
   copy's hash, where it was found and when.
-- crawl(): fetch PUBLIC https pages only, honour robots.txt, refuse URLs that
-  carry credentials. The fetcher is injected; this module opens no sockets.
+- webwatch.py reads PUBLIC https pages and files on a schedule and brings them here; this module opens no sockets.
 
 Not covered (see docs/paper/LEGAL_NOTES.md section 2.1): end-to-end encrypted
 chats (WhatsApp, Signal) and personal mail cannot be read and must not be
@@ -25,13 +27,15 @@ text. Detection of this kind is standard DLP practice, not a paper claim.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import heapq
+import itertools
+import re
 import struct
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
-from urllib.robotparser import RobotFileParser
 
 from .merkle import DEFAULT_HASHER, Hasher, MerkleLog
 
@@ -40,7 +44,10 @@ K = 10          # characters per k-gram
 WINDOW = 4      # winnowing window: any shared run of K + WINDOW - 1 chars is caught
 MIN_PRINTS = 8  # suspects shorter than this many fingerprints are not judged
 THRESHOLD = 0.5  # containment needed to report a match
-USER_AGENT = "LeakTrace-LeakWatch"
+PASSAGE = 200      # fingerprints in a row that are judged by themselves, about 90 words
+QUOTED = 0.8       # share of a passage that must be in a document
+MAX_CELLS = 64     # cells of one row that are paired
+MAX_PAIRS = 200_000  # pairs kept for one document
 MAX_FIELD = 2048
 
 
@@ -55,38 +62,96 @@ def normalise(text: str) -> str:
     return "".join(c for c in t if c.isalnum())
 
 
-def fingerprint(text: str, k: int = K, window: int = WINDOW) -> set[int]:
+def _in_order(text: str, k: int = K, window: int = WINDOW) -> list[int]:
+    """The fingerprints of a text in the order they stand there."""
     s = normalise(text)
     if len(s) < k:
-        return set()
-    hashes = [int.from_bytes(hashlib.blake2b(s[i:i + k].encode(), digest_size=8).digest(), "big")
-              for i in range(len(s) - k + 1)]
+        return []
+    hashes = [_hash(s[i:i + k]) for i in range(len(s) - k + 1)]
     if len(hashes) <= window:
-        return {min(hashes)}
-    # Robust winnowing: keep the minimum of each window (rightmost on ties).
-    prints = set()
-    for i in range(len(hashes) - window + 1):
-        w = hashes[i:i + window]
-        prints.add(min(w))
-    return prints
+        return [min(hashes)]
+    # Robust winnowing: keep the minimum of each window, once for as long as it stays the minimum.
+    return [h for h, _ in itertools.groupby(min(hashes[i:i + window]) for i in range(len(hashes) - window + 1))]
+
+
+def fingerprint(text: str, k: int = K, window: int = WINDOW) -> set[int]:
+    return set(_in_order(text, k, window))
+
+
+def _rows(text: str) -> Iterable[list[str]]:
+    """Rows of the tables in a text: lines with tabs (extract.py puts one after each cell), or a text
+    that is a CSV file as a whole, that is, nearly every line has the same number of fields."""
+    if "\t" in text:
+        return (line.split("\t") for line in text.splitlines() if "\t" in line)
+    for mark in ";|,":
+        if text.count(mark) < 3:
+            continue
+        try:
+            rows = [r for r in csv.reader(text.splitlines(), delimiter=mark) if r]
+        except csv.Error:
+            continue
+        widths = [len(r) for r in rows]
+        usual = max(set(widths), key=widths.count)
+        if usual > 1 and len(rows) > 2 and widths.count(usual) >= 0.8 * len(rows):
+            return rows
+    return ()
+
+
+def _value(cell: str) -> str:
+    """A cell as it is compared: 1,234.50 and 1234.5 are the same number."""
+    digits = re.sub(r"[^\w.,-]|,(?=\d{3}\b)", "", cell)
+    return normalise(f"{float(digits):.15g}" if re.fullmatch(r"-?\d{1,15}\.\d{1,15}", digits) else cell)
+
+
+def _hash(s: str) -> int:
+    return int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
+
+
+def pairs(text: str) -> set[int]:
+    """Hashes of every two values in the same table row, as negative numbers, so that they can stand
+    in one set with the fingerprints. Two short values (yes, 12) say too little and are left out."""
+    found = set()
+    for row in _rows(text):
+        cells = sorted({_value(c) for c in row} - {""})
+        if len(cells) > MAX_CELLS:      # the same ones whatever the order of the columns
+            cells = sorted(heapq.nsmallest(MAX_CELLS, cells, key=_hash))
+        found.update(-1 - _hash(a + "\0" + b) for a, b in itertools.combinations(cells, 2) if len(a) + len(b) >= K)
+    return found
 
 
 @dataclass
 class Match:
     doc_id: str
     containment: float
+    passage: bool = False     # only a passage of the text is in the document
+    reworded: bool = False    # no match at all, only a hint (reworded.py); `containment` is then its share of word pairs
+    translated: bool = False  # and it is about a text in another language, from names and numbers
 
 
 @dataclass
 class Index:
     threshold: float = THRESHOLD
     docs: dict[str, set[int]] = field(default_factory=dict)
+    _least: dict[str, int] = field(default_factory=dict, repr=False)   # see _pairs_found
+    _where: dict[int, list[str]] = field(default_factory=dict, repr=False)   # see match_inside
 
     def register(self, doc_id: str, text: str) -> None:
         prints = fingerprint(text)
         if len(prints) < MIN_PRINTS:
             raise LeakWatchError("document too short to fingerprint")
-        self.docs[doc_id] = prints
+        self.docs[doc_id] = prints.union(heapq.nlargest(MAX_PAIRS, pairs(text)))
+        self._least.pop(doc_id, None)
+        self._where.clear()
+
+    def _pairs_found(self, doc_id: str, suspect: set[int]) -> float:
+        """Share of the suspect's pairs that the document has. Of a very large table only the pairs
+        with the largest numbers are kept, so only those of the suspect's in that range count."""
+        prints = self.docs[doc_id]
+        if doc_id not in self._least:
+            kept = [p for p in prints if p < 0]
+            self._least[doc_id] = min(kept) if len(kept) >= MAX_PAIRS else -(1 << 64)
+        comparable = {p for p in suspect if p >= self._least[doc_id]}
+        return len(comparable & prints) / len(comparable) if len(comparable) >= MIN_PRINTS else 0.0
 
     def export(self) -> dict[str, list[int]]:
         """Fingerprints only: devices get these, never the documents' text."""
@@ -98,13 +163,39 @@ class Index:
 
     def match(self, suspect: str) -> list[Match]:
         """Registered documents that contain at least `threshold` of the
-        suspect's fingerprints, best first. Empty if the suspect is too short."""
-        s = fingerprint(suspect)
+        suspect's fingerprints or pairs, best first. Empty if the suspect is too short."""
+        s, t = fingerprint(suspect), pairs(suspect)
         if len(s) < MIN_PRINTS:
             return []
-        hits = [Match(d, len(s & p) / len(s)) for d, p in self.docs.items()]
+        hits = [Match(d, max(len(s & p) / len(s), self._pairs_found(d, t))) for d, p in self.docs.items()]
         hits = [m for m in hits if m.containment >= self.threshold]
         return sorted(hits, key=lambda m: m.containment, reverse=True)
+
+    def match_inside(self, page: str) -> list[Match]:
+        """As match(), and also documents that only a passage of the page comes from: a web page has menus,
+        comments and other articles around a copy, so the copy can be a small share of it. A passage has to
+        be close to word for word, because a short one is more easily the same by chance."""
+        hits = {m.doc_id: m for m in self.match(page)}
+        if not self._where:
+            for doc_id, prints in self.docs.items():
+                for p in prints:
+                    if p >= 0:
+                        self._where.setdefault(p, []).append(doc_id)
+        at: dict[str, list[int]] = {}
+        for i, p in enumerate(_in_order(page)):
+            for doc_id in self._where.get(p, ()):
+                at.setdefault(doc_id, []).append(i)
+        for doc_id, places in at.items():
+            if doc_id in hits or len(places) < QUOTED * PASSAGE:
+                continue
+            most = first = 0
+            for last, place in enumerate(places):
+                while places[first] <= place - PASSAGE:
+                    first += 1
+                most = max(most, last - first + 1)
+            if most >= QUOTED * PASSAGE:
+                hits[doc_id] = Match(doc_id, most / PASSAGE, True)
+        return sorted(hits.values(), key=lambda m: (m.passage, -m.containment))
 
 
 def _field(b: bytes) -> bytes:
@@ -128,98 +219,3 @@ def record_finding(log: MerkleLog, doc_id: str, artefact: bytes, source: str,
     """Append the finding and return its log index. Do this before any
     accusation: the decoder must only ever run on a copy already in the log."""
     return log.append(finding_entry(doc_id, artefact, source, seen_at, log._h))
-
-
-Fetch = Callable[[str], tuple[int, str]]
-
-
-def _allowed_url(url: str) -> bool:
-    u = urlsplit(url)
-    # ponytail: public https pages only; no login, so a URL with credentials is refused outright
-    return u.scheme == "https" and bool(u.hostname) and u.username is None and u.password is None
-
-
-def crawl(urls: Iterable[str], fetch: Fetch) -> Iterator[tuple[str, str]]:
-    """Yield (url, text) for each public https page that robots.txt allows and
-    that answers 200. Refused or failed URLs are skipped silently."""
-    robots: dict[str, RobotFileParser] = {}
-    for url in urls:
-        if not _allowed_url(url):
-            continue
-        u = urlsplit(url)
-        origin = f"https://{u.netloc}"
-        if origin not in robots:
-            rp = RobotFileParser()
-            status, body = fetch(origin + "/robots.txt")
-            if status == 200:
-                rp.parse(body.splitlines())
-            elif status in (401, 403):
-                rp.disallow_all = True  # same rule as the stdlib: access-controlled site, stay out
-            else:
-                rp.allow_all = True     # no robots.txt: crawling is permitted
-            robots[origin] = rp
-        if not robots[origin].can_fetch(USER_AGENT, url):
-            continue
-        status, text = fetch(url)
-        if status == 200:
-            yield url, text
-
-
-def scan(index: Index, urls: Iterable[str], fetch: Fetch, log: MerkleLog,
-         seen_at: int) -> list[tuple[str, Match, int]]:
-    """Crawl, match and log every hit. Returns (url, match, log index)."""
-    found = []
-    for url, text in crawl(urls, fetch):
-        for m in index.match(text):
-            found.append((url, m, record_finding(log, m.doc_id, text.encode(), url, seen_at)))
-    return found
-
-
-def http_fetch(url: str, timeout: float = 20, max_bytes: int = 2 * 1024 * 1024) -> tuple[int, str]:
-    """Real fetcher for crawl(): GET with our user agent, size-capped; (0, "") on network errors."""
-    import urllib.error
-    import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (https only, checked by crawl)
-            return r.status, r.read(max_bytes).decode("utf-8", "ignore")
-    except urllib.error.HTTPError as e:
-        return e.code, ""
-    except (urllib.error.URLError, OSError, ValueError):
-        return 0, ""
-
-
-def scan_to_server(urls: Iterable[str], fetch: Fetch, http, now: int) -> list[dict]:
-    """Public scan against the central server: fingerprints from GET /prints,
-    each copy found sent to POST /findings/public. `http(method, path, body)` -> JSON."""
-    index = Index.load(http("GET", "/prints", None))
-    sent = []
-    for url, text in crawl(urls, fetch):
-        for m in index.match(text):
-            f = {"doc_id": m.doc_id, "source": url, "sha384": DEFAULT_HASHER(text.encode()).hex(),
-                 "containment": round(m.containment, 3), "seen_at": now}
-            http("POST", "/findings/public", f)
-            sent.append(f)
-    return sent
-
-
-def main(argv: list[str] | None = None) -> None:
-    import argparse
-    import json
-    import os
-    import time
-
-    from .agent import _http
-    ap = argparse.ArgumentParser(description="LeakWatch public scan: crawl public pages, report copies to the central server")
-    ap.add_argument("command", choices=["scan"])
-    ap.add_argument("--urls", required=True, help="file with one https URL per line")
-    ap.add_argument("--server", required=True, help="central server URL; admin token from env LEAKTRACE_ADMIN_TOKEN")
-    a = ap.parse_args(argv)
-    token = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
-    urls = [u.strip() for u in open(a.urls) if u.strip() and not u.startswith("#")]
-    sent = scan_to_server(urls, http_fetch, lambda m, p, b: _http(a.server, token, m, p, b), int(time.time()))
-    print(json.dumps({"urls": len(urls), "findings": len(sent)}))
-
-
-if __name__ == "__main__":
-    main()

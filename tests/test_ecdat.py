@@ -20,6 +20,57 @@ def test_seeded_set_precision_and_recall():
     assert (r["precision"], r["recall"]) == (1.0, 1.0), r
 
 
+FORMS = SEEDED.parent / "ecdat_call_forms"
+LIBRARY = SEEDED.parent / "ecdat_library_forms"
+
+
+def test_indirect_call_forms_are_found_and_decoys_are_not():
+    """Aliased imports, digests by name, constants, multi-line calls, RSA and ECDH in every
+    language. Written after these forms were seen to be missed, so this is a regression set
+    too: it says nothing about recall on code nobody has looked at."""
+    r = precision_recall(scan(FORMS), json.loads((FORMS / "ground_truth.json").read_text()))
+    assert (r["missed"], r["false_positives"]) == ([], [])
+
+
+def test_library_classes_and_functions_are_found_and_decoys_are_not():
+    """Bouncy Castle's own classes, key specs, JOSE names, Go hashes passed as arguments, PyCryptodome.
+    Written after CBOMkit's test files showed that these were missed (docs/ECDAT_VS_CBOMKIT.md)."""
+    r = precision_recall(scan(LIBRARY), json.loads((LIBRARY / "ground_truth.json").read_text()))
+    assert (r["missed"], r["false_positives"]) == ([], [])
+
+
+def test_run_time_choice_is_reported_as_unresolved():
+    found = {(f.path, f.line) for f in scan(FORMS) if f.algorithm == "UNRESOLVED"}
+    assert found == {("Forms.java", 13), ("Forms.java", 14), ("forms.c", 4), ("forms.py", 20)}
+    comp = {c["name"]: c for c in to_cyclonedx(scan(FORMS), "forms")["components"]}["UNRESOLVED"]
+    assert comp["cryptoProperties"]["algorithmProperties"] == {"primitive": "unknown"}
+    assert {"name": "ecdat:quantum", "value": "unknown"} in comp["properties"]
+
+
+@pytest.mark.parametrize("src, expected", [
+    ("import hashlib\ndef f(hashlib): return hashlib.md5(b'')\n", ["MD5"]),   # text match: errs towards reporting
+    ("from hashlib import md5\ndef f(md5): return md5(b'')\n", []),           # parameter hides the import
+    ("def f():\n    from hashlib import md5\n    return md5(b'')\n", ["MD5"]),
+    ("def f():\n    from hashlib import md5\ndef g(): return md5(b'')\n", []),  # not visible in g
+    ("import hashlib\nN = 'md5'\nN = 'sha256'\nhashlib.new(N)\n", ["UNRESOLVED"]),
+    ("from hashlib import md5\nmd5(b''\n", []),                              # does not parse: no imports resolved
+    ("", []),
+])
+def test_python_name_resolution(tmp_path, src, expected):
+    (tmp_path / "a.py").write_text(src)
+    assert [f.algorithm for f in scan(tmp_path)] == expected
+
+
+def test_cbom_lists_what_a_scheme_is_built_on(tmp_path):
+    (tmp_path / "a.py").write_text('ALG = "ML-DSA-87"\nR = "SLH-DSA-SHA2-256s"\n')
+    doc = to_cyclonedx(scan(tmp_path), "t")
+    edges = {d["ref"].rsplit("/", 1)[1]: [x.rsplit("/", 1)[1] for x in d["dependsOn"]] for d in doc["dependencies"]}
+    assert edges == {"ml-dsa-87": ["shake-128", "shake-256"], "slh-dsa-sha2-256s": ["sha-256", "sha-512"]}
+    comps = {c["bom-ref"].rsplit("/", 1)[1]: c for c in doc["components"]}
+    assert set(comps) == {"ml-dsa-87", "slh-dsa-sha2-256s", "shake-128", "shake-256", "sha-256", "sha-512"}
+    assert "evidence" not in comps["shake-256"] and "evidence" in comps["ml-dsa-87"]
+
+
 def test_mentions_in_comments_and_docstrings_are_not_reported():
     found = {(f.path, f.algorithm) for f in scan(SEEDED)}
     for decoy in [("py/app.py", "MD5"), ("c/tls.c", "DES"), ("c/tls.c", "MD5"),
@@ -61,6 +112,8 @@ def test_cbom_validates_against_cyclonedx_1_6_and_the_validator_can_fail():
     v = validation.JsonStrictValidator(SchemaVersion.V1_6)
     doc = to_cyclonedx(scan(SEEDED), "seeded")
     assert v.validate_str(json.dumps(doc)) is None
+    for src in (FORMS, SEEDED.parents[2] / "src" / "leaktrace"):   # unresolved calls, dependency edges
+        assert v.validate_str(json.dumps(to_cyclonedx(scan(src), "t"))) is None
     broken = copy.deepcopy(doc)
     broken["components"][0]["cryptoProperties"]["algorithmProperties"]["primitive"] = "not-a-primitive"
     assert v.validate_str(json.dumps(broken)) is not None

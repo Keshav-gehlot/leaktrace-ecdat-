@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  participant E as ECDAT
+  participant A as API
+  participant D as PostgreSQL
+  participant W as Worker
+  participant K as Keeper
+  participant V as Offline verifier
+  E->>A: Signed inventory (CycloneDX 1.6 CBOM)
+  A->>D: Original kept, log entry with its hash, index tables filled
+  Note over D: An algorithm gets an end date, from NIST or from the administrator
+  W->>D: Which evidence rests on it, or on a scheme that contains it?
+  W->>W: Reads the algorithms again from each record itself
+  W->>K: One SLH-DSA signature over the hash tree of all affected records
+  W->>D: Renewal links, log entry, renewal run "done"
+  Note over W,D: Too late? The record is shown as lapsed, never quietly renewed
+  V->>V: Every link was made before the algorithm under it ended

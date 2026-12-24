@@ -1,0 +1,21 @@
+digraph system {
+  graph [rankdir=TB, compound=true, fontname="Helvetica", fontsize=20, label="LeakTrace: services, stores and what passes between them", labelloc=t, nodesep=.4, ranksep=.85, pad=.3];
+  node [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", fillcolor=white, color="#33474d", margin="0.16,0.09"];
+  edge [fontname="Helvetica", fontsize=11, color="#5c6b70", fontcolor="#33474d"];
+  subgraph cluster_out { label="People and devices"; fontsize=14; style="rounded,dashed"; color="#8aa0a5";
+    browser [label="Browser\nadministrator, person, security team"]; ci [label="ECDAT\non a build server"]; app [label="LeakTrace Agent\ncomputers and phones"]; stranger [label="Somebody with a\nhand-in link"]; }
+  subgraph cluster_api { label="REST API on FastAPI: several processes, keep nothing in memory"; fontsize=14; style="rounded,dashed"; color="#a0562c";
+    api [label="Main listener\nbehind an HTTPS proxy"]; dev [label="Device listener\nTLS 1.3, one key per device"]; hand [label="Hand-in listener\nserves nothing else"]; }
+  subgraph cluster_in { rank=same; label="Inside the server, no way in from the network"; fontsize=14; style="rounded,dashed"; color="#a0562c";
+    keeper [label="Keeper\nholds the private keys,\nsigns and unwraps", fillcolor="#efe6cf"]; worker [label="Workers\nmatching, web, accounts, packages,\ninventory, renewal, pins"]; }
+  subgraph cluster_db { label="Stores: none of them decides what is genuine"; fontsize=14; style=rounded; color="#33474d";
+    redis [label="Redis (planned)\nwake-up calls, counters", shape=cylinder, style="filled,dashed", fillcolor="#f3e2d3", color="#a0562c"]; pg [label="PostgreSQL\nauthority on relations;\nlog entries, outbox", shape=cylinder, fillcolor="#cfe3df"];
+    s3 [label="Object store, S3 (planned)\nciphertext only", shape=cylinder, style="filled,dashed", fillcolor="#dcebe8", color="#a0562c"]; cass [label="Cassandra (not now)\nsigns of life of devices only", shape=cylinder, style="filled,dotted", fillcolor="#f4f4f4"]; }
+  subgraph cluster_ind { rank=same; label="Outside the control of the server and its database: this decides what is genuine"; fontsize=14; style="rounded,bold"; color="#397c78";
+    wit [label="Witnesses\non other people's computers", fillcolor="#cfe3df"]; ver [label="Offline verifier (planned)\nneeds the package, the pinned keys\nand the pins; no database", fillcolor="#cfe3df", style="rounded,filled,dashed", color="#a0562c"]; pins [label="Pins at other companies\nCloudflare D1, MongoDB Atlas", fillcolor="#cfe3df"]; }
+  browser -> api [label=" HTTPS"]; ci -> api [label=" signed CBOM"]; app -> dev [label=" pre-shared key"]; stranger -> hand [label=" HTTPS"];
+  dev -> pg [ltail=cluster_api, label=" one transaction for each request", penwidth=1.6]; api -> keeper [ltail=cluster_api, label=" sign, unwrap", style=dashed]; 
+  keeper -> worker [dir=back, style=dashed, constraint=false]; worker -> pg [label=" results"]; worker -> s3 [style=dashed]; redis -> worker [style=dashed, label=" numbers only", constraint=false]; pg -> redis [style=dashed, label="outbox", constraint=false]; worker -> cass [style=dotted];
+  pg -> wit [label=" signed state of the log and proof\n that it only grew; they sign it too", dir=both, ltail=cluster_db]; s3 -> ver [label=" evidence package", style=dashed, ltail=cluster_db]; cass -> pins [label=" chain value,\n about hourly", ltail=cluster_db];
+  wit -> ver [label="keys", style=dashed, constraint=false]; pins -> ver [label="compare", style=dashed, constraint=false];
+}

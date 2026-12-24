@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .gate import GateRefused, KeyReleaseGate, ReleaseRequest
 from .merkle import MerkleLog
 from .pqcore import MLDSASigner, PQError, Recipient
-from .receipts import Receipt, issue, key_id
+from .receipts import Receipt, acknowledge, issue, key_id
 from .witness import EquivocationError, Witness, WitnessError, sign_tree_head
 
 T0 = 1_767_916_800   # 9 Jan 2027 00:00 UTC, fixed so runs are comparable
@@ -47,21 +47,26 @@ def run(out: Path | None = None) -> dict:
     wsigners = [MLDSASigner() for _ in range(3)]
     witnesses = [Witness(s, op.public_key()) for s in wsigners]
     wkeys = {key_id(s.alg, s.public_key()): (s.alg, s.public_key()) for s in wsigners}
-    alice = Recipient()
+    alice, alice_sig = Recipient(), MLDSASigner()
+    enrolled = {key_id(alice_sig.alg, alice_sig.public_key()): (alice_sig.alg, alice_sig.public_key())}
     ok(f"keys generated: {dist.alg.upper()} for distributor, operator and witnesses; "
-       f"{alice.alg.upper()} for the recipient")
+       f"{alice.alg.upper()} and {alice_sig.alg.upper()} for the recipient")
 
     step(2, "Distributor encrypts the document with AES-256-GCM; the gate holds the key")
     doc_id, plaintext = b"board-minutes-2027-01", b"Q3 board minutes: confidential draft."
     dkey, nonce = AESGCM.generate_key(bit_length=256), os.urandom(12)
     ciphertext = AESGCM(dkey).encrypt(nonce, plaintext, doc_id)
-    gate = KeyReleaseGate(dist.public_key(), op.public_key(), wkeys, k=2, document_keys={doc_id: dkey})
+    gate = KeyReleaseGate(dist.public_key(), op.public_key(), wkeys, k=2, document_keys={doc_id: dkey},
+                          recipient_keys=enrolled)
     ok(f"ciphertext {len(ciphertext)} bytes, sha256 {hashlib.sha256(ciphertext).hexdigest()[:16]}...")
 
-    step(3, "Release to a recipient: signed receipt appended to the log")
-    for i in range(3):
+    step(3, "Release to a recipient: both sign, and the receipt is appended to the log")
+    for i in range(2):
         issue(log, dist, b"earlier-doc-%d" % i, b"s-%d" % i, T0 - 3600)
-    receipt = issue(log, dist, doc_id, b"recipient-alice/session-1", T0)
+    framed = issue(log, dist, doc_id, b"recipient-alice/session-0", T0 - 60)   # Alice never signed this one
+    ack = acknowledge(alice_sig, doc_id, b"recipient-alice/session-1", T0, key_id(dist.alg, dist.public_key()),
+                      alice.alg, alice.public_key())
+    receipt = issue(log, dist, doc_id, b"recipient-alice/session-1", T0, ack, alice_sig.public_key())
     ok(f"receipt at log index {receipt.log_index}, log size {log.size}")
 
     step(4, "Operator signs the tree head; witnesses check it and cosign")
@@ -75,7 +80,7 @@ def run(out: Path | None = None) -> dict:
     key = alice.unwrap(wrapped, receipt.body())
     assert AESGCM(key).decrypt(nonce, ciphertext, doc_id) == plaintext
     result["released"] = True
-    ok(f"all five checks passed; key released wrapped to Alice "
+    ok(f"all six checks passed; key released wrapped to Alice "
        f"({alice.alg.upper()}, {len(wrapped.kem_ciphertext)}-byte ciphertext)")
     ok("Alice unwraps the key and the document decrypts")
     try:
@@ -98,6 +103,8 @@ def run(out: Path | None = None) -> dict:
     ghost = dataclasses.replace(unsigned, signature=dist.sign(unsigned.body()))
     attacks["validly signed receipt that was never logged"] = ReleaseRequest(
         ghost, sth, cos, log.inclusion_proof(1, sth.tree_size))
+    attacks["logged receipt in Alice's name that Alice never signed"] = ReleaseRequest(
+        framed, sth, cos, log.inclusion_proof(framed.log_index, sth.tree_size))
     for name, bad in attacks.items():
         try:
             gate.release(bad)
@@ -105,6 +112,13 @@ def run(out: Path | None = None) -> dict:
         except GateRefused as e:
             refused(name, e.reason)
             result["refused"].append(name)
+
+    try:
+        gate.release_wrapped(req, Recipient().public_key())
+        print("    !! WRAPPED to a key Alice did not name")
+    except GateRefused as e:
+        refused("delivery to a key Alice did not name", e.reason)
+        result["refused"].append("swapped delivery key")
 
     rolled = MerkleLog()
     for i in range(2):
@@ -135,7 +149,7 @@ def run(out: Path | None = None) -> dict:
     assert verify(cbom, sig, signer.public_key())
     for c in cbom["components"]:
         q = c["properties"][0]["value"]
-        where = ", ".join(f'{o["location"]}:{o["line"]}' for o in c["evidence"]["occurrences"])
+        where = ", ".join(f'{o["location"]}:{o["line"]}' for o in c.get("evidence", {}).get("occurrences", ())) or "used inside another scheme in this list"
         print(f"    {c['name']:<18} {q:<8} {where}")
         result["cbom_components"].append((c["name"], q))
     if out:

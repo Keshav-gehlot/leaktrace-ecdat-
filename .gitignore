@@ -6,6 +6,21 @@ docs/review1/pytest-junit.xml
 # build output, keys and local data
 build/
 release/
+installers/
 *.db
 leaktrace-keys/
 leaktrace-witness/
+.gradle/
+android/local.properties
+android/wheels/
+*.apk
+*.keystore
+shots/
+# what the Coq proof checker writes beside proofs/*.v
+*.vo
+*.vok
+*.vos
+*.glob
+.*.aux
+.lia.cache
+.nia.cache

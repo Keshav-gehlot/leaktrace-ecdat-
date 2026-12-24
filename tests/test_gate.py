@@ -4,8 +4,8 @@ import pytest
 
 from leaktrace.gate import REASONS, GateRefused, KeyReleaseGate, ReleaseRequest
 from leaktrace.merkle import MerkleLog
-from leaktrace.pqcore import MLDSASigner
-from leaktrace.receipts import issue, key_id
+from leaktrace.pqcore import MLDSASigner, Recipient
+from leaktrace.receipts import acknowledge, issue, key_id
 from leaktrace.witness import Witness, sign_tree_head
 
 T0 = 1_765_000_000
@@ -107,3 +107,42 @@ def test_valid_but_unlogged_receipt_is_refused(world):
 def test_truncated_proof_is_refused(world):
     req = world["req"]
     assert refused(world["gate"], dataclasses.replace(req, inclusion_proof=req.inclusion_proof[:-1])) == REASONS[4]
+
+
+@pytest.fixture
+def acked(world):
+    """The same world, with a gate that knows who the recipients are and one acknowledged release."""
+    w, alice, phone = world, MLDSASigner(), Recipient()
+    enrolled = {key_id(alice.alg, alice.public_key()): (alice.alg, alice.public_key())}
+    ack = acknowledge(alice, DOC, b"alice/1", T0 + 20, key_id(w["dist"].alg, w["dist"].public_key()),
+                      phone.alg, phone.public_key())
+    receipt = issue(w["log"], w["dist"], DOC, b"alice/1", T0 + 20, ack, alice.public_key())
+    sth = sign_tree_head(w["log"], w["op"], T0 + 30)
+    proof = w["log"].consistency_proof(w["req"].sth.tree_size, sth.tree_size)
+    cos = [x.cosign(sth, proof) for x in w["witnesses"]]
+    gate = dataclasses.replace(w["gate"], recipient_keys=enrolled)
+    req = ReleaseRequest(receipt, sth, cos, w["log"].inclusion_proof(receipt.log_index, sth.tree_size))
+    old = dataclasses.replace(req, receipt=w["req"].receipt,
+                              inclusion_proof=w["log"].inclusion_proof(w["req"].receipt.log_index, sth.tree_size))
+    return dict(gate=gate, req=req, phone=phone, unacknowledged=old)
+
+
+def test_acknowledged_release_goes_to_the_acknowledged_key(acked):
+    wrapped = acked["gate"].release_wrapped(acked["req"], acked["phone"].public_key())
+    assert acked["phone"].unwrap(wrapped, acked["req"].receipt.body()) == KEY
+
+
+def test_key_is_not_wrapped_to_a_key_the_recipient_did_not_name(acked):
+    with pytest.raises(GateRefused) as e:
+        acked["gate"].release_wrapped(acked["req"], Recipient().public_key())
+    assert e.value.reason == REASONS[6]
+
+
+def test_logged_release_nobody_acknowledged_is_refused(acked):
+    """Everything about it is genuine except that no recipient took part."""
+    assert refused(acked["gate"], acked["unacknowledged"]) == REASONS[5]
+    blind = dataclasses.replace(acked["gate"], recipient_keys=None)
+    assert blind.release(acked["unacknowledged"]) == KEY          # allowed for a gate that only guards the log
+    with pytest.raises(GateRefused) as e:
+        blind.release_wrapped(acked["req"], acked["phone"].public_key())
+    assert e.value.reason == REASONS[5]                            # but it never wraps on trust

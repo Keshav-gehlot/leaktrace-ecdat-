@@ -8,7 +8,16 @@ How a number reaches the paper: experiment script → committed data in `generat
 |---|---|---|---|
 | Renewal strategies: links, content reads, signatures, uncovered record-years | `scripts/renewal_experiment.py --records 300 --seeds 3` | `docs/paper/generated/renewal_synthetic.{md,csv}` → `results.tex` (in the paper: Table II and Section VIII-A) | synthetic (illustrative deadlines); mean and 95% t-interval over 3 archives |
 | Integration run: inventory → affected evidence → renewal → check | `scripts/integration_experiment.py --records 200` | `docs/paper/generated/integration_synthetic.md` | synthetic (illustrative deadline, simulated key compromise); shows the parts work together, not a paper result |
+| Record-only planner against the inventory planner, one component at risk at a time | `scripts/planner_baselines.py --records 200` | `docs/paper/generated/planner_baselines_synthetic.md` | synthetic (illustrative deadline); the two tie for every algorithm a receipt names |
+| Leakers caught, by code length, coalition size and flipped symbols, with wrong accusations capped at 1e-6 | `scripts/accusation_experiment.py --runs 200` | `docs/paper/generated/accusation_synthetic.md` | synthetic symbols; no document, watermark or decoder |
+| Two-version positions per text page, misread rate per simulated capture, pages needed | `scripts/page_capacity.py` (needs numpy, pillow, opencv-python-headless) | `docs/paper/generated/page_capacity_synthetic.md` | synthetic captures; real photos not measured, visibility not judged, removal not measured |
+| Letter shift kept by Word and PowerPoint files after layout in LibreOffice; positions per page by file type | `scripts/format_capacity.py FILES...` (needs LibreOffice, pypdfium2) | `docs/paper/generated/format_capacity.md` | measured; Microsoft Office not tested; page counts come from public test files (Apache POI, pypdf), not from office documents |
 | ECDAT precision / recall on the seeded set | `ecdat.cbom.precision_recall` via the test suite | test output | synthetic regression floor, not an accuracy claim |
-| Test counts, planted faults | `scripts/review1_testcases.py`, mutation runs recorded in AUTOPILOT.md | `docs/review1/test_cases.md` | measured |
-| Attribution accuracy, collusion resistance, watermark robustness | not built | — | not measured |
-| ECDAT vs IBM CBOMkit | not built | — | not measured |
+| Test counts | `scripts/review1_testcases.py` | `docs/review1/test_cases.md` | measured |
+| Upper bound on naming an innocent recipient | `accusation.false_accusation_bound` | computed from the committed parameters | proven bound (standard argument, not reviewed outside the project), not a measurement |
+| Attribution accuracy on real documents, watermark capacity and robustness on real devices | not built (reader for real photos: `scripts/page_capacity.py read`) | — | not measured |
+| ECDAT vs IBM CBOMkit on CBOMkit's own rule tests and our fixtures | `scripts/compare_cbomkit.py` | `docs/ECDAT_VS_CBOMKIT.md` | measured 22 Dec 2026; not for the paper's accuracy table: ECDAT's rules were extended with those files in view |
+| ECDAT vs IBM CBOMkit on independently labelled code | not built | — | not measured |
+| Letter mark end to end: leaker named, innocents named, letters not read | `scripts/lettermark_experiment.py --runs 20` | `docs/paper/generated/lettermark_synthetic.md` | synthetic (made-up text, simulated recipients; Word files and LibreOffice PDFs, no photo or print) |
+| Mark made of words: leaker named, innocents named, places not read | `scripts/wording_experiment.py FOLDER` | `docs/paper/generated/wording_synthetic.md` | synthetic recipients on real English text; photos and scans simulated; not in the paper |
+| Hints at rewritten text | `scripts/reworded_experiment.py FOLDER --fetch` | `docs/REWORDED_TEXT.md` | measured 23 Dec 2026 on public English texts; settings chosen on some of them, marked there; not in the paper |

@@ -13,6 +13,12 @@ Security properties are argued by proof, not by experiment; this plan covers onl
 - E3 (Enterprise Cryptographic Discovery and Analysis Tool): precision and recall of legacy-cryptography findings on a seeded ground-truth corpus of source, binaries and containers. H3: recall is at least 0.9 on seeded findings [Keshav: confirm target]; precision reported. The first real scan (LeakTrace itself) is reported separately and not used to tune the tool.
 - E4 (renewal, no hypothesis): time and storage cost of evidence renewal per epoch.
 
+### Proposed additions, 22 Dec 2026 (draft like the rest; Keshav decides before the freeze)
+- E1a (naming the wrong person): report the computed upper bound for the committed parameters next to the observed count. Zero observed false accusations alone says little at 10⁻⁶.
+- E1b (capacity, before any other watermark experiment): how many independently readable two-version blocks one page carries on screen, after a phone photo, after print and scan. If this is far below the lengths in `docs/paper/generated/accusation_synthetic.md`, embedding direction 5 is rejected. Simulated pilot done 22 Dec 2026 (`docs/paper/generated/page_capacity_synthetic.md`): not rejected for letter shifts. Still to do on real devices: at least two phones, two screens and one printer with scanner, every photo counted, unreadable ones included; and a reader test of whether the marks are noticed.
+- E3a: ECDAT on code nobody on the team has seen, labelled by a second person. The seeded set and the call-form set were written with the rules in view and are regression sets. Calls whose algorithm is chosen at run time are scored as their own category (reported as UNRESOLVED, neither hit nor miss).
+- E4a (does the inventory matter): inventory planner against a planner that reads only each record's own fields, and against the same planner with the fixed table of constituents. Primary outcome: records lost. **H4, stated so that it can fail:** on an archive that includes records in formats not designed by us, the inventory planner loses fewer records than the record-only planner with the table. If not, part B is reported as engineering.
+
 ## Design
 - Synthetic documents and synthetic recipients only; no real people (paper's Ethical considerations).
 - Seeded corpus built and frozen before the scanner is tuned; the seed list is committed with its hash before E3 runs.

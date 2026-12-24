@@ -12,27 +12,54 @@ show p to a coalition before release. Opening it exposes p: use fresh parameters
 
 Scores are integers (fixed point, SCALE), so every judge gets the same number on every machine.
 
-Not here, because it is not decided or not built:
-* values for the code length and Z. The caller supplies them; nothing in this module says
-  which false-accusation rate they give.
-* who holds a codeword and how it is opened (US-18). ``judge`` takes the codeword as given,
-  so a "guilty" from it is worth no more than the evidence that this codeword was the
-  accused person's.
+Whose codeword it is: the codeword is split into segments, each drawn from the committed bias by
+one dealer (embedding.py) who also commits to it. The recipient signs over all segment
+commitments in the receipt's acknowledgement, so a segment opened later, by its dealer or by the
+recipient, is either the one that was accepted or refused. A verdict needs more than ``faulty``
+segments over the threshold for the same recipient, so that many dealers working with the
+distributor cannot name anybody by themselves. Tracing needs ``(coalition + 1) * faulty + 1``
+segments: each honest one points at some leaker, but not always at the same one, and only that
+many leave one of the c0 leakers with more than ``faulty``.
+
+How often the wrong person is named: ``false_accusation_bound`` is a Chernoff bound on an
+innocent codeword's score, computed from the committed bias and threshold and taken at the worst
+found symbol in every position. It therefore holds for any coalition size, any mixing strategy
+and any reading noise, and for a bias vector chosen by a dishonest distributor. It needs one
+thing: the found symbols were chosen without knowledge of that codeword. ``judge`` recomputes it
+and refuses parameters that miss the agreed rate. Two consequences:
+* the coalition bound c0 affects only whether a leaker is caught, never whether an innocent is;
+* an opened segment is known, so its receipt must never be judged against a later copy. Dealers
+  should score privately and open only what passed.
+For a bias of 1/2 everywhere the bound is not an estimate but the exact count.
+
+Several people together (``together``): two or three who mix their copies can keep every single score low, but where all of
+them received the same symbol the copy can say nothing else. So a dealer who holds the whole codeword also asks of every two
+and every three recipients whether the found symbols agree with what they received alike, more often than chance explains.
+The answer names no culprit: at least one of the group's copies was used. proofs/ holds machine-checked proofs of the counting,
+docs/PERSONAL_COPIES_PROOF.md says what they cover.
+
+Not here: the choice of code length (scripts/accusation_experiment.py measures what lengths
+achieve), and reading the symbols out of a leaked copy (that is the watermark's decoder).
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import secrets
 import struct
+from bisect import bisect_left
 from dataclasses import dataclass
+from fractions import Fraction
+from functools import lru_cache
+from itertools import combinations
 from math import isqrt
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from .merkle import DEFAULT_HASHER, verify_inclusion
-from .receipts import Receipt, _field
+from .receipts import Receipt, _field, verify_acknowledged
 
-TAG = b"leaktrace/accusation/v1"
+TAG = b"leaktrace/accusation/v2"
 P_ONE = 1 << 32          # bias p_i is stored as an integer p_i / 2^32, strictly between 0 and 1
 SCALE = 1 << 32          # score unit: a score of 1.0 is SCALE
 SALT_LEN = 32
@@ -49,8 +76,11 @@ class Parameters:
     document_id: bytes
     coalition: int           # coalition bound c0 the parameters were chosen for
     bias: tuple[int, ...]    # p_i * P_ONE
-    threshold: int           # Z * SCALE
+    threshold: int           # Z * SCALE, for each segment
     salt: bytes
+    segments: int = 1        # equal parts of the codeword, one dealer each
+    faulty: int = 0          # dealers that may work with the distributor or with a leaker
+    odds: tuple[int, ...] = ()      # for groups of 2, 3, ... recipients: one group in so many may pass by chance, for each file
 
     def __post_init__(self) -> None:
         if not 1 <= len(self.bias) <= MAX_LEN or any(not 0 < p < P_ONE for p in self.bias):
@@ -59,11 +89,23 @@ class Parameters:
             raise AccusationError("coalition bound and threshold must be positive")
         if len(self.salt) != SALT_LEN:
             raise AccusationError("salt must be 32 bytes")
+        if self.faulty < 0 or self.segments < (self.coalition + 1) * self.faulty + 1 or len(self.bias) % self.segments:
+            raise AccusationError("need at least (coalition + 1) * faulty + 1 segments of equal length")
+        if self.odds and (self.segments != 1 or any(p != P_ONE // 2 for p in self.bias) or any(not 0 < o < 2**64 for o in self.odds)):
+            raise AccusationError("groups can be compared only by one dealer and with a bias of 1/2")
+
+    def part(self, sequence: Sequence, index: int) -> Sequence:
+        """Segment ``index`` of anything as long as the codeword."""
+        if not 0 <= index < self.segments or len(sequence) != len(self.bias):
+            raise AccusationError("no such segment, or a sequence of another length than the codeword")
+        n = len(self.bias) // self.segments
+        return sequence[index * n:(index + 1) * n]
 
     def commitment(self) -> bytes:
         body = (TAG + b"/params" + _field(self.document_id) + _field(self.salt)
-                + struct.pack(">QQQ", self.coalition, self.threshold, len(self.bias))
-                + b"".join(struct.pack(">I", p) for p in self.bias))
+                + struct.pack(">QQQQQ", self.coalition, self.threshold, self.segments, self.faulty, len(self.bias))
+                + b"".join(struct.pack(">I", p) for p in self.bias)
+                + (b"/together" + b"".join(struct.pack(">Q", o) for o in self.odds) if self.odds else b""))
         return hashlib.sha384(body).digest()
 
     def entry(self) -> bytes:
@@ -71,8 +113,176 @@ class Parameters:
         return TAG + b"/commit" + _field(self.document_id) + _field(self.commitment())
 
 
-def parameters(document_id: bytes, coalition: int, bias: Sequence[int], threshold: int) -> Parameters:
-    return Parameters(document_id, coalition, tuple(bias), threshold, secrets.token_bytes(SALT_LEN))
+def parameters(document_id: bytes, coalition: int, bias: Sequence[int], threshold: int,
+               segments: int = 1, faulty: int = 0, odds: Sequence[int] = ()) -> Parameters:
+    return Parameters(document_id, coalition, tuple(bias), threshold, secrets.token_bytes(SALT_LEN), segments, faulty, tuple(odds))
+
+
+@dataclass(frozen=True)
+class Segment:
+    """One dealer's part of one recipient's codeword, with the salt that hides it until opened."""
+    bits: tuple[int, ...]
+    salt: bytes
+
+    def commitment(self, params: Parameters, index: int) -> bytes:
+        if len(self.salt) != SALT_LEN or any(b not in (0, 1) for b in self.bits):
+            raise AccusationError("a segment is 0/1 symbols and a 32-byte salt")
+        if len(self.bits) != len(params.bias) // params.segments:
+            raise AccusationError("segment has the wrong length")
+        return hashlib.sha384(TAG + b"/segment" + _field(params.commitment()) + struct.pack(">Q", index)
+                              + _field(self.salt) + bytes(self.bits)).digest()
+
+
+def mark_commitment(segment_commitments: Sequence[bytes]) -> bytes:
+    """What the recipient signs (``receipts.acknowledge``): all segment commitments, in order."""
+    return hashlib.sha384(TAG + b"/mark" + b"".join(_field(c) for c in segment_commitments)).digest()
+
+
+def draw_bias(length: int, coalition: int, rng=None) -> list[int]:
+    """Bias vector from Tardos's arcsine density with his cutoff t = 1 / (300 c0)."""
+    rng = rng or secrets.SystemRandom()
+    edge = math.asin(math.sqrt(1 / (300 * coalition)))
+    return [min(max(round(math.sin(rng.uniform(edge, math.pi / 2 - edge)) ** 2 * P_ONE), 1), P_ONE - 1)
+            for _ in range(length)]
+
+
+def _weights(q: int) -> tuple[int, int]:
+    """(gain on a match, loss on a mismatch) where q / P_ONE is the probability of the found symbol."""
+    return isqrt((P_ONE - q) * SCALE * SCALE // q), isqrt(q * SCALE * SCALE // (P_ONE - q))
+
+
+def _log_mgf(bias: Sequence[int]):
+    """K(t): the sum over positions of log E[exp(t * score)] for an innocent, at the worst found symbol."""
+    sides = []
+    for p in bias:
+        for q in (p, P_ONE - p):
+            gain, loss = _weights(q)
+            sides.append((gain / SCALE, loss / SCALE, math.log(q / P_ONE), math.log1p(-q / P_ONE)))
+
+    def one(t, gain, loss, log_q, log_rest):
+        a, b = log_q + t * gain, log_rest - t * loss
+        return max(a, b) + math.log1p(math.exp(-abs(a - b)))
+
+    def k(t: float) -> float:
+        # 0.0: an unreadable position. The factor covers floating-point error, which is far smaller.
+        return (1 + 1e-9) * sum(max(0.0, one(t, *sides[i]), one(t, *sides[i + 1])) for i in range(0, len(sides), 2))
+    return k
+
+
+def _minimise(f) -> float:
+    """Smallest value found of a function with one valley, over t in [1e-6, 1e2] on a log scale.
+    Every t gives a valid bound, so stopping short of the minimum is safe, only less tight."""
+    lo, hi, r = math.log(1e-6), math.log(1e2), (math.sqrt(5) - 1) / 2
+    x, y = hi - r * (hi - lo), lo + r * (hi - lo)
+    fx, fy = f(math.exp(x)), f(math.exp(y))
+    for _ in range(40):
+        if fx < fy:
+            hi, y, fy = y, x, fx
+            x = hi - r * (hi - lo)
+            fx = f(math.exp(x))
+        else:
+            lo, x, fx = x, y, fy
+            y = lo + r * (hi - lo)
+            fy = f(math.exp(y))
+    return min(fx, fy)
+
+
+def _fair(bias: Sequence[int]) -> bool:
+    return all(p == P_ONE // 2 for p in bias)
+
+
+@lru_cache(maxsize=4096)
+def _exact(places: int, limit: int) -> Fraction:
+    """The chance that `places` fair coins, +1 or -1 each, add up to more than ``limit``. With fewer places it is never larger,
+    except that an even and an odd number differ, so both are counted (proofs/PersonalCopies.v, limit_rare)."""
+    def tail(n: int) -> Fraction:
+        total, c, heads = 0, 1, n
+        while 2 * heads - n > limit and heads >= 0:
+            total, c, heads = total + c, c * heads // (n - heads + 1), heads - 1
+        return Fraction(total, 2 ** n)
+    return max(tail(places), tail(places - 1))
+
+
+def false_accusation_bound(params: Parameters, trials: int = 1) -> float:
+    """Upper bound on the chance that a verdict ever names somebody whose codeword was not used.
+
+    ``trials`` is how many (codeword, found symbols) pairs an adversary gets to try: with R logged
+    receipts for the document and L copies judged, 2 * R * L. The 2 is for the one thing a
+    distributor may see before choosing the copy, whether the recipient reported success or
+    failure on opening (docs/paper/EMBEDDING_PROTOCOL.md)."""
+    if trials < 1:
+        raise AccusationError("trials must be at least 1")
+    if _fair(params.bias):
+        return float(min(1, trials * params.segments * _exact(len(params.bias) // params.segments, params.threshold // SCALE)))
+    z, total = params.threshold / SCALE, 0.0
+    for j in range(params.segments):
+        k = _log_mgf(params.part(params.bias, j))
+        total += math.exp(max(_minimise(lambda t: k(t) - t * z), -700.0))
+    return min(1.0, trials * total)
+
+
+def one_of_two(places: int, threshold: int) -> float:
+    """Least chance that somebody is over the threshold when two people make a copy out of their two, for a bias of 1/2.
+
+    Proof. At every place the copy holds what one of the two received. With a bias of 1/2 a match scores 1 and a mismatch
+    -1, so where the two received the same both score 1, and where they differ one scores 1 and the other -1. Their scores
+    add up to twice the number of places where they received the same, so one of them has at least that number, whatever
+    they chose. That number is binomial(places, 1/2), and it was drawn before they saw anything. Places that are missing
+    from the copy count for nobody: each can lower it by one. Nothing is claimed for three people, or for swapped and
+    rewritten places, where the copy holds what neither received."""
+    return sum(math.comb(places, k) for k in range(threshold // SCALE + 1, places + 1)) / 2 ** places
+
+
+def threshold_for(bias: Sequence[int], false_rate: float, trials: int = 1, segments: int = 1) -> int:
+    """A threshold for which ``false_accusation_bound`` stays at or below ``false_rate``."""
+    if not 0 < false_rate < 1 or trials < 1 or segments < 1 or not bias or len(bias) % segments:
+        raise AccusationError("need a rate between 0 and 1, positive counts and equal segments")
+    if _fair(bias):                 # the smallest whole number that keeps the exact count within the rate
+        n, most = len(bias) // segments, Fraction(false_rate) / (trials * segments)
+        return max(1, bisect_left(range(n + 1), True, key=lambda z: _exact(n, z) <= most)) * SCALE
+    n, target = len(bias) // segments, math.log(trials * segments / false_rate) + 1e-6
+    ks = [_log_mgf(bias[j * n:(j + 1) * n]) for j in range(segments)]
+    return math.ceil(max(_minimise(lambda t, k=k: (k(t) + target) / t) for k in ks) * SCALE)
+
+
+def odds_for(receipts: int, copies: int, false_rate: float, sizes: Sequence[int] = (2, 3)) -> tuple[int, ...]:
+    """The odds that keep every group of innocent recipients, for all files together, below ``false_rate``. Each size gets an equal
+    share. 2 ** size is for what a distributor may see before it chooses the copy: whether each of them reported success or failure."""
+    return tuple(math.ceil(2 ** g * math.comb(receipts, g) * copies * len(sizes) / Fraction(str(false_rate))) for g in sizes)
+
+
+def group_bound(params: Parameters, receipts: int, copies: int) -> float:
+    """Upper bound on the chance that ever a group is reported in which nobody's codeword was used."""
+    return float(sum(Fraction(2 ** g * math.comb(receipts, g) * copies, o) for g, o in enumerate(params.odds, 2)))
+
+
+@lru_cache(maxsize=65536)
+def by_chance(alike: int, slips: int, odds: int) -> bool:
+    """False if a group's agreement with the found symbols is too good for chance: of the ``alike`` places where all of them received
+    the same and the copy can be read, only ``slips`` say something else. Whole numbers only, so everybody gets the same answer."""
+    return odds * sum(math.comb(alike, i) for i in range(slips + 1)) > 2 ** alike
+
+
+def together(params: Parameters, codewords: Mapping, found: Sequence[int | None]) -> tuple[tuple, int, int] | None:
+    """(names, places alike, slips) of the smallest group whose copies together explain the found one, or None.
+
+    Run in private by the one dealer, and only when no single codeword passes. At least one of the group's copies was used; the
+    others may have nothing to do with it. Of several groups of one size it is the one that fits best."""
+    mask = lambda bits, want: sum(1 << i for i, b in enumerate(bits) if b == want)
+    zeros, ones = mask(found, 0), mask(found, 1)
+    received = {name: mask(bits, 1) for name, bits in codewords.items()}
+    for size, odds in enumerate(params.odds, 2):
+        best = None
+        for names in combinations(received, size):
+            every, some = received[names[0]], received[names[0]]
+            for name in names[1:]:
+                every, some = every & received[name], some | received[name]
+            fits, slips = (every & ones | zeros & ~some).bit_count(), (every & zeros | ones & ~some).bit_count()
+            if (best is None or (slips, -fits) < best[1]) and not by_chance(fits + slips, slips, odds):
+                best = names, (slips, -fits)
+        if best:
+            return best[0], best[1][0] - best[1][1], best[1][0]
+    return None
 
 
 def commit(log, params: Parameters) -> int:
@@ -92,20 +302,22 @@ def score(bias: Sequence[int], codeword: Sequence[int], found: Sequence[int | No
             raise AccusationError("symbols must be 0 or 1 (or None where unreadable)")
         if y is None:
             continue
-        q = p if y == 1 else P_ONE - p        # probability of the found symbol
-        rare, common = isqrt((P_ONE - q) * SCALE * SCALE // q), isqrt(q * SCALE * SCALE // (P_ONE - q))
-        total += rare if x == y else -common
+        gain, loss = _weights(p if y == 1 else P_ONE - p)
+        total += gain if x == y else -loss
     return total
 
 
 def judge(params: Parameters, commit_index: int, commit_proof: Sequence[bytes], receipt: Receipt,
-          tree_size: int, root: bytes, codeword: Sequence[int], found: Sequence[int | None],
-          hasher=DEFAULT_HASHER) -> tuple[str, int]:
-    """(verdict, score) under the opened parameters, or AccusationError if they were not fixed first.
+          tree_size: int, root: bytes, segments: Sequence[Segment | bytes], found: Sequence[int | None],
+          recipient_keys: Mapping[bytes, tuple[str, bytes]], *, trials: int, false_rate: float,
+          hasher=DEFAULT_HASHER) -> tuple[str, tuple[int, ...]]:
+    """(verdict, score of each segment), or AccusationError if the evidence does not hold together.
 
     ``tree_size`` and ``root`` are those of a head the caller has already checked
     (``witness.verify_witnessed``), and ``receipt`` one checked with ``receipts.verify_logged``.
-    The answer is "guilty" or "inconclusive", never "innocent".
+    ``segments`` holds the opened segments, or only the commitment where nobody opened one: that
+    segment scores 0. ``recipient_keys`` are the enrolled keys; ``trials`` and ``false_rate`` as in
+    ``false_accusation_bound``. The answer is "guilty" or "inconclusive", never "innocent".
     """
     if params.document_id != receipt.document_id:
         raise AccusationError("parameters are for another document")
@@ -114,5 +326,13 @@ def judge(params: Parameters, commit_index: int, commit_proof: Sequence[bytes], 
     if not 0 <= commit_index < tree_size or not verify_inclusion(
             hasher(b"\x00" + params.entry()), commit_index, tree_size, list(commit_proof), root, hasher):
         raise AccusationError("opened parameters do not match the commitment in the log")
-    s = score(params.bias, codeword, found)
-    return (GUILTY if s > params.threshold else INCONCLUSIVE), s
+    if not verify_acknowledged(receipt, recipient_keys):
+        raise AccusationError("no enrolled recipient acknowledged this release")
+    if len(segments) != params.segments or receipt.ack.mark_commitment != mark_commitment(
+            [s.commitment(params, j) if isinstance(s, Segment) else s for j, s in enumerate(segments)]):
+        raise AccusationError("the codeword is not the one the recipient acknowledged")
+    if false_accusation_bound(params, trials) > false_rate:
+        raise AccusationError("the committed parameters do not keep wrong accusations below the agreed rate")
+    scores = tuple(score(params.part(params.bias, j), s.bits, params.part(found, j)) if isinstance(s, Segment) else 0
+                   for j, s in enumerate(segments))
+    return (GUILTY if sum(s > params.threshold for s in scores) > params.faulty else INCONCLUSIVE), scores

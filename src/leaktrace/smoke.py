@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import viewer
 from .agent import Agent, _http, on_battery
 from .central import Central, cosign_remote, make_server
 from .gate import KeyReleaseGate
@@ -35,6 +36,10 @@ ADMIN = "smoke-test-admin-token-0123456789"
 def doc_text(seed: int) -> str:
     r = random.Random(seed)
     return " ".join("".join(r.choice(["ka", "ri", "to", "men", "sa", "lo", "ver"]) for _ in range(3)) for _ in range(400))
+
+
+def agree(url, token):
+    call(url, "/notice/answer", token, "POST", {"version": call(url, "/notice", token)[1]["version"], "answer": "agreed"})
 
 
 def call(url, path, token="", method="GET", body=None):
@@ -61,6 +66,7 @@ def main(argv: list[str] | None = None) -> None:
         dist, logk, w1 = (MLDSASigner(seed=bytes([i]) * 32) for i in (1, 2, 3))
         central = Central(tmp / "smoke.db", distributor=dist, log_signer=logk,
                           testmark_key=b"smoke-test-only", master_key=bytes(32))
+        central.set_policy({"organisation": "Example Org", "contact": "privacy@example.org"})
         srv = make_server(central, ADMIN)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -77,10 +83,21 @@ def main(argv: list[str] | None = None) -> None:
             ta = admin("POST", f"/accounts/{alice}/token", {})["token"]
             tb = admin("POST", f"/accounts/{bob}/token", {})["token"]
             ts = admin("POST", f"/accounts/{sam}/token", {})["token"]
+            step("nobody gets a file before agreeing to the privacy notice", call(url, "/files/DOC-A", ta)[0] == 403)
+            for t in (ta, tb, ts):
+                agree(url, t)
             code, got = call(url, "/files/DOC-A", ta)
             alice_copy = base64.b64decode(got["content_b64"]).decode("utf-8") if code == 200 else ""
             step("finance user downloads the finance file (signed receipt)", code == 200 and "receipt" in got)
             step("sales user is refused", call(url, "/files/DOC-A", tb)[0] == 403)
+
+            admin("POST", "/documents/DOC-A/access", {"kind": "person", "who": bob, "look_only": True})
+            code, page = call(url, "/files/DOC-A/view?page=1", tb)
+            if viewer.ready():
+                step("sales user may now look at a page, but not save the file", code == 200 and page["png_b64"].startswith("iVBOR")
+                     and call(url, "/files/DOC-A", tb)[0] == 403)
+            else:
+                print("SKIP looking at pages: pypdfium2 and Pillow are not installed", flush=True)
 
             admin("POST", "/witnesses", {"alg": w1.alg, "public_key": w1.public_key().hex(), "label": "w1"})
             witness = Witness(w1, bytes.fromhex(admin("GET", "/log/key")["public_key"]))
@@ -91,6 +108,7 @@ def main(argv: list[str] | None = None) -> None:
             step("key-release gate accepts Alice's receipt", gate.release(req) == b"k" * 32)
 
             did = admin("POST", "/devices", {"account_id": alice, "label": "alice-laptop"})
+            agree(url, did["token"])
             sync = tmp / "OneDrive"
             sync.mkdir()
             (sync / "notes.txt").write_text(alice_copy, encoding="utf-8")
@@ -104,7 +122,7 @@ def main(argv: list[str] | None = None) -> None:
             step("SOC test-only check names Alice from an excerpt", code == 200 and idn["accounts"] == [alice])
             kinds = [a["kind"] for a in call(url, "/soc/alerts", ts)[1]]
             step("SOC alert feed shows refusal, device finding, identification",
-                 kinds == ["access.denied", "finding.device", "finding.identified"])
+                 list(dict.fromkeys(kinds)) == ["access.denied", "finding.device", "finding.identified"])
             step("SOC cannot administer", call(url, "/accounts", ts, "POST", {"name": "Eve"})[0] == 401)
             step("log integrity check passes", call(url, "/soc/integrity", ts)[1]["log_ok"] is True)
         finally:

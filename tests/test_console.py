@@ -9,18 +9,20 @@ from leaktrace.central import Central, CentralError, cosign_remote, make_server
 from leaktrace.cli import main
 from leaktrace.witness import Witness
 
-from test_central import ADMIN, DIST, LOGK, W1, call, dbpath, open_central  # noqa: F401 (dbpath is a fixture)
+from test_central import ADMIN, DIST, LOGK, POLICY, W1, agree, call, dbpath, open_central  # noqa: F401 (dbpath is a fixture)
 from test_leakwatch import synthetic_doc
 
 
 @pytest.fixture
 def site(tmp_path):
     c = Central(tmp_path / "c.db", distributor=DIST, log_signer=LOGK, master_key=bytes(32))
+    c.set_policy(POLICY)
     srv = make_server(c, ADMIN, k=1)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ids = {n: c.create_account(n, r) for n, r in (("Alice", "finance"), ("Bob", "sales"), ("Sam", "soc"))}
     tokens = {n: c.issue_user_token(i) for n, i in ids.items()}
     c.register_document("DOC-A", "Q4 budget", synthetic_doc(1), ["finance"])
+    agree(f"http://127.0.0.1:{srv.server_address[1]}", *tokens.values())
     yield c, f"http://127.0.0.1:{srv.server_address[1]}", ids, tokens
     srv.shutdown()
     srv.server_close()
@@ -40,7 +42,8 @@ def test_whoami_and_lists_follow_the_token(site):
     assert call(url, "/whoami", tok["Sam"])[1] == {"kind": "soc"}
     assert call(url, "/whoami", tok["Alice"])[1] == {"kind": "person"}
     assert call(url, "/whoami", "wrong")[0] == 401
-    assert call(url, "/documents", ADMIN)[1] == [{"doc_id": "DOC-A", "title": "Q4 budget", "roles": ["finance"]}]
+    assert call(url, "/documents", ADMIN)[1] == [{"doc_id": "DOC-A", "title": "Q4 budget", "roles": ["finance"],
+                                                      "shared": [{"kind": "role", "who": "finance", "name": "finance", "ends": None, "ended": False, "look_only": False}]}]
     assert [a["name"] for a in call(url, "/accounts", ADMIN)[1]] == ["Alice", "Bob", "Sam"]
     for path in ("/accounts", "/documents"):
         assert call(url, path, tok["Sam"])[0] == call(url, path, tok["Alice"])[0] == 401
@@ -53,13 +56,13 @@ def test_uploaded_receipt_is_checked_line_by_line(site):
 
     def verdict(r):
         return [x["ok"] for x in call(url, "/verify", "", "POST", {"receipt": r})[1]["checks"]]
-    assert verdict(receipt) == [True, True, False]          # nobody has cosigned yet
+    assert verdict(receipt) == [True, True, False, True, False]   # nobody has cosigned yet, and Alice did not sign for it
     c.add_witness(W1.alg, W1.public_key(), "w1")
     cosign_remote(url, Witness(W1, LOGK.public_key()), lambda m, p, b: call(url, p, ADMIN, m, b)[1])
-    assert verdict(receipt) == [True, True, True]
-    assert verdict({**receipt, "document_id": "DOC-B"}) == [False, False, False]
-    assert verdict({**receipt, "log_index": 0}) == [False, False, False]
-    assert verdict({**receipt, "log_index": 10**6}) == [False, False, False]
+    assert verdict(receipt) == [True, True, True, True, False]
+    assert verdict({**receipt, "document_id": "DOC-B"}) == [False] * 5
+    assert verdict({**receipt, "log_index": 0}) == [False] * 5
+    assert verdict({**receipt, "log_index": 10**6}) == [False] * 5
     for bad in ({}, {"receipt": "x"}, {"receipt": {"alg": 1}}, {"receipt": {**receipt, "key_id": None}},
                 {"receipt": {**receipt, "log_index": -1}}):
         assert call(url, "/verify", "", "POST", bad)[0] == 400
@@ -109,7 +112,7 @@ def test_reports_and_case_notes_survive_a_restart(dbpath):  # noqa: F811
     c = open_central(dbpath)
     sam = c.create_account("Sam", "soc")
     c.register_document("DOC-A", "t", synthetic_doc(1))
-    assert c.reported_copy(None, synthetic_doc(1).encode(), "mail") == ["DOC-A"]
+    assert c.reported_copy(None, synthetic_doc(1).encode(), "mail") == (["DOC-A"], "")
     at = c.soc_alerts(sam)[0]["log_index"]
     c.soc_case(sam, at, "closed", "done")
     assert open_central(dbpath).soc_alerts(sam)[0]["status"] == "closed"
@@ -137,7 +140,7 @@ def test_start_keeps_its_keys_and_serves_only_this_machine(tmp_path, monkeypatch
         return Stops()
     monkeypatch.setattr(central, "make_server", fake)
     for _ in range(2):
-        assert main(["start", "--home", str(tmp_path / "lt"), "--no-browser"]) == 0
+        assert main(["start", "--home", str(tmp_path / "lt"), "--no-browser", "--no-devices"]) == 0
     assert seen[0] == seen[1] and len(seen[0][0]) == 64
     assert seen[0][0] in capsys.readouterr().out
 

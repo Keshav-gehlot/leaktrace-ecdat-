@@ -9,7 +9,8 @@ kept as equivocation evidence: two operator-signed heads that cannot both be hon
 A verifier accepts an STH when the operator signature holds and at least k distinct
 known witnesses cosigned it. W4 in docs/NOVELTY.md needs n witnesses, k per head and at
 most f Byzantine with 2k - n > f; ``quorum_ok`` checks that rule, nothing here proves it
-sufficient. Gossip between witnesses, availability and recovery are not built yet.
+sufficient. Witnesses can compare their notes without the operator (``Witness.compare``); availability and
+recovery are not built yet.
 
 Encoding and signatures reuse receipts.py (length-prefixed fields, ``Signer``,
 ``VERIFIERS``), so signature algorithms are swapped in one place (ML-DSA from pqcore).
@@ -30,6 +31,10 @@ COSIG_TAG = b"leaktrace/cosig/v1"
 
 class WitnessError(ValueError):
     pass
+
+
+class NoteError(ValueError):
+    """Another witness's note is of no use. That says nothing about the log."""
 
 
 class EquivocationError(WitnessError):
@@ -97,6 +102,8 @@ class Witness:
         self.save = save or (lambda w: None)
         self.latest: SignedTreeHead | None = None
         self.evidence: list[tuple[SignedTreeHead, SignedTreeHead]] = []
+        self.unproven: list[tuple[SignedTreeHead, SignedTreeHead]] = []     # the operator could not show that one grew out of the other
+        self.peers: dict[str, str] = {}                                     # where a note comes from -> the key that signed the first one
 
     def cosign(self, sth: SignedTreeHead, consistency_proof: Sequence[bytes] = ()) -> Cosignature:
         if not verify_tree_head(sth, self.log_public_key):
@@ -118,8 +125,42 @@ class Witness:
                 raise WitnessError("consistency proof from the last cosigned head fails")
         self.latest = sth
         self.save(self)
+        return self._signed(sth)
+
+    def _signed(self, sth: SignedTreeHead) -> Cosignature:
         return Cosignature(self.signer.alg, key_id(self.signer.alg, self.signer.public_key()),
                            self.signer.sign(_cosig_message(sth)))
+
+    # --- comparing notes: a server that shows different witnesses different logs is found without asking it (witness_state.py) ---
+    def _two_histories(self, a: SignedTreeHead, b: SignedTreeHead) -> None:
+        if (a, b) not in self.evidence and (b, a) not in self.evidence:
+            self.evidence.append((a, b))
+        self.save(self)
+        raise EquivocationError(a, b)
+
+    def compare(self, other: SignedTreeHead, evidence: Sequence[tuple[SignedTreeHead, SignedTreeHead]] = (),
+                prove: Callable[[int, int], Sequence[bytes] | None] = lambda first, second: None) -> None:
+        """Another witness's newest head against this one's. Both carry the operator's signature, so two that do not fit are
+        proof, whoever brought them. ``prove`` fetches the consistency proof between two sizes; None: the operator has none."""
+        if not all(verify_tree_head(h, self.log_public_key) for pair in evidence for h in pair) or not verify_tree_head(other, self.log_public_key):
+            raise NoteError("a head in this note was not signed by this log")
+        for a, b in evidence:
+            if a.tree_size == b.tree_size and a.root != b.root:
+                self._two_histories(a, b)
+        mine = self.latest
+        if mine is None or not mine.tree_size or not other.tree_size:
+            return
+        if mine.tree_size == other.tree_size:
+            if mine.root != other.root:
+                self._two_histories(mine, other)
+            return
+        a, b = sorted((mine, other), key=lambda h: h.tree_size)
+        proof = prove(a.tree_size, b.tree_size)
+        if proof is None or not verify_consistency(a.tree_size, b.tree_size, a.root, b.root, proof, self.hasher):
+            if (a, b) not in self.unproven:
+                self.unproven.append((a, b))
+            self.save(self)
+            raise WitnessError(f"the log cannot show that its state with {b.tree_size} entries grew out of the one with {a.tree_size}")
 
 
 def quorum_ok(n: int, k: int, f: int) -> bool:

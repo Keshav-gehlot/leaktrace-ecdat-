@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Hand in a copy · LeakTrace</title>
+<link rel="stylesheet" href="/web/look.css">
+<style>main{max-width:640px;margin:0 auto;padding:32px 20px 48px;display:grid;gap:20px}header{display:flex;align-items:center;gap:10px;font-weight:600}.mark{width:26px;height:26px;fill:none;stroke:var(--accent);stroke-width:2}.mark path{stroke:none;fill:var(--copper)}
+textarea{min-height:88px}form{grid-template-columns:1fr}#done{justify-items:center;text-align:center}#done svg.i{width:34px;height:34px;color:var(--accent)}#trouble:empty{display:none}</style>
+</head>
+<body>
+<main>
+  <header id="top"><span>LeakTrace</span></header>
+  <noscript><p>This page needs JavaScript to send a file.</p></noscript>
+  <section class="card" id="closed" hidden><h1>This link does not work</h1><p id="why"></p></section>
+  <section class="card" id="open" hidden><h1>Hand in a copy you came across</h1>
+    <p id="whose"></p>
+    <form id="give">
+      <div class="drop"><span>Drop files or photos here, or choose them</span><input type="file" name="files" multiple aria-label="Files or photos"></div>
+      <label>Or paste the text, or type the code you can read on a photo of a page<textarea name="text" spellcheck="false"></textarea></label>
+      <label>Where you saw it<input name="source" required maxlength="2000" autocomplete="off" placeholder="For example a chat group, a website or a printout"></label>
+      <p class="soft">Only hand in what you may lawfully have and pass on. Do not break into anything to get it.</p>
+      <p class="bad" id="trouble" role="alert"></p>
+      <button id="send">Hand in</button>
+    </form></section>
+  <section class="card" id="done" hidden role="status"><h1>Received. Thank you.</h1><p>It is now compared with the protected documents. To keep those safe, this page cannot tell you what comes out.</p><button class="quiet" id="more" type="button">Hand in something else</button></section>
+  <section class="card" id="privacy" hidden><h2>What happens to what you send</h2><p class="soft" id="kept"></p></section>
+</main>
+<script src="/web/icons.js"></script><script src="/web/anime.umd.min.js"></script><script src="/web/look.js"></script><script src="/web/handin.js"></script>
+</body>
+</html>

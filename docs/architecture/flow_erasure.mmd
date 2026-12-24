@@ -1,0 +1,15 @@
+sequenceDiagram
+  autonumber
+  participant P as Person or keeping time
+  participant A as API
+  participant D as PostgreSQL
+  participant O as Object store
+  participant V as Any later check
+  P->>A: Erase what is past its keeping time
+  A->>D: Entries emptied: person, device, document, text and salt go, the hash stays
+  A->>D: The person's rows go from releases, findings and finding_people
+  A->>D: Keys of their stored objects destroyed
+  A->>D: New log entry: "entries 5, 9 and 12 were erased"
+  Note over O: The locked ciphertext stays until its date, but nobody can read it
+  Note over D: Old backups still hold the keys, so backups have an end date too
+  V->>D: The log still gives every signed root, the erased entries say nothing any more
