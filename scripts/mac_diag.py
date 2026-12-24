@@ -6,6 +6,7 @@ import installer_e2e as e
 from leaktrace import update
 from leaktrace.device import Device
 BUSY = int(os.environ.get("BUSY", "0"))
+EARLY = bool(os.environ.get("EARLY")); SHIFT = float(os.environ.get("EARLY") or 0); STEP = 0.4
 HEAD = [Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")]
 
 
@@ -51,7 +52,9 @@ def trial(n, key):
     out = open(tmp / "old.txt", "w")
     old = subprocess.Popen([str(e.AGENT), "--background"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
     t = time.monotonic()
-    while found() < 1 and time.monotonic() - t < 90:
+    if EARLY:                      # the app is replaced while its background process is still loading
+        time.sleep(n * STEP + SHIFT)
+    while not EARLY and found() < 1 and time.monotonic() - t < 90:
         time.sleep(0.2)
     print(f"trial {n}: first finding after {time.monotonic() - t:.1f}s, cycle ended: {person.status().get('state')}, old={old.poll()}", flush=True)
     t = time.monotonic(); e.install(); done = time.monotonic() - t
