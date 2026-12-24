@@ -15,20 +15,12 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
 Last updated: 24 Dec 2026 (UTC)
 
 ## 1. Now
-**Task:** "Rebuild the paper around counted comparisons and update the slides" (Keshav, 24 Dec 2026).
+**Done on 24 Dec 2026:** the paper rebuilt around counted comparisons (full 7 pages, short 6), both measurements in it, slides, notes and counts updated: 1441 test runs, 774 cases, 1106 without databases.
 
-| Step | State |
-|---|---|
-| New `docs/paper/leaktrace.tex`, full (7 pages) and six-page version; old text in `docs/paper/later/` | written; prints "not measured" until the two runs below are in |
-| Leaked file as text, PDF, retyped, photo, scan (`scripts/leak_formats_experiment.py`) | full run going on, 24 of 30 documents at 19:00 UTC |
-| Cost of a counted comparison (`scripts/looks_cost.py`) | starts by itself after it, about 25 minutes; keep the machine quiet meanwhile |
-| Then: `python scripts/paper_stats.py`, `python scripts/paper_figures.py`, build both PDFs, look at every page, check the sentences around the new numbers | to do |
-| Search data with the fixed rule, references, macros, register, five new tests (mapped in `review1_testcases.py`) | done |
-| Notes (NOVELTY §11, COUNTED_COMPARISONS, PROJECT_DOCUMENT §11, CLAUDE, plans) | done; PDF and Word copy of the project document to rebuild |
-| Review 1 slides: three new ones (3 gaps, 4 objectives, 5 claim), article slide; validation form points 9, 10, 15; disclosure point 12 | done |
-| Full test run, new counts everywhere (1436 runs / 769 cases / 1101 without databases before; five more expected), new draft pull request, send files | to do |
-
-**Branch:** `claude/work-on-a-and-b`. Pull requests 1 to 3 are merged, so this work needs a new draft pull request.
+**Next, in this order**
+1. The new draft pull request from `claude/work-on-a-and-b`: follow its checks. Merging needs Keshav's word.
+2. What the paper lacks and only people can give: a cryptographer's check, real photos and prints, people with marked copies.
+3. Open queue in `AUTOPILOT.md`: privacy notice drafts in Indian languages, architecture step 2 after Review 1.
 
 ## 2. The paper that is being written
 **Title (Keshav agreed to the change with the request above):** "How Many Copies Did You Compare? Leak Accusations Whose Error
@@ -87,8 +79,10 @@ Places needed in the document (one person / two together / one of two alone / th
 | Counted, file 111 | 34 / 108 / 234 / 260 |
 | Counted, file 1,111 | 38 / 117 / 260 / 279 |
 
-- **Pilots only, not for the paper:** formats with 4 documents: one leaker always found; two who mix 93.8–100 %; nobody reported
-  without a leaker. Cost with 12 files: numbering 0.05 s, comparing 1.1–1.3 s, outside check 0.1 s, package about 1.5 MB.
+- **Formats** (30 documents, 120 places, 300 judgements each): one leaker always found; two who mix 95.3 to 100 % at number 1,111; one who
+  swaps a fifth of the places 83 to 98 % at number 1, but only 27.7 to 48.3 % at number 1,111. Nobody reported without a leaker in 18,000 judgements.
+- **Cost** (100 people, 204 places, 3 × 1,000 files): comparing 0.8 s at first, 2.2 s on average for files 101 to 1,000; package 1.5 to 7.2 MB;
+  outside check 0.08 to 0.34 s; 12 of 12 leakers and nobody else reported.
 
 ## 4. Closest work, and what we may say
 - **Kuribayashi and Funabiki 2019** (read in full): a delegated server answers yes or no; the number of requests "is limited".

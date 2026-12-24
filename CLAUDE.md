@@ -148,7 +148,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1101 on 24 Dec 2026; 1436 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1106 on 24 Dec 2026; 1441 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

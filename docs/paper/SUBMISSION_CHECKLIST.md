@@ -41,3 +41,8 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - Page counts: full 5, condensed 5 (both rebuilt, no undefined citations or references). The two versions still have the same length; the condensed target is 7–8 pages.
 - Abstract: about 235 words, still without abbreviations or equations; its last sentence now says what the prototype covers.
 - Results in the paper come only from `scripts/paper_stats.py`; the one result so far is synthetic and stamped.
+
+## Recorded 24 Dec 2026, rebuilt paper
+- Page counts: full 7, condensed 6 (IEEE conference layout, references included); no undefined citations, no line too long.
+- Still marked in the PDF for Keshav: department and co-authors, cryptographer's check, ethics confirmation, funding and conflicts of interest.
+- The [SYNTHETIC] stamps stay until real photos, prints and people are measured.

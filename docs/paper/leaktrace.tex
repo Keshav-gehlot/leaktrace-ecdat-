@@ -228,12 +228,12 @@ A tracer that returns how well each copy fits is more useful to an honest owner,
 
 \subsection{What Does a Counted Comparison Cost?}
 \begin{table}[t]
-\caption{\ResCostStamp{} Cost of comparison number $\ell$ for 100 recipients and 204 places. Mean and 95\% interval over \ResCostRuns{} runs of \ResCostFiles{} files; server and witness on one machine, no network.}\label{tab:cost}
+\caption{\ResCostStamp{} Cost of comparison number $\ell$ for 100 recipients and 204 places. Mean and 95\% interval over \ResCostRuns{} runs of \ResCostFiles{} files; server and witness on one machine, no network. Right column: the first two rows are means over files 101 to 1{,}000, the others hold at 1{,}000.}\label{tab:cost}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lcc@{}}
 \toprule
- & $\ell=1$ & $\ell=1{,}000$\\
+ & $\ell=1$ & up to $\ell=1{,}000$\\
 \midrule
 Number it and log it (s) & \ResCostOneNumber & \ResCostThousandNumber\\
 Compare, up to groups of three (s) & \ResCostOneCompare & \ResCostThousandCompare\\
@@ -242,7 +242,7 @@ Outside check of the package (s) & \ResCostOneCheck & \ResCostThousandCheck\\
 \bottomrule
 \end{tabular}
 \end{table}
-\ResCostStamp{} We ran the complete program on \ResCostFiles{} files for one document, \ResCostRuns{} times, with 100 recipients who have keys of their own. Files number 1, 10, 100 and 1{,}000 were copies that a recipient had received, all others random wordings. Table~\ref{tab:cost} shows the times on a virtual machine with four cores. Counting itself is cheap: a look takes \ResCostSign{} to sign and \ResCostLogBytes{} bytes in the log, with a signature of \ResCostSignatureBytes{} bytes beside it. The visible cost is a second round with the witness, and an evidence package that grows with the number, because it holds every earlier look. The program reported \ResCostLeakers{} of the \ResCostLeakersOf{} recipients whose copies were found, and \ResCostOthers{} others in \ResCostComparisons{} comparisons.
+\ResCostStamp{} We ran the complete program on \ResCostFiles{} files for one document, \ResCostRuns{} times, with 100 recipients who have keys of their own. Files number 1, 10, 100 and 1{,}000 were copies that a recipient had received, all others random wordings. Table~\ref{tab:cost} shows the times on a virtual machine with four cores. Counting itself is cheap: a look takes \ResCostSign{} to sign and \ResCostLogBytes{} bytes in the log, with a signature of \ResCostSignatureBytes{} bytes beside it. The visible cost is a second round with the witness, and an evidence package that grows with the number, because it holds every earlier look. Both times grow with the number; the prototype is not tuned for long searches. The program reported \ResCostLeakers{} of the \ResCostLeakersOf{} recipients whose copies were found, and \ResCostOthers{} others in \ResCostComparisons{} comparisons.
 
 \subsection{Are Leakers Still Found in Real Files?}
 \begin{table}[t]
@@ -265,7 +265,7 @@ Print and scan$^{*}$ & \ResFormatScanLost & \ResFormatScanOne & \ResFormatScanSw
 \end{table}
 A strict rule is worth little if real files cannot meet it. We joined texts of the Brown corpus~\cite{brown1979} (government, scholarly, press) into \ResFormatDocuments{} documents with 120 places each, wrote them as word-processor files, and read a marked copy back in five ways: as plain text, as PDF, retyped with one letter in a hundred wrong, as a photo of a screen, and as a print that was scanned. The files and the text recognition~\cite{smith2007tesseract} are real; photos and scans are simulated from the page image. Each reading was judged ten times with 100 new simulated recipients, for one leaker, for one who first swapped a fifth of all places, and for two who mixed their copies by chance. The ten judgements of one file share its reading and are not independent.
 
-Table~\ref{tab:formats} shows the result~\ResFormatStamp. Of \ResFormatPlaces{} places in each row, between \ResFormatLeastWrong{} and \ResFormatMostWrong{} were read as the wrong wording. In \ResFormatOnlyOthers{} of \ResFormatAll{} judgements a report named only people who had not leaked.\longonly{ No phone, printer or person was part of this experiment, so it says that the wording survives these formats, not how a real photo behaves.}
+Table~\ref{tab:formats} shows the result~\ResFormatStamp. One leaker is always reported, and two who mix nearly always. The weak column is the leaker who swaps a fifth of the places. As file number 1 such a copy is mostly still recognised, as number 1{,}111 in less than half of the cases. This is the price of the stricter rule for a document of this length. Of \ResFormatPlaces{} places in each row, between \ResFormatLeastWrong{} and \ResFormatMostWrong{} were read as the wrong wording. In \ResFormatOnlyOthers{} of \ResFormatAll{} judgements a report named only people who had not leaked.\longonly{ No phone, printer or person was part of this experiment, so it says that the wording survives these formats, not how a real photo behaves.}
 
 \section{Related Work}\label{sec:related}
 \textbf{Fingerprinting and dishonest accusers.} Boneh and Shaw~\cite{boneh1998} and Tardos~\cite{tardos2008} bound the chance that an innocent user is accused for one pirated copy and a trusted tracer. Dynamic schemes bound it over many rounds, again for a trusted tracer~\cite{laarhoven2013}. Asymmetric schemes keep the marked copy from the distributor~\cite{pfitzmann1996asym,memon2001buyer,kiayias2015,bianchi2014,bianchi2015}\longonly{, more recently with ledgers~\cite{frattolillo2021,li2023wmchain,chen2026wmcommit}}. In the scheme of Charpentier et al., the provider learns half of each codeword, makes a list of suspects with it, and a judge tests the other half~\cite{charpentier2011}. The provider can therefore still search alone with its half, and as we read it, the error is stated for one copy.\longonly{ LIME formalises who is responsible for a leaked document along a chain of transfers~\cite{backes2015lineage}; it does not treat repeated tests.}
