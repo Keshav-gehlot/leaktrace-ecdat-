@@ -47,7 +47,7 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 | 28 | `viewer.py` | Shows a document as pictures with the person's name, so that no file leaves the server | Working; a screen can be photographed |
 | 29 | `fetch.py`, `wire.py` | Opens documents and sealed mail with keys that stay on the person's device, for the apps and the command line, and backs the keys up; the message formats the server and these programs share | Working |
 | 30 | `sealed.py` | Documents and mail that the server cannot read alone: half of each key lies with a witness | Working; not reviewed by a cryptographer |
-| 31 | `update.py` | Installs a new version after its signature was checked | Working in tests; needs the project's signing key |
+| 31 | `update.py` | Installs a new version after its signature was checked | Working in tests; the project's signing key is made, but not on GitHub yet |
 | W1 | `console.html`, `web/` | Web console for administrator, people and security team, with the four workspaces | Working |
 | W3 | `web/keys.js`, `web/keyrequests.js`, `web/accounts.js` | The person's keys in the browser (post-quantum, library `@noble/post-quantum`), the key request screen and the work accounts | Working; the library is not independently audited |
 | W2 | `chain3d.html` | The log in 3D (Three.js, models made with Blender by `scripts/blender_log.py`) | Working |

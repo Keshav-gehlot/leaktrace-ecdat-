@@ -218,15 +218,15 @@ It cannot be shown as "only look" or given out as a personal copy. In the app, *
 **Nothing but sealed:** the second tick in the notice makes the server refuse new documents and mail that are not sealed. What is there already stays as it is.
 
 ## Updates
-LeakTrace can install each new version by itself after a push to `main`. **It is not switched on yet**, because the project needs its own signing key first.
-Whoever looks after the repository does this once:
+LeakTrace installs each new version by itself after a push to `main`, **as soon as the project's signing key is on GitHub**. The key was made on
+24 December 2026 (`scripts/update.pub` is its public half), so step 1 is done. Whoever looks after the repository does the rest once:
 
-1. Make the key, in the project's folder:
+1. Make the key, in the project's folder. The file belongs outside it, in a folder that is not shared or synchronised:
 
    ```bash
-   python scripts/update_key.py new ../leaktrace-update-key.json
+   python scripts/update_key.py new <private folder>/leaktrace-update-key.json
    ```
-2. On GitHub: **Settings**, **Environments**, `release` (make it if it is not there). Allow only the branch `main` under **Deployment branches**, then
+2. On GitHub: **Settings**, **Environments**, `release` (the first build on `main` made it). First allow only the branch `main` under **Deployment branches**, then
    **Add environment secret**: name `LEAKTRACE_UPDATE_KEY`, content: the whole file.
 3. Keep the file somewhere safe outside the computer, and never commit or send it. **If it is lost, everybody has to install LeakTrace again by hand.**
 4. Commit `scripts/update.pub`, push to `main`, and install that version once everywhere. From then on it goes by itself.

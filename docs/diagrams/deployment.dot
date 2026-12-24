@@ -1,0 +1,21 @@
+// dot -Tsvg docs/diagrams/deployment.dot -o docs/diagrams/deployment.svg    What is installed or set up where, 24 December 2026
+digraph deployment {
+  graph [rankdir=LR, compound=true, fontname="Helvetica", fontsize=14, nodesep=.26, ranksep=1.15, pad=.2, bgcolor=white];
+  node [fontname="Helvetica", fontsize=11.5, shape=box, style="rounded,filled", fillcolor="#d3e6e3", color="#397C78", fontcolor="#101719", margin="0.14,0.08", width=2.3];
+  edge [fontname="Helvetica", fontsize=10.5, color="#5c6b70", fontcolor="#33474d"];
+  subgraph cluster_gh { label="GitHub (public repository)"; style="rounded"; color="#397C78"; margin=14;
+    repo [label="Code and documents\nbranch main"]; ci [label="Actions\ntests and builds on Linux,\nWindows, macOS, Android emulator"]; rel [label="Releases\nsigned versions\n(waits for the update key)", style="rounded,filled,dashed", fillcolor="#fbf1e8", color="#A96F4C"]; }
+  subgraph cluster_pc { label="One Windows laptop (test installation)"; style="rounded,bold"; color="#397C78"; margin=14;
+    srv [label="LeakTrace Server\nconsole 8750, devices 8751"]; data [label="Database and keys\nSQLite, in one folder", shape=cylinder]; wit [label="Witness w1\nsigns the server's log every 30 s"]; agent [label="LeakTrace Agent\nconnects on port 8751"]; }
+  subgraph cluster_cloud { label="Online services, all optional"; style="rounded"; color="#b6c0bd"; margin=14;
+    node [style="rounded,filled,dashed", fillcolor="#fbf1e8", color="#A96F4C"];
+    neon [label="Neon (PostgreSQL)\nproject made, empty"]; d1 [label="Cloudflare D1\ndatabase made, empty"]; atlas [label="MongoDB Atlas\nnot set up"]; resend [label="Resend, Google, Firecrawl\nnot set up"]; }
+  phone [label="Android phone\nonly an emulator so far", style="rounded,filled,dashed", fillcolor="#fbf1e8", color="#A96F4C"];
+  subgraph cluster_leg { label="Legend"; style="rounded"; color="#d5dbd9"; margin=10; fontsize=12;
+    l1 [label="runs"]; l2 [label="built, not connected yet", style="rounded,filled,dashed", fillcolor="#fbf1e8", color="#A96F4C"]; }
+  repo -> ci -> rel [constraint=false];
+  rel -> srv [label="new versions", style=dashed]; ci -> srv [style=invis];
+  srv -> data [constraint=false];
+  srv -> neon [style=dashed, label="database"]; srv -> d1 [style=dashed, label="hashes only"]; srv -> atlas [style=dashed, label="hashes only"]; srv -> resend [style=dashed, label="alerts, accounts, search"];
+  agent -> phone [style=dashed, dir=back, label="same Wi-Fi, port 8751", ltail=cluster_pc]; phone -> l1 [style=invis]; phone -> l2 [style=invis];
+}

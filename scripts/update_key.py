@@ -1,7 +1,7 @@
 """The key that signs LeakTrace's updates: make it once, and use it in the build.
 
-    python scripts/update_key.py new FILE            make the key. FILE's content goes into the GitHub secret
-                                                     LEAKTRACE_UPDATE_KEY; then keep FILE somewhere safe and offline.
+    python scripts/update_key.py new FILE            make the key. FILE's content goes into the secret LEAKTRACE_UPDATE_KEY
+                                                     of GitHub's environment "release"; then keep FILE somewhere safe and offline.
                                                      The public half is written to scripts/update.pub: commit that
 In .github/workflows/build.yml, with that secret in the environment:
     python scripts/update_key.py android OUT.p12     the key the Android app is signed with (password: leaktrace)
@@ -69,7 +69,7 @@ def main(argv: list[str], beside: Path = PUBLIC) -> None:
         with os.fdopen(fd, "w") as f:
             f.write(made)
         beside.write_text(public(made) + "\n", encoding="ascii")
-        print(f"Made {argv[1]}. Copy its whole content into the GitHub secret {NAME} (Settings, Secrets and variables, Actions).\n"
+        print(f"Made {argv[1]}. Copy its whole content into the GitHub secret {NAME}: Settings, Environments, release (not a repository secret).\n"
               f"Then move the file off this computer. Do not commit it and do not send it to anybody. Commit {beside.name}.")
     elif argv[:1] == ["android"] and len(argv) == 2:
         fd = os.open(argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

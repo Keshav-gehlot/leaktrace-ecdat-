@@ -18,6 +18,7 @@ project is, what is decided, what is built, what is open, and the rules.
     watermark) on post-quantum cryptography, and finds leaked copies (LeakWatch).
   - **ECDAT** = Enterprise Cryptographic Discovery and Analysis Tool (write it out in docs):
     finds the cryptography a system uses and writes a signed CycloneDX 1.6 CBOM.
+- **Everything in one document (for people, dated 24 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it.
 - **Brief:** docs/PROJECT_BRIEF.md. **References and gap:** docs/REFERENCES.md.
 
 ## 2. Dates
@@ -135,7 +136,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1057 on 24 Dec 2026; 1366 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1060 on 24 Dec 2026; 1369 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -162,7 +163,7 @@ in place: they have no Markdown source; slides 3, 8, 10, 11, 12 and 14 hold numb
 - **Architecture (docs/architecture/, 23 Dec 2026; Keshav's go-ahead to fill the gaps the same day):** PostgreSQL = authority on relations, never on whether evidence is genuine. Steps 0 (marks and digests, `records.py`) and 1 (fast log) are done, and of step 3 the evidence package with its offline verifier; the new relation tables and step 4 onwards are open; step 2 replaces the web server and waits until after Review 1.
 - **Product:** the server tried on the real Neon, Resend, D1 and Atlas accounts (keys are Keshav's to make); programs signed by a known publisher; HSM/KMS option for the key store; connected accounts tried
   with a real Google client, Microsoft 365 and shared drives; notice in Indian
-  languages and a lawyer's review of it; the app tried on real phones and a real Mac; personal copies tried with real people (docs/PERSONAL_TEST.md); the update key; the Android app registered with Google,
+  languages and a lawyer's review of it; the app tried on real phones and a real Mac; personal copies tried with real people (docs/PERSONAL_TEST.md); the update key put on GitHub (made 24 Dec 2026, Keshav holds it; never ask for its content); the Android app registered with Google,
   which blocks unknown makers from 2027 on, country by country (docs/SIGNING.md).
 - **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
   (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".

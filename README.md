@@ -2,6 +2,8 @@
 
 New here? **[How LeakTrace works](docs/HOW_IT_WORKS.md)** explains the whole application in a few pages ([Word copy](docs/LeakTrace_How_It_Works.docx)); [docs/INSTALL.md](docs/INSTALL.md) gets it running.
 
+The whole project in one document (architecture, database, deployment, installation, novelty, tests, limits): **[Project document](docs/PROJECT_DOCUMENT.md)** ([PDF](docs/LeakTrace_Project_Document.pdf)).
+
 Research project. See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) for the plan, dates and status.
 
 ## Code (research prototype)

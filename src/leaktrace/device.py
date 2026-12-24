@@ -416,9 +416,9 @@ class Device:
         return out
 
     def check(self, roots: list[str | Path], power: Callable[[], bool | None] | None = None,
-              sleep: Callable[[float], None] = time.sleep, limit: float = float("inf")) -> dict:
+              sleep: Callable[[float], None] = time.sleep, limit: float = float("inf"), replaced: Callable[[], bool] = lambda: False) -> dict:
         """One background cycle. Files already checked against the same documents are not read again, so a
-        cycle that ends after `limit` seconds is continued by the next one."""
+        cycle that ends after `limit` seconds, or because the program was `replaced`, is continued by the next one."""
         if not self.agreed:
             self.tell_stopped()
             return self.note(state="stopped")
@@ -458,7 +458,7 @@ class Device:
 
         end = time.monotonic() + limit
         agent = Agent(Index.load(prints), self.home / "queue.jsonl", [Path(r) for r in roots], sleep=sleep, upload=upload,
-                      go_on=lambda: self.agreed and time.monotonic() < end,
+                      go_on=lambda: self.agreed and time.monotonic() < end, replaced=replaced,
                       seen={k: tuple(v) for k, v in old.get("seen", {}).items()} if old.get("prints") == digest else {})
         if power is not None:
             agent.power = power
@@ -468,6 +468,8 @@ class Device:
                 (self.home / name).unlink(missing_ok=True)
             return self.note(state="stopped")
         self._write("checked.json", {"prints": digest, "seen": agent.seen, "sent": sorted(sent)})
+        if replaced():
+            return self.note(state="running", last=stats, why="")
         unread, news = self.status().get("unread", 0), []
         try:
             wrong = self.watch()
