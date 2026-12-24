@@ -26,22 +26,27 @@ project is, what is decided, what is built, what is open, and the rules.
   documents in docs/review1/). Faculty acceptance of the topic is still pending.
 - Paper target: **IEEE TIFS** (Q1, rolling; alternative IEEE TDSC). IEEE venues only.
 
-## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v4, read §8 first)
+## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v5, read §9, then §8)
+- **Keshav's direction, 24 Dec 2026:** the main point is who leaked a document, where it was uploaded, and getting it removed. As a goal this is sold
+  already (docs/COMPETITORS.md: LeakRemover, DoveRunner, EchoMark, TraceReceipt with signed receipts), so the claim is that **nobody has to believe the service or our server**. The team's problem statement and gaps G1–G6, checked, with text to use: docs/PROJECT_STATEMENT.md. Order and title are proposals
+  in NOVELTY.md §9.4 until Keshav decides.
+- **Part C (new candidate): a removal request the site can check.** A passage of the page was registered in a witnessed log earlier, shown without the rest of the
+  document, its title or its recipients; also for partial and reformatted copies. Known parts, no proof written, needs witnesses hosts trust.
 - **Part A (headline): forward non-frameability.** An accusation that verifies at time T
   implies the accused really received the leaked copy, even if every public-key primitive used
   at release is broken later. Relies only on hash collision resistance (SHA-384) and a witness
   quorum at release (n witnesses, k signatures, f Byzantine, 2k − n > f).
 - **Part B (secondary): inventory-driven, dependency-aware evidence renewal.** ECDAT's CBOM says
   which evidence depends on which algorithm; a planner re-anchors only those records under
-  SLH-DSA before each algorithm's deadline ("deadline soundness"). The idea itself is public
-  advice and is **not claimed**; the mechanism, its proof and measurements are. For our own
+  SLH-DSA before each algorithm's deadline ("deadline soundness"). The idea is public
+  advice, and checking for a missed deadline is RFC 5698 Appendix A.1 (2009; ETSI TS 119 511 requires it): **neither is claimed** (NOVELTY.md §9.6). Left: algorithms a record does not name, bound labels. For our own
   receipts a planner that skips the scan does equally well once it has a fixed table of the
   primitives inside each scheme (NOVELTY.md §8.2).
 - **Not novel (cite, don't claim):** proof-gated key release (Ryan 2017; Li et al. TIFS 2024),
   ledger watermark commitments (Frattolillo; Chen 2026), asymmetric Tardos fingerprinting
   (Charpentier 2011; Kiayias 2015; Bianchi–Piva 2014), PQ receipts/logs, long-term
   timestamping (RFC 4998; Wathīqa IETF draft), CBOM format.
-- **Kill criterion:** a paper that already defines accusation soundness after a later break of
+- **Kill criterion (A):** a paper that already defines accusation soundness after a later break of
   the public-key primitives. A search never proves novelty: always say "candidate".
 - Closest work still to read in full: Kiayias 2015, Chen 2026, Wathīqa -02, Li et al. 2024,
   Dilly & Martina SBSeg 2026 (part B), Rial et al. 2010, LIME (Backes et al. TDSC 2015),
@@ -94,6 +99,7 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/ocr.py` | text in PNG, JPEG and scanned PDFs through the Tesseract program, if installed; server and public scan only, never on people's devices |
 | `leaktrace/leakwatch.py` | text fingerprints (winnowed k-grams) and, for tables, pairs of values in one row in any order; `match_inside` also finds one passage of about 90 words or more inside a longer page |
 | `leaktrace/webwatch.py` | LeakWatch's public web watch: sites, pages and (with a Firecrawl key) searches read on a schedule; https only, never signed in, robots.txt by RFC 9309, pauses, no private addresses, files opened in a process of their own (`leaktrace read`); a copy is logged once, the page kept encrypted, `web.gone` when it is no longer there; console tab "Public web", `/web`, once by hand with `leaktrace scan` |
+| `leaktrace/takedown.py`, `notice.py`, `web/takedown.js` | removal of public copies: state of each copy from found to gone or back, request text for four legal bases (a person confirms and sends, never the server), search words only from public text; `document.committed` = salted hash tree over a document's fingerprints in the log; proof and its check at the site: `leaktrace verify --notice` (must not import the server); measured by `scripts/notice_experiment.py`. Shows earlier registration, never ownership or who uploaded |
 | `leaktrace/agent.py` | low-power device agent (sync folders, Downloads, Desktop; fingerprints only; skips on battery; idle priority on Windows/Linux) |
 | `leaktrace/device.py`, `device_app.py`, `device_look.py`, `network.py` | the device app around the agent: enrolment code, notice first, background process, stop and withdraw; documents, receipts, own keys, mail, own data, the system's notifications (no names, no titles); window for Windows, Linux and macOS; TLS 1.3 with a key per device (needs Python 3.13) |
 | `android/` | the Android app (Chaquopy, same Python code: only the files listed in `app/build.gradle.kts` are packed; hourly job; Download and Documents only). `phone_crypto.py` stands in for the `cryptography` package there and calls `Crypto.java` (Bouncy Castle; ML-DSA, ML-KEM); `Vault.java` locks the person's keys with Android's key store. `tests/test_phone_crypto.py` runs all of it on a computer when `LEAKTRACE_TEST_BC` names Bouncy Castle's jar |
@@ -136,7 +142,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1064 on 24 Dec 2026; 1373 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1088 on 24 Dec 2026; 1415 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

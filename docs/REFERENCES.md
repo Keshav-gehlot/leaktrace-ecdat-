@@ -76,6 +76,9 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[wathiqa]** Mohamed Alhemeiri. "Post-Quantum Evidence Records with Algorithm Agility (Wathīqa Profile)". IETF Internet-Draft draft-alhemeiri-wathiqa-pqc-ers (experimental, not peer reviewed; -02 current). https://datatracker.ietf.org/doc/draft-alhemeiri-wathiqa-pqc-ers/ – closest competitor for evidence renewal
 - **[cbomkit]** IBM CBOMkit (tool, baseline for ECDAT). https://github.com/IBM/cbomkit
 - **[rfc4998]** RFC 4998, Evidence Record Syntax (ERS). https://www.rfc-editor.org/rfc/rfc4998
+- **[rfc5698]** Thomas Kunz, Susanne Okunick and Ulrich Pordesch. RFC 5698, Data Structure for the Security Suitability of Cryptographic Algorithms (DSSC), 2009. https://www.rfc-editor.org/rfc/rfc5698 – original source; Appendix A.1 is our deadline check (added 24 Dec 2026)
+- **[etsi119511]** ETSI TS 119 511 V1.2.1 (2025-10), policy and security requirements for providers of long-term preservation. https://www.etsi.org/deliver/etsi_ts/119500_119599/119511/01.02.01_60/ts_119511v010201p.pdf – read in extracts (added 24 Dec 2026)
+- **[chen2026comsmark]** Mingyue Chen, Xin Liao, Yufeng Wu, Han Fang and Xiaoshuai Wu. "Screen-Conditioned Watermarking Against Multi-Screen Collusion Attacks". arXiv 2607.23553, 2026, not peer reviewed. https://arxiv.org/abs/2607.23553 – read in extracts; collusion of photographed screens, pictures only (added 24 Dec 2026)
 - **[fips205]** NIST FIPS 205, Stateless Hash-Based Digital Signature Standard (SLH-DSA). https://csrc.nist.gov/pubs/fips/205/final
 
 ## Standards, datasets and web sources (not checked against OpenAlex)

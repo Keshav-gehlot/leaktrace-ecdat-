@@ -45,7 +45,7 @@ Among the schemes we read, those without a fully trusted arbiter rely on public-
 \item A construction in which every component is needed for the property: hash-only binding in a witnessed log, a pre-committed accusation, and hash-anchored evidence renewal (Section~\ref{sec:construction}).
 \item A threat model in which the distributor may be malicious at release, met by client-side embedding with an everlasting-hiding requirement on the release transcript (Section~\ref{sec:model}).
 \item A conjectured theorem, with a proof plan, that reduces forward non-frameability to hash collision resistance, an honest-witness signing policy and a Tardos false-accusation bound re-derived for an accuser who chooses the leaked artefact (Section~\ref{sec:security}; \PENDING{full proof}).
-\item A renewal mechanism with a checkable deadline-soundness property: dependencies are bound into each record's renewal chain, and a planner chooses the kind of renewal per record from an ECDAT cryptographic bill of materials (CBOM). Scheduling renewal from an inventory is already public advice and is not claimed (Section~\ref{sec:ecdat}).
+\item A renewal mechanism with a checkable deadline-soundness property: dependencies are bound into each record's renewal chain, and a planner chooses the kind of renewal per record from an ECDAT cryptographic bill of materials (CBOM). Scheduling renewal from an inventory is already public advice, and checking that no algorithm had ended before the next renewal is RFC~5698's rule~\cite{rfc5698}; neither is claimed. What we add are dependencies that a record does not name and a chain that notices when one is removed (Section~\ref{sec:ecdat}).
 \end{enumerate}
 
 \section{Model}\label{sec:model}

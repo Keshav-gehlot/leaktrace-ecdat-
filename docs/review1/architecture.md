@@ -29,6 +29,7 @@ Sprint 1 built the evidence chain end to end (receipt → log → witnessed tree
 | Device apps | Background check of agreed folders on Windows, Linux, macOS and Android; TLS 1.3 with a key per device; installers for Windows, Linux and macOS | Prototype (`device.py`, `device_app.py`, `network.py`, `android/`, `scripts/installer/`), started early |
 | Reported copies and alerts | Files, photos, saved mails and zips handed in; message to a webhook without personal data | Prototype (`extract.py`, `ocr.py`, `alerts.py`), started early |
 | Public web watch | Chosen sites, pages and searches read on a schedule, by each site's rules; found pages kept encrypted | Prototype (`webwatch.py`), started early |
+| Removal of public copies | Follows each copy until it is gone; writes the request to the site, with a proof the site checks itself | Prototype (`takedown.py`, `notice.py`), no request sent to a real site yet |
 | Connected work accounts | Sent mail and shared Drive files of accounts that people connect themselves; read-only, and only what goes to outsiders is opened | Prototype (`connect.py`), started early |
 | Sharing and key requests | Shares with roles, groups and people, with an end; a document key asked for with the person's own signature and released by the gate after witnesses signed | Prototype (`sharing.py`, `keyrequests.py`, `web/keys.js`), started early |
 | Internal mail | Addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them | Prototype (`mail.py`), started early |
@@ -91,7 +92,7 @@ Laboratory only: one Python 3.10+ process on a team laptop or a CI runner, synth
 ## 7. Reproduce
 ```bash
 pip install -e ".[dev]"
-pytest -q                                   # 1373 test runs with PostgreSQL and MongoDB
+pytest -q                                   # 1415 test runs with PostgreSQL and MongoDB
 python -m leaktrace.demo --out out/         # end-to-end demo
 python -m ecdat <dir> -o cbom.json --sign   # inventory of any source tree
 dot -Tpng -Gdpi=200 docs/review1/diagrams/hld.dot -o docs/review1/diagrams/hld.png   # diagrams (Graphviz)
