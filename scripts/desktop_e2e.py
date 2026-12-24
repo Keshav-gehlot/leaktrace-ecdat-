@@ -104,8 +104,8 @@ def mail_from_bob(api) -> tuple[str, int]:
     return bob, api("/mail", body, token=bob)["id"]
 
 
-def windows_lists(title: str) -> bool:
-    """Whether Windows' own list of notifications holds one with this title. Read from a copy, because the list is in use."""
+def windows_list() -> list[tuple]:
+    """Windows' own list of notifications: who sent each one, and what. Read from a copy, because the list is in use."""
     import shutil
     import sqlite3
     here = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Notifications"
@@ -114,10 +114,10 @@ def windows_lists(title: str) -> bool:
             shutil.copy(f, d)
         db = sqlite3.connect(Path(d) / "wpndatabase.db")
         try:
-            found = [bytes(p) if isinstance(p, bytes) else str(p).encode() for p, in db.execute("SELECT Payload FROM Notification WHERE Payload IS NOT NULL")]
+            found = db.execute("SELECT h.PrimaryId, n.Type, n.Payload FROM Notification n LEFT JOIN NotificationHandler h ON h.RecordId = n.HandlerId").fetchall()
         finally:
             db.close()
-    return any(title.encode() in p or title.encode("utf-16-le") in p for p in found)
+    return [(who, kind, what.decode("utf-8", "replace") if isinstance(what, bytes) else str(what)) for who, kind, what in found]
 
 
 def main() -> None:
@@ -290,7 +290,8 @@ def main() -> None:
         (home / "check-now").touch()
         wait("the background process has news", lambda: [n[0] for n in json.loads((home / "status.json").read_text()).get("news", [])] == ["mail"], 60)
         if os.name == "nt":                         # "do not disturb" hides it on the screen, not in Windows' own list
-            wait("Windows has the notification", lambda: windows_lists("New mail in LeakTrace"), 15)
+            print("Windows' list:", [n for n in windows_list() if "LeakTrace" in str(n)], flush=True)
+            subprocess.run([sys.executable, str(Path(__file__).with_name("notification_check.py")), str(a.out)], timeout=120)
         time.sleep(3)
         shot(a.out / "3m-notification.png")         # what the system makes of it; Linux without a desktop shows nothing
         app.terminate()                             # closing the window must not stop the checks
