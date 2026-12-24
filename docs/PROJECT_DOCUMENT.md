@@ -515,7 +515,10 @@ A first comparison on a made-up archive (300 records, 3 runs, invented end dates
 | No renewal | 0 | 0 | 285 |
 | Everything every 3 years, hashed again | 2,312 | 8 | 57 |
 | Everything every year, hashed again | 6,729 | 24 | 0 |
+| Everything, but only in the year before an algorithm ends | 812 | 3 | 0 |
 | **Driven by the inventory** | **512** | **3** | **0** |
+
+The last two rows are the fair comparison: a plain list of end dates already protects every record with the same three signatures. The inventory saves about a third of the renewals here, and that share follows from the made-up mix of records.
 
 **An honest result against us.** For LeakTrace's own receipts, a planner without any scan does just as well, once it has a small fixed table of what is inside each algorithm. The scan earns its place only for records that do not say what they rest on. We still need a real archive of that kind; without one, part B is an engineering section of the paper and not a contribution.
 
