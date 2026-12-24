@@ -56,6 +56,7 @@ The price is a longer document when many files were compared before (calculated,
 Each comparison also needs a second round with the witness.
 
 ## What it does not do
+- **An innocent person beside a leaker is not covered** by the limit of 1 in 1,000, and an accuser with one helper can bring this about on purpose: 8 to 13 of 100 documents within ten files (`scripts/beside_experiment.py`, 25 Dec 2026). A stricter rule that covers it is proven (`proofs/Named.v`) but not in the program.
 - **A witness that works with the server** can compare without giving a number. With 3 or 5 witnesses who draw, more than one of them, or more than two, would have to.
 - **The reading is the server's word.** The witness counts what it is asked. Whether the wording really stood in the found file has to be checked with the file, which is in the evidence package.
 - **The 1 in 1,000 is for each document.** Whoever has 1,000 documents must expect one wrong report among them.

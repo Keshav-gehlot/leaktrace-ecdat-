@@ -155,13 +155,15 @@ def coq() -> None:
     if not shutil.which("coqc"):
         print("Coq is not installed here, so the machine-checked part was not checked.")
         return
-    for f in ("PersonalCopies.v", "Limits.v", "Numbers.v"):
+    closed = 0
+    for f in ("PersonalCopies.v", "Limits.v", "Numbers.v", "Named.v"):
         r = subprocess.run(["coqc", "-q", f], cwd=here, capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"{f} was not accepted (exit {r.returncode}):\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
-    if r.stdout.split("\n").count("Closed under the global context") != 6:
+        closed += r.stdout.split("\n").count("Closed under the global context")
+    if closed != 7:
         sys.exit(f"something rests on an unproven step:\n{r.stdout}")
-    print("Coq accepted the proofs, and none of the six statements rests on an axiom or an unproven step.")
+    print("Coq accepted the proofs, and none of the seven statements rests on an axiom or an unproven step.")
 
 
 def main() -> int:

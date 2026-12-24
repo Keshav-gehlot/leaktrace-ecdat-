@@ -397,3 +397,13 @@ logged tracing; audited statistical tests; multiple comparisons in forensics and
 in forensic databases. Also the 12 papers that cite Kuribayashi and Funabiki (titles) and two surveys by Megías, Kuribayashi and Qureshi (extracts): they repeat the limit on requests and add no count or bound.
 **Nightly refresh, 25 Dec 2026:** OpenAlex, all years, two queries, titles only: "traitor tracing repeated accusations false accusation probability multiple testing number of comparisons transparency log" (8 results, none on the subject); "online error rate control watermark detection fingerprinting leaked documents verifiable count of tests" (8 results). By title, none counts comparisons in a public log. Two to look at: "PP-Mark: Provable and Publicly Verifiable Watermarking for Generative AI" (Ko, Kim, arXiv 2610.41170, 2026) and "Project SURAKSHA" (Deb, Zenodo 21638988, 2026; leak-resilient, publicly verifiable examinations). Neither was opened. This does not show novelty.
 **Not reached:** full texts behind the IEEE and ACM paywalls. Before any claim of novelty, somebody with library access has to search there and read the first three rows of the table in full.
+
+## 11. v7 (25 Dec 2026): after the critic's feedback
+**Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:
+budget of 0.001 for each investigation, honest tracer, and the sentence "Repeated investigations need a separately allocated total budget". It states the open problem that counted comparisons answer.
+
+**The limit had a gap** (an innocent person beside a helper, docs/paper/FEEDBACK_2026-12-25.md). The rule that closes it is **not claimed as an idea**: Meerwald and Furon (arXiv 1104.5616) test a member given the others, and Laarhoven
+(arXiv 1404.2825) names mixed tuples as an open problem. Candidate, within the sources read: an accuser who causes it on purpose, and an exact, machine-checked bound for everybody named over any number of files.
+
+**Searched on 25 Dec 2026:** OpenAlex (8 queries, 2021 and later, titles), the 12 papers that cite Kuribayashi and Funabiki (titles), an index of arXiv papers (2 queries, abstracts), one web search on joint decoding. **Not reached:** Scopus and Web of
+Science (blocked, licence needed; queries ready in docs/paper/SEARCH_SCOPUS_WOS.md), and paywalled full texts. This does not show novelty.

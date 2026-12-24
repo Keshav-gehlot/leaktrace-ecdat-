@@ -1,7 +1,7 @@
 """Turn committed experiment output into the numbers the paper prints.
 
 docs/paper/results_defaults.tex defines every result macro as "not measured". This script
-reads renewal_synthetic.csv and search_*.csv in docs/paper/generated/ and writes results.tex there,
+reads renewal_synthetic.csv, search_*.csv and beside_*.csv in docs/paper/generated/ and writes results.tex there,
 which redefines the macros it has data for. The [SYNTHETIC] stamp comes from here too, so a
 synthetic number cannot lose it by hand.
 
@@ -80,15 +80,32 @@ def search_macros(runs: list[dict], framing: list[dict], price: list[dict]) -> d
     return out
 
 
+def beside_macros(base: list[dict], helper: list[dict], price: list[dict]) -> dict[str, str]:
+    """Fair baselines, an innocent person beside a helper, and what the stricter rule costs."""
+    if [int(r["files"]) for r in base] != [1, 10, 100, 1000, 100000] or len(helper) != 3 or len(price) != 10 or len({r["documents"] for r in helper}) != 1:
+        raise ValueError("the experiment on innocent people beside a helper is incomplete")
+    out = {"BesideStamp": r"\SYN{}", "BesideDocuments": number(int(helper[0]["documents"])), "FoundDocuments": number(int(price[0]["documents"]))}
+    for r, n in zip(base, ("One", "Ten", "Hundred", "Thousand", "Most")):
+        out |= {f"Base{n}{k}": r[c] + r"\%" for k, c in (("Alike", "alike"), ("Planned", "planned"), ("First", "said_to_be_first"), ("Counted", "counted"))}
+    for r, n in zip(helper, ("Short", "Middle", "Long")):
+        out |= {f"Beside{n}Places": r["places"], f"Beside{n}Strict": r["stricter_rule"],
+                f"Beside{n}Seen": f"{100 * int(r['simulated_within_10']) / int(r['documents']):.1f}" + r"\%"}
+        out |= {f"Beside{n}{k}": r[c] + r"\%" for k, c in (("One", "after_1"), ("Ten", "after_10"), ("Hundred", "after_100"), ("Thousand", "after_1000"))}
+    for r, n in zip(price, "ABCDEFGHIJ"):
+        out |= {f"Found{n}Places": r["places"], f"Found{n}Worst": number(int(r["found_worst"])), f"Found{n}Errors": number(int(r["found_worst_with_errors"]))}
+    return out
+
+
 def render(paper: Path) -> str:
     def rows(name: str) -> list[dict]:
         with open(paper / "generated" / name, newline="", encoding="utf-8") as f:
             return list(csv.DictReader(f))
-    macros = renewal_macros(rows("renewal_synthetic.csv")) | search_macros(*(rows(f"search_{n}.csv") for n in ("synthetic", "framing", "price")))
+    macros = renewal_macros(rows("renewal_synthetic.csv")) | search_macros(*(rows(f"search_{n}.csv") for n in ("synthetic", "framing", "price"))) \
+        | beside_macros(*(rows(f"beside_{n}.csv") for n in ("baselines", "helper", "price")))
     defined = set(re.findall(r"\\newcommand\{\\Res(\w+)\}", (paper / "results_defaults.tex").read_text(encoding="utf-8")))
     if missing := set(macros) - defined:
         raise ValueError(f"not in results_defaults.tex: {sorted(missing)}")
-    head = "% Written by scripts/paper_stats.py from renewal_synthetic.csv and search_*.csv. Do not edit.\n"
+    head = "% Written by scripts/paper_stats.py from renewal_synthetic.csv, search_*.csv and beside_*.csv. Do not edit.\n"
     return head + "".join(f"\\renewcommand{{\\Res{k}}}{{{v}}}\n" for k, v in macros.items())
 
 
