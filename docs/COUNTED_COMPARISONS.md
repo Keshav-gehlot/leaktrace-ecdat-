@@ -1,6 +1,6 @@
 # Counted comparisons
 
-**A candidate for the paper's main claim. No cryptographer has reviewed it, and only simulated people have used it.** Why it may be new, and what is not: [NOVELTY.md, section 10](NOVELTY.md).
+**The paper's main claim, a candidate. No cryptographer has reviewed it, and only simulated people have used it.** Why it may be new, and what is not: [NOVELTY.md, sections 10 and 11](NOVELTY.md).
 
 ## The problem
 Compare one found file with 100 personal copies, and a good rule names an innocent person once in 1,000 files. Compare 1,000 files with the same rule, and it is likely to happen. Whoever then shows
@@ -53,7 +53,13 @@ The price is a longer document when many files were compared before (calculated,
 | 1,111 | 117 | 260 | 279 |
 | 111,111 | 135 | 306 | 316 |
 
-Each comparison also needs a second round with the witness.
+Each comparison also needs a second round with the witness. What that takes in the running program: [measured](paper/generated/looks_cost.md). Whether leakers are still found after a PDF, a retyped text,
+a simulated photo or scan: [measured](paper/generated/leak_formats.md).
+
+## Why not simply one very strict rule?
+It works, but only up to a number of hidden files that has to be guessed beforehand, and it costs the same from the first file on. Two people together need 99 places for 1,000 hidden files, 122 for a million and
+167 for 10^12. If the number were known, a fixed rule would be slightly cheaper than counting. Nobody can know it: an owner who can compare alone tests many files, shows one, and looks exactly like somebody who compared one.
+That is Proposition 1 of [the paper](paper/leaktrace.tex).
 
 ## What it does not do
 - **A witness that works with the server** can compare without giving a number. With 3 or 5 witnesses who draw, more than one of them, or more than two, would have to.

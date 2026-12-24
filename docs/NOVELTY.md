@@ -387,10 +387,47 @@ that makes a hidden try show; and a proof against an accuser who learns from eve
 | Marking, searching and removing in one product | not research | each half is sold (§9.1) |
 
 **Recommended order in the paper:** counted comparisons, then A as the model it belongs to, then C. The present title names A and B. One that would fit: *"How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search"*.
-Title and order are Keshav's decision; the paper has the new section, and neither was changed.
+**Decided by Keshav on 24 Dec 2026:** this title, and counted comparisons as the only main claim (§11).
 
 ### 10.3 Searches behind 10.1 (24 Dec 2026)
 Public pages of IEEE Xplore, ACM and USENIX, IACR ePrint, arXiv, PubMed and PNAS, OpenAlex and Crossref, Google Patents, and product sites. Topics: repeated tracing and false accusations; limits on tracing requests; auditable or publicly
 logged tracing; audited statistical tests; multiple comparisons in forensics and in DNA database searches; false claims about model ownership; attacks that use a detector's answers; watermark tests valid at any time; accountable search
 in forensic databases. Also the 12 papers that cite Kuribayashi and Funabiki (titles) and two surveys by Megías, Kuribayashi and Qureshi (extracts): they repeat the limit on requests and add no count or bound.
 **Not reached:** full texts behind the IEEE and ACM paywalls. Before any claim of novelty, somebody with library access has to search there and read the first three rows of the table in full.
+
+## 11. v7 (24 Dec 2026): the paper has one claim
+
+Keshav's decision ("Rebuild the paper around counted comparisons and update the slides"). The paper is now `docs/paper/leaktrace.tex` with the title "How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search".
+Candidates A and B are kept for a later paper (`docs/paper/later/forward_nonframeability.tex`), candidate C stays part of the product. **Everything here is still a candidate; no cryptographer has reviewed it.**
+
+### 11.1 What is claimed
+1. Two definitions for an accuser who is the opponent: search soundness (one error limit for a whole adaptive search) and countability (a stated number cannot be too low).
+2. **Counting needs a second party** (Proposition 1). An accuser who can test files alone tests many and starts the protocol only with the one that fitted. Everybody else then sees exactly what they see from somebody who compared one file.
+   So no log, witness or time stamp can tell the two apart.
+3. A mechanism that meets both, with a machine-checked limit for up to 100 recipients and any number of files.
+4. Its price against the simplest alternative, one very strict rule, and measurements of the running system.
+
+### 11.2 Two questions a reviewer will ask
+**"Why not simply a stricter rule?"** It works, up to a number that has to be guessed beforehand. Places needed to report two people who mix their copies (calculated, `scripts/personal_proof.py`):
+
+| One rule, safe for this many hidden files | Places | Counted, leak found as file number | Places |
+|---|---|---|---|
+| 1,000 | 99 | 1 to 10 | 83 |
+| 1,000,000 | 122 | 111 | 108 |
+| 10^12 | 167 | 1,111 | 117 |
+| 2^64 | 220 | 111,111 | 135 |
+
+If the length of the search were known, the fixed rule would even be a little cheaper. Counting pays because nobody can know it, and because the judge learns the number. No fixed rule helps against a tester that answers with a score.
+
+**"Is the necessity result new?"** The idea is not. STAR (arXiv 1901.10875, threat model read in full) says in words that an owner with access to the data "can thereby trivially avoid executing tests" through their system, and assumes an owner who
+does not work with the testers. We state it for leak accusations, prove it, and say what replaces the assumption: the owner of a document can be kept from knowing the marks. The paper credits them.
+
+### 11.3 Read since §10
+- **Kuribayashi and Funabiki 2019, in full.** A trusted centre issues the codewords, the seller computes encrypted scores, a server answers yes or no. They see that many requests could help a dishonest seller and say that the number is limited; they do not
+  say to how many, give no error over all requests, and no way for a judge to check. They assume that seller and server do not work together, as we do. **Still the closest work.**
+- **Charpentier et al. 2011** (read in full on 21 Dec): the provider knows half of each codeword and searches with it alone; a judge tests the other half. By Proposition 1 that private search cannot be counted.
+- **VanderPlas et al. 2024:** recommend that the number of comparisons be reported. **National Research Council 1996, recommendation 5.1:** multiply the match probability by the size of the database. Both trust the examiner's number.
+- **PVMark** (arXiv 2510.26274, USENIX Security 2026; extracts): proves that a detector ran correctly, not how often.
+- **Dwork et al. 2015, Steinke and Ullman 2016:** adaptive questions; whoever asks is trusted. Cited for the step that adaptivity costs nothing while the answer is "nobody".
+
+Not reached, as before: full texts behind the IEEE and ACM paywalls.

@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: complete project document
 
-**Working title of the paper:** Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak Attribution and Inventory-Driven Evidence Renewal
+**Title of the paper:** How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search
 
 M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot and two teammates. Guide: Dr. M. Jeyaselvi.
 

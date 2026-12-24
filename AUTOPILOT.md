@@ -1,12 +1,12 @@
 # AUTOPILOT — LeakTrace + ECDAT
 
-"Evidence That Outlives Its Cryptography". LeakTrace and ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) stay separable modules.
-**Novelty (candidate):** (A) forward non-frameability – leak accusations stay sound after release-time public-key crypto is broken; (B, secondary) inventory-driven evidence renewal that keeps A's timeline valid before each algorithm's deadline. See docs/NOVELTY.md (v3, 20 Dec 2026)
-**Working title:** Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak Attribution and Inventory-Driven Evidence Renewal
+LeakTrace and ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) stay separable modules.
+**Novelty (candidate), decided by Keshav 24 Dec 2026:** counted comparisons, a leak accusation whose error covers every file ever compared, with a number an outsider can check. See docs/NOVELTY.md §11. Forward non-frameability (A) and renewal (B) are kept for a later paper (docs/paper/later/forward_nonframeability.tex)
+**Paper title:** How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search
 **Next milestone:** SRM Review 1 (product-oriented, TRL 2–3), **9 Jan 2027** (moved from 23–30 Jan): Sprint 1 MVP demo, documents in docs/review1/
 
 ## Queue
-Target venue: IEEE Transactions on Information Forensics and Security (TIFS, Q1, rolling; IEEEtran journal, 10-pt double column; ≤13 pages first submission / ≤16 revised, all references included; abstract 150–250 words; single-anonymized review, no anonymisation; EDICS required) – rules in docs/paper/IEEE_AUTHOR_GUIDELINES.md (read 4 Dec 2026); alternative IEEE TDSC. Length: full ≤11 pages + condensed 7–8-page version (PAPER_LENGTH_PLAN.md).
+Target venue: first IEEE WIFS 2027 (Lille, 6–10 Dec 2027; deadline not announced; six pages, single-blind in 2026), then a longer version to IEEE Transactions on Information Forensics and Security (TIFS, Q1, rolling; IEEEtran journal, 10-pt double column; ≤13 pages first submission / ≤16 revised, all references included; abstract 150–250 words; single-anonymized review, no anonymisation; EDICS required) – rules in docs/paper/IEEE_AUTHOR_GUIDELINES.md (read 4 Dec 2026); alternative IEEE TDSC. Length: full ≤11 pages + six-page WIFS version (PAPER_LENGTH_PLAN.md).
 Readiness: draft – code: Merkle log + signed receipts + witnessed tree heads + key-release gate + end-to-end demo + ECDAT v0 with signed CBOM; paper draft 5 pages full / 5 condensed (Section III draft, proof pending); no experiments
 - [ ] **Architecture (docs/architecture/, 23 Dec 2026).** Keshav's go-ahead the same day ("Full in all the gaps in the project"). Steps 0 and 1 done 24 Dec 2026: `scripts/dba_check.py` prints no "nobody" and runs in CI; a new root at 222,000 entries takes 0.014 ms. Of step 3 the evidence package and the offline verifier are done (`package.py`, `verify.py`); a case is still a finding with its notes, without tables of its own. Step 2 (FastAPI) after Review 1
 - [x] DECIDED by Keshav (4 Dec 2026): option (ii), client-side embedding, is the primary architecture; distributor may be malicious at release. Option (i) rejected. Shamir escrow is NOT the fix (only possible optional layer for accusation-time opening, with verifiable shares, distributed generation, MPC accusation, limited disclosure)

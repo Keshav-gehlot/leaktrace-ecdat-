@@ -1,151 +1,218 @@
-% LeakTrace + ECDAT -- first base draft (3 Dec 2026). IEEEtran journal (IEEE TIFS).
-% Condensed: pdflatex -jobname=leaktrace-short "\def\SHORT{}\input{leaktrace}"
-\documentclass[journal]{IEEEtran}
+% LeakTrace: counted comparisons (rebuilt 24 Dec 2026 on Keshav's request). The text of 3 to 24 Dec is kept in later/forward_nonframeability.tex.
+% Full version (IEEEtran journal, at most 11 pages): pdflatex leaktrace
+% Six pages for IEEE WIFS (IEEEtran conference):     pdflatex -jobname=leaktrace-short "\def\SHORT{}\input{leaktrace}"
+\newif\ifshortversion
+\ifdefined\SHORT\shortversiontrue\fi
+\ifshortversion\documentclass[conference]{IEEEtran}\else\documentclass[journal]{IEEEtran}\fi
 \usepackage[nocompress]{cite}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{graphicx,booktabs,xcolor,url}
 \usepackage[hidelinks]{hyperref}
-\newif\ifshortversion
-\ifdefined\SHORT\shortversiontrue\fi
 \newcommand{\longonly}[1]{\ifshortversion\else #1\fi}
 \newcommand{\shortonly}[1]{\ifshortversion #1\fi}
-\newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
 \newcommand{\CN}{\textcolor{red}{\textbf{[CITATION NEEDED]}}}
 \newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
 \input{results_defaults}
-\newcommand{\PENDING}[1]{\textcolor{red}{\textbf{[PROOF PENDING: #1]}}}
 \newtheorem{definition}{Definition}
 \newtheorem{theorem}{Theorem}
 \newtheorem{proposition}{Proposition}
+\newcommand{\Match}{\mathsf{Match}}
 
 \begin{document}
-\title{Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak Attribution and Inventory-Driven Evidence Renewal}
+\title{How Many Copies Did You Compare?\\Leak Accusations Whose Error Covers the Whole Search}
+\ifshortversion
+\author{\IEEEauthorblockN{Keshav Gehlot}
+\IEEEauthorblockA{SRM Institute of Science and Technology, Kattankulathur, Chennai, India\\
+\KG{department, e-mail; co-authors and order are your decision}}}
+\else
 \author{Keshav~Gehlot%
 \thanks{K. Gehlot is with the SRM Institute of Science and Technology, Kattankulathur, Chennai, India. \KG{department, e-mail; co-authors and order are your decision}.}}
-\markboth{IEEE Transactions on Information Forensics and Security -- first base draft, not for submission}{Gehlot: Evidence That Outlives Its Cryptography}
+\markboth{Draft, not for submission}{Gehlot: How Many Copies Did You Compare?}
+\fi
 \maketitle
 
 \begin{abstract}
-Leak cases reach court years after a document was released, while the public-key cryptography that protected the release may be broken in the meantime. The asymmetric and buyer--seller fingerprinting schemes we read that avoid a fully trusted arbiter base non-frameability on public-key assumptions, so an accuser who can later forge the old transcript can frame a recipient. A second problem needs no broken cryptography: an accuser who compares many found files can show only the one that fitted. We ask whether recipient-specific leak-attribution evidence can stay sound and non-frameable in both cases. We define assignment integrity, receipt integrity and attribution soundness in a bounded-compromise model, and give a construction that binds codewords by hash inside a witnessed append-only log and commits the accusation rule before release. For the second problem we count comparisons: a witness numbers each found file in the log before a result exists, the rule tightens with the number, and an outsider can recount every try. For at most 100 recipients, the chance that a document ever yields a report naming only uninvolved people is at most 1 in 1{,}000 for any number of files; the counting is machine-checked, and the protocol steps around it are argued by hand. A companion tool inventories cryptographic dependencies that trigger evidence renewal. The main theorem on later breaks is a conjecture, the embedding protocol is an unreviewed candidate, and every experiment uses generated data.
+When a confidential document leaks, its owner can compare the leaked file with the marked copies that were given out and name the recipient whose copy fits. The error rate of one comparison says little if nobody knows how many files were compared before one of them fitted. An owner who compares enough files finds an innocent recipient's copy in one of them by chance, and can keep silent about the rest. We show that logs, witnesses and time stamps cannot repair this as long as the owner can test files alone: to everybody else, an accuser who searched and an accuser who compared a single file look the same. Asymmetric fingerprinting offers a way out, because there the owner does not know the marks and somebody else has to compare. We let that party count. A witness numbers and signs each found file, the number enters a log before a result exists, and the accusation rule becomes stricter as the number grows. For at most 100 recipients, the chance that a document ever yields a report naming only uninvolved people is at most one in 1{,}000, for any number of files, chosen adaptively. The counting is machine-checked; the step to the protocol is argued by hand. In simulated searches over 1{,}000 files, a rule with a fixed error per file named an innocent recipient in \ResSearchThousandFixed{} of \ResSearchDocuments{} documents, and ours in \ResSearchThousandCounted{}. We report the price in document length, the cost of a running system, and what the method does not cover.
 \end{abstract}
 \begin{IEEEkeywords}
-Traitor tracing, fingerprinting codes, non-frameability, transparency logs, post-quantum cryptography, long-term evidence, cryptographic inventory, multiple comparisons.
+Traitor tracing, asymmetric fingerprinting, false accusation, multiple comparisons, transparency logs, digital forensics.
 \end{IEEEkeywords}
 
 \section{Introduction}
-\IEEEPARstart{W}{hen} a confidential document leaks, the organisation that released it wants to know who leaked it, and the accused person wants protection from being framed. Fingerprinting and traitor tracing give each recipient a distinct codeword~\cite{chor1994,boneh1998,tardos2008}. Asymmetric and buyer--seller protocols prevent the distributor from framing an innocent recipient~\cite{pfitzmann1996asym,charpentier2011,kiayias2015,bianchi2014,bianchi2015,frattolillo2021,li2023wmchain,chen2026wmcommit}. Accountable decryption makes access itself logged and verifiable~\cite{ryan2017accdec,li2024accdec}.
+\ifshortversion An \else\IEEEPARstart{A}{n} \fi organisation finds a confidential document on a public site. Every recipient had received a slightly different copy, so the organisation compares the file with all copies, and one of them fits. How convincing is that? The usual answer is the false-accusation rate of the fingerprinting code~\cite{boneh1998,tardos2008}: the chance that an innocent recipient's copy fits \emph{this} file. That answer leaves out a question. How many files were compared before this one fitted?
 
-Among the schemes we read, those without a fully trusted arbiter rely on public-key assumptions for non-frameability: homomorphic encryption, oblivious transfer, zero-knowledge proofs or signatures. Unconditional non-frameability is known when an arbiter is trusted. \KG{cite Kurosawa--Desmedt 1998 and Safavi-Naini--Wang 2000 here? Both predate the 2021 rule; allowed only as original sources.} Evidence in leak cases has a long life, and the migration to post-quantum cryptography shows that today's assumptions have a horizon~\cite{nather2024}. If a later break lets anyone forge the release-time transcript, a valid-looking accusation proves nothing. Long-term evidence records preserve the authenticity of \emph{data} across algorithm changes~\cite{meng2021lts,meng2022lts,wathiqa}. They do not preserve an \emph{accusation}, which also needs who was assigned which codeword, who received the copy, and a bounded statistical link to the leaked artefact.
+If one comparison names an innocent recipient with probability $\alpha$, then $L$ independent comparisons do so with probability $1-(1-\alpha)^L$. Forensic science knows the problem. For a suspect found in a database of DNA profiles, the National Research Council recommended multiplying the match probability by the size of the database~\cite{nrc1996}. For tool marks, VanderPlas et al.\ recommend that the number of comparisons made be reported~\cite{vanderplas2024}. Both rest on an examiner who states the number truthfully. In a leak case the accuser is usually the owner of the document. The owner has an interest in the outcome and runs the software, and nobody else learns of the files that did not fit.
 
-A second threat needs no broken cryptography: a search. An error rate is stated for one comparison, but the accuser is usually the owner of the document and may compare thousands of found files. One of them will fit an innocent recipient by chance, and nobody learns about the others. Hidden multiple comparisons are a known source of error in forensic practice~\cite{vanderplas2024}. We found no fingerprinting scheme that states an error over all comparisons and lets an outsider check their number (Section~\ref{sec:counted}).
-
-\textbf{Research question.} Can recipient-specific leak-attribution evidence stay sound and non-frameable after the legacy public-key primitives used at release are compromised, while keeping independently verifiable evidence that links recipient assignment, actual receipt and the leaked artefact?
-
-\textbf{Contributions} (candidate claims; see Section~\ref{sec:related}):
+We ask whether an accusation can show how many files were compared, and whether its error limit can hold for all of them together, when the accuser is not trusted. Our contributions are:
 \begin{enumerate}
-\item A bounded-compromise model and three game-based properties: assignment integrity, receipt integrity and attribution soundness. Together they define \emph{forward non-frameability} (Section~\ref{sec:defs}).
-\item A construction in which every component is needed for the property: hash-only binding in a witnessed log, a pre-committed accusation, and hash-anchored evidence renewal (Section~\ref{sec:construction}).
-\item A threat model in which the distributor may be malicious at release, met by client-side embedding with an everlasting-hiding requirement on the release transcript (Section~\ref{sec:model}).
-\item A conjectured theorem, with a proof plan, that reduces forward non-frameability to hash collision resistance, an honest-witness signing policy and a Tardos false-accusation bound re-derived for an accuser who chooses the leaked artefact (Section~\ref{sec:security}; \PENDING{full proof}).
-\item Counted comparisons: a definition of search soundness in which the accuser is the opponent and tries any number of files, a mechanism that makes a hidden try show, and a machine-checked bound (Section~\ref{sec:counted}).
-\item A renewal mechanism with a checkable deadline-soundness property: dependencies are bound into each record's renewal chain, and a planner chooses the kind of renewal per record from an ECDAT cryptographic bill of materials (CBOM). Scheduling renewal from an inventory is already public advice, and checking that no algorithm had ended before the next renewal is RFC~5698's rule~\cite{rfc5698}; neither is claimed. What we add are dependencies that a record does not name and a chain that notices when one is removed (Section~\ref{sec:ecdat}).
+\item \emph{Two definitions} for an accuser who is the opponent: search soundness, an error limit over a whole adaptive search, and countability, which says that a stated number cannot be too low (Section~\ref{sec:defs}).
+\item \emph{Counting needs a second party.} If the owner can test files alone, no protocol with other parties distinguishes a long search from a single comparison (Proposition~\ref{prop:alone}).
+\item \emph{Counted comparisons}, a mechanism that meets both definitions, with a machine-checked limit of $10^{-3}$ per document for any number of files and up to 100 recipients (Section~\ref{sec:counted}).
+\item \emph{The price}, compared with the simplest alternative, one very strict rule for every file (Section~\ref{sec:price}), and measurements of a working system with an outside verifier (Section~\ref{sec:eval}).
 \end{enumerate}
+Tightening each test of a sequence so that all share one error rate is known~\cite{tian2021fwer}, and so are tests listed in a public log~\cite{servan2019star}, asymmetric fingerprinting~\cite{pfitzmann1996asym,memon2001buyer} and joint decoding of groups~\cite{meerwald2012}. As far as we found (Section~\ref{sec:related}), no fingerprinting scheme states an error over all comparisons and lets an outsider check their number.
 
-\section{Model}\label{sec:model}
-\textbf{Parties.} The parties are a distributor $D$, recipients $R_1,\dots,R_N$, a log operator, $n$ witnesses and a verifier (a judge).
+\section{Setting}\label{sec:setting}
+\textbf{Marks.} A document has $m$ \emph{places}, and each can be written in two ways that mean the same. A codeword $X_j\in\{0,1\}^m$ selects the wording that recipient $j$ gets at each place. A found file is read as $y\in\{0,1,\bot\}^m$, with $\bot$ for a place that cannot be read. Codewords are uniform. The prototype uses pairs of words, numbers and dates in English text; any mark that yields such a $y$ will do, for instance learned text watermarks~\cite{abdelnabi2021awt,yoo2023multibit}.
 
-\textbf{Bounded compromise.} At release time, all primitives are secure. After a known epoch $\tau$, the adversary may forge signatures of the legacy schemes: classical ECDSA/RSA always, and, in a second variant, ML-DSA-87 (the parameter set LeakTrace uses, with ML-KEM-1024; NIST category 5~\cite{fips204}) as well. Hash functions (SHA-384/SHA3-384) and the SLH-DSA instance used for renewal~\cite{fips205} (parameter set SLH-DSA-SHA2-256s, NIST category 5~\cite{fips205}) are assumed to remain secure throughout. Witness signing keys are legacy keys and therefore forgeable after $\tau$; only anchors fixed before $\tau$ count. This is \emph{not} a claim of security against arbitrary compromise.
+\textbf{Parties.} The \emph{owner} $O$ gives out copies, searches for leaks and accuses. A \emph{witness} $W$ draws the codewords and compares. There are at most 100 \emph{recipients}. The \emph{log} is an append-only Merkle tree~\cite{rfc9162} that $O$ runs and whose heads $W$ cosigns~\cite{syta2016}. A \emph{verifier} $V$, for example a judge or an expert for the accused, knows $W$'s public key.
 
-\textbf{Quantum margin.} The binding commitments need collision resistance (and the hiding of $r$ needs preimage resistance, which is a different property). The generic quantum collision algorithm of Brassard, H{\o}yer and Tapp uses $O(2^{n/3})$ queries~\cite{brassard1998}, about $2^{128}$ for $n=384$, but the computation behind those queries costs more than the classical attack~\cite{chailloux2017}. The algorithm of Chailloux et al.\ has a proven speedup in time with little quantum memory: about $2^{2n/5}$ steps up to factors polynomial in $n$~\cite{chailloux2017}, about $2^{154}$ here, against $2^{192}$ classically. We count the margin as the lowest of these figures, 128 bits. Generic preimage search costs $O(2^{n/2})$ queries by Grover's algorithm~\cite{grover1996}.
+\textbf{Delivery.} The owner must not learn a codeword, or it could compare alone and even write a file that fits. For each recipient, $W$ draws $X_j$ and puts a salted hash of it into the log. It sends $X_j$ to the recipient's program encrypted, through $O$. The program receives every place in both wordings, each encrypted under a key of its own, and can open exactly one of the two. $O$ learns one bit: whether the copy could be opened. The recipient signs a receipt that contains the hash. That the owner does not know the marked copy is the idea of asymmetric fingerprinting~\cite{pfitzmann1996asym} and buyer--seller watermarking~\cite{memon2001buyer}. Schemes without a trusted arbiter exist~\cite{charpentier2011,kiayias2015,bianchi2014}. We add nothing to delivery and use the simplest variant, in which $W$ is trusted not to work with $O$.
 
-\textbf{Witnesses.} Each checkpoint needs $k$ of $n$ witness signatures, at most $f$ witnesses are Byzantine, and $2k-n>f$, so any two accepted checkpoints share an honest witness~\cite{syta2016}. The intersection only helps if honest witnesses enforce a policy: an honest witness (W1)~cosigns a checkpoint only after verifying a consistency proof from the last checkpoint it signed, (W2)~never signs two checkpoints of the same size with different roots, (W3)~retains every checkpoint it signed, and (W4)~gossips signed tree heads~\cite{melara2015coniks}. Membership is fixed per epoch and changed only by a checkpoint signed under the old membership. Unavailable witnesses delay checkpoints but cannot cause conflicting ones. A malicious log operator can withhold entries but cannot obtain two valid checkpoints that disagree.
+\textbf{Adversary.} The accuser is the opponent. It controls $O$ and the log's operator, works with a coalition $C$ of recipients and holds their copies. It wants $V$ to accept a report that names only people outside $C$. We assume that
+\begin{itemize}
+\item[A1] $W$ follows the protocol and keeps its state;
+\item[A2] signatures are unforgeable, and the hash function is collision resistant;
+\item[A3] commitments and encrypted deliveries reveal nothing about a codeword but the one bit above;
+\item[A4] $V$ reads the found file itself and compares it with $y$.
+\end{itemize}
+Section~\ref{sec:limits} says what remains if $W$ is dishonest.
 
-\textbf{Distributor (decided: option~(ii)).} $D$ may be malicious \emph{at release and afterwards}. The earlier option~(i), in which $D$ is trusted at release, is rejected: a distributor that keeps the recipient-specific copies can leak one itself and let the system blame that recipient, without ever needing the codeword, so attribution soundness cannot hold. Secret-sharing the codewords among escrow agents does not repair this, because $D$ generated the codewords and the marked copies and could retain either. LeakTrace therefore uses \emph{client-side embedding}: $D$ distributes one encrypted master copy, each recipient contributes a fingerprint secret, and the recipient-specific copy is produced on the recipient's side so that $D$ never sees it~\cite{bianchi2014,charpentier2011,pfitzmann1996asym}. Client-side embedding has already been combined with asymmetric fingerprinting and collusion-resistant codes~\cite{bianchi2015}; LeakTrace does not claim these elements, only the post-break attribution properties below.
-
-\textbf{Everlasting hiding.} Client-side embedding alone is not enough in our setting. Existing TTP-free schemes protect the recipient's fingerprint during release with public-key homomorphic encryption or oblivious transfer~\cite{bianchi2014,charpentier2011}. If those primitives fall after $\tau$, an adversary who kept the release transcript could recover the fingerprint then and frame the recipient. Reading the two closest schemes confirms this: in~\cite{bianchi2014} the server holds the client's fingerprint and decryption table under the client's Paillier key, and in~\cite{charpentier2011} the codeword is chosen by oblivious transfer or commutative encryption built on discrete-logarithm or RSA assumptions; neither transcript stays hiding once those assumptions fall. The fingerprint must therefore stay hidden after $\tau$: either the release protocol uses primitives assumed to survive $\tau$ (for example lattice-based homomorphic encryption), or the transcript reveals nothing about the fingerprint information-theoretically. 
-
-\textbf{Candidate embedding protocol} (not adopted, not reviewed). $D$ publishes one package holding every document block in two marked versions, each encrypted under its own key, and logs its hash. The codeword is cut into $S$ segments. For each segment one dealer draws the bits from the committed $p$ and two one-time pads per position; it sends $D$ both pads, and the recipient the bit and the pad for that bit. $D$ sends every key masked with its pad, so the recipient opens exactly one version per position and $D$ receives nothing that depends on the bits. This is oblivious transfer from correlated randomness dealt in advance. After the attempt $D$ learns one bit: whether the copy opened. At most $f_d$ dealers may work with $D$ or with leakers, and dealers reach recipients over pre-shared symmetric keys, because a recorded ML-KEM channel would open after a break. Sending one of two marked versions per part by (computational) oblivious transfer is known~\cite{backes2015lineage,charpentier2011}. The open problem is the mark itself: the code needs about a thousand block positions or more. In simulated captures, moving single letters gives enough on a few pages of text~\SYN, but no real photo or print has been measured, and retyping the text removes the mark (Section~\ref{sec:eval}). \PENDING{cryptographer's review; decision on the protocol.}
-
-\textbf{Accusation-time opening.} Tardos scoring needs the accused recipient's codeword, which under option~(ii) $D$ does not know. Each recipient's codeword is bound before release by a commitment in the witnessed log, and is opened to an independent judge only after the leaked artefact $y$ has been committed to the log; only the codewords needed for the accusation are opened, never the whole database. In the candidate protocol a dealer can open its segment without the recipient, so a guilty recipient's refusal does not block a judge; more than $f_d$ missing dealers do. An opened segment is public afterwards, so its receipt must not be judged against a later copy. \PENDING{opening protocol.} Threshold escrow of the opening information, with verifiable shares, distributed generation so that no single party ever holds a complete codeword, and accusation computed by multi-party computation rather than by reconstruction, is a possible additional layer for this question only, not a substitute for client-side embedding.
+\textbf{What an accusation says.} A match concerns a copy: the file was made from the copy that was given to this person. It does not say who passed the copy on. The copy may have been stolen, lent or left open. We therefore call a report \emph{wrong} only if none of the copies it names was used.
 
 \section{Definitions}\label{sec:defs}
-All three properties are games between a challenger and a PPT adversary $\mathcal{A}$ that runs in two phases. \emph{Phase~1 (before $\tau$):} $\mathcal{A}$ may corrupt up to $c_0$ recipients (learning their copies and keys), up to $f$ witnesses, and the log operator; it may query a release oracle $\mathsf{Rel}(R)$ that assigns and logs a codeword and issues a copy, and a checkpoint oracle. $\mathcal{A}$ may also corrupt the distributor from the start: it sees the encrypted master copy, all public release transcripts and all log contents, but not the uncorrupted recipients' fingerprint secrets or their client-side copies. \emph{Phase~2 (after $\tau$):} $\mathcal{A}$ additionally receives a signing oracle for every legacy key, including the distributor's and the witnesses', modelling the break, and may act as the distributor and as the accuser. The verifier's trusted inputs are only the checkpoints held by honest witnesses from before $\tau$.
-\begin{definition}[Assignment integrity, $\mathsf{Exp}^{\mathrm{AI}}$]
-$\mathcal{A}$ wins if it outputs $(R,c',\text{proof})$ such that the verifier accepts that $c'$ was assigned to $R$, while $\mathsf{Rel}$ assigned $c\neq c'$ to $R$ before $\tau$. The scheme has assignment integrity if every PPT $\mathcal{A}$ wins with negligible probability.
+A \emph{tracer} receives artefacts one after the other, keeps a state, and answers each with a set of names or with $\emptyset$.
+\begin{definition}[Search soundness]\label{def:ss}
+The challenger draws the codewords of at most $R$ recipients and publishes their commitments and the rule. The accuser $\mathcal{A}$ fixes a coalition $C$, receives its codewords, and learns from every other recipient one bit that may depend on the codeword in any way. It then submits artefacts one after the other without a limit, each chosen from all answers so far, and receives the tracer's full answer to each. $\mathcal{A}$ wins if any answer names only recipients outside $C$. The tracer is $\varepsilon$-\emph{sound for searches} if every $\mathcal{A}$ wins with probability at most $\varepsilon$, whatever the number of artefacts.
 \end{definition}
-\begin{definition}[Receipt integrity, $\mathsf{Exp}^{\mathrm{RI}}$]
-$\mathcal{A}$ wins if the verifier accepts a receipt binding uncorrupted recipient $R$'s receipt key to document digest $d$ and copy $i$, while $R$'s client never acknowledged $(d,i)$ before $\tau$.
+\longonly{The usual notion lets the accuser output \emph{one} artefact, and its error therefore grows with the number of artefacts tried. In Definition~\ref{def:ss} the number does not appear at all.}
+\begin{definition}[Countability]\label{def:count}
+An accusation states that its artefact was number $\ell$ for this document. $\mathcal{A}$ wins if $V$ accepts it although $W$ had already compared $\ell$ or more other artefacts for this document when it gave the number.
 \end{definition}
-Receipt integrity is a property of keys: it shows that $R$'s enrolled receipt key acknowledged digest $d$ of copy $i$ before $\tau$. It does not prove that a person read the document, or that $R$'s device was not compromised; a corrupted recipient's receipts are out of scope.
-\begin{definition}[Attribution soundness, $\mathsf{Exp}^{\mathrm{AS}}$]
-After seeing the copies of its coalition $C$ ($|C|\le c_0$) and, in phase~2, acting as accuser, $\mathcal{A}$ outputs a leaked artefact $y$ and a recipient $R\notin C$. $\mathcal{A}$ wins if the accusation algorithm, run on $y$ with the committed $(p,Z)$, accuses $R$. The scheme is $\varepsilon$-sound if every $\mathcal{A}$ wins with probability at most $\varepsilon+\mathrm{negl}$.
-\end{definition}
-\emph{Forward non-frameability} holds if all three games are won with at most the stated probability at every verification time $T>\tau$. In $\mathsf{Exp}^{\mathrm{AS}}$ the adversary does not see the copies of recipients outside $C$: an accuser who held every copy could output an innocent recipient's copy, and no fingerprinting code prevents that, which is why client-side embedding is required: no party other than $R$ ever holds $R$'s marked copy. Because $\mathcal{A}$ keeps the release transcripts into phase~2, the game also captures an adversary who breaks the release protocol's public-key primitives after $\tau$; the everlasting-hiding requirement above is what defeats it.
+Soundness protects the accused even if nobody looks at $\ell$. Countability lets a judge see how long the search was.
 
-\section{Construction}\label{sec:construction}
-\textbf{Hash-only binding.} At release, the recipient's client computes the commitment $H(\mathit{dom}\,\|\,R\,\|\,c\,\|\,r)$ to its codeword $c$ (which the distributor does not learn), and it is appended to an append-only Merkle log with inclusion and consistency proofs (RFC~9162~\cite{rfc9162}; Merkle~\cite{merkle1987}, Crosby--Wallach~\cite{crosby2009}). Signatures timestamp tree heads but never bind codewords.
+\section{Why the Owner Must Not Compare Alone}\label{sec:alone}
+It seems natural to leave the comparison with the owner and to add evidence: a log of all files, time stamps, or witnesses. This section shows why that cannot work.
 
-\textbf{Pre-committed accusation.} Before the first copy is released, the Tardos bias vector $p$, the code length $m$, the cutoff parameter, the coalition bound $c_0$ and the threshold $Z$ are committed in the log~\cite{tardos2008}. Committing the material that fixes $p$ in a write-once public store before codewords are drawn, so that a judge can recompute the scores, is due to Charpentier et al.~\cite{charpentier2011}; we keep their idea and place the commitment, together with $Z$, in the witnessed log whose timeline is renewed before~$\tau$. Codewords are sampled with fresh randomness per recipient from the committed $p$, and the marking assumption (a coalition can change a symbol only where its copies differ) is stated as an assumption on the embedding, to be checked in E5. $Z$ is set from Proposition~\ref{prop:fa}; $m$ is then a question of detection only. \TBM{$m$ for a measured watermark.} At accusation, $(p,Z)$ is opened, and anyone can recompute every recipient's score. The distributor cannot tune $p$ or $Z$ after seeing $y$. A fresh $p$ is used for each epoch, because opening $p$ exposes it.
-
-\textbf{Receipts.} Each session yields a receipt signed twice with ML-DSA-87~\cite{fips204}. The recipient's enrolled key signs (document, session, time, distributor key, delivery key, codeword commitment); the distributor then signs the receipt that contains this acknowledgement together with the log index, and appends it to the log. The recipient does not sign the log index, which is assigned afterwards. Enrolment of recipient keys must lie outside $D$'s control. A receipt without an acknowledgement records a release but supports no accusation. The key gate requires the logged, witnessed and acknowledged receipt, and wraps the document key only to the delivery key the recipient named. Key release for the document can be gated on verified proofs, a building block from accountable decryption~\cite{ryan2017accdec,li2024accdec}. Keys are encapsulated with ML-KEM-1024~\cite{fips203} and derived with HKDF~\cite{krawczyk2010hkdf}.
-
-\textbf{Verdict.} With $S$ segments, a recipient is accused only if more than $f_d$ of their segments score above $Z$, so dealers that work with $D$ cannot name anybody by themselves. Tracing a coalition of $c_0$ needs $S\ge(c_0+1)f_d+1$: every honest segment names some leaker, but not always the same one.
-
-\textbf{Renewal.} Before epoch $\tau$, tree heads are anchored by hash into independent temporal evidence (witnessed heads and a hash-chained beacon), and renewed with SLH-DSA in the style of RFC~4998 hash-tree renewal~\cite{rfc4998,meng2021lts,meng2022lts}. A new signature alone does not prove historical time, so the anchor must exist before the old primitive weakens. The verifier accepts historical evidence only through a chain: evidence digest $\rightarrow$ log leaf $\rightarrow$ checkpoint cosigned by an honest witness quorum before $\tau$ $\rightarrow$ renewal record that hashes that checkpoint and is itself signed with SLH-DSA before $\tau$ $\rightarrow$ later renewals. Evidence manufactured after $\tau$ has no such chain, because it would need a checkpoint root that collides with one held by an honest witness. \PENDING{formal argument for the renewal chain.}
-
-\textbf{Decoder.} The decoder outputs ``inconclusive'' whenever the score evidence is below the committed threshold.
-
-\section{Security Argument}\label{sec:security}
-\textbf{Conjecture} (to be proved). Under the bounded-compromise model and option~(ii), with an embedding protocol whose release transcript meets the everlasting-hiding requirement, if $H$ is collision-resistant, honest witnesses follow W1--W4 with $2k-n>f$, receipt keys of uncorrupted recipients are unforgeable before $\tau$, and the code with the committed parameters achieves false-accusation probability $\varepsilon$ in $\mathsf{Exp}^{\mathrm{AS}}$, then the construction achieves forward non-frameability with frameability probability at most $\varepsilon+\mathrm{negl}$.
-
-\begin{proposition}[Wrong accusations]\label{prop:fa}
-Fix a segment with bias $p$ and threshold $Z$, and let $X$ be a codeword segment with independent $X_i\sim\mathrm{Bernoulli}(p_i)$. For every $y\in\{0,1,\bot\}^m$ chosen independently of $X$ and every $t>0$,
-\begin{align*}\Pr[\mathrm{score}(X,y)>Z]&\le\varepsilon(t)\\&=e^{-tZ}\prod_{i=1}^{m}\max\{1,M_{i,0}(t),M_{i,1}(t)\},\end{align*}
-where $M_{i,y}(t)=q\,e^{t\sqrt{(1-q)/q}}+(1-q)\,e^{-t\sqrt{q/(1-q)}}$ and $q=\Pr[X_i=y]$.
+Let the owner hold a state $K$ from which it can compute alone whether an artefact $y$ yields an accusation, $\Match_K(y)\in\{0,1\}$. In symmetric fingerprinting, $K$ contains all codewords. Let $\Pi$ be any protocol between the accuser and other parties (logs, time-stamping services, witnesses, a verifier) that takes one artefact and ends with ``accept'' or ``reject''. It may ask for commitments and signatures, in any number of rounds. Let $\Pi$ accept with probability at least $1-\beta$ when an accuser has compared one artefact, it matched, and the accuser follows $\Pi$.
+\begin{proposition}[Private tests cannot be counted]\label{prop:alone}
+Let $\mathcal{D}$ be a distribution of artefacts made without the copy of any recipient, and $\alpha=\Pr_{y\leftarrow\mathcal{D}}[\Match_K(y)=1]$. For every $L$ there is an accuser that makes $L$ tests, holds only artefacts from $\mathcal{D}$, and is accepted with probability at least $(1-\beta)\bigl(1-(1-\alpha)^L\bigr)$. Given that it starts $\Pi$, the joint view of all other parties is distributed exactly as with an honest accuser who compared one artefact from $\mathcal{D}$ and found that it matched.
 \end{proposition}
 \begin{proof}
-A position with $y_i=\bot$ scores $0$. Otherwise it scores $\sqrt{(1-q)/q}$ if $X_i=y_i$ and $-\sqrt{q/(1-q)}$ if not, so its moment generating function is $M_{i,y_i}(t)$. Given $y$ the positions are independent. Markov's inequality on $e^{t\cdot\mathrm{score}}$ gives the bound for this $y$, and the maximum removes the dependence on $y$.
+The accuser draws $y_1,\dots,y_L$ from $\mathcal{D}$ and tests them with $K$, alone. If none matches, it stops and nobody hears of it. Otherwise it takes the first $y_i$ that matches and follows $\Pi$ with it as if it had no other. The first match among independent draws is distributed as one draw from $\mathcal{D}$ given that it matches. This is the honest accuser's input, and it is independent of $i$. Whatever the others see is computed from this input, $K$ and the coins of $\Pi$, so their views agree. At least one draw matches with probability $1-(1-\alpha)^L$.
 \end{proof}
-This is the usual Chernoff argument, evaluated for the $p$ that was actually committed. A judge can therefore recompute $\min_t\varepsilon(t)$ and refuse parameters that miss the agreed rate, even if $D$ chose $p$ dishonestly. Coalition size, mixing strategy and reading noise do not enter. In the candidate protocol $y$ may depend on one bit about $X$, whether the copy opened; a union over both answers costs a factor of two, so with $R$ receipts and $L$ judged copies an innocent recipient is ever named with probability at most $2RL\sum_j\varepsilon_j$, plus the advantage against the hiding of the commitment. \KG{ask the cryptographer to check this step first.}
+The starting time tells nothing either, because an honest accuser may find its file at any time. A duty to register every file before it is tested does not help: the accuser tests first and registers the one that fitted. A proof of work for each test only turns $L$ into a question of money. And an owner who knows the codewords need not even search, because it can write a file that fits. The proposition covers the owner who would never do that and only stays silent.
 
-\textbf{Proof plan.} (1)~$\mathsf{Exp}^{\mathrm{AI}}$: a win yields either a hash collision in the commitment or Merkle tree, or two conflicting checkpoints both cosigned by an honest witness, contradicting W2. (2)~$\mathsf{Exp}^{\mathrm{RI}}$: a win yields a receipt forgery before $\tau$ or a collision as in (1). (3)~$\mathsf{Exp}^{\mathrm{AS}}$: Tardos's bound is proved for a coalition that sees only its own copies; Proposition~\ref{prop:fa} covers any $y$ chosen without knowledge of the accused codeword, and committing $(p,Z)$ in advance removes the accuser's only other freedom. Opening $p$ at accusation leaks it, so each epoch uses a fresh $p$. (3b)~Option~(ii): show that a distributor corrupted from the start learns nothing about an uncorrupted recipient's codeword from the release transcript, before or after $\tau$, so it is no better placed than an outsider. (4)~Composition: the three reductions use disjoint events, so the bounds add. \PENDING{all four steps.} No claim in this paper depends on the conjecture until the proof is written and checked by a cryptographer.
+Two ways out remain. (i)~\emph{One strict rule}: make $\alpha$ so small that even the longest search that anybody could afford stays below the limit. This needs $L\alpha\lesssim\varepsilon$, about $\log_2L$ more places that agree, and a guess of $L$ beforehand. Section~\ref{sec:price} gives its price. (ii)~\emph{Take $K$ away from the owner}, so that every test needs somebody who can count. We follow~(ii).
+
+\textbf{Credit.} Servan-Schreiber et al.\ name the reason for statistical tests on private data: an owner with access to the data ``can thereby trivially avoid executing tests'' through their system, so they assume an owner who does not collude with the testers~\cite{servan2019star}. In a leak case the owner \emph{is} the tester, and that assumption is not available. What makes it dispensable here is that the owner of a document, unlike the owner of a data set, can be kept from knowing the marks.
 
 \section{Counted Comparisons}\label{sec:counted}
-\textbf{Problem.} In $\mathsf{Exp}^{\mathrm{AS}}$ the accuser outputs one artefact. In practice it compares $L$ of them, and the bound at the end of Section~\ref{sec:security} grows with $L$. If each comparison names an innocent recipient with probability $\alpha$, independently of the others, at least one does with probability $1-(1-\alpha)^L$, and a report that shows only the match hides $L$. Statistics can keep one error rate over an unlimited sequence of tests by tightening each one~\cite{tian2021fwer}, and a public list can make the tests of a data set auditable~\cite{servan2019star}, but that list assumes a data owner who does not work with the testers. Here the owner \emph{is} the tester.
+\begin{figure}[t]
+\centering
+\setlength{\unitlength}{1pt}
+\begin{picture}(250,218)(0,0)
+\footnotesize
+\put(28,210){\makebox(0,0){Owner}}\put(98,210){\makebox(0,0){Log}}\put(166,210){\makebox(0,0){Witness}}\put(230,210){\makebox(0,0){Verifier}}
+\thinlines
+\multiput(28,202)(0,-6){34}{\line(0,-1){3}}\multiput(98,202)(0,-6){34}{\line(0,-1){3}}\multiput(166,202)(0,-6){34}{\line(0,-1){3}}\multiput(230,202)(0,-6){34}{\line(0,-1){3}}
+\put(28,184){\vector(1,0){138}}\put(63,188){\makebox(0,0){(1) reading $y$}}
+\put(166,170){\makebox(0,0){\colorbox{white}{next number $\ell$, sign look}}}
+\put(166,150){\vector(-1,0){138}}\put(63,154){\makebox(0,0){(2) look $\ell$}}
+\put(28,132){\vector(1,0){70}}\put(63,136){\makebox(0,0){(3) look $\ell$}}
+\put(98,114){\vector(1,0){68}}\put(132,118){\makebox(0,0){(4) proof}}
+\put(166,100){\makebox(0,0){\colorbox{white}{compare, rule for $\ell$}}}
+\put(166,80){\vector(-1,0){138}}\put(63,84){\makebox(0,0){(5) names or $\emptyset$}}
+\put(28,62){\vector(1,0){70}}\put(63,66){\makebox(0,0){(6) result}}
+\put(28,42){\vector(1,0){202}}\put(63,46){\makebox(0,0){(7) evidence}}
+\put(205,26){\makebox(0,0){\colorbox{white}{recount, check rule for $\ell$}}}
+\end{picture}
+\caption{One counted comparison. The witness answers in step~5 only after it has seen look $\ell$ in the log, under a tree head that it signed itself. The evidence in step~7 holds the file, the match, looks $1,\dots,\ell$ and their log proofs.}\label{fig:protocol}
+\end{figure}
+\subsection{Mechanism}
+Figure~\ref{fig:protocol} shows one comparison. (1)~The owner reads the found file and sends the reading $y$ to $W$. (2)~$W$ signs a \emph{look}: the document, the commitment to the rule, the next number $\ell$, the time, a salted hash of $y$ and the hash of the look before. There is no result yet, so the number cannot depend on one. A reading that $W$ has seen before keeps its number. (3)~The owner appends the look to the log. (4)~$W$ checks that the look is in the log, under a tree head that it signed itself. (5)~Only then does $W$ compare, under the rule for number $\ell$, and answer with names or with ``nobody''. (6)~The result is logged. (7)~An accusation shows $y$, the match and looks $1,\dots,\ell$ with their log proofs. $V$ refuses a missing number, a broken link, a look that $W$ did not sign, and a match that misses the rule for $\ell$.
 
-\textbf{Why counting is possible.} An owner who knows the codewords can compare in private. Under option~(ii) it does not know them, so another party has to compare, and that party can count. Kuribayashi and Funabiki~\cite{kuribayashi2019} let a server score for the seller and note that the number of requests has to be limited; they give no error over all requests and no way to check the number.
-\begin{definition}[Search soundness, $\mathsf{Exp}^{\mathrm{SS}}$]
-The challenger draws the codewords of $N\le R$ recipients and logs their commitments and the rule. $\mathcal{A}$ is the accuser, holds the copies of a coalition $C$ fixed at the start, and learns from the client of every other recipient one bit that may depend on the codeword in any way. It then submits artefacts one after the other, without a limit, each chosen from all answers so far, and receives the tracer's full answer to each. $\mathcal{A}$ wins if any answer names only recipients outside $C$. The scheme is $\varepsilon$-sound for searches if every $\mathcal{A}$ wins with probability at most $\varepsilon+\mathrm{negl}$, for every number of artefacts.
-\end{definition}
-\begin{definition}[Countability]
-$\mathcal{A}$ wins if a verifier who holds an honest witness's key accepts a match with number $\ell$ for a document, although that witness compared more than $\ell-1$ artefacts for this document before it.
-\end{definition}
+For a single person, $W$ opens the codeword, and $V$ checks it against the receipt and recounts the agreement. For a group, $W$ signs the names, the commitments and the agreement, and keeps the codewords closed because some of the named people may be innocent. $V$ then relies on $W$'s signature for the agreement. After a report about a person, that codeword is never compared again. After a report about a group, no codeword that existed at that time is.
 
-\textbf{Mechanism.} The distributor reads the artefact and sends the reading $y$ to the witness that drew the codewords. (1)~The witness signs a \emph{look}: document, committed rule, next number $\ell$, time, a salted hash of $y$ and the hash of the look before. It returns no result. (2)~The distributor appends the look to the log. (3)~Once the witness sees the look under a tree head it signed itself, it compares under the rule for number $\ell$. (4)~A match is shown with $\ell$, and looks $1,\dots,\ell$ with their inclusion proofs. The verifier refuses a gap, a broken hash link and a match that misses the rule for $\ell$. Countability then reduces to signature unforgeability and collision resistance, provided the witness keeps its state. Two different looks with one number and one signature are evidence against the witness.
+``Log first, answer second'' is the order of accountable decryption~\cite{ryan2017accdec,li2024accdec}. New here is what the order is used for: the entry carries a number, and the number sets the rule.
 
-\textbf{Rule.} Codewords are uniform ($p_i=1/2$), and one witness draws a whole codeword, so it can also compare groups. For a group of $g\le3$ recipients let $k$ be the number of readable places where all of them received the same symbol, and $s$ the number of those where $y$ differs. The group passes if $D_g(\ell)\sum_{j\le s}\binom{k}{j}\le2^k$. For the first ten artefacts $D_1=4\cdot10^6$, with a threshold on the score at the same odds, $D_2=2^{30}$ and $D_3=2^{36}$. After them come blocks of $100\cdot10^i$ artefacts with $D_1=10^9\cdot16^i$, $D_2=2^{37}\cdot16^i$ and $D_3=2^{44}\cdot16^i$. Deciding by groups is joint decoding, which is known~\cite{meerwald2012}.
-\begin{theorem}[Search soundness, counting]\label{thm:search}
-Let commitments and channels reveal nothing about a codeword except the one bit of $\mathsf{Exp}^{\mathrm{SS}}$. For $R\le100$ recipients, 32 to 2{,}000 places and the rule above, $\mathcal{A}$ wins $\mathsf{Exp}^{\mathrm{SS}}$ with probability at most $10^{-3}$, for every number of artefacts.
+\subsection{Rule}
+For a group $G$ of $g\le3$ recipients let $k$ be the number of readable places at which all of them received the same wording, and $s$ the number of those at which $y$ says the other. The group fits artefact number $\ell$ if
+\begin{equation}\label{eq:rule}
+D_g(\ell)\sum_{j=0}^{s}\binom{k}{j}\le2^k .
+\end{equation}
+The sum divided by $2^k$ is the chance that $k$ fair coins miss at most $s$ times, so by chance a group fits at most once in $D_g(\ell)$. For the first ten artefacts $D_1=4\cdot10^6$, $D_2=2^{30}$ and $D_3=2^{36}$; for $g=1$ the prototype writes the same odds as a threshold on matches minus mismatches. After them come blocks $i=0,1,2,\dots$ of $100\cdot10^i$ artefacts with
+\begin{equation}\label{eq:blocks}
+D_1=10^9\cdot16^i,\quad D_2=2^{37}\cdot16^i,\quad D_3=2^{44}\cdot16^i .
+\end{equation}
+Single people are judged first, groups only if nobody fits alone, and the smallest group that fits is reported. The rule is fixed in the log before the first copy is given out, and $W$ refuses a weaker one.
+
+\subsection{Search Soundness}
+\begin{theorem}\label{thm:search}
+For at most $R=100$ recipients, 32 to 2{,}000 places and the rule above, every accuser wins the game of Definition~\ref{def:ss} with probability at most $10^{-3}$, for every number of artefacts.
 \end{theorem}
-\begin{proof}[Proof idea]
-Fix a group outside $C$ and an artefact chosen without its codewords. Where its members received the same symbol, that symbol is a fair coin, so the group passes with probability at most $1/D_g(\ell)$. One bit from each of $g$ clients costs a factor of $2^g$. Until somebody outside $C$ is reported, every answer is a function of what $\mathcal{A}$ already holds, so an adaptive search does no better than a list fixed beforehand. The union bound gives
-\[\sum_{g=1}^{3}2^g\binom{100}{g}\left(\frac{10}{D_g(1)}+\frac{100}{D_g(11)}\sum_{i\ge0}\left(\frac{10}{16}\right)^{i}\right),\]
-which is $0.873\cdot10^{-3}$ for the first ten artefacts and $0.111\cdot10^{-3}$ for all later ones.
+\begin{proof}
+Take a group of $g$ people outside $C$ and an artefact chosen without their codewords. Where all members received the same wording, that wording is a fair coin, so the group fits with probability at most $1/D_g(\ell)$. One bit from each member can be guessed, which costs a factor of at most $2^g$. Until somebody outside $C$ is reported, every answer depends only on the artefact and on codewords that $\mathcal{A}$ already holds, so $\mathcal{A}$ could have computed it. Hence an adaptive search wins no more often than a list of artefacts fixed beforehand. A report about a group ends the use of all codewords that were drawn, so its content cannot help later. The union bound over all groups and artefacts gives
+\begin{equation}\label{eq:sum}
+\sum_{g=1}^{3}2^g\binom{100}{g}\Bigl(\frac{10}{D_g(1)}+\frac{100}{D_g(11)}\sum_{i\ge0}\Bigl(\frac{10}{16}\Bigr)^{i}\Bigr).
+\end{equation}
+The first ten artefacts contribute $0.873\cdot10^{-3}$ and all later ones together $0.111\cdot10^{-3}$.
 \end{proof}
-The Coq proof checker accepts this argument with the program's own numbers and without axioms. It covers the game, not the protocol: that the witness's answers and the encrypted delivery leak no more than the game allows is argued by hand. \KG{a cryptographer has to check this step and the two definitions.}
+Each block has ten times as many artefacts as the one before and is sixteen times as strict, so the series converges, and there is no last artefact after which the limit ends. That adaptivity costs nothing while every answer is ``nobody'' is known from adaptive data analysis~\cite{dwork2015holdout}.
 
-\textbf{Effect and price.} \ResSearchStamp{} Table~\ref{tab:search} compares the rule with one that treats every artefact alike. The same rule costs length: for 995 detections in 1{,}000, two recipients who mix their copies need \ResPriceOnePair{} places to be reported together at the first artefact, \ResPriceElevenPair{} at the eleventh and \ResPriceHundredThousandsPair{} at number 111{,}111; naming one of them alone needs \ResPriceOneAlone{}, \ResPriceElevenAlone{} and \ResPriceHundredThousandsAlone{} (calculated). A tracer that returns a score is worse than a hidden search: in \ResSearchFrameScore{} of \ResSearchDocuments{} simulated runs, \ResSearchFrameFiles{} queries produced an artefact that fits a chosen recipient at every place. The witness therefore answers with names or with nothing, never with a score.
+\textbf{What was machine-checked.} The Coq proof assistant~\cite{coq2023} accepts the theorem with the program's own numbers and without axioms: any number of artefacts, each a function of all earlier answers, one arbitrary bit per person, and all groups of up to three among 100 people.\longonly{ It also accepts that one person who leaks an unchanged copy is named from 32 places on during the first ten comparisons, and that two and three people who mix their copies are reported in at least 995 of 1{,}000 draws from 83 and 204 places on.} It covers the game, not the protocol. That the protocol gives the accuser no more than the game does, which is A1 to A3 and the honest behaviour of the program, is argued by hand. \KG{a cryptographer has to check this step, both definitions and Proposition~1 before submission.}
 
-\textbf{Limits.} A witness that works with the accuser can compare without a look; with three or five witnesses who draw, more than one or two must. The reading $y$ is the accuser's statement and has to be checked against the artefact. The bound is for each document. The prototype delivers draws under ML-KEM, so it does not have the everlasting hiding of Section~\ref{sec:model}; joining the two properties is open. A match concerns a copy, not a person's act.
+\subsection{Countability}
+\begin{theorem}\label{thm:count}
+Let $W$ be honest and keep its state. An accuser wins the game of Definition~\ref{def:count} with probability at most $\mathrm{Adv}^{\mathrm{sig}}+\mathrm{Adv}^{\mathrm{coll}}$, its advantages in forging $W$'s signature and in finding a collision of the hash function.
+\end{theorem}
+\begin{proof}
+Let $V$ accept artefact $y$ with number $\ell$. $V$ has checked $W$'s signature on look $\ell$, and that the salted hash in it opens to $y$. If $W$ did not sign this look, the accuser has forged a signature. If $W$ signed it for another reading, the two readings and salts collide. Otherwise $W$ itself gave number $\ell$ to $y$. $W$ gives the numbers $1,2,\dots$ without gaps, each to one reading, and compares only readings that have a number. When $W$ gave $\ell$ to $y$, at most $\ell-1$ others had one, so $W$ had compared at most $\ell-1$ others.
+\end{proof}
+For an honest $W$, the signed number alone would thus be enough. The log and the chain of hashes serve three other purposes. Each comparison that got an answer is in the log, also those that found nobody and those that came after the match, so the accused can see the whole search. The order of the entries shows that the number existed before the result. And if a witness is reset to an old state or lies, two different looks with one number and one signature prove it to anybody.
 
+\section{The Price}\label{sec:price}
 \begin{table}[t]
-\caption{\ResSearchStamp{} Documents, of \ResSearchDocuments{}, in which an innocent recipient is named although nobody leaked. 100 recipients, 100 places. One rule: at most one wrong name in 1{,}000 artefacts.}\label{tab:search}
+\caption{Places a document needs so that leakers are reported in 995 of 1{,}000 cases (calculated). Wrong reports in at most 1 of 1{,}000 documents, for the number of comparisons in the first column.}\label{tab:price}
+\centering\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & One & \multicolumn{2}{c}{Two who mix} & Three\\
+\cmidrule(lr){3-4}
+Rule & person & together & one alone & together\\
+\midrule
+\multicolumn{5}{@{}l}{\emph{One rule for every file; covers up to $L$ hidden comparisons}}\\
+$L=10^3$ & \ResFixedThousandPerson & \ResFixedThousandPair & \ResFixedThousandAlone & \ResFixedThousandThree\\
+$L=10^6$ & \ResFixedMillionPerson & \ResFixedMillionPair & \ResFixedMillionAlone & \ResFixedMillionThree\\
+$L=10^{12}$ & \ResFixedTrillionPerson & \ResFixedTrillionPair & \ResFixedTrillionAlone & \ResFixedTrillionThree\\
+$L=2^{64}$ & \ResFixedWordPerson & \ResFixedWordPair & \ResFixedWordAlone & \ResFixedWordThree\\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Counted; no limit on the number, leak found as number $\ell$}}\\
+$\ell=1$ to $10$ & \ResPriceOnePerson & \ResPriceOnePair & \ResPriceOneAlone & \ResPriceOneThree\\
+$\ell=11$ & \ResPriceElevenPerson & \ResPriceElevenPair & \ResPriceElevenAlone & \ResPriceElevenThree\\
+$\ell=1{,}111$ & \ResPriceThousandsPerson & \ResPriceThousandsPair & \ResPriceThousandsAlone & \ResPriceThousandsThree\\
+$\ell=111{,}111$ & \ResPriceHundredThousandsPerson & \ResPriceHundredThousandsPair & \ResPriceHundredThousandsAlone & \ResPriceHundredThousandsThree\\
+\bottomrule
+\end{tabular}
+\end{table}
+A stricter rule needs a longer document. Table~\ref{tab:price} gives the number of places from which leakers are reported in 995 of 1{,}000 cases, for one person who leaks an unchanged copy, for two people who mix their copies in the way that is worst for the tracer, and for three. It compares counting with the simplest alternative, one rule that is strict enough for $L$ comparisons that nobody sees. Both split the same error of $10^{-3}$ in the same way.
+
+\longonly{\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/price}
+\caption{Places needed to report two people who mix their copies, together, in 995 of 1{,}000 cases (calculated). The counted rule follows the comparisons that were really made. A fixed rule costs the same from the first file on and protects only up to the search length it was built for.}\label{fig:price}
+\end{figure}}
+
+The result is not one-sided. If the length of the search were known beforehand, a fixed rule would be the cheaper choice: for $10^3$ comparisons it needs \ResFixedThousandPair{} places for two people, and the counted rule needs \ResPriceHundredsPair{} once 110 files were compared. But the owner cannot prove how long the search was (Proposition~\ref{prop:alone}), so a fixed rule has to be built for the longest search that a judge would believe possible. Against $10^{12}$ hidden comparisons it needs \ResFixedTrillionPair{} places from the first file on. The counted rule starts at \ResPriceOnePair{} and reaches \ResPriceThousandsPair{} after more than a thousand files. \longonly{Figure~\ref{fig:price} shows the same for every number up to a million. }Counting also tells the judge the number, which no fixed rule does.
+
+A place costs text. In English prose from three kinds of sources our word list finds about 18 places in 1{,}000 words, so \ResPriceOnePair{} places take about 4{,}700 words. Short documents run out: with 32 places nobody can be named after about 110 comparisons.
+
+\section{Implementation and Evaluation}\label{sec:eval}
+\subsection{Implementation}
+Counted comparisons are part of LeakTrace, a system that logs the release of documents, searches for leaked copies and packs evidence. Server, witness and verifier are Python programs. The log is a Merkle tree with SHA-384 and the proofs of RFC~9162~\cite{rfc9162}. Looks, tree heads and receipts are signed with ML-DSA-87~\cite{fips204}, and codewords are delivered under ML-KEM-1024~\cite{fips203}. The verifier runs without the server and its database. It takes an evidence package and a file with the witness's key, repeats every check of Section~\ref{sec:counted}, and says for each whether it passed, failed or could not be made.
+
+We ask four questions. All recipients in this section are simulated, and no real leak was used.
+
+\subsection{What Does a Hidden Search Do?}
+\begin{table}[t]
+\caption{\ResSearchStamp{} Documents, of \ResSearchDocuments{}, in which an innocent recipient is named although nobody leaked. 100 recipients, 100 places.}\label{tab:search}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}rccc@{}}
 \toprule
-Artefacts & One rule & One rule, & Counted\\
-compared & & calculated & (proven: $\le10^{-3}$)\\
+Files & One rule per file & The same, & Counted\\
+compared & (error $\le10^{-3}$ each) & calculated & \\
 \midrule
 1 & \ResSearchOneFixed & \ResSearchOneExpected & \ResSearchOneCounted\\
 10 & \ResSearchTenFixed & \ResSearchTenExpected & \ResSearchTenCounted\\
@@ -154,81 +221,85 @@ compared & & calculated & (proven: $\le10^{-3}$)\\
 \bottomrule
 \end{tabular}
 \end{table}
+\ResSearchStamp{} We simulated \ResSearchDocuments{} documents that nobody leaked and compared files whose wording is random at every place. Table~\ref{tab:search} compares the counted rule with one that treats every file alike and names an innocent person in at most one of 1{,}000 files. After 1{,}000 files that rule had named somebody in \ResSearchThousandFixed{} documents (95\% interval \ResSearchThousandFixedInterval), close to the calculated share. The counted rule named nobody (interval \ResSearchThousandCountedInterval; Theorem~\ref{thm:search} allows 0.1\%).
 
-\section{ECDAT and Inventory-Driven Renewal}\label{sec:ecdat}
-ECDAT (Enterprise Cryptographic Discovery and Analysis Tool) scans source code (Python, C/C++, Java, Go), compiled programs, Java and Android archives and container images for cryptographic usage and emits a signed CycloneDX CBOM~\cite{hess2026cbom}. The CBOM also lists the primitives inside each scheme, such as SHAKE-256 inside ML-DSA, and reports calls whose algorithm is chosen at run time as unresolved instead of omitting them. The contribution is its evaluation, not CBOM generation itself. Ground truth comes from a benchmark built for the purpose: programs with seeded cryptographic uses, labelled before scanning by a person who does not run the scanner, covering direct API calls, wrapper libraries, dynamically loaded libraries, statically linked implementations, algorithm names resolved at run time, and obfuscated binaries. Each category is scored separately: asset-level precision, recall and F1 against seeded ground truth, with IBM CBOMkit~\cite{cbomkit} as the baseline and with reference to related CBOM and static-analysis work~\cite{grover2026pqcbom,schlichtig2022cambench,xia2025llmcrypto,zhang2022javacrypto,zhang2026pqcse}. Renewal is joined to the inventory as follows:
-\begin{enumerate}
-\item the CBOM flags a legacy dependency;
-\item a policy selects the evidence objects that depend on it;
-\item LeakTrace renews them;
-\item an independent verifier checks both the original release and the renewal chain.
-\end{enumerate}
-The verifier recomputes each record's dependencies from the record and compares them with those bound into the chain. Without this check, removing one label lets an expired, unrenewed record pass.
+\subsection{Why Not Answer With a Score?}
+A tracer that returns how well each copy fits is more useful to an honest owner, and it breaks the scheme. An accuser starts with any file, changes one place after the other and keeps what raises the score of the chosen victim. After \ResSearchFrameFiles{} questions the file fitted the victim at every place in \ResSearchFrameScore{} of \ResSearchDocuments{} runs~\ResSearchStamp. This is the oracle attack on public watermark detectors~\cite{cox1998tampering}. A stricter rule does not stop it, because the final file fits perfectly. With names or ``nobody'' as the only answers, the same number of files named an innocent person in \ResSearchFrameCounted{} runs. A witness must therefore never return a score, not even to explain why a file was not enough.
 
-\textbf{When the inventory matters.} A receipt already names its signature algorithm. \SYN{} In a comparison on generated records, a planner that reads only the record's own fields lost no record when a named algorithm was at risk, exactly like the inventory-driven planner. It lost records only when a primitive \emph{inside} a scheme was at risk, and a fixed table of such primitives closed that gap without any scan. For our own record format, scanning therefore adds no renewal that a careful record-only planner would miss. The case for joining the two rests on evidence that does not name what it depends on. \TBM{an archive with record formats not designed by us.}
-
-\section{Implementation Status}\label{sec:impl}
-Implemented and tested: the Merkle log with RFC~9162 proofs; receipts with recipient acknowledgements; witness cosigning, where each witness keeps the last head it signed and any fork it was shown, and witnesses can compare heads without the operator; the key-release gate; ML-DSA, ML-KEM and SLH-DSA checked against NIST ACVP vectors; pre-committed accusation with the bound of Proposition~\ref{prop:fa}; counted comparisons and an outside verifier that recounts them, with a mark made of word choices in English text; renewal chains, the planner and its verifier; anchoring; the ECDAT scanner; and a prototype of the candidate embedding protocol with a letter-shift mark for word-processor files and its opening. \SYN{} The mark has been read back from such files and from PDF only, with simulated recipients; it is not measured on photographs or prints, and removing the character spacing erases it. Not implemented: a watermark that withstands removal. The paper therefore claims no system-level result.
-
-\section{Evaluation Plan}\label{sec:eval}
-\textbf{LeakTrace experiments:}
-\begin{itemize}
-\item E0 capacity: how many two-version blocks a page carries on screen, after a photo and after print and scan; this decides whether the candidate protocol is usable;
-\item E1 log integrity;
-\item E2 witness equivocation;
-\item E3 a \emph{simulated} compromise of the legacy signature scheme (a real quantum break is never claimed);
-\item E4 false accusation versus coalition size;
-\item E5 collusion and document transformations;
-\item E6 renewal across an algorithm migration;
-\item E7 latency;
-\item E8 scale, at $10^3$ to $10^6$ records.
-\end{itemize}
-
-\textbf{ECDAT experiments:} source, binary, container, runtime and obfuscated targets, independent ground truth, CBOM schema validity, and performance.
-\SYN{} A simulation on symbols alone (no document, no decoder) shows that the code length needed to catch a coalition, with wrong accusations capped, grows quickly with its size and is far beyond the payload of the camera-readable watermarks we read. \TBM{lengths from \texttt{accusation\_synthetic.md} through the results macros.} All rates are reported with 95\% confidence intervals over at least three runs. \TBM{all results.}
-
+\subsection{What Does a Counted Comparison Cost?}
 \begin{table}[t]
-\caption{Planned headline results (placeholders, no data yet).}\label{tab:res}
+\caption{\ResCostStamp{} Cost of comparison number $\ell$ for 100 recipients and 204 places. Mean and 95\% interval over \ResCostRuns{} runs of \ResCostFiles{} files; server and witness on one machine, no network.}\label{tab:cost}
 \centering\footnotesize
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lcc@{}}
 \toprule
-Measure & LeakTrace & Baseline\\
+ & $\ell=1$ & $\ell=1{,}000$\\
 \midrule
-False accusation (coalition $c_0$) & \TBM{} & \TBM{}\\
-Inconclusive rate & \TBM{} & --\\
-Renewal cost per $10^6$ records & \TBM{} & --\\
-ECDAT F1 (source / binary / container) & \TBM{} & \TBM{} (CBOMkit)\\
+Number it and log it (s) & \ResCostOneNumber & \ResCostThousandNumber\\
+Compare, up to groups of three (s) & \ResCostOneCompare & \ResCostThousandCompare\\
+Evidence package (MB) & \ResCostOnePackage & \ResCostThousandPackage\\
+Outside check of the package (s) & \ResCostOneCheck & \ResCostThousandCheck\\
 \bottomrule
 \end{tabular}
 \end{table}
+\ResCostStamp{} We ran the complete program on \ResCostFiles{} files for one document, \ResCostRuns{} times, with 100 recipients who have keys of their own. Files number 1, 10, 100 and 1{,}000 were copies that a recipient had received, all others random wordings. Table~\ref{tab:cost} shows the times on a virtual machine with four cores. Counting itself is cheap: a look takes \ResCostSign{} to sign and \ResCostLogBytes{} bytes in the log, with a signature of \ResCostSignatureBytes{} bytes beside it. The visible cost is a second round with the witness, and an evidence package that grows with the number, because it holds every earlier look. The program reported \ResCostLeakers{} of the \ResCostLeakersOf{} recipients whose copies were found, and \ResCostOthers{} others in \ResCostComparisons{} comparisons.
 
-\input{results_renewal}
+\subsection{Are Leakers Still Found in Real Files?}
+\begin{table}[t]
+\caption{\ResFormatStamp{} Leakers reported, in percent of \ResFormatJudged{} judgements per cell, if the file is number 1 / number 1{,}111. \ResFormatDocuments{} documents with 120 places each.}\label{tab:formats}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Leaked copy & Not read & One person & One, a fifth & Two who mix\\
+ & (\%) & & swapped & \\
+\midrule
+Text only & \ResFormatTextLost & \ResFormatTextOne & \ResFormatTextSwaps & \ResFormatTextTwo\\
+Saved as PDF & \ResFormatPdfLost & \ResFormatPdfOne & \ResFormatPdfSwaps & \ResFormatPdfTwo\\
+Retyped & \ResFormatRetypedLost & \ResFormatRetypedOne & \ResFormatRetypedSwaps & \ResFormatRetypedTwo\\
+Photo of a screen$^{*}$ & \ResFormatPhotoLost & \ResFormatPhotoOne & \ResFormatPhotoSwaps & \ResFormatPhotoTwo\\
+Print and scan$^{*}$ & \ResFormatScanLost & \ResFormatScanOne & \ResFormatScanSwaps & \ResFormatScanTwo\\
+\bottomrule
+\multicolumn{5}{@{}l@{}}{$^{*}$Simulated from the page image, then read by text recognition.}
+\end{tabular}
+\end{table}
+A strict rule is worth little if real files cannot meet it. We joined texts of the Brown corpus~\cite{brown1979} (government, scholarly, press) into \ResFormatDocuments{} documents with 120 places each, wrote them as word-processor files, and read a marked copy back in five ways: as plain text, as PDF, retyped with one letter in a hundred wrong, as a photo of a screen, and as a print that was scanned. The files and the text recognition~\cite{smith2007tesseract} are real; photos and scans are simulated from the page image. Each reading was judged ten times with 100 new simulated recipients, for one leaker, for one who first swapped a fifth of all places, and for two who mixed their copies by chance. The ten judgements of one file share its reading and are not independent.
 
-\section{Limitations and Threats to Validity}
-\begin{itemize}
-\item Client-side embedding assumes the recipient's client is not compromised; a compromised client can leak its own copy, which correctly implicates that recipient's account, not its owner.
-\item The embedding protocol is a candidate, and the prototype mark that carries it is easy to remove; until both are settled, forward non-frameability against a malicious distributor is a design goal, not a result.
-\item Watermark robustness to editing and reformatting is a signal-processing question, outside the novelty claim.
-\item Attribution is statistical. A match is evidence that supports an investigation, not proof that a specific person acted.
-\item Simulated compromise (E3) cannot capture every real cryptanalytic break.
-\end{itemize}
+Table~\ref{tab:formats} shows the result~\ResFormatStamp. Of \ResFormatPlaces{} places in each row, between \ResFormatLeastWrong{} and \ResFormatMostWrong{} were read as the wrong wording. In \ResFormatOnlyOthers{} of \ResFormatAll{} judgements a report named only people who had not leaked.\longonly{ No phone, printer or person was part of this experiment, so it says that the wording survives these formats, not how a real photo behaves.}
 
 \section{Related Work}\label{sec:related}
-\textbf{Traitor tracing and fingerprinting.} \cite{chor1994,boneh1998,tardos2008}. \textbf{Asymmetric and buyer--seller schemes.} \cite{pfitzmann1996asym,charpentier2011,kiayias2015,bianchi2014,bianchi2015,frattolillo2021,li2023wmchain,chen2026wmcommit}. \textbf{Accountable decryption.} \cite{ryan2017accdec,li2024accdec}. \textbf{Transparency logs and witnesses.} \cite{merkle1987,crosby2009,melara2015coniks,syta2016}. \textbf{Long-term evidence.} \cite{meng2021lts,meng2022lts,wathiqa}. \textbf{Post-quantum signed logs, receipts and migration.} \cite{fugkeaw2026,bailey2026,nather2024,hasan2024pqcmig,garciacid2024}. \textbf{Data lineage.} \cite{backes2015lineage}.
+\textbf{Fingerprinting and dishonest accusers.} Boneh and Shaw~\cite{boneh1998} and Tardos~\cite{tardos2008} bound the chance that an innocent user is accused for one pirated copy and a trusted tracer. Dynamic schemes bound it over many rounds, again for a trusted tracer~\cite{laarhoven2013}. Asymmetric schemes keep the marked copy from the distributor~\cite{pfitzmann1996asym,memon2001buyer,kiayias2015,bianchi2014,bianchi2015}\longonly{, more recently with ledgers~\cite{frattolillo2021,li2023wmchain,chen2026wmcommit}}. In the scheme of Charpentier et al., the provider learns half of each codeword, makes a list of suspects with it, and a judge tests the other half~\cite{charpentier2011}. The provider can therefore still search alone with its half, and as we read it, the error is stated for one copy.\longonly{ LIME formalises who is responsible for a leaked document along a chain of transfers~\cite{backes2015lineage}; it does not treat repeated tests.}
 
-\textbf{Repeated tests.} Dynamic Tardos schemes bound the error over many rounds of tracing for a trusted tracer~\cite{laarhoven2013}. STAR makes statistical tests on a data set auditable, for an owner who does not collude with the testers~\cite{servan2019star}, and EvidenceTree does so for automated experiments~\cite{bacon2026evidencetree}. Dishonest accusers are studied for ownership claims on models~\cite{liu2023falseclaims}, and adaptive users for text watermarks~\cite{cohen2024adaptive}. None of them, as far as we read, lets an outsider check how many comparisons a leak accuser made.
+\textbf{Closest work.} Kuribayashi and Funabiki let a delegated server decrypt the scores that a seller computed and return yes or no~\cite{kuribayashi2019}. They note that a seller could gain control with many requests and that the number of requests is limited in their method. This is the concern that we make precise. They do not state the limit, an error over all requests, or a way for a judge to check the number, and the false-positive rate is per run.
 
-\textbf{Novelty boundary.} Title and abstract searches (OpenAlex, web; 3 Dec 2026) and an external assessment did not find a definition of accusation soundness after a later break of the public-key primitives. The closest works have not yet been read in full, and IACR ePrint and DBLP chases are outstanding. A wider search on 24 Dec 2026 (public pages of IEEE Xplore, ACM and USENIX, ePrint, arXiv, PNAS, patents and product sites) found no scheme with counted comparisons. Full texts behind paywalls were not reached. Both claims stay candidates.
+\textbf{Repeated tests.} Online control of the familywise error rate~\cite{tian2021fwer} and anytime-valid inference~\cite{ramdas2023anytime} keep one error over an unlimited sequence of tests, for an analyst who reports all of them. Our rule is an instance of the first with an unusual price, places in a document.\longonly{ Interactive fingerprinting codes~\cite{steinke2016interactive} bound false accusations over adaptive rounds; there the tracer asks the questions and is trusted.} STAR records statistical tests with running numbers in a public list, for a data owner who does not collude with the testers~\cite{servan2019star}, and EvidenceTree logs automated experiments~\cite{bacon2026evidencetree}.\longonly{ Section~\ref{sec:alone} says why that assumption fails for leaks, and how asymmetric marks replace it.}
 
-\section{Ethical Considerations}
-Evaluation uses synthetic documents and synthetic recipients only. The main ethical risk is deployment: a false match could implicate an innocent person. The design answers this with an inconclusive decoder, measured false-accusation rates and explicit wording that a match is not proof. A real deployment that identifies people needs its own lawful basis and notice to recipients, and is outside this study. \KG{cite the ethics committee's written confirmation (docs/ethics/).}
+\textbf{Verifiable detection.} PVMark proves in zero knowledge that a watermark detector ran correctly~\cite{duan2026pvmark}. This concerns one run and not the number of runs, so it combines well with counting.\longonly{ Liu et al.\ show how a malicious accuser can claim a model that is not theirs~\cite{liu2023falseclaims}, and Cohen et al.\ study adaptive users of text watermarks~\cite{cohen2024adaptive}.}
+
+\textbf{Logs.} Transparency logs make actions visible that would otherwise stay secret~\cite{rfc9162,hicks2023sok}, and accountable decryption gives out a result only after it is logged~\cite{ryan2017accdec,li2024accdec}. We use both.
+
+\textbf{Limits of our search.} On 24 December 2026 we searched the public pages of IEEE Xplore, ACM, USENIX, IACR ePrint and arXiv, patents and product pages. We read Kuribayashi and Funabiki and Charpentier et al.\ in full, STAR's design and threat model, and other closed papers only as far as their abstracts and open parts allow. We therefore call counted comparisons a candidate for novelty.
+
+\section{Limits and Ethics}\label{sec:limits}
+\textbf{A dishonest witness.} A witness that works with the accuser can compare without a look, tell the accuser the codewords, or sign a group match that is false. The log then shows nothing. The scheme moves trust from the accuser, who has an interest in the outcome, to a party that need not have one, and does not remove it.\longonly{ The prototype can split a codeword among three or five witnesses, of which one or two may be dishonest. Then only single people are judged, not groups.}
+
+\textbf{The reading.} $W$ counts readings and does not see the file. Whether the wording really stood in the file is checked by $V$ (A4). A reader that changes its reading of the same file gets a new number for each.
+
+\textbf{Per document.} The limit holds for each document. An owner of 1{,}000 documents has to expect up to one wrong report among them, and somebody who registers one text many times gets a new limit each time. The number of documents is in the log.
+
+\textbf{What defeats the mark.} Four or more people who mix their copies, or anybody who rewrites the text, can escape. Search soundness still holds then: the result is ``nobody'', not somebody else. An innocent person can stand beside a leaker in a report about a group.
+
+\textbf{After a break.} Codewords stay hidden only as long as the key encapsulation holds. Who records the delivery and breaks it later can compare alone, and Proposition~\ref{prop:alone} applies.
+
+\textbf{Evidence so far.} Recipients, searches, photos and scans are simulated. There was no real phone, printer or leak, and no person has worked with a marked copy. These tests, and a review of the definitions and of the step from game to protocol by a cryptographer, are needed before anybody relies on the method.
+
+\textbf{Ethics.} No personal data were used. The method can harm people if a match is taken for proof of guilt, so the program says in every report that a match concerns a copy. Marked copies need a legal basis and a notice to the recipients. \KG{cite the ethics committee's written confirmation once there is one.}
 
 \section{Conclusion}
-Leak-attribution evidence must outlive the cryptography under which it was created. This draft defines what that means, and builds evidence that depends only on hashes and a witness quorum. It must also say how often the accuser tried: counted comparisons bound the error over a whole search and let an outsider check its length. The proof for later breaks, a review and experiments with real recipients follow.
+A false-accusation rate for one comparison answers a question that nobody in a leak case asked. If the owner can test alone, the length of the search is lost for everybody else. If the owner does not know the marks, the party that compares can count, and then one error limit covers every file that will ever be compared. The price is a document that grows slowly with the search, a second round with the witness, and trust in that witness. An accusation should state how many files were compared, in a form that the accused can check.
 
 \section*{Acknowledgment}
-\textbf{Use of AI-generated content.} Claude (Anthropic) was used to draft the text of all sections of this manuscript from the author's project notes, and to write parts of the LeakTrace code and tests. An external AI-assisted novelty assessment supplied by the author informed the positioning in Sections~\ref{sec:model}--\ref{sec:construction}. The author reviewed, edited and takes responsibility for all content. \KG{confirm; funding; conflicts of interest: none [confirm].}
+\textbf{Use of AI-generated content.} Claude (Anthropic) drafted the text of all sections from the author's project notes, wrote parts of the LeakTrace code, the experiments and the Coq proofs, and searched the literature. The author reviewed, edited and takes responsibility for all content. \KG{confirm; funding; conflicts of interest: none [confirm].}
 
 \bibliographystyle{IEEEtran}
 \bibliography{../references}

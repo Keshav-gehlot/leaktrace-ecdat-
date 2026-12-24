@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT — project brief
 
-Working title: **"Evidence That Outlives Its Cryptography"**.
+Title of the paper: **"How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search"** (since 24 Dec 2026).
 
 ECDAT = **Enterprise Cryptographic Discovery and Analysis Tool** (write the name out in full in docs).
 
