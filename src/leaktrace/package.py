@@ -70,7 +70,7 @@ def _choose(c, finding: int | None, doc: str, person: int | None) -> tuple[list[
         if not rows or rows[0][1] not in c.ALERT_KINDS:
             raise CentralError("no such finding, or its content was erased")
         doc, end = rows[0][4] or "", finding
-        rows += [r for r in _rows(c, "kind IN ('soc.case', 'web.gone') AND idx>?", (finding,)) if finding in (r[5].get("alert"), r[5].get("finding"))]
+        rows += [r for r in _rows(c, "kind IN ('soc.case', 'web.gone', 'takedown.prepared', 'takedown.sent', 'takedown.closed') AND idx>?", (finding,)) if finding in (r[5].get("alert"), r[5].get("finding"))]
     if not doc and finding is None:
         raise CentralError("choose a finding or a document")
     released = _rows(c, "kind IN ('document.released', 'release.person') AND doc_id=?", (doc,)) if doc else []

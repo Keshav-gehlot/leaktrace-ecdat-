@@ -125,6 +125,17 @@ search, and how often it is read. LeakTrace then reads it by itself while the se
 - It never signs in and does not read private groups, chats or accounts. Many social networks and paste sites close their
   pages to automated readers; LeakTrace then stays out.
 
+**Getting a copy removed.** The same page lists every copy with its state.
+1. **Ask for removal:** choose the basis (the site's own rules, the EU's Digital Services Act, US or Indian copyright law), fill in the
+   form and read the text. You make its statements, so ask a lawyer when you are not sure. LeakTrace does not send it.
+2. Send the text **and the proof** through the site's report or abuse page. Then choose **I sent it**.
+3. LeakTrace keeps reading the page. It shows **No longer on the page** when the copy is gone, and a new finding if it comes back.
+4. **Find more copies** gives you search words from the text that is public already. **Whose wording?** appears for documents given out as
+   personal copies: the result is a lead, not proof.
+
+The site checks the proof without your server: `leaktrace verify --notice proof-12.json --page page.html --trust trust.json --k 1 --uploaded 2026-12-20`.
+It needs the keys of your witnesses, from the witnesses themselves.
+
 ## 8. Share with a group, or until a date
 **System Settings**, **Groups**: make a group and add people; a membership can end by itself. **Evidence Management**,
 **Sharing**: share a document with a role, a group or one person, with or without an end. When the time is over, the document

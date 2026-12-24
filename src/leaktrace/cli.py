@@ -370,7 +370,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pins", type=Path, help="with --package: what `leaktrace pins` wrote")
     p.add_argument("--dates", type=Path, help='with --package: your own end dates, such as {"ML-DSA-87": "2040-12-31"}, instead of the server\'s')
     p.add_argument("--keys", type=Path, help="with --package: your key folder, if the package was encrypted to you")
-    p.add_argument("--json", action="store_true", help="with --package: the result as JSON")
+    p.add_argument("--notice", type=Path, help="the proof that came with a request to remove a page")
+    p.add_argument("--page", type=Path, help="with --notice: the page or file as you have it")
+    p.add_argument("--uploaded", help="with --notice: when it was uploaded, such as 2026-12-20 or 2026-12-20T14:30 (UTC)")
+    p.add_argument("--json", action="store_true", help="with --package or --notice: the result as JSON")
     p.add_argument("--k", type=int, required=True, help="witness cosignatures required")
     p = sub.add_parser("keys", help="make your own signing and delivery keys on this computer and enrol them")
     p.add_argument("--server", required=True)
@@ -655,6 +658,28 @@ def _verify_package(a) -> int:
     return 1 if any(p["result"] == offline.FAILED for p in report["checks"]) else 0
 
 
+def _verify_notice(a) -> int:
+    from datetime import datetime, timezone
+
+    from . import notice, webwatch
+    texts = None
+    if a.page:
+        got, why = webwatch.texts(webwatch.Reply(200, a.page.read_bytes()))
+        if not got:
+            print(f"The page cannot be read: {why}", file=sys.stderr)
+        texts = [t for t, _ in got]
+    try:
+        uploaded = datetime.fromisoformat(a.uploaded) if a.uploaded else None
+        proof = notice.load(a.notice.read_bytes())
+    except ValueError as e:
+        print(f"NOTHING CHECKED: {e}", file=sys.stderr)
+        return 2
+    trust = json.loads(Path(a.trust).read_text(encoding="utf-8")) if Path(a.trust).exists() else None
+    report = notice.check(proof, texts, trust, a.k, uploaded and (uploaded if uploaded.tzinfo else uploaded.replace(tzinfo=timezone.utc)).timestamp())
+    print(json.dumps(report, indent=1) if a.json else notice.text(report))
+    return 1 if any(p["result"] == "failed" for p in report["points"]) else 0
+
+
 def _run(a) -> int:
     if a.cmd == "trust":
         got = _http(a.server, "", "GET", "/trust")
@@ -707,6 +732,8 @@ def _run(a) -> int:
         print(f"wrote {len(got)} pin(s) to {a.out}")
     elif a.cmd == "verify" and a.package:
         return _verify_package(a)
+    elif a.cmd == "verify" and a.notice:
+        return _verify_notice(a)
     elif a.cmd == "verify":
         why = verify(json.loads(Path(a.trust).read_text(encoding="utf-8")),
                      json.loads(Path(a.request).read_text(encoding="utf-8")), a.k)

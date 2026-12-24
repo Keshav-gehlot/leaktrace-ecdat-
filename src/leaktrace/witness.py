@@ -27,6 +27,7 @@ from .receipts import MAX_SIG, VERIFIERS, Signer, _field, key_id
 
 STH_TAG = b"leaktrace/sth/v1"
 COSIG_TAG = b"leaktrace/cosig/v1"
+SEEN_TAG = b"leaktrace/witness-seen/v1"
 
 
 class WitnessError(ValueError):
@@ -91,6 +92,15 @@ def _cosig_message(sth: SignedTreeHead) -> bytes:
     return COSIG_TAG + _field(sth.body()) + _field(sth.signature, MAX_SIG)
 
 
+def _seen_message(sth: SignedTreeHead, at: int) -> bytes:
+    return SEEN_TAG + _field(_cosig_message(sth), MAX_SIG * 2) + at.to_bytes(8, "big")
+
+
+def verify_seen(sth: SignedTreeHead, key: tuple[str, bytes], kid: bytes, at: int, signature: bytes) -> bool:
+    """Did this witness say that it saw this head at this time, by its own clock? The time inside the head is the operator's."""
+    return 0 <= at < 1 << 63 and _verify(key[0], key[1], kid, _seen_message(sth, at), signature)
+
+
 class Witness:
     """Cosigns heads of one log. ``save`` is called with the witness before a cosignature
     leaves it and before an equivocation is raised, so a crash cannot make it forget either
@@ -126,6 +136,12 @@ class Witness:
         self.latest = sth
         self.save(self)
         return self._signed(sth)
+
+    def seen(self, sth: SignedTreeHead, at: int) -> bytes:
+        """Signed right after ``cosign``: this head was there at ``at``, the witness's own time."""
+        if self.latest != sth:
+            raise WitnessError("this witness did not just sign that head")
+        return self.signer.sign(_seen_message(sth, at))
 
     def _signed(self, sth: SignedTreeHead) -> Cosignature:
         return Cosignature(self.signer.alg, key_id(self.signer.alg, self.signer.public_key()),

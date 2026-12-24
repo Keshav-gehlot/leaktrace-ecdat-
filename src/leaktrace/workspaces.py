@@ -42,6 +42,7 @@ CATEGORY = {"document.registered": "registration", "document.roles": "sharing", 
             "personal.rule": "protection", "personal.package": "protection", "personal.asked": "release", "personal.compared": "attribution", "personal.fits": "attribution", "personal.together": "attribution", "audit.checked": "verification", "evidence.policy": "protection", "evidence.renewed": "protection",
             "keys.enrolled": "keys", "key.released": "release", "key.refused": "access", "key.policy": "protection", "witness.added": "keys", "user.token_issued": "keys", "user.password_set": "keys", "user.tokens_revoked": "keys",
             "access.denied": "access", "mail.file_saved": "access", "mail.blocked": "access", "web.gone": "attribution",
+            "takedown.prepared": "investigation", "takedown.sent": "investigation", "takedown.closed": "investigation", "document.committed": "protection",
             "web.copy_opened": "access", "soc.viewed": "access", "soc.case": "investigation"}
 
 

@@ -211,6 +211,17 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
   <div class="drop full"><span>Drop files here, or choose them. Up to 23 MB together</span><input type="file" name="files" multiple aria-label="Files, up to 23 MB together"></div>
   <label class="check full" id="sealit" hidden><input type="checkbox" name="seal"> Seal it: only the people above can read it. The server cannot, and does not compare it with protected documents. Everybody needs their own keys</label>
   <div class="row full"><button>Send</button><button type="button" class="quiet" id="discard">Discard</button></div></form></div></dialog>
+<dialog id="removal" aria-labelledby="removaltitle"><div class="pad"><h2 id="removaltitle">Ask for removal</h2><p class="mono" id="removalwhere"></p>
+  <form id="removalform"><label class="full">On what basis<select name="law"><option value="site">The site's own rules</option><option value="eu">Digital Services Act (EU)</option><option value="us">Copyright, DMCA (USA)</option><option value="in">Copyright Rules (India)</option></select></label>
+  <p class="soft full" id="lawhelp"></p>
+  <label>Your full name<input name="name" required maxlength="200" autocomplete="name"></label><label>Organisation<input name="organisation" maxlength="200" autocomplete="organization"></label>
+  <label>Your email<input name="email" type="email" required maxlength="200" autocomplete="email"></label><label id="postal">Postal address and phone<input name="address" maxlength="400"></label>
+  <label class="full">What the document is, without its content<textarea name="work" required maxlength="2000" placeholder="An internal price list of Example Ltd, written in 2026"></textarea></label>
+  <label class="full">Why it should be removed<textarea name="why" required maxlength="2000" placeholder="It is confidential and was put online without our permission"></textarea></label>
+  <label class="check full"><input type="checkbox" name="statements" required> These statements are true, and I am allowed to make this request. I will read the text before I send it</label>
+  <p class="soft full">LeakTrace writes the request and does not send it. It keeps no copy of the text or of your name in it, only its hash. The forms are templates, not legal advice.</p>
+  <div class="row full"><button>Write the request</button><button type="button" class="quiet" id="removalno">Cancel</button></div></form><div id="removalout" class="stacked" hidden></div></div></dialog>
+<dialog id="more" aria-labelledby="moretitle"><div class="pad"><h2 id="moretitle">Find more copies</h2><div id="morebody"></div><div class="row"><button type="button" class="quiet" id="moreno">Close</button></div></div></dialog>
 <dialog id="ask" aria-labelledby="qtitle"><form class="pad" id="qform" style="grid-template-columns:1fr"><h2 id="qtitle"></h2><p id="qtext"></p><label id="qfield"><span></span><input name="value"></label><label id="qtick" class="check"><input type="checkbox" name="tick"><span></span></label>
   <div class="row"><button id="qyes"></button><button type="button" class="quiet" id="qno">Cancel</button></div></form></dialog>
 <dialog id="once" aria-labelledby="otitle"><div class="pad"><h2 id="otitle"></h2><p id="otext"></p><textarea class="code" id="ovalue" readonly rows="3"></textarea><div class="row" id="obar"></div></div></dialog>
@@ -227,6 +238,7 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
 <script src="/web/keyrequests.js"></script>
 <script src="/web/accounts.js"></script>
 <script src="/web/personal.js"></script>
+<script src="/web/takedown.js"></script>
 <script src="/web/viewer.js"></script>
 <script>
 "use strict";

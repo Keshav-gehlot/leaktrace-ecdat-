@@ -1,6 +1,6 @@
 # LeakTrace + ECDAT: list of modules
 
-As of 24 December 2026: 51 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
+As of 24 December 2026: 53 LeakTrace modules and 6 ECDAT modules in Python, the web console, the 3D page and the Android app.
 Python files are in `src/leaktrace/` and `src/ecdat/`.
 
 **Status:** *Working* = built and covered by the automated tests. *Research* = works as a prototype for the paper, on
@@ -96,6 +96,12 @@ synthetic data, not reviewed by a cryptographer. *Candidate* = not adopted. *Tes
 |---|---|---|---|
 | 53 | `demo.py` | Review 1 demonstration with nine refused attacks | Working |
 | 54 | `smoke.py` | One command that checks the whole system | Working |
+
+## Added on 24 December 2026: getting public copies removed
+| No. | Module | What it does | Status |
+|---|---|---|---|
+| 55 | `takedown.py` | Follows each public copy from found to gone, writes the request to the site, makes the proof, suggests search words for more copies | Working; no request sent to a real site yet |
+| 56 | `notice.py` | The proof itself and its check on the site's own computer (`leaktrace verify --notice`) | Working; not reviewed |
 
 ## Not built yet
 - A per-person watermark that counts as evidence. Personal copies are in the product as an experiment: their counting is proven ([PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md)), but nobody outside the

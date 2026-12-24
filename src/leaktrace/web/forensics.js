@@ -30,7 +30,7 @@ const CATICON = {registration: "document", sharing: "people", release: "copyof",
 const SELF = new Set(["access.denied", "keys.enrolled", "mail.sent", "mail.file_saved", "mail.blocked", "notice.answered", "privacy.request", "report.received", "account.connected", "user.password_set", "soc.viewed", "soc.case", "audit.checked", "web.copy_opened", "package.made"]);
 const TABLES = {accounts: "People and their roles", devices: "Devices", user_tokens: "Sign-in keys", recipient_keys: "People's own keys", witnesses: "Witnesses", documents: "Documents", files: "File names", shares: "Who may open what", document_roles: "Who may open what",
   people_groups: "Groups", group_members: "Members of groups", mailboxes: "Addresses and passwords", notice_answers: "Answers to the privacy notice", settings: "Settings", hand_in_links: "Links for handing in", logins: "Sign-ins", mails: "Mail", mail_to: "Who got a mail", connections: "Connected accounts", events: "Log records"};
-const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "finding.screen", "hint.reworded", "personal.asked", "personal.fits", "personal.together", "log.head", "web.gone", "key.released", "key.refused", "drive.closed", "account.disconnected", "release.person", "records.sealed", "records.changed", "records.broken"]);
+const SERVER = new Set(["document.released", "mail.received", "privacy.erased", "finding.reported", "finding.screen", "hint.reworded", "personal.asked", "personal.fits", "personal.together", "log.head", "web.gone", "document.committed", "key.released", "key.refused", "drive.closed", "account.disconnected", "release.person", "records.sealed", "records.changed", "records.broken"]);
 /* who did it. The account of a record is often the person it is about, not the one who acted */
 function actor(e) {
   if (e.state === "historical") return "erased";
@@ -74,6 +74,10 @@ function says(e) {
     case "handin.link": case "handin.ended": return d.name || "";
     case "web.added": case "web.removed": return [{site: "whole site", page: "one page", search: "web search"}[d.watch], d.address].filter(Boolean).join(", ");
     case "web.gone": return d.source || "";
+    case "takedown.prepared": return "finding " + d.finding + ", " + ({site: "by the site's rules", eu: "under the EU's Digital Services Act", us: "under US copyright law", in: "under India's copyright rules"}[d.law] || "") + (d.proof ? ", with a proof" : ", without a proof");
+    case "takedown.sent": return "finding " + d.finding + ", to " + d.to;
+    case "takedown.closed": return "finding " + d.finding + ": " + (d.result === "refused" ? "the site refused" : "withdrawn");
+    case "document.committed": return many(d.count, "fingerprint") + ", as one hash";
     case "package.made": return (d.finding != null ? "finding " + d.finding : "all copies") + (d.person ? ", one person" : "") + ", " + many(d.count, "entry", "entries") + (d.encrypted_for ? ", encrypted" : "");
     case "web.copy_opened": return "finding " + d.finding;
     case "finding.identified": return "test only, never evidence";
@@ -518,14 +522,13 @@ async function openWeb() {
       return [name, KINDS[w.kind], (EVERY[w.hours] || "Every " + w.hours + " hours") + (w.kind === "page" ? "" : ", up to " + many(w.pages, "page")), lastVisit(w), n ? pill(String(n), "lead", "finding") : "0",
         ...(mine ? [row(button("Check now", act(w, "check", "The visit starts within a minute."), "renew"), button("Remove", async () => { if (await ask({title: "Stop reading " + w.address + "?", text: "Findings and their kept copies stay on record.", yes: "Remove", danger: true})) await act(w, "remove", "Removed.")(); }, "bin"))] : [])];
     }), mine ? "Nothing is watched yet. Add a page, a site or a search below." : "Nothing is watched yet. The administrator chooses what is read.", "search");
-    const seen = el("div", null, "scroll stack"), pages = new Map(); r.found.forEach(f => pages.has(f.url) || pages.set(f.url, f));
-    table(seen, ["Page", "Document", "Last seen", ""], [...pages.values()].map(f => {
-      const docs = row(...f.found.map(x => about("doc:" + x.doc_id, x.doc_id, "plain mono"))), open = row(...f.found.map(x => about("entry:" + x.log_index, (x.reworded ? "Possible rewrite " : "Finding ") + x.log_index, "quiet")), button("Save the copy", () => webCopy(f.found[0].log_index), "save"));
-      return [outside(f.url), docs, when(f.checked_at), open];
-    }), "No copy stands on a page that was read.", "verified");
-    $("webbody").replaceChildren(el("h2", "Read regularly"), box, el("h2", "Copies on public pages now"), seen, el("p", "A match is something to look into. It does not say who put the copy there.", "soft"));
+    const seen = el("div", null, "scroll stack"), hints = new Map(); r.found.forEach(f => f.found.forEach(x => x.reworded && hints.set(f.url + x.doc_id, [f, x])));
+    if (hints.size) table(seen, ["Page", "Document", "Last seen", ""], [...hints.values()].map(([f, x]) => [outside(f.url), about("doc:" + x.doc_id, x.doc_id, "plain mono"), when(f.checked_at),
+      row(about("entry:" + x.log_index, "Possible rewrite " + x.log_index, "quiet"), button("Save the copy", () => webCopy(x.log_index), "save"))]), "", "finding");
+    $("webbody").replaceChildren(el("h2", "Copies on public pages"), removals(r.places, r.search), el("p", "A match is something to look into. It does not say who put the copy there.", "soft"),
+      ...(hints.size ? [el("h2", "Possible rewrites"), seen] : []), el("h2", "Read regularly"), box);
     const f = $("addweb"); if (f) { const o = f.elements.kind.querySelector("[value=search]"); o.disabled = !r.search; o.textContent = r.search ? "Web search" : "Web search (needs a Firecrawl key)"; if (o.disabled && f.elements.kind.value === "search") f.elements.kind.value = "site"; f.elements.kind.onchange?.(); }
     // the administrator sees a visit end by itself; each look of the security team is on record, so theirs is not repeated
-    if (mine && r.watches.some(w => w.running || !w.result)) webAgain = setTimeout(() => route.view === "evidence" && route.q.tab === "web" && kind && openWeb(), 4000);
+    if (mine && r.watches.some(w => w.running || !w.result)) webAgain = setTimeout(() => route.view === "evidence" && route.q.tab === "web" && kind && !document.querySelector("dialog[open]") && openWeb(), 4000);
   });
 }

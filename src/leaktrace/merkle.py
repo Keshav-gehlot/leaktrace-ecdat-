@@ -19,7 +19,7 @@ changes the hasher, not the log logic.
 from __future__ import annotations
 
 import hashlib
-from typing import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 Hasher = Callable[[bytes], bytes]
 
@@ -121,6 +121,22 @@ class MerkleLog:
             return self._path(m, start, k) + [self._mth(start + k, n - k)]
         return self._path(m - k, start + k, n - k) + [self._mth(start, k)]
 
+    def multiproof(self, indices: Collection[int]) -> list[bytes]:
+        """The hashes that give the root together with the leaves at ``indices``: one proof for many leaves."""
+        if not indices or not all(0 <= i < self.size for i in indices):
+            raise ProofError("no such leaves")
+        out: list[bytes] = []
+
+        def walk(start: int, n: int, want: list[int]) -> None:
+            if not want:
+                out.append(self._mth(start, n))
+            elif n > 1:
+                k = _largest_pow2_below(n)
+                walk(start, k, [i for i in want if i < start + k])
+                walk(start + k, n - k, [i for i in want if i >= start + k])
+        walk(0, self.size, sorted(set(indices)))
+        return out
+
     def consistency_proof(self, first: int, second: int | None = None) -> list[bytes]:
         n = self.size if second is None else second
         if not 0 < first <= n <= self.size:
@@ -157,6 +173,26 @@ def verify_inclusion(leaf_hash: bytes, index: int, tree_size: int, proof: Sequen
         fn >>= 1
         sn >>= 1
     return sn == 0 and r == root
+
+
+def verify_multiproof(leaves: Mapping[int, bytes], tree_size: int, proof: Sequence[bytes], root: bytes, hasher: Hasher = DEFAULT_HASHER) -> bool:
+    """``leaves``: index -> leaf hash. True if they all stand at their places in the tree with this root."""
+    if not leaves or not 0 < tree_size < 1 << 48 or not all(0 <= i < tree_size for i in leaves):
+        return False
+    rest = iter(proof)
+
+    def walk(start: int, n: int, want: list[int]) -> bytes:
+        if not want:
+            return next(rest)
+        if n == 1:
+            return leaves[start]
+        k = _largest_pow2_below(n)
+        left = walk(start, k, [i for i in want if i < start + k])
+        return hasher(b"\x01" + left + walk(start + k, n - k, [i for i in want if i >= start + k]))
+    try:
+        return walk(0, tree_size, sorted(leaves)) == root and next(rest, None) is None
+    except StopIteration:
+        return False
 
 
 def verify_consistency(first: int, second: int, first_root: bytes, second_root: bytes,

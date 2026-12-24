@@ -62,6 +62,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     POST /web                   {"kind": "page" | "site" | "search", "address", "pages", "hours", "terms_checked"} -> {"id"}
     POST /web/<id>/check, POST /web/<id>/remove
     GET  /web/copies/<log_index>  the page as it was when the copy was found (also for role "soc"; every look is logged)
+    POST /web/copies/<log_index>/phrases | notice | sent | closed | compare
+                                getting a found copy removed, and looking for more of them (takedown.py)
     POST /identify              {"doc_id", "text" | "content_b64"}  -> {"accounts", "method": "test-only mark"}
     GET  /accounts/<id>/timeline
   person token (role-based file sharing; every open is a signed, logged release,
@@ -128,7 +130,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     GET  /log/head              latest signed tree head + cosignatures
     GET  /log/consistency?first=<m>&second=<n>
     GET  /log/proof?index=<i>&size=<n>   that entry i is in the log's first n entries (watch.py: a device checks its own receipts)
-    POST /log/cosign            {"tree_size", "cosignature"}  (must verify against a registered witness)
+    POST /log/cosign            {"tree_size", "cosignature", "seen": {"at", "signature"}}  (must verify against a registered
+                                witness; `seen` is the witness's own time, for takedown.py)
 """
 
 from __future__ import annotations
@@ -154,7 +157,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, personal, pins, privacy, records, reworded, screencode, sealed, sharing, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, personal, pins, privacy, records, reworded, screencode, sealed, sharing, takedown, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -165,7 +168,7 @@ from .pqcore import KEM, wrap
 from .receipts import (KEY_ID_LEN, VERIFIERS, Acknowledgement, Receipt, ReceiptError, issue, key_id, verify_acknowledged,
                        verify_signature)
 from .wire import MAX_SKEW, AccessDenied, CentralError, _open, _seal, ack_from, ack_json, cosig_from, cosig_json, enrol_message, entry_bytes, receipt_from, receipt_json, sth_from, sth_json  # noqa: F401
-from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_witnessed
+from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_seen, verify_witnessed
 
 VIEW_SECONDS = 12 * 3600      # after that, looking at a document again leaves a new receipt
 MAX_BODY = 4 * 1024 * 1024
@@ -830,6 +833,12 @@ class Central:
         return [{"doc_id": d, "title": t, "shared": shared.get(d, []), "roles": [s["who"] for s in shared.get(d, []) if s["kind"] == "role" and not s["ended"]]} for d, t in
                 self.db.q("SELECT doc_id, title FROM documents ORDER BY doc_id")]
 
+    def prints_of(self, doc_id: str) -> list[int]:
+        row = self.db.q("SELECT prints FROM documents WHERE doc_id=?", (doc_id,))
+        if not row:
+            raise CentralError("no such document")
+        return json.loads(row[0][0])
+
     def prints(self, account_id: int | None = None) -> dict[str, list[int]]:
         """Fingerprints of every document. A person's device gets the table pairs (the negative ones,
         see leakwatch.pairs) only of documents that person may open or was given: whoever knows one
@@ -1025,7 +1034,7 @@ class Central:
         held = {alert for alert, notes in self._cases().items() if notes[-1]["status"] == "investigating"}
         held |= {i for i, d in self.db.q("SELECT idx, detail FROM events WHERE kind='soc.case' AND erased=0")
                  if json.loads(d)["alert"] in held}
-        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'report.received', 'finding.reported', 'hint.reworded', 'personal.compared'))"
+        sql = "SELECT idx, at, kind FROM events WHERE erased=0 AND (account_id IS NOT NULL OR kind IN ('finding.public', 'report.received', 'finding.reported', 'takedown.prepared', 'takedown.sent', 'takedown.closed', 'hint.reworded', 'personal.compared'))"
         rows = self.db.q(sql + (" AND account_id=?" if account_id else "") + " ORDER BY idx", (account_id,) if account_id else ())
         return [i for i, at, kind in rows if i not in held
                 and at + 86400 * p["evidence_days" if kind in ("document.released", "release.person") else "keep_days"] <= now]
@@ -1334,14 +1343,21 @@ class Central:
             raise CentralError("no head of that size")
         return sth_from(json.loads(row[0][0]))
 
-    def add_cosignature(self, tree_size: int, c: Cosignature) -> None:
+    def add_cosignature(self, tree_size: int, c: Cosignature, seen: dict | None = None) -> None:
+        """`seen`: the witness's own time for this head and its signature on that (Witness.seen). The first one stays."""
         sth = self._stored_head(tree_size)
         known = self.witness_keys()
         if c.key_id not in known or not verify_witnessed(sth, self.log_signer.public_key(), [c],
                                                          {c.key_id: known[c.key_id]}, 1):
             raise CentralError("cosignature does not verify against a registered witness")
+        extra = {}
+        if seen is not None:
+            at, signature = int(seen["at"]), bytes.fromhex(str(seen["signature"]))
+            if not verify_seen(sth, known[c.key_id], c.key_id, at, signature):
+                raise CentralError("the witness's time does not verify")
+            extra = {"seen": {"at": at, "signature": signature.hex()}}
         self.db.q("INSERT INTO cosignatures VALUES (?,?,?) ON CONFLICT DO NOTHING",
-                  (tree_size, c.key_id.hex(), json.dumps(cosig_json(c))))
+                  (tree_size, c.key_id.hex(), json.dumps(cosig_json(c) | extra)))
 
     def cosignatures(self, tree_size: int) -> list[Cosignature]:
         return [cosig_from(json.loads(c)) for (c,) in
@@ -1491,7 +1507,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return {"proof": [p.hex() for p in central.log.inclusion_proof(index, size)]}
             if method == "POST" and parts == ["log", "cosign"]:
                 b = self._body()
-                central.add_cosignature(int(b["tree_size"]), cosig_from(b["cosignature"]))
+                central.add_cosignature(int(b["tree_size"]), cosig_from(b["cosignature"]), b.get("seen"))
                 return {"accepted": True}
             if method == "POST" and parts == ["verify"]:
                 r = self._body().get("receipt")
@@ -1544,7 +1560,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             if parts[:1] == ["web"]:
                 if not admin and not (user and central.is_soc(user)):
                     return (403 if user or dev else 401), {"error": "administrator and SOC team only"}
-                return webwatch.route(central, admin, None if admin else user, method, parts[1:], self._body)
+                return webwatch.route(central, admin, None if admin else user, method, parts[1:], self._body, k)
             if user and parts and parts[0] == "soc":
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
@@ -1739,8 +1755,8 @@ def cosign_remote(server: str, witness, http) -> dict:
     if last is not None and 0 < last.tree_size < sth.tree_size:
         res = http("GET", f"/log/consistency?first={last.tree_size}&second={sth.tree_size}", None)
         proof = [bytes.fromhex(p) for p in res["proof"]]
-    c = witness.cosign(sth, proof)
-    return http("POST", "/log/cosign", {"tree_size": sth.tree_size, "cosignature": cosig_json(c)})
+    c, at = witness.cosign(sth, proof), int(time.time())
+    return http("POST", "/log/cosign", {"tree_size": sth.tree_size, "cosignature": cosig_json(c), "seen": {"at": at, "signature": witness.seen(sth, at).hex()}})
 
 
 def central_from_folder(db: str, keys: Path) -> Central:
@@ -1776,6 +1792,7 @@ def keep_to_times(central: Central, every: float = 86400) -> None:
     records.keep(central)
     pins.keep(central)
     webwatch.keep(central)
+    takedown.keep(central)
     connect.keep(central)
     handin.keep(central)
     threading.Thread(target=evidence.own_inventory, daemon=True).start()       # ready before the first look at it
