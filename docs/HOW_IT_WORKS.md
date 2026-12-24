@@ -155,7 +155,8 @@ private: whoever has it can read every document and message that is not sealed.
 
 ## 9. Updates
 
-**Not switched on yet:** the project first needs its own signing key ([INSTALL.md](INSTALL.md#updates)). Then it works like this:
+The project's signing key exists since 24 December 2026. Updates start once it is on GitHub and a version built with it is
+installed ([INSTALL.md](INSTALL.md#updates)). Then it works like this:
 
 1. A push to `main` on GitHub starts the build. It tests everything, makes the programs for all systems, installs and uses them once,
    and signs the list of files. If one check fails, nothing is published.
