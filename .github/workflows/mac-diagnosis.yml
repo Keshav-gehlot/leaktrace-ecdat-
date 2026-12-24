@@ -8,15 +8,17 @@ jobs:
   repeat:
     strategy:
       fail-fast: false
-      matrix: {early: ["0.0", "0.2", "0.1"]}
+      matrix: {early: ["0.00", "0.03"], code: [old, new]}
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
+      - if: matrix.code == 'old'
+        run: git fetch --depth 1 origin f97ef7f84203a38a3a19bdea5428302514fcc32b && git checkout FETCH_HEAD -- src
       - run: pip install -e ".[dev,postgres,mongodb,view]" "pyinstaller>=6.22"
       - run: python scripts/build_apps.py
       - run: python scripts/build_installers.py
-      - run: python scripts/mac_diag.py 16
+      - run: python scripts/mac_diag.py 26
         env: {EARLY: "${{ matrix.early }}"}

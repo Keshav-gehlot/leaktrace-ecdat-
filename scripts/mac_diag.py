@@ -6,7 +6,7 @@ import installer_e2e as e
 from leaktrace import update
 from leaktrace.device import Device
 BUSY = int(os.environ.get("BUSY", "0"))
-EARLY = bool(os.environ.get("EARLY")); SHIFT = float(os.environ.get("EARLY") or 0); STEP = 0.4
+EARLY = bool(os.environ.get("EARLY")); SHIFT = float(os.environ.get("EARLY") or 0); STEP = 0.06
 HEAD = [Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")]
 
 
@@ -61,7 +61,7 @@ def trial(n, key):
     (me / "Documents/second.txt").write_text(e.TEXT + " end", encoding="utf-8")
     (where / "check-now").touch()
     seen, last = [], None
-    while time.monotonic() - t < 75 and found() < 2:
+    while time.monotonic() - t < 40 and found() < 2:
         now = (old.poll(), procs())
         if [now[0], [x.split()[0] for x in now[1]]] != last:
             last = [now[0], [x.split()[0] for x in now[1]]]; seen.append(f"{time.monotonic() - t:.1f}s old={now[0]} {now[1]}")
@@ -71,7 +71,7 @@ def trial(n, key):
     print(f"TRIAL {n} key={key} {'ok' if ok else 'LOST'} after {time.monotonic() - t:.0f}s (install took {done:.1f}s)", flush=True)
     if not ok:
         print(*seen, sep="\n"); print("old exit:", old.poll(), "said:", (tmp / "old.txt").read_text()[-1500:]); print("status:", {k: v for k, v in person.status().items() if k != "last"})
-        subprocess.run("log show --last 3m --style compact --predicate 'eventMessage CONTAINS \"LeakTrace-Agent\" OR process == \"LeakTrace-Agent\"' | grep -iE 'kill|crash|exit|sign|invalid|denied|fault|abort|terminat' | cut -c1-260 | tail -40", shell=True)
+        subprocess.run("true || log show --last 3m --style compact --predicate 'eventMessage CONTAINS \"LeakTrace-Agent\" OR process == \"LeakTrace-Agent\"' | grep -iE 'kill|crash|exit|sign|invalid|denied|fault|abort|terminat' | cut -c1-260 | tail -40", shell=True)
         time.sleep(8)
     for p in sorted(reports() - before):
         body = p.read_text(errors="replace"); print("REPORT", p.name)
