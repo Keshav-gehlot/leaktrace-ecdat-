@@ -94,6 +94,8 @@ CASES = {
     "test_the_search_data_say_what_was_proven_and_mixed_runs_are_refused": ("US-40", "AC8", "Committed data of the search experiment, complete, incomplete and mixed", "Counted comparisons stay under the limit, a later number never needs fewer places; bad data refused"),
     "test_check_reports_missing_and_outdated_results": ("US-17", "AC1", "Results file missing or older than its data", "Check fails until regenerated"),
     "test_value_without_a_default_is_refused": ("US-17", "AC1", "Result with no default in the paper", "Refused"),
+    "test_deadline_only_schedule_renews_everything_the_year_before_an_end_date": ("US-17", "AC1", "Schedule that knows the end dates but not the records", "Whole archive renewed the year before each date, contents re-read only for a hash"),
+    "test_deadline_only_schedule_is_sound_and_costs_no_less_than_the_planner": ("US-17", "AC1", "Same small archive under both strategies", "Neither loses a record; the planner renews no more"),
     "test_unrenewed_evidence_lapses_at_its_signature_deadline": ("US-17", "AC1", "Record never renewed", "Sound before its signature deadline, refused after"),
     "test_timestamp_renewal_keeps_evidence_sound_to_the_horizon": ("US-17", "AC1", "Planner run one year before an Ed25519 deadline", "Timestamp renewal; no uncovered year until the renewal's own deadline"),
     "test_expiring_hash_triggers_rehash_and_needs_the_content": ("US-17", "AC1", "SHA-1 evidence with and without its content", "Rehash renewal; without content reported and refused"),
