@@ -1,6 +1,6 @@
 # Searches for Scopus and Web of Science
 
-**Status: not run.** The build environment could not reach either site on 25 Dec 2026, and both need a licence. SRM users normally get in through the library. Whoever runs them fills in the table; nothing may be entered that was not searched.
+**Status: not run.** The build environment is allowed to reach both since 25 Dec 2026, but nothing could be searched: both APIs answer 401 without a key, the Scopus website refuses automated visits (403), and Web of Science needs a login. SRM users normally get in through the library. Whoever runs them fills in the table; nothing may be entered that was not searched.
 
 ## Scopus (Advanced search)
 ```
