@@ -33,3 +33,16 @@ Calculated from the rule, not simulated: places a document needs so that people 
 | 1,111 | 38 | 117 | 260 | 279 |
 | 11,111 | 42 | 126 | 283 | 297 |
 | 111,111 | 46 | 135 | 306 | 316 |
+
+## Why not simply one very strict rule?
+That works, too, up to a number that has to be guessed beforehand. Calculated: places a document needs if one rule for every file has to name an innocent person in at most
+1 of 1,000 documents, although somebody made so many comparisons that nobody can see.
+
+| hidden | one person | two together | one of two alone | three together |
+| --- | --- | --- | --- | --- |
+| 10 | 32 | 83 | 155 | 204 |
+| 1,000 | 32 | 99 | 198 | 237 |
+| 1,000,000 | 39 | 122 | 261 | 283 |
+| 1,000,000,000 | 49 | 144 | 324 | 329 |
+| 1,000,000,000,000 | 59 | 167 | 384 | 375 |
+| 18,446,744,073,709,551,616 | 83 | 220 | 530 | 482 |

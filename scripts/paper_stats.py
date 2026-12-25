@@ -1,7 +1,7 @@
 """Turn committed experiment output into the numbers the paper prints.
 
 docs/paper/results_defaults.tex defines every result macro as "not measured". This script
-reads renewal_synthetic.csv and search_*.csv in docs/paper/generated/ and writes results.tex there,
+reads renewal_synthetic.csv, search_*.csv, leak_formats.csv and looks_cost.csv in docs/paper/generated/ and writes results.tex there,
 which redefines the macros it has data for. The [SYNTHETIC] stamp comes from here too, so a
 synthetic number cannot lose it by hand.
 
@@ -61,11 +61,21 @@ def renewal_macros(rows: list[dict]) -> dict[str, str]:
     return out
 
 
-FILES = {1: "One", 10: "Ten", 11: "Eleven", 100: "Hundred", 1000: "Thousand", 1111: "Thousands", 111111: "HundredThousands"}
+def wilson(hits: int, of: int) -> str:
+    """95% interval of a share, in percent (Wilson's score interval, which also works for 0 of n)."""
+    z, p = 1.959964, hits / of
+    mid, half = p + z * z / (2 * of), z * math.sqrt(p * (1 - p) / of + z * z / (4 * of * of))
+    low, high = (100 * max(0, (mid + d) / (1 + z * z / of)) for d in (-half, half))
+    return f"{low:.1f}--{high:.1f}" + r"\%"
 
 
-def search_macros(runs: list[dict], framing: list[dict], price: list[dict]) -> dict[str, str]:
-    """Counted comparisons: simulated searches, and the calculated price of a later number."""
+FILES = {1: "One", 10: "Ten", 11: "Eleven", 100: "Hundred", 111: "Hundreds", 1000: "Thousand", 1111: "Thousands", 111111: "HundredThousands"}
+HIDDEN = {10**3: "Thousand", 10**6: "Million", 10**12: "Trillion", 2**64: "Word"}
+PLACES = (("Person", "one_person"), ("Pair", "two_together"), ("Alone", "one_of_two_alone"), ("Three", "three_together"))
+
+
+def search_macros(runs: list[dict], framing: list[dict], price: list[dict], fixed: list[dict]) -> dict[str, str]:
+    """Counted comparisons: simulated searches, and the calculated price of a later number and of one strict rule."""
     if [int(r["files_compared"]) for r in runs] != [1, 10, 100, 1000] or len({r["documents"] for r in runs + framing}) != 1 or len(framing) != 1:
         raise ValueError("the search experiment is incomplete or mixes runs of different sizes")
     f = framing[0]
@@ -74,9 +84,58 @@ def search_macros(runs: list[dict], framing: list[dict], price: list[dict]) -> d
     for r in runs:
         name = "Search" + FILES[int(r["files_compared"])]
         out |= {name + "Fixed": number(int(r["one_rule"])), name + "Expected": r["one_rule_expected_percent"] + r"\%", name + "Counted": number(int(r["counted"]))}
-    for r in price:
-        if int(r["number"]) in FILES:
-            out |= {f"Price{FILES[int(r['number'])]}{k}": r[c] for k, c in (("Pair", "two_together"), ("Alone", "one_of_two_alone"), ("Three", "three_together"))}
+    last = runs[-1]
+    out |= {f"SearchThousand{k}Interval": wilson(int(last[c]), int(last["documents"])) for k, c in (("Fixed", "one_rule"), ("Counted", "counted"))}
+    for what, rows, names, first in (("Price", price, FILES, "number"), ("Fixed", fixed, HIDDEN, "hidden")):
+        for r in rows:
+            if name := names.get(int(r[first])):
+                out |= {f"{what}{name}{k}": r[c] for k, c in PLACES}
+    return out
+
+
+WAYS = {"text": "Text", "pdf": "Pdf", "retyped": "Retyped", "photo": "Photo", "scan": "Scan"}
+WHO = {"one": "One", "swaps": "Swaps", "two": "Two"}
+
+
+def format_macros(rows: list[dict]) -> dict[str, str]:
+    """Leakers found after a marked copy went through a file format, a photo or a scan: percent at number 1 / at number 1,111."""
+    cell = {(r["way"], r["who"], int(r["number"])): r for r in rows}
+    if len(cell) != len(rows) or set(cell) != {(w, k, n) for w in WAYS for k in WHO for n in (1, 11, 111, 1111)} or \
+            len({(r["documents"], r["places"], r["judged"]) for r in rows}) != 1:
+        raise ValueError("the format experiment is incomplete or mixes runs of different sizes")
+    r0, wrong = rows[0], [int(cell[w, "one", 1]["read_wrongly"]) for w in WAYS]
+    share = lambda r: f"{100 * int(r['reported']) / int(r['judged']):.1f}".removesuffix(".0")
+    out = {"FormatStamp": r"\SYN{}", "FormatDocuments": r0["documents"], "FormatPlaces": number(int(r0["places"])), "FormatJudged": number(int(r0["judged"])),
+           "FormatAll": number(sum(int(r["judged"]) for r in rows)), "FormatOnlyOthers": number(sum(int(r["only_others"]) for r in rows)),
+           "FormatLeastWrong": number(min(wrong)), "FormatMostWrong": number(max(wrong))}
+    for w, name in WAYS.items():
+        r = cell[w, "one", 1]
+        out[f"Format{name}Lost"] = f"{100 * int(r['not_read']) / int(r['places']):.1f}"
+        out |= {f"Format{name}{WHO[k]}": f"{share(cell[w, k, 1])} / {share(cell[w, k, 1111])}" for k in WHO}
+    return out
+
+
+def cost_macros(rows: list[dict]) -> dict[str, str]:
+    """What a counted comparison costs: mean and 95% interval over the runs."""
+    runs = sorted({r["run"] for r in rows})
+    def values(what: str, n: int) -> list[float]:
+        got = {r["run"]: float(r["value"]) for r in rows if r["what"] == what and int(r["number"]) == n}
+        if sorted(got) != runs:
+            raise ValueError(f"{what} at number {n} is not there for every run")
+        return list(got.values())
+    def shown(what: str, n: int, scale: float = 1, digits: int = 2) -> str:
+        mean, half = mean_ci([v * scale for v in values(what, n)])
+        return f"${mean:.{digits}f}\\pm{half:.{digits}f}$"
+    files = max(int(r["number"]) for r in rows)
+    one = lambda what: {round(v) for v in values(what, files)}.pop()
+    marks = [n for n in (1, 10, 100, 1000) if n <= files]
+    out = {"CostStamp": r"\SYN{}", "CostRuns": str(len(runs)), "CostFiles": number(files), "CostComparisons": number(files * len(runs)),
+           "CostLeakers": number(sum(values("leakers_reported", files))), "CostLeakersOf": str(len(marks) * len(runs)), "CostOthers": number(sum(values("others_reported", files))),
+           "CostLogBytes": number(one("log_entry_bytes")), "CostSignatureBytes": number(one("signature_bytes")),
+           "CostSign": shown("sign_seconds", files, 1000) + "~ms", "CostVerify": shown("verify_seconds", files, 1000) + "~ms"}
+    for n, name in ((1, "One"), (1000, "Thousand")):
+        out |= {f"Cost{name}Number": shown("number_seconds", n), f"Cost{name}Compare": shown("compare_seconds", n), f"Cost{name}Package": shown("package_bytes", n, 1e-6),
+                f"Cost{name}Check": shown("check_seconds", n)}
     return out
 
 
@@ -84,11 +143,12 @@ def render(paper: Path) -> str:
     def rows(name: str) -> list[dict]:
         with open(paper / "generated" / name, newline="", encoding="utf-8") as f:
             return list(csv.DictReader(f))
-    macros = renewal_macros(rows("renewal_synthetic.csv")) | search_macros(*(rows(f"search_{n}.csv") for n in ("synthetic", "framing", "price")))
+    macros = renewal_macros(rows("renewal_synthetic.csv")) | search_macros(*(rows(f"search_{n}.csv") for n in ("synthetic", "framing", "price", "fixed")))
+    macros |= format_macros(rows("leak_formats.csv")) | cost_macros(rows("looks_cost.csv"))
     defined = set(re.findall(r"\\newcommand\{\\Res(\w+)\}", (paper / "results_defaults.tex").read_text(encoding="utf-8")))
     if missing := set(macros) - defined:
         raise ValueError(f"not in results_defaults.tex: {sorted(missing)}")
-    head = "% Written by scripts/paper_stats.py from renewal_synthetic.csv and search_*.csv. Do not edit.\n"
+    head = "% Written by scripts/paper_stats.py from the .csv files beside it. Do not edit.\n"
     return head + "".join(f"\\renewcommand{{\\Res{k}}}{{{v}}}\n" for k, v in macros.items())
 
 

@@ -19,6 +19,13 @@ Security properties are argued by proof, not by experiment; this plan covers onl
 - E3a: ECDAT on code nobody on the team has seen, labelled by a second person. The seeded set and the call-form set were written with the rules in view and are regression sets. Calls whose algorithm is chosen at run time are scored as their own category (reported as UNRESOLVED, neither hit nor miss).
 - E4a (does the inventory matter): inventory planner against a planner that reads only each record's own fields, and against the same planner with the fixed table of constituents. Primary outcome: records lost. **H4, stated so that it can fail:** on an archive that includes records in formats not designed by us, the inventory planner loses fewer records than the record-only planner with the table. If not, part B is reported as engineering.
 
+### The rebuilt paper, 24 Dec 2026 (run before any freeze, so exploratory, and the paper calls them simulations)
+- E5 (hidden search): documents that name an innocent person after 1 to 1,000 files, one rule per file against the counted rule; and the attack on a tester that answers with a score. `scripts/search_experiment.py`.
+- E6 (cost of a counted comparison): times, sizes and who is reported over 1,000 files, three runs. `scripts/looks_cost.py`.
+- E7 (real files): leakers reported after text, PDF, retyping, simulated photo and simulated scan. `scripts/leak_formats_experiment.py`. Ten judgements share one reading; the document is the independent unit.
+- **To be registered before it is run:** E8, real photos and prints of marked pages, and E9, people who receive marked copies (docs/PERSONAL_TEST.md, ethics approval first).
+- E1, E3 and E4 belong to the later paper.
+
 ## Design
 - Synthetic documents and synthetic recipients only; no real people (paper's Ethical considerations).
 - Seeded corpus built and frozen before the scanner is tuned; the seed list is committed with its hash before E3 runs.

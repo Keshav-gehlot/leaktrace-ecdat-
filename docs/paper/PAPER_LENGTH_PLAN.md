@@ -4,6 +4,9 @@
 
 **TIFS rule:** limit is **13 pages** at first submission and **16** at revision, references included (SPS Information for Authors). At 11 pages there are **2 pages of headroom** for reviewer-requested additions.
 
+**Changed 24 Dec 2026:** the paper goes to IEEE WIFS first, whose limit was **six pages with everything** in 2026. The condensed version is therefore six pages in the IEEE conference layout (`\SHORT`), not 7–8.
+The full version stays at 11 pages or less and grows into the TIFS paper once reviews, real photos and people are in it. The budget below is the one for TIFS.
+
 ## Page budget
 
 | Section | Full (11 pp) | Condensed (8 pp) | Condensed (7 pp) | What is cut for the condensed version |
@@ -31,4 +34,4 @@
 3. **Figures and tables:** mark at most **4 figures and 2 tables** as core; the rest are `\longonly`. Core figures must make sense on their own.
 4. **Nothing essential lives only in long-only material:** every claim in the abstract and contributions must be supported by material in the condensed version too.
 5. **Supplementary material** (separate file; doesn't count toward the page limit) receives proofs, extra experiments and implementation details, for both versions.
-6. **Check both builds whenever the paper changes:** compile both and record their page counts in SUBMISSION_CHECKLIST.md. Full must be ≤11; condensed must be ≤8 (aim for 7).
+6. **Check both builds whenever the paper changes:** compile both and record their page counts in SUBMISSION_CHECKLIST.md. Full must be ≤11; condensed must be ≤6.

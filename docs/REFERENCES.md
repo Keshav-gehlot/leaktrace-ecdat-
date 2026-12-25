@@ -29,9 +29,9 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[boneh1998]** Dan Boneh and James Shaw. "Collusion-secure fingerprinting for digital data". *IEEE Transactions on Information Theory*, 1998. https://doi.org/10.1109/18.705568
 - **[tardos2008]** Gabor Tardos. "Optimal probabilistic fingerprint codes". *Journal of the ACM*, 2008. https://doi.org/10.1145/1346330.1346335
 
-### Repeated comparisons and hidden tries (added 24 Dec 2026, for docs/COUNTED_COMPARISONS.md; read in extracts)
-- **[kuribayashi2019]** Minoru Kuribayashi and Nobuo Funabiki. "Decentralized Tracing Protocol for Fingerprinting System". *APSIPA Transactions on Signal and Information Processing*, 2019. https://doi.org/10.1017/atsip.2018.28 (original source, kept)
-- **[servan2019star]** Sacha Servan-Schreiber et al. "STAR: Statistical Tests with Auditable Results". *arXiv*, 2019. https://arxiv.org/abs/1901.10875 (original source, kept)
+### Repeated comparisons and hidden tries (added 24 Dec 2026, for the paper and docs/COUNTED_COMPARISONS.md; read in extracts unless marked)
+- **[kuribayashi2019]** Minoru Kuribayashi and Nobuo Funabiki. "Decentralized Tracing Protocol for Fingerprinting System". *APSIPA Transactions on Signal and Information Processing*, 2019. https://doi.org/10.1017/atsip.2018.28 (original source, kept; **read in full**)
+- **[servan2019star]** Sacha Servan-Schreiber et al. "STAR: Statistical Tests with Auditable Results". *arXiv*, 2019. https://arxiv.org/abs/1901.10875 (original source, kept; design and threat model read)
 - **[bacon2026evidencetree]** Pierre-Luc Bacon et al. "EvidenceTree: An Auditable Confirmation Harness for Adaptive Scientific Agents". *arXiv*, 2026. https://arxiv.org/abs/2612.02770
 - **[vanderplas2024]** Susan VanderPlas et al. "Hidden Multiple Comparisons Increase Forensic Error Rates". *PNAS*, 2024. https://doi.org/10.1073/pnas.2401326121
 - **[tian2021fwer]** Jinjin Tian and Aaditya Ramdas. "Online Control of the Familywise Error Rate". *Statistical Methods in Medical Research*, 2021. https://doi.org/10.1177/0962280220983381
@@ -39,6 +39,19 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[cohen2024adaptive]** Aloni Cohen et al. "Watermarking Language Models for Many Adaptive Users". *arXiv*, 2024. https://arxiv.org/abs/2405.11109
 - **[laarhoven2013]** Thijs Laarhoven et al. "Dynamic Tardos Traitor Tracing Schemes". *IEEE Transactions on Information Theory*, 2013. https://doi.org/10.1109/TIT.2013.2251756 (original source, kept)
 - **[meerwald2012]** Peter Meerwald and Teddy Furon. "Toward Practical Joint Decoding of Binary Tardos Fingerprinting Codes". *IEEE TIFS*, 2012. https://doi.org/10.1109/TIFS.2012.2195655 (original source, kept)
+- **[nrc1996]** National Research Council. *The Evaluation of Forensic DNA Evidence*. The National Academies Press, 1996. https://doi.org/10.17226/5141 (original source, kept; recommendation 5.1 read)
+- **[memon2001buyer]** Nasir Memon and Ping Wah Wong. "A Buyer-Seller Watermarking Protocol". *IEEE Transactions on Image Processing*, 2001. https://doi.org/10.1109/83.913598 (original source, kept)
+- **[cox1998tampering]** Ingemar J. Cox and Jean-Paul M. G. Linnartz. "Some General Methods for Tampering with Watermarks". *IEEE JSAC*, 1998. https://doi.org/10.1109/49.668980 (original source, kept)
+- **[dwork2015holdout]** Cynthia Dwork et al. "Generalization in Adaptive Data Analysis and Holdout Reuse". *arXiv*, 2015. https://arxiv.org/abs/1506.02629 (original source, kept)
+- **[steinke2016interactive]** Thomas Steinke and Jonathan Ullman. "Interactive Fingerprinting Codes and the Hardness of Preventing False Discovery". *ITA*, 2016. https://doi.org/10.1109/ITA.2016.7888199 (original source, kept)
+- **[ramdas2023anytime]** Aaditya Ramdas et al. "Game-Theoretic Statistics and Safe Anytime-Valid Inference". *Statistical Science*, 2023. https://doi.org/10.1214/23-STS894
+- **[duan2026pvmark]** Haohua Duan et al. "PVMark: Enabling Public Verifiability for LLM Watermarking Schemes". *USENIX Security Symposium*, 2026. https://arxiv.org/abs/2510.26274
+- **[hicks2023sok]** Alexander Hicks. "SoK: Log Based Transparency Enhancing Technologies". *arXiv*, 2023. https://arxiv.org/abs/2305.01378
+- **[abdelnabi2021awt]** Sahar Abdelnabi and Mario Fritz. "Adversarial Watermarking Transformer". *IEEE S&P*, 2021. https://doi.org/10.1109/SP40001.2021.00083
+- **[yoo2023multibit]** KiYoon Yoo et al. "Robust Multi-bit Natural Language Watermarking through Invariant Features". *ACL*, 2023. https://doi.org/10.18653/v1/2023.acl-long.117
+- **[smith2007tesseract]** Ray Smith. "An Overview of the Tesseract OCR Engine". *ICDAR*, 2007. https://doi.org/10.1109/ICDAR.2007.4376991 (original source, kept)
+- **[brown1979]** W. Nelson Francis and Henry Kučera. *Manual of Information to Accompany a Standard Corpus of Present-Day Edited American English*. Brown University, 1964, revised 1979 (original source, kept)
+- **[coq2023]** The Coq Development Team. *The Coq Proof Assistant, version 8.18.0*, 2023. https://doi.org/10.5281/zenodo.1003420
 
 ### Quantum attacks on hash functions (added 24 Dec 2026; original sources, kept)
 - **[brassard1998]** Gilles Brassard et al. "Quantum Cryptanalysis of Hash and Claw-Free Functions". *LATIN '98*, 1998. https://doi.org/10.1007/BFb0054319

@@ -3,15 +3,18 @@
 Read this first in every session. Details live in the linked files; this page says what the
 project is, what is decided, what is built, what is open, and the rules.
 
+**Then read CONTEXT.md:** the working memory: what is being done right now, what was found, what waits. Read it again after a
+summary or a restart, or when a fact is missing; update it before long runs, after decisions and results, and before a session
+ends. It is public like everything here, so nothing private goes in.
+
 ## 1. What the project is
 - **Who:** M.Tech Cybersecurity & Digital Forensics major project, SRMIST, team of three
  (Keshav Gehlot and two teammates). Guide: Dr. M. Jeyaselvi. Never write teammates' names or
   register numbers into this repo.
 - **Name:** always "LeakTrace". Never write the project's old competition code anywhere.
-- **Working paper title:** "Evidence That Outlives Its Cryptography: Forward-Non-Frameable Leak
-  Attribution and Inventory-Driven Evidence Renewal". Review 0 deck title: "Leak Attribution with
+- **Paper title (Keshav, 24 Dec 2026):** "How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search". Review 0 deck title, unchanged: "Leak Attribution with
   Inventory-Driven Evidence Renewal – Integrating LeakTrace and the Cryptographic Discovery and
-  Analysis Tool". Do not change the title without Keshav.
+  Analysis Tool". Do not change either without Keshav.
 - **Two separable modules:**
   - **LeakTrace:** binds every document release to tamper-evident evidence (signed receipts,
     an append-only Merkle log cosigned by witnesses, a key-release gate, later a per-recipient
@@ -24,15 +27,17 @@ project is, what is decided, what is built, what is open, and the rules.
 ## 2. Dates
 - **SRM Major Project Review 1: 9 Jan 2027**, product-oriented, target TRL 3 (MVP demo +
   documents in docs/review1/). Faculty acceptance of the topic is still pending.
-- Paper target: **IEEE TIFS** (Q1, rolling; alternative IEEE TDSC). IEEE venues only.
+- Paper target: first **IEEE WIFS 2027** (Lille, 6–10 Dec 2027; deadline not announced; six pages in 2026), then a longer version to **IEEE TIFS**
+  (alternative IEEE TDSC). IEEE venues only.
 
-## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v5, read §9, then §8)
+## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v7, read §11, then §10)
+- **The paper's only main claim (Keshav, 24 Dec 2026): counted comparisons.** A leak accusation whose error limit covers every file ever compared, with a number an outsider can check.
+  Closest: Kuribayashi and Funabiki 2019; STAR 2019. Parts A and B below are kept for a later paper (docs/paper/later/), part C is in the product.
 - **Keshav's direction, 24 Dec 2026:** the main point is who leaked a document, where it was uploaded, and getting it removed. As a goal this is sold
-  already (docs/COMPETITORS.md: LeakRemover, DoveRunner, EchoMark, TraceReceipt with signed receipts), so the claim is that **nobody has to believe the service or our server**. The team's problem statement and gaps G1–G6, checked, with text to use: docs/PROJECT_STATEMENT.md. Order and title are proposals
-  in NOVELTY.md §9.4 until Keshav decides.
+  already (docs/COMPETITORS.md: LeakRemover, DoveRunner, EchoMark, TraceReceipt with signed receipts), so the claim is that **nobody has to believe the service or our server**. The team's problem statement and gaps G1–G6, checked, with text to use: docs/PROJECT_STATEMENT.md. Order and title: decided, see above.
 - **Part C (new candidate): a removal request the site can check.** A passage of the page was registered in a witnessed log earlier, shown without the rest of the
   document, its title or its recipients; also for partial and reformatted copies. Known parts, no proof written, needs witnesses hosts trust.
-- **Part A (headline): forward non-frameability.** An accusation that verifies at time T
+- **Part A (later paper): forward non-frameability.** An accusation that verifies at time T
   implies the accused really received the leaked copy, even if every public-key primitive used
   at release is broken later. Relies only on hash collision resistance (SHA-384) and a witness
   quorum at release (n witnesses, k signatures, f Byzantine, 2k − n > f).
@@ -70,7 +75,7 @@ project is, what is decided, what is built, what is open, and the rules.
   organisation-managed devices after employees are told (docs/paper/LEGAL_NOTES.md §2.1).
 - **Paper rules:** references from 2021 or later (older only as the original source of an
   algorithm/standard, marked `% original source, kept` in the .bib); full version ≤ 11 pages,
-  condensed 7–8 from the same source (`\ifshortversion`); AI use disclosed in Acknowledgments;
+  six-page WIFS version from the same source (`\ifshortversion`); AI use disclosed in Acknowledgments;
   author list is Keshav's decision.
 - **Paper conventions** (same as the CROSSWITNESS paper): every number from a macro in
   docs/paper/results_defaults.tex that prints "not measured" until a script fills
@@ -112,7 +117,7 @@ project is, what is decided, what is built, what is open, and the rules.
 | `leaktrace/handin.py`, `web/handin.*` | links for people without an account to hand in a copy; public only on a port of its own (`LEAKTRACE_HAND_IN_URL`) that serves nothing else; never says whether it matched |
 | `leaktrace/reworded.py` | hint (never a finding) at texts that say the same in other words (six languages; Dutch weak) and at translations by names and numbers (most are missed); handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
 | `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses; finds one, two or three people who mix theirs (83/160/204 places). The counting is proven and machine-checked for any number of files (`proofs/`, `scripts/personal_proof.py`, docs/PERSONAL_COPIES_PROOF.md), not reviewed. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
-| `leaktrace/looks.py` | counted comparisons (docs/COUNTED_COMPARISONS.md): the witness numbers and signs every compared file, the number stands in the log before there is a result, the rule gets stricter (`accusation.stage`), `verify.py` recounts. **Recommended main claim of the paper, a candidate** (docs/NOVELTY.md §10); `scripts/search_experiment.py` |
+| `leaktrace/looks.py` | counted comparisons (docs/COUNTED_COMPARISONS.md): the witness numbers and signs every compared file, the number stands in the log before there is a result, the rule gets stricter (`accusation.stage`), `verify.py` recounts. **The paper's main claim, a candidate** (docs/NOVELTY.md §11); `scripts/search_experiment.py`, `looks_cost.py` (cost), `leak_formats_experiment.py` (real files, simulated photos) |
 | `leaktrace/sealed.py` | sealed documents (half of the key with a witness, which runs the gate itself) and sealed mail (to the people's own keys); off until the notice says so; `sealed_only` makes the server refuse everything else |
 | `leaktrace/update.py`, `scripts/update_key.py` | automatic updates after a push to main: list of files signed with SLH-DSA, checked on every device; off until Keshav makes the key (docs/INSTALL.md, Updates). Publisher signing prepared, never run: docs/SIGNING.md |
 | `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
@@ -143,7 +148,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1096 without databases and 1438 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1108 on 24 Dec 2026; 1443 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -155,7 +160,7 @@ tests on PostgreSQL 16. Push to main only when CI is green.
 Review 1 numbers come from the tests: after adding tests, map each new test in
 `scripts/review1_testcases.py` (CASES) and run it to regenerate docs/review1/test_cases.md, then
 update the counts in docs/review1/*.md **and in the slides, handbook and validation form** (docs/review1/submission/, edited
-in place: they have no Markdown source; slides 3, 8, 10, 11, 12 and 14 hold numbers) and re-export the other .docx files with pandoc
+in place: they have no Markdown source; slides 5, 6, 11, 13, 14, 15 and 17 hold numbers) and re-export the other .docx files with pandoc
 (command in AUTOPILOT.md / the nightly-run notes).
 
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)
@@ -172,8 +177,8 @@ in place: they have no Markdown source; slides 3, 8, 10, 11, 12 and 14 hold numb
   with a real Google client, Microsoft 365 and shared drives; notice in Indian
   languages and a lawyer's review of it; the app tried on real phones and a real Mac; personal copies tried with real people (docs/PERSONAL_TEST.md); the update key put on GitHub (made 24 Dec 2026, Keshav holds it; never ask for its content); the Android app registered with Google,
   which blocks unknown makers from 2027 on, country by country (docs/SIGNING.md).
-- **Paper:** draft is 6 pages full / 6 condensed, Section III drafted, one small proposition proved
-  (wrong accusations, unreviewed), main proof pending, synthetic experiments only; readiness "draft".
+- **Paper:** rebuilt 24 Dec 2026 around counted comparisons, full and six-page version from one source; counting machine-checked, step to the protocol by hand and unreviewed;
+  simulated recipients only. Open: cryptographer's review, real photos and prints, people. The old draft waits in docs/paper/later/.
 - **Blocked on Keshav:** faculty acceptance; an applied cryptographer to review the
   non-frameability proof; a real phone to try the Android app on.
 

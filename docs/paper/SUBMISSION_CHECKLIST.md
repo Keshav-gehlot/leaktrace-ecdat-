@@ -1,10 +1,12 @@
-# Submission checklist — IEEE TIFS (rules: docs/paper/IEEE_AUTHOR_GUIDELINES.md)
+# Submission checklist — IEEE WIFS 2027 first, then IEEE TIFS (TIFS rules: docs/paper/IEEE_AUTHOR_GUIDELINES.md)
 
 Acceptance can't be guaranteed; this list covers what reviewers reject papers for.
 
 - [x] Target venue: IEEE TIFS (Keshav: all papers to IEEE, 4 Dec 2026); single-anonymized review, so no anonymisation
 - [ ] IEEEtran journal template, 10-pt; **full version ≤11 pages** (TIFS allows 13 at first submission, 16 revised), references included; supplementary ≤6 pages
-- [ ] Condensed 7–8-page version builds from the same source (`\longonly`/`\shortonly`); page counts of both builds recorded – docs/paper/PAPER_LENGTH_PLAN.md
+- [ ] WIFS 2027 call read when it appears: deadline, page limit (six in 2026), template, EDICS, whether an extended journal version is allowed
+- [ ] A cryptographer has checked the two definitions, Proposition 1, Theorem 2 and the step from the game to the protocol
+- [ ] Condensed six-page version builds from the same source (`\longonly`/`\shortonly`); page counts of both builds recorded – docs/paper/PAPER_LENGTH_PLAN.md
   - Build 21 Dec 2026 (Charpentier credit, transcript finding, Receipts paragraph set to ML-DSA-87 / ML-KEM-1024): full 5 pages, condensed 5 pages, 0 undefined citations, 1 overfull line (the same 6.8 pt line).
   - Build 20 Dec 2026 (after the ML-DSA-87 / ML-KEM-1024 threat-model edit): full 5 pages, condensed 5 pages (draft; both still below target), 0 undefined citations, 1 overfull line (6.8 pt, lines 116–126, already present before this edit).
 - [ ] Abstract 150–250 words, no abbreviations, equations or references; EDICS chosen
@@ -42,3 +44,8 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 
 ## Recorded 25 Dec 2026
 - Page counts: full 8, condensed 8 (rebuilt after the deadline-only baseline; no undefined citations or references).
+
+## Recorded 24 Dec 2026, rebuilt paper
+- Page counts: full 7, condensed 6 (IEEE conference layout, references included); no undefined citations, no line too long.
+- Still marked in the PDF for Keshav: department and co-authors, cryptographer's check, ethics confirmation, funding and conflicts of interest.
+- The [SYNTHETIC] stamps stay until real photos, prints and people are measured.
