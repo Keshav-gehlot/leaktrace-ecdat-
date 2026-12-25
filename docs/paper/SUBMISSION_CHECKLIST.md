@@ -46,6 +46,6 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - Page counts: full 8, condensed 8 (rebuilt after the deadline-only baseline; no undefined citations or references).
 
 ## Recorded 24 Dec 2026, rebuilt paper
-- Page counts: full 7, condensed 6 (IEEE conference layout, references included); no undefined citations, no line too long.
+- Page counts (26 Dec 2026): full 8, condensed 6 (IEEE conference layout, references included); no undefined citations, no line too long. Before Section V-E was added (24 Dec 2026): 7 and 6.
 - Still marked in the PDF for Keshav: department and co-authors, cryptographer's check, ethics confirmation, funding and conflicts of interest.
 - The [SYNTHETIC] stamps stay until real photos, prints and people are measured.
