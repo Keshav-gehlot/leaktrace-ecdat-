@@ -1,0 +1,248 @@
+"""The bugs found on 25 Dec 2026, one test or more for each, with the steps that showed them."""
+import io
+import socket
+import threading
+import zipfile
+
+import pytest
+from test_central import DIST, LOGK, POLICY, dbpath  # noqa: F401 (dbpath is a fixture: SQLite and, if set up, PostgreSQL)
+from test_leakwatch import synthetic_doc
+from test_mail import Clock
+from test_personal import c as personal_c, give, turn  # noqa: F401 (a fixture)
+
+from ecdat import scan as ecdat_scan
+from ecdat.__main__ import main as ecdat_main
+from leaktrace import connect, handin, mail, personal, sharing, webwatch
+from leaktrace.central import Central, CentralError, _seal, _token_hash, make_server
+from leaktrace.extract import Unreadable, inside
+from leaktrace.receipts import key_id
+
+TEXT = synthetic_doc(3)
+
+
+def server(path, clock=None, **policy):
+    x = Central(path, clock=clock or Clock(), distributor=DIST, log_signer=LOGK, master_key=b"m" * 32)
+    if not x.db.q("SELECT 1 FROM accounts LIMIT 1"):
+        x.set_policy(POLICY | policy)
+    return x
+
+
+@pytest.fixture
+def x(dbpath):  # noqa: F811
+    handin._lately.clear()
+    return server(dbpath)
+
+
+@pytest.fixture
+def door(x):
+    s = make_server(x, "t" * 20)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield s
+    s.shutdown()
+    s.server_close()
+
+
+# --- 1: the server starts again after a receipt was erased
+@pytest.mark.parametrize("how", ["person erased", "keeping time over"])
+def test_the_server_starts_again_after_a_receipt_was_erased(x, dbpath, how):  # noqa: F811
+    a = x.create_account("Ann")
+    x.register_document("D", "t", TEXT)
+    x.record_release("D", a, "s1")
+    if how == "person erased":
+        x.erase_account(a, now=True)
+    else:
+        x.clock.now += 86400 * 4000
+        x.purge()
+    assert x.db.q("SELECT erased FROM events WHERE kind='document.released'") == [(1,)]
+    x.db.conn.close()
+    assert server(dbpath, x.clock).verify_log()
+
+
+# --- 2: what a stranger can send
+def ask(door, head, body=b""):
+    with socket.create_connection(door.server_address, timeout=20) as k:
+        k.sendall(head + body)
+        return k.recv(100).split(b"\r\n")[0]
+
+
+def test_a_request_without_an_end_or_nested_without_end_is_refused(door):
+    assert b" 400 " in ask(door, b"POST /verify HTTP/1.1\r\nHost: x\r\nContent-Length: -1\r\n\r\n", b"a" * 1000)
+    deep = b"[" * 200_000
+    assert b" 400 " in ask(door, b"POST /login HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n" % len(deep), deep)
+
+
+def test_a_silent_connection_is_closed_on_the_main_door_too(door, monkeypatch):
+    assert door.RequestHandlerClass.timeout == 60
+    monkeypatch.setattr(door.RequestHandlerClass, "timeout", 0.3)
+    with socket.create_connection(door.server_address, timeout=20) as k:
+        k.sendall(b"POST /verify HTTP/1.1\r\n")
+        assert k.recv(100) == b""
+
+
+# --- 3: a removed page that leads to the home page is gone
+@pytest.mark.parametrize("kind", ["page", "site"])
+@pytest.mark.parametrize("to", ["https://a.example/", "https://other.example/"])
+def test_a_removed_page_that_now_leads_elsewhere_is_gone(x, kind, to):
+    x.register_document("D", "t", TEXT)
+    up, html = [True], {"content-type": "text/html"}
+
+    def web(url, headers):
+        if url.endswith("robots.txt") or "sitemap" in url:
+            return webwatch.Reply(404)
+        if url.endswith("/leak"):
+            return webwatch.Reply(200, f"<html><p>{TEXT}</p></html>".encode(), html) if up[0] else webwatch.Reply(302, b"", {"location": to})
+        return webwatch.Reply(200, b"<html>Welcome</html>", html)
+    w = webwatch.add(x, {"kind": kind, "address": "https://a.example/leak", "terms_checked": True})
+
+    def visit():
+        return webwatch.visit(x, w, webwatch.Visitor(web, gap=0, sleep=lambda s: None))
+    assert visit()["found"] == 1
+    up[0] = False
+    assert visit()["gone"] == 1 and visit()["gone"] == 0        # said once
+    up[0] = True
+    assert visit()["found"] == 1                                # and back again
+
+
+# --- 4: ECDAT
+def names(src, rel):
+    return {(f.algorithm, f.line) for f in ecdat_scan.scan_source(src, rel)}
+
+
+def test_a_quotation_mark_as_a_character_hides_no_call():
+    src = "char a = '\"';\nMD5(d, n, out);\nchar b = '\"', e = '\\'';\n"
+    assert ("MD5", 2) in names(src, "x.c")
+    assert not names("char a = '\"';\n// MD5(d, n, out)\n/* MD5(d) */ char *s = \"MD5(d)\";\n", "x.c")
+
+
+def test_a_source_file_that_is_too_large_is_named(tmp_path, capsys):
+    (tmp_path / "big.c").write_bytes(b"MD5(d, n, out);\n" + b" " * ecdat_scan.MAX_BYTES)
+    skipped = []
+    assert ecdat_scan.scan(tmp_path, skipped) == [] and skipped == ["big.c"]
+    ecdat_main([str(tmp_path), "--out", str(tmp_path / "out.json")])
+    assert "not read, too large: big.c" in capsys.readouterr().err
+
+
+# --- 5: a witness round with a new copy to draw and a new file to compare
+def test_a_witness_draws_and_compares_in_one_round(personal_c):  # noqa: F811
+    c = personal_c
+    personal.switch_on(c, "PLAN", list(range(40)), [])
+    personal.compare(c, None, "PLAN", give(c, c.people[0]), "x")
+    who = c.people[1]
+    personal.ask(c, who.id, "PLAN", key_id(who.sign.alg, who.sign.public_key()).hex())
+    assert turn(c) >= 2
+
+
+# --- 6: rows that were written into the database by hand
+def test_mail_follows_no_address_that_was_changed_by_hand(x):
+    a, b, m = (x.create_account(n) for n in ("Ann", "Ben", "Mal"))
+    x.db.q("UPDATE mailboxes SET address='zz' WHERE account_id=?", (b,))
+    x.db.q("UPDATE mailboxes SET address='ben' WHERE account_id=?", (m,))
+    for go in (lambda: mail.send(x, a, ["ben"], "s", "for Ben only", []), lambda: mail.keys_of(x, ["ben"])):
+        with pytest.raises(ValueError, match="nobody here"):
+            go()
+
+
+def test_a_hand_in_link_that_was_added_by_hand_does_not_work(x):
+    x.db.q("INSERT INTO hand_in_links(name, secret_hash, created_at) VALUES ('evil', ?, 1)", (_token_hash("s"),))
+    assert handin._link(x, "s") is None
+    assert handin._link(x, handin.add(x, "real", None)["address"].split("#")[1])[1] == "real"
+
+
+# --- 7: a message that Google refuses for now
+def connected(x, monkeypatch, answers):
+    asked, a = [], x.create_account("Ann")
+
+    def web(method, url, headers, body=None, limit=0):
+        if "/token" in url:
+            return 200, b'{"access_token":"x"}'
+        if "messages?" in url:
+            return 200, b'{"messages":[{"id":"m1"}]}'
+        asked.append(url)
+        return answers(len(asked))
+    x.google, x.google_web = ("a", "b"), web
+    monkeypatch.setattr(x, "notice_ok", lambda *z: True)
+    x._tx(lambda: x.records.put("connections", id="c1", account_id=a, kind="google", address="ann@example.org", parts="mail",
+                                secret=_seal(x.master_key, b"r", b"leaktrace/connection/c1"), state="{}", added_at=1))
+    return asked
+
+
+def test_a_message_that_is_refused_is_asked_for_again_but_not_for_ever(dbpath, monkeypatch):  # noqa: F811
+    x = server(dbpath, accounts=["mail"], work_domains="example.org")
+    asked = connected(x, monkeypatch, lambda n: (403, b"no"))
+    for _ in range(connect.TRIES + 3):
+        connect.look(x, "c1")
+        x.clock.now += connect.EVERY
+    assert len(asked) == connect.TRIES
+    assert x.db.q("SELECT todo FROM connected_items") == [(0,)]
+
+
+# --- 8: the subject of a message
+def test_a_subject_with_protected_text_is_stopped_like_a_message(x):
+    a, b = x.create_account("Ann"), x.create_account("Ben", "finance")
+    x.create_account("Eve", "sales")
+    x.register_document("D", "t", TEXT, roles=["finance"])
+    with pytest.raises(PermissionError, match="The subject contains a protected document"):
+        mail.send(x, a, ["eve"], TEXT[:190], "hi", [])
+    n = mail.send(x, a, ["ben"], TEXT[:190], "hi", [("a.txt", b"nothing")])
+    got = mail.read(x, b, n)
+    assert got["text"] == "hi" and [f["name"] for f in got["files"]] == ["a.txt"]
+
+
+# --- 9: a copy in the queue that cannot be decrypted
+def test_one_damaged_copy_does_not_hold_up_the_ones_after_it(x):
+    x.console_url = "http://127.0.0.1:1"
+    s = handin.add(x, "l", None)["address"].split("#")[1]
+    for t in ("one", "two"):
+        handin.take(x, s, lambda: {"text": t})
+    first, = x.db.q("SELECT MIN(id) FROM hand_in_waiting")[0]
+    x.db.q("UPDATE hand_in_waiting SET sealed=? WHERE id=?", (b"0" * 60, first))
+    assert handin.work(x) == 1
+    assert x.db.q("SELECT id FROM hand_in_waiting") == [(first,)]         # kept, so that it is not lost unseen
+    handin.take(x, s, lambda: {"text": "three"})
+    assert handin.work(x) == 1
+
+
+# --- 10: a zip with one damaged file
+def test_the_files_after_a_damaged_one_in_a_zip_are_read():
+    f = io.BytesIO()
+    with zipfile.ZipFile(f, "w") as z:
+        z.writestr("a.txt", "A" * 50)
+        z.writestr("b.txt", "SECRET")
+    b = bytearray(f.getvalue())
+    b[b.index(b"AAAA")] = 66
+    got = inside(bytes(b))
+    assert b"SECRET" in got and any(isinstance(p, Unreadable) and "damaged file" in str(p) for p in got)
+
+
+# --- 11: two servers on one database
+def test_two_servers_on_one_database_agree(x, dbpath):  # noqa: F811
+    y = server(dbpath, x.clock)
+    x.create_account("Ann")
+    assert y.verify_log()
+    x.head()
+    y.create_account("Ben")
+    y.head()
+    assert x.head().tree_size == y.head().tree_size == y.log.size
+    assert x.verify_log() and y.verify_log()
+
+
+# --- 12: a person who was erased
+def test_an_erased_person_gets_nothing_new(x):
+    a = x.create_account("Ann")
+    x.register_document("D", "t", TEXT)
+    x.erase_account(a, now=True)
+    for go in (lambda: x.issue_user_token(a), lambda: x.enrol_device(a, "laptop"), lambda: x.set_account_role(a, "finance"),
+               lambda: x.record_release("D", a, "s")):
+        with pytest.raises(CentralError, match="erased"):
+            go()
+
+
+# --- 13: one person, one number
+def test_a_share_with_01_is_a_share_with_1(x):
+    a = x.create_account("Ann")
+    x.register_document("D", "t", TEXT)
+    assert sharing.refusal(x, a, "D")
+    sharing.share(x, "D", "person", f"0{a}")
+    assert not sharing.refusal(x, a, "D")
+    sharing.unshare(x, "D", "person", f"00{a}")
+    assert sharing.refusal(x, a, "D")

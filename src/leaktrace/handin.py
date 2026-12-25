@@ -95,8 +95,9 @@ def links(c) -> dict:
 
 def _link(c, secret: str) -> tuple[int, str, int | None] | None:
     from .central import _token_hash
-    rows = c.db.q("SELECT id, name, ends FROM hand_in_links WHERE secret_hash=? AND ended=0 AND (ends IS NULL OR ends>?)", (_token_hash(secret), int(c.clock()))) if secret else []
-    return rows[0] if rows else None
+    # through records.read: a link that somebody wrote into the database by hand does not work
+    rows = c.records.read("hand_in_links", "secret_hash=? AND ended=0 AND (ends IS NULL OR ends>?)", (_token_hash(secret), int(c.clock()))) if secret else []
+    return (rows[0]["id"], rows[0]["name"], rows[0]["ends"]) if rows else None
 
 
 def take(c, secret: str, body) -> tuple[int, dict]:
@@ -108,7 +109,7 @@ def take(c, secret: str, body) -> tuple[int, dict]:
     now, seen = time.monotonic(), _lately[id(c), link[0]]
     while seen and seen[0] < now - 3600:
         seen.popleft()
-    if len(seen) >= PER_HOUR or c.db.q("SELECT count(*) FROM hand_in_waiting")[0][0] >= WAITING or not AT_ONCE.acquire(blocking=False):
+    if len(seen) >= PER_HOUR or c.db.q("SELECT count(*) FROM hand_in_waiting WHERE tries<=?", (TIMES,))[0][0] >= WAITING or not AT_ONCE.acquire(blocking=False):
         return busy
     try:
         b = body()
@@ -134,14 +135,21 @@ def take(c, secret: str, body) -> tuple[int, dict]:
 
 
 def work(c) -> int:
-    """Compare what is waiting, oldest first. Returns how many."""
+    """Compare what is waiting, oldest first. Returns how many. One that cannot be decrypted stays where it is and holds up nobody."""
+    from cryptography.exceptions import InvalidTag
     from .central import _open
     from .webwatch import read_apart
-    done = 0
-    while rows := c.db.q("SELECT w.id, w.link, w.sealed, w.tries, l.name FROM hand_in_waiting w JOIN hand_in_links l ON l.id = w.link ORDER BY w.id LIMIT 1"):
+    done = last = 0
+    while rows := c.db.q("SELECT w.id, w.link, w.sealed, w.tries, l.name FROM hand_in_waiting w JOIN hand_in_links l ON l.id = w.link WHERE w.id>? ORDER BY w.id LIMIT 1", (last,)):
         i, link, blob, tries, name = rows[0]
+        last = i
         c.db.q("UPDATE hand_in_waiting SET tries=tries+1 WHERE id=?", (i,))
-        source, _, content = _open(c.master_key, bytes(blob), _aad(link)).partition(b"\0")
+        try:
+            source, _, content = _open(c.master_key, bytes(blob), _aad(link)).partition(b"\0")
+        except InvalidTag:
+            if tries < TIMES:
+                print(f"copy {i} that was handed in cannot be decrypted: it was damaged, or the server has another key", file=sys.stderr)
+            continue
         try:
             if tries >= TIMES:
                 raise Unreadable("reading it ended the server twice")

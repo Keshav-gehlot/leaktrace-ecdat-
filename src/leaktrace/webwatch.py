@@ -540,14 +540,18 @@ class Walk:
             read += 1
             if url in self.starts:
                 sites.add(_site(final))
-            if final != url and (final in self.done or (self.follow and _site(final) not in sites)):
+            # a copy stood at this address, and now it leads somewhere else: what is there answers for this address,
+            # or a page that was removed would count as found for ever
+            held = final != url and url in self.known and bool(self.known[url].hits)
+            if final != url and not held and (final in self.done or (self.follow and _site(final) not in sites)):
                 continue
-            self.done.add(final)
-            if self.follow and reply.status == 200:
+            if not held:
+                self.done.add(final)
+            if self.follow and reply.status == 200 and _site(final) in sites:
                 for there in links(final, reply):
                     if _site(there) in sites:
                         self._add(there)
-            yield (url if reply.status != 200 else final), reply, reply.why
+            yield (url if held or reply.status != 200 else final), reply, reply.why
 
     def _sitemaps(self, start: str, sites: set[str]) -> None:
         maps = [f"https://{_site(start)}/sitemap.xml"]

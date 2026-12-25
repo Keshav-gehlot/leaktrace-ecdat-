@@ -126,8 +126,12 @@ def _members(data: bytes, left) -> Iterator[bytes | Unreadable]:
             if i.flag_bits & 1:
                 yield Unreadable("password-protected")
             elif not i.is_dir():
-                with z.open(i) as f:
-                    yield f.read(left() + 1)
+                try:
+                    with z.open(i) as f:
+                        part = f.read(left() + 1)
+                except Exception as e:  # noqa: BLE001 (hostile input: this file is lost, the ones after it are not)
+                    part = Unreadable(f"damaged file in an archive ({type(e).__name__})")
+                yield part
 
 
 def _mail(data: bytes, left) -> Iterator[bytes]:

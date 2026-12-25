@@ -121,7 +121,7 @@ def set_roles(c, doc_id: str, roles: list[str]) -> None:
 
 
 def share(c, doc_id: str, kind: str, who: str, ends=None, look_only: bool = False) -> None:
-    who, ends = str(who).strip(), _end(c, ends)
+    who, ends = _number(kind, who), _end(c, ends)
 
     def go():
         c._document(doc_id)
@@ -135,6 +135,8 @@ def share(c, doc_id: str, kind: str, who: str, ends=None, look_only: bool = Fals
 
 
 def unshare(c, doc_id: str, kind: str, who: str) -> None:
+    who = _number(kind, who)
+
     def go():
         c._document(doc_id)
         if not c.db.q("SELECT 1 FROM shares WHERE doc_id=? AND kind=? AND who=?", (doc_id, kind, who)):
@@ -143,6 +145,12 @@ def unshare(c, doc_id: str, kind: str, who: str) -> None:
         c.records.drop("shares", doc_id=doc_id, kind=kind, who=who)
         c._event("document.unshared", {"kind": kind, "who": who, **name}, account_id=int(who) if kind == "person" else None, doc_id=doc_id)
     c._tx(go)
+
+
+def _number(kind: str, who: str) -> str:
+    """One spelling for each group and person: "01" is stored as "1", which is what `access` looks for."""
+    who = str(who).strip()
+    return str(int(who)) if kind in ("group", "person") and who.isdecimal() else who
 
 
 def _exists(c, kind: str, who: str) -> dict:
@@ -158,9 +166,7 @@ def _exists(c, kind: str, who: str) -> dict:
 
 
 def _person(c, account_id: int) -> None:
-    c._account(account_id)
-    if c.db.q("SELECT name FROM accounts WHERE id=?", (account_id,))[0][0] == f"erased {account_id}":
-        raise _error("this person was erased")
+    c._living(account_id)
 
 
 # --- groups ---

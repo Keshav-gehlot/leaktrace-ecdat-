@@ -59,6 +59,7 @@ GMAIL, DRIVE = "https://gmail.googleapis.com/gmail/v1/users/me", "https://www.go
 EVERY = 900             # seconds between two looks at one account
 AT_ONCE = 200           # messages and files opened in one look; the rest waits for the next
 ANSWER_WITHIN = 600     # seconds between the click and Google's answer
+TRIES = 20              # looks at a message or file that the service refuses: about five hours
 OVERLAP = 600           # Gmail is asked again for the last minutes, so that nothing falls between two looks
 MAX_BYTES = webwatch.MAX_BYTES
 STOPPED = "paused until you have answered the current privacy notice"
@@ -71,6 +72,10 @@ Web = Callable[[str, str, Mapping[str, str], "bytes | None", int], "tuple[int, b
 
 class Refused(ValueError):
     """This message or file cannot be read; go on with the next."""
+
+
+class NotNow(Refused):
+    """The service would not give this one now. It can be for good or for an hour, so it is asked for again, up to TRIES times."""
 
 
 class Later(Exception):
@@ -166,7 +171,7 @@ class Google:
             raise Later("Google asks for a pause")
         if "insufficient" in reason.lower() or "accessNotConfigured" in reason or "SERVICE_DISABLED" in reason:
             raise Later("the Gmail or Drive interface is not switched on in the organisation's Google project, or its permission is missing")
-        raise Refused(f"Google refused it (answer {status})")
+        raise NotNow(f"Google refused it (answer {status})")
 
     def json(self, url: str) -> dict:
         data = self.get(url)
@@ -260,6 +265,8 @@ class ImapSent:
 
     def _fetch(self, number: str, what: str) -> tuple[bytes, bytes]:
         status, got = self.box.uid("FETCH", number, what)
+        if status != "OK":
+            raise NotNow("the mail server refused it")
         for part in got or []:
             if isinstance(part, tuple):
                 return part[0], part[1]
@@ -429,6 +436,14 @@ def look(c, cid: str) -> dict:
                     whole = not trouble
                     if trouble:
                         missed[trouble] = missed.get(trouble, 0) + 1
+            except NotNow as e:
+                missed[str(e)] = missed.get(str(e), 0) + 1
+                asked = json.loads(what)
+                asked["tries"] = asked.get("tries", 0) + 1
+                if asked["tries"] < TRIES:          # stays in the queue, behind the others
+                    c.db.q("UPDATE connected_items SET at=?, what=? WHERE connection=? AND part=? AND item=?", (int(c.clock()) + 1, json.dumps(asked), cid, part, item))
+                    continue
+                about, whole = {}, False
             except (Refused, Unreadable) as e:
                 about, whole = {}, False
                 missed[str(e)] = missed.get(str(e), 0) + 1

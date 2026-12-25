@@ -804,6 +804,22 @@ CASES = {
     "test_only_the_administrator_asks_for_a_removal": ("US-45", "AC5", "Administrator, security team, another person", "Security team reads; only the administrator acts"),
     "test_the_site_checks_the_proof_on_its_own_computer": ("US-45", "AC3", "leaktrace verify --notice with page, keys and upload date; damaged file", "Result per point; exit code 0, 1 or 2"),
     "test_the_phone_shows_data_requests_and_a_new_key": ("US-44", "AC4/AC6", "Data, request and check on the phone", "In words; request arrives; log checked"),
+    "test_the_server_starts_again_after_a_receipt_was_erased": ("US-30", "AC5", "Receipt erased with its person or after its keeping time; server restarted", "Starts, and the log verifies"),
+    "test_a_request_without_an_end_or_nested_without_end_is_refused": ("US-12", "AC2", "Negative length; 200,000 nested brackets", "Refused as a bad request"),
+    "test_a_silent_connection_is_closed_on_the_main_door_too": ("US-12", "AC2", "Client that stops sending", "Connection closed"),
+    "test_a_removed_page_that_now_leads_elsewhere_is_gone": ("US-45", "AC1", "Page with a copy removed; its address leads to the home page or another site", "Gone, said once; found again when it is back"),
+    "test_a_quotation_mark_as_a_character_hides_no_call": ("US-07", "AC1", "C code with the character '\"' around a call", "Call found on its line"),
+    "test_a_source_file_that_is_too_large_is_named": ("US-07", "AC1", "Source file over 2 MB", "Named as not read"),
+    "test_a_witness_draws_and_compares_in_one_round": ("US-40", "AC1", "New copy to draw and new file to compare at once", "Both done in one round"),
+    "test_mail_follows_no_address_that_was_changed_by_hand": ("US-42", "AC2", "Address row changed in the database", "Message is not sent, no keys given out"),
+    "test_a_hand_in_link_that_was_added_by_hand_does_not_work": ("US-42", "AC2", "Link row added in the database", "Link does not work; a real one does"),
+    "test_a_message_that_is_refused_is_asked_for_again_but_not_for_ever": ("US-36", "AC3", "Google refuses a message at every look", "Asked for 20 times, then left"),
+    "test_a_subject_with_protected_text_is_stopped_like_a_message": ("US-33", "AC3", "Protected text in the subject", "Stopped for a person without access, delivered to one with it"),
+    "test_one_damaged_copy_does_not_hold_up_the_ones_after_it": ("US-21", "AC1", "First waiting copy cannot be decrypted", "The others are compared; the damaged one is kept"),
+    "test_the_files_after_a_damaged_one_in_a_zip_are_read": ("US-21", "AC1", "Zip whose first file is damaged", "Later files read; the damaged one reported"),
+    "test_two_servers_on_one_database_agree": ("US-24", "AC2", "Two servers write and sign in turn", "Same signed state; both logs verify"),
+    "test_an_erased_person_gets_nothing_new": ("US-30", "AC5", "New key, device, role or release for an erased person", "Refused"),
+    "test_a_share_with_01_is_a_share_with_1": ("US-27", "AC6", "Share with person 01, then withdrawn", "Gives access to person 1, then no more"),
 }
 
 

@@ -467,7 +467,7 @@ class Central:
         ids = [k for (k,) in self.db.q("SELECT key_id FROM witnesses")]
         ids += [json.loads(s)["key_id"] for (s,) in self.db.q("SELECT sth FROM heads")]
         ids += [json.loads(d)["receipt"]["key_id"] for (d,) in
-                self.db.q("SELECT detail FROM events WHERE kind='document.released'")]
+                self.db.q("SELECT detail FROM events WHERE kind='document.released' AND erased=0")]
         if any(len(k) != 2 * KEY_ID_LEN for k in ids):
             raise CentralError("database made before key IDs moved to SHA-384 (21 Dec 2026): "
                                "its receipts and tree heads no longer verify; start a new database")
@@ -535,7 +535,11 @@ class Central:
     def verify_log(self) -> bool:
         """True if the stored entries still produce the log root, every row still matches its entry,
         and every erased row is named by an erasure that is itself in the log."""
-        with self.lock:
+        with self.lock, self.db.snapshot():
+            try:
+                self._catch_up()        # what another server on this database wrote is no fault
+            except CentralError:
+                return False
             fresh = self._load_log()
             if fresh.size != self.log.size or fresh.root() != self.log.root():
                 return False
@@ -586,11 +590,17 @@ class Central:
         if not self.db.q("SELECT 1 FROM accounts WHERE id=?", (account_id,)):
             raise CentralError("no such account")
 
+    def _living(self, account_id: int) -> None:
+        """Somebody who was erased gets nothing new."""
+        self._account(account_id)
+        if self.db.q("SELECT name FROM accounts WHERE id=?", (account_id,))[0][0] == f"erased {account_id}":
+            raise CentralError("this person was erased")
+
     def enrol_device(self, account_id: int, label: str) -> tuple[int, str]:
         token = secrets.token_urlsafe(32)
 
         def go():
-            self._account(account_id)
+            self._living(account_id)
             did = self.records.put("devices", account_id=account_id, label=label, token_hash=_token_hash(token), enrolled_at=int(self.clock()))
             self._event("device.enrolled", {"label": label}, account_id=account_id, device_id=did)
             return did
@@ -670,7 +680,7 @@ class Central:
 
     def set_account_role(self, account_id: int, role: str) -> None:
         def go():
-            self._account(account_id)
+            self._living(account_id)
             self.records.change("accounts", {"id": account_id}, role=role)
             self._event("account.role", {"role": role}, account_id=account_id)
         self._tx(go)
@@ -679,7 +689,7 @@ class Central:
         token = secrets.token_urlsafe(32)
 
         def go():
-            self._account(account_id)
+            self._living(account_id)
             self.records.put("user_tokens", account_id=account_id, token_hash=_token_hash(token), issued_at=int(self.clock()))
             self._event("user.token_issued", {}, account_id=account_id)
         self._tx(go)
@@ -858,7 +868,7 @@ class Central:
 
         def go():
             self._document(doc_id)
-            self._account(account_id)
+            self._living(account_id)
             if ack and any(json.loads(d)["session_id"] == session_id for (d,) in self.db.q(
                     "SELECT detail FROM events WHERE kind='document.released' AND account_id=? AND doc_id=?", (account_id, doc_id))):
                 raise CentralError("this session was already used")     # one signature, one release
@@ -1329,13 +1339,15 @@ class Central:
         """Latest signed tree head; signs a new one if the log grew."""
         if self.log_signer is None:
             raise CentralError("server has no log signing key")
-        with self.lock:
+
+        def go():       # in a transaction: two servers on one database must not sign the same size twice
             row = self.db.q("SELECT sth FROM heads ORDER BY tree_size DESC LIMIT 1")
             if row and json.loads(row[0][0])["tree_size"] == self.log.size:
                 return sth_from(json.loads(row[0][0]))
             sth = sign_tree_head(self.log, self.log_signer, int(self.clock()))
             self.db.q("INSERT INTO heads VALUES (?,?)", (sth.tree_size, json.dumps(sth_json(sth))))
             return sth
+        return self._tx(go)
 
     def _stored_head(self, tree_size: int) -> SignedTreeHead:
         row = self.db.q("SELECT sth FROM heads WHERE tree_size=?", (tree_size,))
@@ -1417,7 +1429,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
         raise CentralError("this sign-in link was used already or is too old")
 
     class Handler(BaseHTTPRequestHandler):
-        timeout = 60 if public else None        # strangers cannot hold a connection open for ever
+        timeout = 60        # seconds without a byte: nobody can hold a connection open for ever
 
         def log_message(self, *a):  # no request bodies or tokens in stderr
             pass
@@ -1463,11 +1475,13 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
 
         def _body(self, limit: int = MAX_BODY) -> dict:
             n = int(self.headers.get("Content-Length", "0"))
+            if n < 0:           # read(-1) would take in whatever comes, without an end
+                raise CentralError("bad Content-Length")
             if n > limit:
                 raise CentralError("body too large")
             try:
                 obj = json.loads(self.rfile.read(n) or b"{}")
-            except json.JSONDecodeError as e:
+            except (json.JSONDecodeError, RecursionError) as e:
                 raise CentralError("body must be JSON") from e
             if not isinstance(obj, dict):
                 raise CentralError("body must be a JSON object")

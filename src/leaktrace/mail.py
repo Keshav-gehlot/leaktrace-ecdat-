@@ -130,16 +130,22 @@ def people(c) -> list[dict]:
         "SELECT a.name, m.address FROM mailboxes m JOIN accounts a ON a.id = m.account_id ORDER BY a.name")]
 
 
+def _owner(c, local: str) -> tuple[int, str]:
+    """(account, name) behind an address. A row that was changed outside LeakTrace leads to nobody."""
+    row = c.records.read("mailboxes", "address=?", (local,))
+    if not row:
+        raise ValueError(f"nobody here has the address {local}@{domain(c)}")
+    return row[0]["account_id"], c.db.q("SELECT name FROM accounts WHERE id=?", (row[0]["account_id"],))[0][0]
+
+
 def keys_of(c, to: list[str]) -> list[dict]:
     """The public keys people have enrolled, for sealing a message to them."""
     out, end = [], domain(c)
     for local in dict.fromkeys(_local(c, x) for x in to if x.strip()):
-        row = c.db.q("SELECT m.account_id, a.name FROM mailboxes m JOIN accounts a ON a.id = m.account_id WHERE m.address=?", (local,))
-        if not row:
-            raise ValueError(f"nobody here has the address {local}@{end}")
-        out.append({"name": row[0][1], "address": f"{local}@{end}", "keys": [
+        account, name = _owner(c, local)
+        out.append({"name": name, "address": f"{local}@{end}", "keys": [
             {"key_id": r["key_id"], "alg": r["alg"], "public_key": bytes(r["public_key"]).hex(), "kem_alg": r["kem_alg"], "kem_key": bytes(r["kem_key"]).hex()}
-            for r in sorted(c.records.read("recipient_keys", "account_id=?", (row[0][0],)), key=lambda r: (r["added_at"], r["key_id"]))]})
+            for r in sorted(c.records.read("recipient_keys", "account_id=?", (account,)), key=lambda r: (r["added_at"], r["key_id"]))]})
     return out
 
 
@@ -234,10 +240,8 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
         raise ValueError("you have no address yet")
     subject, ids = " ".join(subject.split())[:200], {}
     for local in dict.fromkeys(_local(c, x) for x in to if x.strip()):
-        row = c.db.q("SELECT m.account_id, a.name FROM mailboxes m JOIN accounts a ON a.id = m.account_id WHERE m.address=?", (local,))
-        if not row:
-            raise ValueError(f"nobody here has the address {local}@{domain(c)}")
-        ids[row[0][0]] = row[0][1]
+        account, name = _owner(c, local)
+        ids[account] = name
     if not 1 <= len(ids) <= MAX_TO:
         raise ValueError(f"a message needs 1 to {MAX_TO} addresses")
     if len(files) > MAX_FILES or len(text) > MAX_TEXT:
@@ -255,7 +259,7 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
         raise ValueError("your sent files take up the space you have; delete old messages from Sent first")
 
     end, refused, parts = time.monotonic() + 120, [], []
-    for name, data in [("The message", text.encode()), *((safe_name(n), d) for n, d in files)]:
+    for name, data in [("The message", text.encode()), ("The subject", b"" if envelope else subject.encode()), *((safe_name(n), d) for n, d in files)]:
         best, why = c.compare(data, end) if data and not envelope else ({}, "sealed: the server cannot read it" if envelope else "")
         sha = hashlib.sha384(data).hexdigest()
         parts.append((name, data, sha, sorted(best), why))
@@ -269,13 +273,13 @@ def send(c, me: int, to: list[str], subject: str, text: str, files: list[tuple[s
         what = ", ".join(dict.fromkeys(name for name, *_ in refused))
         raise PermissionError(f"Not sent. {what} contains a protected document that {who} may not open. "
                               "This is on record. If it should be allowed, ask your administrator.")
-    body, attached = parts[0], parts[1:]
+    attached, inside = parts[2:], sorted({*parts[0][3], *parts[1][3]})
 
     def go():
         mail = c._event("mail.sent", {"to": len(ids), "files": [
             {"sha384": sha, "size": len(d), "doc_ids": docs} for _, d, sha, docs, _ in attached]} | ({"sealed": True} if envelope else {}), account_id=me)
         key = secrets.token_bytes(32)
-        inner = {"subject": subject, "text": text, "doc_ids": body[3], "names": [n for n, *_ in attached]} | ({"sealed": envelope} if envelope else {})
+        inner = {"subject": subject, "text": text, "doc_ids": inside, "names": [n for n, *_ in attached]} | ({"sealed": envelope} if envelope else {})
         c.records.put("mails", id=mail, sender=me, at=int(c.clock()), wrapped_key=_central._seal(c.master_key, key, _aad(mail, "key")),
                       ciphertext=_central._seal(key, json.dumps(inner).encode(), _aad(mail, "text")))
         for n, (_, data, sha, docs, why) in enumerate(attached):

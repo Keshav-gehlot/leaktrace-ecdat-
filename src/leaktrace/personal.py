@@ -338,10 +338,10 @@ def witness_turn(signer, key: bytes, w, state: dict, save, send) -> int:
         secret, where = secrets.token_bytes(32), _context(doc, w["draw"], w["segment"])
         wrapped = wrap(bytes.fromhex(w["kem_key"]), secret, where, w["kem_alg"])
         body = json.dumps(drawn[name] | {"pads": [p.hex() for p in share.pads]}).encode()
-        sent = {"commitment": commitment.hex(), "sealed_b64": base64.b64encode(_seal(secret, body, where)).decode(),
-                "wrapped": {"alg": wrapped.alg, "kem_ciphertext": wrapped.kem_ciphertext.hex(), "nonce": wrapped.nonce.hex(), "ciphertext": wrapped.ciphertext.hex()}}
-        sent["signature"] = signer.sign(_sent(where, bytes.fromhex(w["kem_key"]), sent)).hex()
-        post({"want": "draw", "draw": w["draw"], "segment": w["segment"], "pads": _pairs(pads), "share": sent})
+        given = {"commitment": commitment.hex(), "sealed_b64": base64.b64encode(_seal(secret, body, where)).decode(),
+                 "wrapped": {"alg": wrapped.alg, "kem_ciphertext": wrapped.kem_ciphertext.hex(), "nonce": wrapped.nonce.hex(), "ciphertext": wrapped.ciphertext.hex()}}
+        given["signature"] = signer.sign(_sent(where, bytes.fromhex(w["kem_key"]), given)).hex()
+        post({"want": "draw", "draw": w["draw"], "segment": w["segment"], "pads": _pairs(pads), "share": given})
         done += 1
     for w in work["compare"]:
         params, mine = params_from(w["params"]), drawn.get(f"{w['draw']}/{w['segment']}")

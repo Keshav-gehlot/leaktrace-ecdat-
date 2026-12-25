@@ -63,14 +63,16 @@ def _blank_python(src: str) -> list[str]:
     return lines
 
 
-_C_COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', re.S)
+# a quotation mark can be a character by itself, '"', and starts no string then
+_C_COMMENT = re.compile(r'''//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])\'''', re.S)
+_JS_COMMENT = re.compile(r'''//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*\'''', re.S)       # '...' is a string there
 
 
-def _blank_c_like(src: str) -> list[str]:
+def _blank_c_like(src: str, script: bool = False) -> list[str]:
     def keep_strings(m: re.Match) -> str:
         s = m.group(0)          # an algorithm's name in a string counts, a call written in one does not
-        return s.replace("(", " ") if s.startswith('"') else re.sub(r"[^\n]", " ", s)
-    return _C_COMMENT.sub(keep_strings, src).splitlines()
+        return s.replace("(", " ") if s[0] in "\"'" else re.sub(r"[^\n]", " ", s)
+    return (_JS_COMMENT if script else _C_COMMENT).sub(keep_strings, src).splitlines()
 
 
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -179,7 +181,7 @@ def _scan_source(src: str, rel: str) -> list[Finding]:
         found.setdefault((line, rule.algorithm), Finding(rel, line, rule))
 
     python = rel.endswith(".py")
-    text = "\n".join(_blank_python(src)) if python else _resolve_constants("\n".join(_blank_c_like(src)))
+    text = "\n".join(_blank_python(src)) if python else _resolve_constants("\n".join(_blank_c_like(src, rel.endswith((".js", ".ts")))))
     calls = _resolved_python_calls(src) if python else []
     for rule in RULES:
         if not (python and calls and rule.algorithm == "UNRESOLVED"):   # judged on the resolved call
@@ -195,7 +197,9 @@ def _scan_source(src: str, rel: str) -> list[Finding]:
 def scan_content(data: bytes, rel: str) -> list[Finding]:
     """One file, source or compiled. Raises ``binary.TooLarge``."""
     if is_source(rel):
-        return scan_source(data.decode("utf-8", "replace").replace("\r\n", "\n"), rel) if len(data) <= MAX_BYTES else []
+        if len(data) > MAX_BYTES:
+            raise TooLarge(rel)
+        return scan_source(data.decode("utf-8", "replace").replace("\r\n", "\n"), rel)
     return [Finding(rel + ("!" + inner if inner else ""), 0, BY_NAME[hit.algorithm], hit.how, hit.detail, hit.offset) for inner, hit in scan_bytes(data, rel)]
 
 
