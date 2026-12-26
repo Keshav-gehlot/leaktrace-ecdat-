@@ -12,15 +12,32 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 24 Dec 2026 (UTC)
+Last updated: 26 Dec 2026 (UTC)
 
 ## 1. Now
-**Done on 24 Dec 2026:** the paper rebuilt around counted comparisons (full 7 pages, short 6), both measurements in it, slides, notes and counts updated: 1443 test runs, 776 cases, 1108 without databases.
+**State of `main` (26 Dec 2026):** the paper rebuilt around counted comparisons (#5), then two rounds of bug fixes in the server, command line, window,
+pages, phone app and ECDAT (`tests/test_bug_hunt.py` has a test for each of the 13 bugs of 25 Dec). All builds passed. No self-updating version is
+published, because the update key is not on GitHub.
+
+**Open, not in `main`**
+
+| Where | What | State |
+|---|---|---|
+| Pull request #6, `autopilot/2026-12-26` | **a gap in the paper's limit** (next paragraph), a stricter rule, Theorem 3, Coq proof `proofs/Named.v` | checks passed; needs Keshav's word |
+| Branch `fix/bug-hunt-3-2026-12-26` | bugs in the phone's pages, research code and ECDAT's reader | checks passed, no pull request; clashes in one place with #6 |
+
+**The gap.** The limit of 1 in 1,000 covers only reports in which nobody named is guilty. An accuser with one helper among the recipients can get an
+innocent person named beside the helper: in 8 to 13 % of documents within ten files, in over 90 % within 1,000. Recalculated with separate code on 26 Dec:
+8.3, 8.4 and 13.0 % for 83, 160 and 300 places (3,000 simulated documents each). **Until the rule changes, a report about two or three people says nothing about any one of them.**
+The stricter rule closes it, at a price: about 115 places instead of 83 to find two people who mix, about 300 instead of 204 for three. The program still has the old rule.
 
 **Next, in this order**
-1. The new draft pull request from `claude/work-on-a-and-b`: follow its checks. Merging needs Keshav's word.
-2. What the paper lacks and only people can give: a cryptographer's check, real photos and prints, people with marked copies.
-3. Open queue in `AUTOPILOT.md`: privacy notice drafts in Indian languages, architecture step 2 after Review 1.
+1. Keshav: merge #6? Give the program the stricter rule? Merge the third round of bug fixes?
+2. Review 1 numbers: the documents say 1,443 runs in 776 cases, but tests were added since. Recount with all databases once the open branches are in, then slides, forms and exports.
+3. What only people can give: a cryptographer's check, real photos and prints, people with marked copies, the Scopus and Web of Science searches.
+4. Architecture step 2 after Review 1.
+
+**Not to be done:** privacy notice drafts in Hindi and Tamil (Keshav, 25 Dec 2026).
 
 ## 2. The paper that is being written
 **Title (Keshav agreed to the change with the request above):** "How Many Copies Did You Compare? Leak Accusations Whose Error
@@ -55,6 +72,7 @@ different looks with one number a proof against the witness.
 - A witness who works with the accuser can compare without a number.
 - The reading of the found file is the server's own statement.
 - The limit holds per document, for up to 100 recipients.
+- The limit does not cover an innocent person named beside a guilty one (section 1).
 - Four or more people together, or rewriting the text, defeat the mark.
 - A match shows whose copy was used, not who leaked it.
 - No real photos, prints or people yet.
@@ -96,6 +114,8 @@ Places needed in the document (one person / two together / one of two alone / th
 - **Dwork et al. 2015; Steinke and Ullman 2016:** adaptive questions; the tester is trusted there.
 - **National Research Council 1996, recommendation 5.1:** multiply the random-match probability by the size of the database.
 - **VanderPlas et al. 2024:** the number of comparisons has to be reported. We make that number checkable.
+- **ZK-Trace 2026** (IEEE TAES; extracts read, see #6): an error limit per investigation and an honest tracer; it says that repeated investigations need a total budget of their own.
+- **Meerwald and Furon 2012:** the idea behind the stricter rule. Not ours.
 - **PVMark 2026:** proves that a detector ran correctly, not how often.
 
 **Files that describe the paper and have to match it:** `docs/NOVELTY.md`, `docs/COUNTED_COMPARISONS.md`,
@@ -111,7 +131,7 @@ Places needed in the document (one person / two together / one of two alone / th
 - Photos and prints of the test pages; a small test with real people (`docs/PERSONAL_TEST.md`).
 - Review 1 date: the papers say both 9 January and 23–30 January 2027.
 - Author list, department and funding for the paper; an open-source licence.
-- The remote branch `claude/mac-diagnosis` is no longer needed: ask before deleting it.
+- The remote branches `claude/mac-diagnosis`, `ccr-e5ff6a73-lyedb4` (taken over into #6) and the merged `fix/` and `autopilot/` ones are no longer needed: ask before deleting them.
 
 ## 6. Commands
 In the commands, `python` is the project's environment, and the PostgreSQL and MongoDB addresses are local test servers.
@@ -141,3 +161,5 @@ python scripts/looks_cost.py FOLDER 1000 3 --write
 - Replacing `module.time.time` changes the clock of the whole program. Measure with `time.perf_counter()`.
 - Don't change code while a full test run is going.
 - Before recommending a method, calculate the simplest alternative. "Why not just a stricter rule?" was missed at first.
+- Several sessions work on this repository at the same time. Fetch `main` and the open pull requests before starting and again before pushing.
+- A limit covers only what its definition counts as wrong. Ask what an accuser with a helper can do, not only one who works alone.
