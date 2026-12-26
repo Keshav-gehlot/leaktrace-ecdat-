@@ -31,6 +31,8 @@ innocent person named beside the helper: in 8 to 13 % of documents within ten fi
 8.3, 8.4 and 13.0 % for 83, 160 and 300 places (3,000 simulated documents each). **Until the rule changes, a report about two or three people says nothing about any one of them.**
 The stricter rule closes it, at a price: about 115 places instead of 83 to find two people who mix, about 300 instead of 204 for three. The program still has the old rule.
 
+**26 Dec 2026, on the branch `autopilot/2026-12-26`:** the limit of 1 in 1,000 did not cover an innocent person named beside a helper of the accuser; measured, and a stricter rule proven (paper Section V-E, `proofs/Named.v`, docs/paper/FEEDBACK_2026-12-25.md). Full 8 pages, short 6. The program still uses the old rule: Keshav decides.
+
 **Next, in this order**
 1. Keshav: merge #6? Give the program the stricter rule? Merge the third round of bug fixes?
 2. Review 1 numbers: the documents say 1,443 runs in 776 cases, but tests were added since. Recount with all databases once the open branches are in, then slides, forms and exports.
