@@ -21,6 +21,7 @@ failure in a parser becomes `Unreadable`. Nothing is written to disk.
 
 from __future__ import annotations
 
+import codecs
 import functools
 import html
 import io
@@ -571,9 +572,16 @@ _RTF_SKIP = {"fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "the
 
 def _rtf(data: bytes, limit: int) -> Iterator[str]:
     skip, stack, out, fallback, drop, table = False, [], [], 1, 0, False
-    for m in _RTF.finditer(data.decode("latin-1")):
+    file, at, page, raw = data.decode("latin-1"), 0, "cp1252", bytearray()      # raw: characters in the file's code page; some take two bytes
+    while m := _RTF.search(file, at):
+        at = m.end()
         word, number, hexed, symbol, brace, text = m.groups()
-        if brace == "{":
+        if raw and (word or symbol or brace):
+            out.append(raw.decode(page, "ignore"))
+            raw.clear()
+        if word == "bin":                           # so many bytes that are no text, braces among them
+            at += max(0, int(number or 0))
+        elif brace == "{":
             stack.append((skip, fallback))
         elif brace == "}":
             skip, fallback = stack.pop() if stack else (False, 1)
@@ -581,6 +589,11 @@ def _rtf(data: bytes, limit: int) -> Iterator[str]:
             skip = True
         elif skip:
             pass
+        elif word == "ansicpg":
+            try:
+                page = codecs.lookup(f"cp{int(number or 1252)}").name
+            except LookupError:
+                pass
         elif word == "uc":
             fallback = int(number or 1)
         elif word == "u" and number:
@@ -596,12 +609,13 @@ def _rtf(data: bytes, limit: int) -> Iterator[str]:
             if drop:
                 drop -= 1
             else:
-                out.append(bytes.fromhex(hexed).decode("cp1252", "ignore"))
+                raw += bytes.fromhex(hexed)
         elif symbol in ("\\", "{", "}"):
             out.append(symbol)
         elif text:
-            out.append(text[drop:])
+            raw += text[drop:].encode("latin-1")
             drop = max(0, drop - len(text))
+    out.append(raw.decode(page, "ignore"))
     yield "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
 
 

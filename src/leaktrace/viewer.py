@@ -120,7 +120,7 @@ def _fitted(picture):
 
 def draw(content: bytes, filename: str, page: int):
     """One page: (picture, number of pages, "pdf" | "picture" | "text", what the person should know)."""
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageOps
     ending, note = Path(filename).suffix.lower(), ""
     pdf = content if content[:1024].lstrip().startswith(b"%PDF-") else _pdf_from(content, ending)
     if pdf:
@@ -135,6 +135,8 @@ def draw(content: bytes, filename: str, page: int):
                 _within(page, pages)
                 w, h = doc[page - 1].get_size()
                 picture = doc[page - 1].render(scale=min(WIDTH / max(w, 1), LONGEST / max(h, 1))).to_pil().convert("RGB")
+            except pypdfium2.PdfiumError as e:
+                raise CannotShow("this page of the PDF is damaged") from e
             finally:
                 doc.close()
         return picture, pages, "pdf", note
@@ -144,7 +146,9 @@ def draw(content: bytes, filename: str, page: int):
             found = Image.open(io.BytesIO(content), formats=("PNG", "JPEG"))
             if found.width * found.height > PIXELS:
                 raise CannotShow("this picture is too large to be shown")
-            return _fitted(found.convert("RGB")), 1, "picture", note
+            found = _fitted(ImageOps.exif_transpose(found).convert("RGBA"))      # a phone writes down how it was held, and does not turn the picture
+            paper = Image.new("RGBA", found.size, "white")              # what is transparent would come out black
+            return Image.alpha_composite(paper, found).convert("RGB"), 1, "picture", note
         except (OSError, ValueError, Image.DecompressionBombError) as e:
             raise e if isinstance(e, CannotShow) else CannotShow("this picture is damaged") from e
     try:

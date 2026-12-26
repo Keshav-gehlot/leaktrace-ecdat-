@@ -25,11 +25,11 @@ from test_personal import c as personal_c, give, turn  # noqa: F401 (a fixture)
 from ecdat import scan as ecdat_scan
 from ecdat.__main__ import main as ecdat_main
 from ecdat import binary
-from leaktrace import (cli, connect, device_app, evidence, handin, lettermark, mail, personal, renewal, sharing, update, webwatch, witness as witnesses,
-                       wording, workspaces)
+from leaktrace import (cli, connect, device_app, evidence, handin, lettermark, mail, ocr, personal, renewal, sharing, update, viewer, webwatch,
+                       witness as witnesses, wording, workspaces)
 from leaktrace.agent import _http
 from leaktrace.central import Central, CentralError, _seal, _token_hash, make_server
-from leaktrace.extract import Unreadable, inside
+from leaktrace.extract import Unreadable, inside, text_of
 from leaktrace.receipts import key_id
 
 TEXT = synthetic_doc(3)
@@ -483,3 +483,60 @@ def test_ecdat_names_the_signature_of_a_post_quantum_certificate():
     key, name, day = mldsa.MLDSA87PrivateKey.generate(), x509.Name([]), datetime.datetime(2026, 1, 1)
     made = x509.CertificateBuilder(name, name, key.public_key(), 5, day, day.replace(year=2030)).sign(key, None)
     assert {h.algorithm for _, h in binary.scan_bytes(made.public_bytes(Encoding.PEM))} == {"ML-DSA-87"}
+
+
+# --- fourth round ---
+def picture(made, kind="PNG", **more) -> bytes:
+    f = io.BytesIO()
+    made.save(f, kind, **more)
+    return f.getvalue()
+
+
+def test_a_picture_without_background_is_shown_on_white():
+    pytest.importorskip("pypdfium2")
+    from PIL import Image
+    made = Image.new("RGBA", (400, 200), (0, 0, 0, 0))
+    made.paste((0, 0, 0, 255), (0, 0, 100, 200))
+    shown = viewer.draw(picture(made), "plan.png", 1)[0]
+    assert (shown.getpixel((50, 300)), shown.getpixel((1000, 300))) == ((0, 0, 0), (255, 255, 255))
+
+
+def test_a_photo_taken_upright_is_shown_upright():
+    pytest.importorskip("pypdfium2")
+    from PIL import Image
+    how = Image.Exif()
+    how[0x112] = 6                  # turn it to the right to see it as it was taken
+    shown = viewer.draw(picture(Image.new("RGB", (400, 200), "red"), "JPEG", exif=how), "photo.jpg", 1)[0]
+    assert shown.height == 2 * shown.width
+
+
+def test_a_damaged_page_of_a_pdf_is_no_fault_of_the_server():
+    pytest.importorskip("pypdfium2")
+    pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[9 0 R]/Count 1>>endobj\ntrailer<</Root 1 0 R>>")
+    with pytest.raises(viewer.CannotShow, match="page of the PDF is damaged"):
+        viewer.draw(pdf, "plan.pdf", 1)
+
+
+@pytest.mark.parametrize("rtf, text", [
+    (rb"{\rtf1\ansi\ansicpg1251 \'cf\'f0\'e8\'e2\'e5\'f2}", "\u041f\u0440\u0438\u0432\u0435\u0442"),
+    (b"{\\rtf1\\ansi\\ansicpg932 \\'93\\'fa\r\n\\'96{\\b }}", "\u65e5"),                           # two bytes for each character, the last one cut off
+    (rb"{\rtf1\ansi\ansicpg932\uc2 \u26085\'93\'fa end}", "\u65e5 end"),                                # what stands there for old readers is left out
+    (rb"{\rtf1\ansi\ansicpg99999 caf\'e9}", "caf\u00e9")])
+def test_an_rtf_file_is_read_in_its_own_code_page(rtf, text):
+    assert text_of(rtf) == text
+
+
+def test_binary_data_in_an_rtf_file_does_not_end_the_part_it_is_in():
+    assert text_of(rb"{\rtf1 before{\pict\bin5 a}b{c} after}") == "before after"
+
+
+def test_a_damaged_page_does_not_hide_the_rest_of_a_scan(monkeypatch):
+    def read(page, size, left):
+        if page == b"bad":
+            raise ocr.NotRead("Tesseract could not read this picture")
+        return page.decode()
+    monkeypatch.setattr(ocr, "read", read)
+    monkeypatch.setattr(ocr, "_pages", lambda data: ((p, (9, 9)) for p in data.split()))
+    assert ocr.read_pdf(b"one bad three") == "one\nthree"
+    with pytest.raises(ocr.NotRead, match="could not read this picture"):
+        ocr.read_pdf(b"bad bad")

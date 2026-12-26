@@ -125,7 +125,10 @@ def _pages(data: bytes) -> Iterator[tuple[bytes, tuple[int, int]]]:
             w, h = int(x["/Width"]), int(x["/Height"])
             if not 200 * 200 <= w * h <= PIXELS:        # logos and lines hold no text
                 continue
-            raw = x.get_data()
+            try:
+                raw = x.get_data()
+            except Exception:  # noqa: BLE001 (pypdf raises many kinds; a damaged picture must not hide the other pages)
+                continue
             if raw[:3] == b"\xff\xd8\xff" or raw[:2] in (b"II", b"MM"):     # JPEG, or fax pages as pypdf wraps them
                 yield raw, (w, h)
             elif len(raw) == w * h * 3:
@@ -137,12 +140,15 @@ def _pages(data: bytes) -> Iterator[tuple[bytes, tuple[int, int]]]:
 
 
 def read_pdf(data: bytes) -> str:
-    end, out = time.monotonic() + SECONDS, []
+    end, out, why = time.monotonic() + SECONDS, [], "no text and no scanned page that can be read"
     for picture, size in _pages(data):
         left = end - time.monotonic()
         if left <= 0:
             break
-        out.append(read(picture, size, left))
+        try:
+            out.append(read(picture, size, left))
+        except NotRead as e:            # one page that cannot be read must not hide the others
+            why = str(e)
     if not out:
-        raise NotRead("no text and no scanned page that can be read")
+        raise NotRead(why)
     return "\n".join(out)

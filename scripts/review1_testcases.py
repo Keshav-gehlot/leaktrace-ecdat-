@@ -843,6 +843,12 @@ CASES = {
     "test_ecdat_ends_with_programs_that_lead_to_themselves": ("US-15", "AC1", "Program list and library entry that lead back to themselves", "Scan ends"),
     "test_ecdat_reads_a_windows_library_past_its_lists_of_names": ("US-15", "AC1", "Windows library with an ECSYMBOLS list", "Program after it is scanned"),
     "test_ecdat_names_the_signature_of_a_post_quantum_certificate": ("US-15", "AC1", "Certificate signed with ML-DSA-87", "Reported as ML-DSA-87, not DSA"),
+    "test_a_picture_without_background_is_shown_on_white": ("US-38", "AC1", "PNG with a transparent background, look only", "Shown on white, not black"),
+    "test_a_photo_taken_upright_is_shown_upright": ("US-38", "AC1", "Phone photo with a rotation mark, look only", "Shown the right way up"),
+    "test_a_damaged_page_of_a_pdf_is_no_fault_of_the_server": ("US-38", "AC1", "PDF whose page cannot be loaded", "Refused with a reason"),
+    "test_an_rtf_file_is_read_in_its_own_code_page": ("US-19", "AC1", "RTF files in Cyrillic, Japanese and an unknown code page", "Text read correctly"),
+    "test_binary_data_in_an_rtf_file_does_not_end_the_part_it_is_in": ("US-19", "AC1", "RTF file with binary data that holds braces", "Only the text is read"),
+    "test_a_damaged_page_does_not_hide_the_rest_of_a_scan": ("US-19", "AC1", "Scanned PDF with one unreadable page", "Other pages are read"),
 }
 
 

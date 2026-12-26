@@ -24,6 +24,9 @@ Last updated: 24 Dec 2026 (UTC)
 2. What the paper lacks and only people can give: a cryptographer's check, real photos and prints, people with marked copies.
 3. Open queue in `AUTOPILOT.md`: privacy notice drafts in Indian languages, architecture step 2 after Review 1.
 
+**26 Dec 2026, bug hunts:** rounds 1 and 2 are on main. `fix/bug-hunt-4-2026-12-26` holds rounds 3 and 4 together with main and waits for Keshav.
+The Review 1 counts are to be updated once, after that branch is on main.
+
 ## 2. The paper that is being written
 **Title (Keshav agreed to the change with the request above):** "How Many Copies Did You Compare? Leak Accusations Whose Error
 Covers the Whole Search".
