@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,443 test runs in 776 test cases, all passed |
+| Tests | 1,516 test runs in 819 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -614,7 +614,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,443 of 1,443 runs passed, in 776 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,516 of 1,516 runs passed, in 819 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |

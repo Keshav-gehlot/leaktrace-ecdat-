@@ -99,8 +99,8 @@ Places needed in the document (one person / two always / one of two alone / thre
 
 - **Formats** (30 documents, 120 places, 300 judgements each, rule of 26 Dec 2026): one leaker always found; two who mix 100 % as file number 1 (85.3 % from a photo),
   but only 11 to 16.7 % as number 1,111, for which 120 places are too few; one who swaps a fifth of the places 90.7 to 98 %, then 25 to 47.3 %. Nobody reported without a leaker in 18,000 judgements.
-- **Cost** (100 people, 204 places, 3 × 1,000 files): comparing 0.8 s at first, 2.2 s on average for files 101 to 1,000; package 1.5 to 7.2 MB;
-  outside check 0.08 to 0.34 s; 12 of 12 leakers and nobody else reported.
+- **Cost** (100 people, 379 places, 3 × 1,000 files): comparing 0.8 s at first, 1.9 s on average for files 101 to 1,000; package 1.5 to 7.2 MB;
+  outside check 0.06 to 0.30 s; 12 of 12 leakers and nobody else reported.
 
 ## 4. Closest work, and what we may say
 - **Kuribayashi and Funabiki 2019** (read in full): a delegated server answers yes or no; the number of requests "is limited".
