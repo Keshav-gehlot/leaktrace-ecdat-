@@ -26,6 +26,10 @@ the section "What each change costs".
 of the named copies was used. An innocent person can therefore stand beside a leaker in a report: 4 times in 5,000 simulated documents
 (docs/PERSONAL_COPIES.md).
 
+**With an accuser who tries, it is far more often** (25 Dec 2026, `scripts/beside_experiment.py`). In those 5,000 documents nobody aimed at it. An accuser who works with one recipient, and changes that copy just
+enough, gets an innocent person named beside this helper in 8 to 13 of 100 documents within ten files, and in more than 9 of 10 within 1,000. `proofs/Named.v` proves a stricter rule that limits this to 1 in 1,000: everybody
+in a report has to explain places that the others cannot. **The program does not use that rule yet.** Until it does, a report about two or three people says nothing about any single one of them.
+
 A place is a word, number or date that can be written in two ways. The word counts assume 17.6 places per 1,000 words, the average of the measured English texts.
 
 ## The rule

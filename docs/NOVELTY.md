@@ -434,3 +434,15 @@ does not work with the testers. We state it for leak accusations, prove it, and 
 - **Dwork et al. 2015, Steinke and Ullman 2016:** adaptive questions; whoever asks is trusted. Cited for the step that adaptivity costs nothing while the answer is "nobody".
 
 Not reached, as before: full texts behind the IEEE and ACM paywalls.
+
+**Nightly refresh, 26 Dec 2026:** OpenAlex, 2021 and later, three queries, titles only: "mixed tuple innocent user accused with colluder joint decoder fingerprinting malicious accuser" (0 results), "false accusation bound every accused user adaptive tracing dishonest distributor" (3), "group accusation innocent framed colluding user traitor tracing" (6). By title nothing closer; none was opened. This does not show novelty.
+
+### 11.4 After the critic's feedback (25 Dec 2026)
+**Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:
+budget of 0.001 for each investigation, honest tracer, and the sentence "Repeated investigations need a separately allocated total budget". It states the open problem that counted comparisons answer.
+
+**The limit had a gap** (an innocent person beside a helper, docs/paper/FEEDBACK_2026-12-25.md). The rule that closes it is **not claimed as an idea**: Meerwald and Furon (arXiv 1104.5616) test a member given the others, and Laarhoven
+(arXiv 1404.2825) names mixed tuples as an open problem. Candidate, within the sources read: an accuser who causes it on purpose, and an exact, machine-checked bound for everybody named over any number of files.
+
+**Searched on 25 Dec 2026:** OpenAlex (8 queries, 2021 and later, titles), the 12 papers that cite Kuribayashi and Funabiki (titles), an index of arXiv papers (2 queries, abstracts), one web search on joint decoding. **Not reached:** Scopus and Web of
+Science (blocked, licence needed; queries ready in docs/paper/SEARCH_SCOPUS_WOS.md), and paywalled full texts. This does not show novelty.
