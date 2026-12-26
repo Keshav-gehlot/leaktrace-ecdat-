@@ -17,6 +17,8 @@ Last updated: 24 Dec 2026 (UTC)
 ## 1. Now
 **Done on 24 Dec 2026:** the paper rebuilt around counted comparisons (full 7 pages, short 6), both measurements in it, slides, notes and counts updated: 1443 test runs, 776 cases, 1108 without databases.
 
+**26 Dec 2026, on the branch `autopilot/2026-12-26`:** the limit of 1 in 1,000 did not cover an innocent person named beside a helper of the accuser; measured, and a stricter rule proven (paper Section V-E, `proofs/Named.v`, docs/paper/FEEDBACK_2026-12-25.md). Full 8 pages, short 6. The program still uses the old rule: Keshav decides.
+
 **Next, in this order**
 1. The new draft pull request from `claude/work-on-a-and-b`: follow its checks. Merging needs Keshav's word.
 2. What the paper lacks and only people can give: a cryptographer's check, real photos and prints, people with marked copies.
