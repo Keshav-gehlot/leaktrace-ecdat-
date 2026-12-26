@@ -32,7 +32,7 @@
 \maketitle
 
 \begin{abstract}
-When a confidential document leaks, its owner can compare the leaked file with the marked copies that were given out and name the recipient whose copy fits. The error rate of one comparison says little if nobody knows how many files were compared before one of them fitted. An owner who compares enough files finds an innocent recipient's copy in one of them by chance, and can keep silent about the rest. We show that logs, witnesses and time stamps cannot repair this as long as the owner can test files alone. Asymmetric fingerprinting offers a way out, because there the owner does not know the marks and somebody else has to compare. We let that party count. A witness numbers and signs each found file, the number enters a log before a result exists, and the accusation rule becomes stricter as the number grows. For at most 100 recipients, the chance that a document ever yields a report naming only uninvolved people is at most one in 1{,}000, for any number of files, chosen adaptively. A stricter rule, not yet in the prototype, extends the limit to everybody named. The counting is machine-checked; the step to the protocol is argued by hand. In simulated searches over 1{,}000 files, a rule with a fixed error per file named an innocent recipient in \ResSearchThousandFixed{} of \ResSearchDocuments{} documents, and ours in \ResSearchThousandCounted{}. We report the price in document length, the cost of a running system, and what the method does not cover.
+When a confidential document leaks, its owner can compare the leaked file with the marked copies that were given out and name the recipient whose copy fits. The error rate of one comparison says little if nobody knows how many files were compared before one of them fitted. An owner who compares enough files finds an innocent recipient's copy in one of them by chance, and can keep silent about the rest. We show that logs, witnesses and time stamps cannot repair this as long as the owner can test files alone. Asymmetric fingerprinting offers a way out, because there the owner does not know the marks and somebody else has to compare. We let that party count. A witness numbers and signs each found file, the number enters a log before a result exists, and the accusation rule becomes stricter as the number grows. For at most 100 recipients, the chance that a document ever yields a report naming an uninvolved person, alone or beside a helper of the accuser, is at most one in 1{,}000, for any number of files, chosen adaptively. The counting is machine-checked; the step to the protocol is argued by hand. In simulated searches over 1{,}000 files, a rule with a fixed error per file named an innocent recipient in \ResSearchThousandFixed{} of \ResSearchDocuments{} documents, and ours in \ResSearchThousandCounted{}. We report the price in document length, the cost of a running system, and what the method does not cover.
 \end{abstract}
 \begin{IEEEkeywords}
 Traitor tracing, asymmetric fingerprinting, false accusation, multiple comparisons, transparency logs, digital forensics.
@@ -47,7 +47,7 @@ We ask whether an accusation can show how many files were compared, and whether 
 \begin{enumerate}
 \item \emph{Two definitions} for an accuser who is the opponent: search soundness, an error limit over a whole adaptive search, and countability, which says that a stated number cannot be too low (Section~\ref{sec:defs}).
 \item \emph{Counting needs a second party.} If the owner can test files alone, no protocol with other parties distinguishes a long search from a single comparison (Proposition~\ref{prop:alone}).
-\item \emph{Counted comparisons}, a mechanism that meets both definitions, with a machine-checked limit of $10^{-3}$ per document for any number of files and up to 100 recipients, and a stricter rule for groups that covers innocent people named beside a helper of the accuser (Section~\ref{sec:counted}).
+\item \emph{Counted comparisons}, a mechanism that meets both definitions, with a machine-checked limit of $10^{-3}$ per document for any number of files and up to 100 recipients. The limit covers everybody who is named, also beside a helper of the accuser (Section~\ref{sec:counted}).
 \item \emph{The price}, compared with the simplest alternative, one very strict rule for every file (Section~\ref{sec:price}), and measurements of a working system with an outside verifier (Section~\ref{sec:eval}).
 \end{enumerate}
 Tightening each test of a sequence so that all share one error rate is known~\cite{tian2021fwer}, and so are tests listed in a public log~\cite{servan2019star}, asymmetric fingerprinting~\cite{pfitzmann1996asym,memon2001buyer} and joint decoding of groups~\cite{meerwald2012}. As far as we found (Section~\ref{sec:related}), no fingerprinting scheme states an error over all comparisons and lets an outsider check their number.
@@ -59,7 +59,7 @@ Tightening each test of a sequence so that all share one error rate is known~\ci
 
 \textbf{Delivery.} The owner must not learn a codeword, or it could compare alone and even write a file that fits. For each recipient, $W$ draws $X_j$ and puts a salted hash of it into the log. It sends $X_j$ to the recipient's program encrypted, through $O$. The program receives every place in both wordings, each encrypted under a key of its own, and can open exactly one of the two. $O$ learns one bit: whether the copy could be opened. The recipient signs a receipt that contains the hash. That the owner does not know the marked copy is the idea of asymmetric fingerprinting~\cite{pfitzmann1996asym} and buyer--seller watermarking~\cite{memon2001buyer}. Schemes without a trusted arbiter exist~\cite{charpentier2011,kiayias2015,bianchi2014}. We add nothing to delivery and use the simplest variant, in which $W$ is trusted not to work with $O$.
 
-\textbf{Adversary.} The accuser is the opponent. It controls $O$ and the log's operator, works with a coalition $C$ of recipients and holds their copies. It wants $V$ to accept a report that names only people outside $C$. We assume that
+\textbf{Adversary.} The accuser is the opponent. It controls $O$ and the log's operator, works with a coalition $C$ of recipients and holds their copies. It wants $V$ to accept a report that names somebody outside $C$. We assume that
 \begin{itemize}
 \item[A1] $W$ follows the protocol and keeps its state;
 \item[A2] signatures are unforgeable, and the hash function is collision resistant;
@@ -68,12 +68,12 @@ Tightening each test of a sequence so that all share one error rate is known~\ci
 \end{itemize}
 Section~\ref{sec:limits} says what remains if $W$ is dishonest.
 
-\textbf{What an accusation says.} A match concerns a copy: the file was made from the copy that was given to this person. It does not say who passed the copy on. The copy may have been stolen, lent or left open. We therefore call a report \emph{wrong} only if none of the copies it names was used.
+\textbf{What an accusation says.} A match concerns a copy: the file was made from the copy that was given to this person. It does not say who passed the copy on. The copy may have been stolen, lent or left open. We therefore call a report \emph{wrong} if it names somebody whose copy was not used.
 
 \section{Definitions}\label{sec:defs}
 A \emph{tracer} receives artefacts one after the other, keeps a state, and answers each with a set of names or with $\emptyset$.
 \begin{definition}[Search soundness]\label{def:ss}
-The challenger draws the codewords of at most $R$ recipients and publishes their commitments and the rule. The accuser $\mathcal{A}$ fixes a coalition $C$, receives its codewords, and learns from every other recipient one bit that may depend on the codeword in any way. It then submits artefacts one after the other without a limit, each chosen from all answers so far, and receives the tracer's full answer to each. $\mathcal{A}$ wins if any answer names only recipients outside $C$. The tracer is $\varepsilon$-\emph{sound for searches} if every $\mathcal{A}$ wins with probability at most $\varepsilon$, whatever the number of artefacts.
+The challenger draws the codewords of at most $R$ recipients and publishes their commitments and the rule. The accuser $\mathcal{A}$ fixes a coalition $C$, receives its codewords, and learns from every other recipient one bit that may depend on the codeword in any way. It then submits artefacts one after the other without a limit, each chosen from all answers so far, and receives the tracer's full answer to each. $\mathcal{A}$ wins if any answer names a recipient outside $C$, alone or beside others. The tracer is $\varepsilon$-\emph{sound for searches} if every $\mathcal{A}$ wins with probability at most $\varepsilon$, whatever the number of artefacts.
 \end{definition}
 \longonly{The usual notion lets the accuser output \emph{one} artefact, and its error therefore grows with the number of artefacts tried. In Definition~\ref{def:ss} the number does not appear at all.}
 \begin{definition}[Countability]\label{def:count}
@@ -122,16 +122,16 @@ Two ways out remain. (i)~\emph{One strict rule}: make $\alpha$ so small that eve
 \subsection{Mechanism}
 Figure~\ref{fig:protocol} shows one comparison. (1)~The owner reads the found file and sends the reading $y$ to $W$. (2)~$W$ signs a \emph{look}: the document, the commitment to the rule, the next number $\ell$, the time, a salted hash of $y$ and the hash of the look before. There is no result yet, so the number cannot depend on one. A reading that $W$ has seen before keeps its number. (3)~The owner appends the look to the log. (4)~$W$ checks that the look is in the log, under a tree head that it signed itself. (5)~Only then does $W$ compare, under the rule for number $\ell$, and answer with names or with ``nobody''. (6)~The result is logged. (7)~An accusation shows $y$, the match and looks $1,\dots,\ell$ with their log proofs. $V$ refuses a missing number, a broken link, a look that $W$ did not sign, and a match that misses the rule for $\ell$.
 
-For a single person, $W$ opens the codeword, and $V$ checks it against the receipt and recounts the agreement. For a group, $W$ signs the names, the commitments and the agreement, and keeps the codewords closed because some of the named people may be innocent. $V$ then relies on $W$'s signature for the agreement. After a report about a person, that codeword is never compared again. After a report about a group, no codeword that existed at that time is.
+For a single person, $W$ opens the codeword, and $V$ checks it against the receipt and recounts the agreement. For a group, $W$ signs the names, the commitments and the agreement, and keeps the codewords closed, so that nobody else learns what the members received. $V$ then relies on $W$'s signature for the agreement. After a report about a person, that codeword is never compared again. After a report about a group, no codeword that existed at that time is.
 
 ``Log first, answer second'' is the order of accountable decryption~\cite{ryan2017accdec,li2024accdec}. New here is what the order is used for: the entry carries a number, and the number sets the rule.
 
 \subsection{Rule}
-For a group $G$ of $g\le3$ recipients let $k$ be the number of readable places at which all of them received the same wording, and $s$ the number of those at which $y$ says the other. The group fits artefact number $\ell$ if
+A report names one recipient, or a group $G$ of two or three. Every named recipient has to explain what the others cannot. For $b\in G$, let $k_b$ be the number of readable places at which every \emph{other} member received the wording that $y$ does not say, and $s_b$ the number of those at which $b$ received it, too. For a single recipient there are no others, so $k_b$ counts all readable places. With $g=|G|$, $G$ fits artefact number $\ell$ if for \emph{every} $b\in G$
 \begin{equation}\label{eq:rule}
-D_g(\ell)\sum_{j=0}^{s}\binom{k}{j}\le2^k .
+D_g(\ell)\sum_{j=0}^{s_b}\binom{k_b}{j}\le2^{k_b} .
 \end{equation}
-The sum divided by $2^k$ is the chance that $k$ fair coins miss at most $s$ times, so by chance a group fits at most once in $D_g(\ell)$. For the first ten artefacts $D_1=4\cdot10^6$, $D_2=2^{30}$ and $D_3=2^{36}$; for $g=1$ the prototype writes the same odds as a threshold on matches minus mismatches. After them come blocks $i=0,1,2,\dots$ of $100\cdot10^i$ artefacts with
+The sum divided by $2^{k_b}$ is the chance that $k_b$ fair coins miss at most $s_b$ times, so by chance $b$ passes at most once in $D_g(\ell)$. The second test of a member, given the others, is an idea of Meerwald and Furon~\cite{meerwald2012}; Section~\ref{sec:beside} shows what happens without it. For the first ten artefacts $D_1=4\cdot10^6$, $D_2=2^{30}$ and $D_3=2^{36}$\longonly{; for $g=1$ the prototype writes the same odds as a threshold on matches minus mismatches}. After them come blocks $i=0,1,2,\dots$ of $100\cdot10^i$ artefacts with
 \begin{equation}\label{eq:blocks}
 D_1=10^9\cdot16^i,\quad D_2=2^{37}\cdot16^i,\quad D_3=2^{44}\cdot16^i .
 \end{equation}
@@ -142,15 +142,15 @@ Single people are judged first, groups only if nobody fits alone, and the smalle
 For at most $R=100$ recipients, 32 to 2{,}000 places and the rule above, every accuser wins the game of Definition~\ref{def:ss} with probability at most $10^{-3}$, for every number of artefacts.
 \end{theorem}
 \begin{proof}
-Take a group of $g$ people outside $C$ and an artefact chosen without their codewords. Where all members received the same wording, that wording is a fair coin, so the group fits with probability at most $1/D_g(\ell)$. One bit from each member can be guessed, which costs a factor of at most $2^g$. Until somebody outside $C$ is reported, every answer depends only on the artefact and on codewords that $\mathcal{A}$ already holds, so $\mathcal{A}$ could have computed it. Hence an adaptive search wins no more often than a list of artefacts fixed beforehand. A report about a group ends the use of all codewords that were drawn, so its content cannot help later. The union bound over all groups and artefacts gives
+Until somebody outside $C$ is named, every answer depends only on the artefact and on codewords that $\mathcal{A}$ already holds, so $\mathcal{A}$ could have computed it. Hence an adaptive search wins no more often than a list of artefacts fixed beforehand. A report about a group ends the use of all codewords that were drawn, so its content cannot help later. Now fix an artefact number, a person $b\notin C$, a set of $g-1$ others, all codewords except $b$'s, and a value of $b$'s bit. This fixes $y$ and the places that the test of $b$ looks at. The wordings of $b$ there are fair coins, so $b$ passes with probability at most $1/D_g(\ell)$, and the two values of the bit cost a factor of two. The union bound over all persons, all sets of others and all artefacts gives
 \begin{equation}\label{eq:sum}
-\sum_{g=1}^{3}2^g\binom{100}{g}\Bigl(\frac{10}{D_g(1)}+\frac{100}{D_g(11)}\sum_{i\ge0}\Bigl(\frac{10}{16}\Bigr)^{i}\Bigr).
+\sum_{g=1}^{3}200\binom{99}{g-1}\Bigl(\frac{10}{D_g(1)}+\frac{100}{D_g(11)}\sum_{i\ge0}\Bigl(\frac{10}{16}\Bigr)^{i}\Bigr).
 \end{equation}
-The first ten artefacts contribute $0.873\cdot10^{-3}$ and all later ones together $0.111\cdot10^{-3}$.
+The first ten artefacts contribute $0.826\cdot10^{-3}$ and all later ones together $0.107\cdot10^{-3}$.
 \end{proof}
 Each block has ten times as many artefacts as the one before and is sixteen times as strict, so the series converges, and there is no last artefact after which the limit ends.\longonly{ That adaptivity costs nothing while every answer is ``nobody'' is known from adaptive data analysis~\cite{dwork2015holdout}.}
 
-\textbf{What was machine-checked.} The Coq proof assistant~\cite{coq2023} accepts the theorem with the program's own numbers and without axioms: any number of artefacts, each a function of all earlier answers, one arbitrary bit per person, and all groups of up to three among 100 people.\longonly{ It also accepts that one person who leaks an unchanged copy is named from 32 places on during the first ten comparisons, and that two and three people who mix their copies are reported in at least 995 of 1{,}000 draws from 83 and 204 places on.} It covers the game, not the protocol. That the protocol gives the accuser no more than the game does, which is A1 to A3 and the honest behaviour of the program, is argued by hand. \KG{a cryptographer has to check this step, both definitions and Proposition~1 before submission.}
+\textbf{What was machine-checked.} The Coq proof assistant~\cite{coq2023} accepts the theorem with the program's own numbers and without axioms: any number of artefacts, each a function of all earlier answers, one arbitrary bit per person, and every person beside every one or two others among 100 people.\longonly{ It also accepts that one person who leaks an unchanged copy is named from 32 places on during the first ten comparisons, and Theorem~\ref{thm:found}.} It covers the game, not the protocol. That the protocol gives the accuser no more than the game does, which is A1 to A3 and the honest behaviour of the program, is argued by hand. \KG{a cryptographer has to check this step, both definitions and Proposition~1 before submission.}
 
 \subsection{Countability}
 \begin{theorem}\label{thm:count}
@@ -161,12 +161,12 @@ Let $V$ accept artefact $y$ with number $\ell$. $V$ has checked $W$'s signature 
 \end{proof}
 For an honest $W$, the signed number alone would thus be enough. The log and the chain of hashes \ifshortversion let the accused see the whole search, and if\else serve three other purposes. Each comparison that got an answer is in the log, also those that found nobody and those that came after the match, so the accused can see the whole search. The order of the entries shows that the number existed before the result. And if\fi{} a witness is reset to an old state or lies, two different looks with one number and one signature prove it to anybody.
 
-\subsection{Innocent People Beside a Leaker}\label{sec:beside}
-Theorem~\ref{thm:search} counts a report as wrong only if \emph{nobody} in it is from $C$.\longonly{ Laarhoven calls groups of guilty and innocent people mixed tuples and leaves open to prove that they score low~\cite{laarhoven2014joint}. Against an accuser who chooses the file they do not.} With one helper $a\in C$, the accuser changes $a$'s copy at just so many places that $a$ is no longer named alone. The file still agrees with $a$ far better than chance, and a pair of $a$ and an innocent person inherits this agreement wherever the two have the same wording. \ResBesideStamp{} For 100 recipients and \ResBesideShortPlaces{} to \ResBesideLongPlaces{} places, such a pair is reported in \ResBesideShortTen{} to \ResBesideLongTen{} of documents within ten files and in \ResBesideShortThousand{} to \ResBesideLongThousand{} within 1{,}000 (calculated\longonly{; Table~\ref{tab:beside}}). \longonly{The report, that at least one of these copies was used, is true, and an innocent person is accused. } \textbf{With rule~(\ref{eq:rule}), a report about a group therefore says nothing about any single member.}
+\subsection{Why Every Member Has to Pass}\label{sec:beside}
+Our first rule judged a group as a whole: it counted the places at which all members received the same wording, and the mismatches among them. A report then says that at least one of these copies was used. This is true, and still accuses an innocent person.\longonly{ Laarhoven calls groups of guilty and innocent people mixed tuples and leaves open to prove that they score low~\cite{laarhoven2014joint}. Against an accuser who chooses the file they do not.} With one helper $a\in C$, the accuser changes $a$'s copy at just so many places that $a$ is no longer named alone. The file still agrees with $a$ far better than chance, and a pair of $a$ and an innocent person inherits this agreement wherever the two have the same wording. \ResBesideStamp{} For 100 recipients and \ResBesideShortPlaces{} to \ResBesideLongPlaces{} places, such a pair fits in \ResBesideShortTen{} to \ResBesideLongTen{} of documents within ten files and in \ResBesideShortThousand{} to \ResBesideLongThousand{} within 1{,}000 (calculated\longonly{; Table~\ref{tab:beside}}). Rule~(\ref{eq:rule}) looks only at places that the helper's copy does \emph{not} explain, and there the innocent person's wordings are coins.
 
 \longonly{
 \begin{table}[t]
-\caption{\ResBesideStamp{} Documents in which an innocent person is reported beside the accuser's helper under rule~(\ref{eq:rule}). 100 recipients. Calculated, and simulated on \ResBesideDocuments{} documents for ten files.}\label{tab:beside}
+\caption{\ResBesideStamp{} Documents in which an innocent person fits beside the accuser's helper if a group is judged as a whole. 100 recipients. Calculated, and simulated on \ResBesideDocuments{} documents for ten files.}\label{tab:beside}
 \centering\footnotesize
 \setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{@{}rccccc@{}}
@@ -181,22 +181,20 @@ Places & \multicolumn{4}{c}{Files compared (calculated)} & Simulated\\
 \end{tabular}
 \end{table}
 }
-\shortonly{\textbf{A stricter rule} asks every member to explain artefact places that the other members cannot, an idea of Meerwald and Furon~\cite{meerwald2012}. With the same odds it limits the chance that \emph{any} recipient outside $C$ is named to $10^{-3}$, also machine-checked. Two people who mix whole copies then need about \ResFoundCPlaces{} places instead of \ResPriceOnePair, three about \ResFoundGPlaces{} instead of \ResPriceOneThree~\ResBesideStamp. \textbf{The prototype still uses rule~(\ref{eq:rule}).}}
-\longonly{\textbf{A stricter rule.} Meerwald and Furon accuse a member of a group only if its own score, given the other members, passes a second test~\cite{meerwald2012}. We make this idea exact. A group $G$ of two or three is reported only if \emph{every} $b\in G$ passes: let $k_b$ be the number of readable places at which the other members all received the same wording and $y$ says the other, and $s_b$ the number of those at which $b$ does not have the wording of $y$ either; then
-\begin{equation}\label{eq:own}
-D_g(\ell)\sum_{j=0}^{s_b}\binom{k_b}{j}\le2^{k_b}.
-\end{equation}
-\begin{theorem}\label{thm:named}
-Under the conditions of Theorem~\ref{thm:search}, with~(\ref{eq:own}) for groups, every accuser gets \emph{any} recipient outside $C$ named with probability at most $10^{-3}$, for every number of artefacts.
+
+\subsection{Who Is Still Found}
+\begin{theorem}\label{thm:found}
+Let $y$ say at each place what at least one of the leakers received there, and let it be one of the first ten artefacts. With 111 to 2{,}000 places, two leakers are always found: one of them fits alone, or both fit together. With 379 to 2{,}000 places, three leakers are always found: one, two or all three of them.
 \end{theorem}
-\begin{proof}
-Until somebody outside $C$ is named, every answer can be computed from what $\mathcal{A}$ holds. Fix an artefact number, a person $b\notin C$, a set of $g-1$ others, all codewords except $b$'s, and a value of $b$'s guessed bit. This fixes $y$ and the places that the test of $b$ looks at. The wordings of $b$ there are fair coins, so $b$ passes with probability at most $1/D_g(\ell)$, and the two values of the bit cost a factor of two. In~(\ref{eq:sum}), $2^g\binom{100}{g}$ becomes $2\cdot100\binom{99}{g-1}$, and the sum is below $0.933\cdot10^{-3}$.
+\shortonly{Coq accepts this theorem, too.}
+\longonly{\begin{proof}
+Whoever does not fit alone has more than $d$ mismatches, where $d\ge29$ from 111 places on and $d\ge140$ from 379 on. Two leakers: at each mismatch of one, the other explains $y$, so $k_b\ge30$ and $s_b=0$ for both, and $2^{30}=D_2$. Three leakers: let each explain some places alone. If these are at least 36 for each, all three pass, since $2^{36}=D_3$. Otherwise one leaker explains at most 35 places alone. Those are the only places at which both others are wrong, so for the pair of the others $s_b\le35$ and $k_b\ge141$, and 35 misses among 141 coins are rarer than 1 in $D_2$.
 \end{proof}
-Coq accepts this theorem too, with the same odds and without axioms. The rule costs places. In simulation~\ResBesideStamp, two people who mix whole copies were found in all of \ResFoundDocuments{} documents with \ResFoundCPlaces{} places, in the worst of four ways to mix, instead of 995 of 1{,}000 with \ResPriceOnePair; three people need about \ResFoundGPlaces{} instead of \ResPriceOneThree. \textbf{The prototype still uses rule~(\ref{eq:rule})}, and so do all measurements in Section~\ref{sec:eval}. \KG{decide whether the program changes to the stricter rule.}}
+Below these lengths leakers can escape on purpose. In the cleverest way to mix that we know, \ResFoundAWorst{} of \ResFoundDocuments{} simulated pairs were found with \ResFoundAPlaces{} places, and \ResFoundGWorst{} of \ResFoundDocuments{} threes with \ResFoundGPlaces{} \ResBesideStamp.}
 
 \section{The Price}\label{sec:price}
 \begin{table}[t]
-\caption{Places a document needs so that leakers are reported in 995 of 1{,}000 cases (calculated). Wrong reports in at most 1 of 1{,}000 documents, for the number of comparisons in the first column.}\label{tab:price}
+\caption{Places from which leakers are found (calculated): one person with an unchanged copy, and two or three who mix whole copies, always; one of two alone in 995 of 1{,}000 cases. Wrong reports in at most 1 of 1{,}000 documents, for the number of comparisons in the first column.}\label{tab:price}
 \centering\footnotesize
 \setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{@{}lcccc@{}}
@@ -219,17 +217,17 @@ $\ell=111{,}111$ & \ResPriceHundredThousandsPerson & \ResPriceHundredThousandsPa
 \bottomrule
 \end{tabular}
 \end{table}
-A stricter rule needs a longer document. Table~\ref{tab:price} gives the number of places from which leakers are reported in 995 of 1{,}000 cases, for one person who leaks an unchanged copy, for two people who mix their copies in the way that is worst for the tracer, and for three. It compares counting with the simplest alternative, one rule that is strict enough for $L$ comparisons that nobody sees. Both split the same error of $10^{-3}$ in the same way.
+A stricter rule needs a longer document. Table~\ref{tab:price} gives the number of places from which leakers are found, for one person who leaks an unchanged copy, and for two and three people who mix their copies in the way that is worst for the tracer. It compares counting with the simplest alternative, one rule that is strict enough for $L$ comparisons that nobody sees. \longonly{Both split the same error of $10^{-3}$ in the same way.}
 
 \longonly{\begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/price}
-\caption{Places needed to report two people who mix their copies, together, in 995 of 1{,}000 cases (calculated). The counted rule follows the comparisons that were really made. A fixed rule costs the same from the first file on and protects only up to the search length it was built for.}\label{fig:price}
+\caption{Places from which two people who mix their copies are always found (calculated). The counted rule follows the comparisons that were really made. A fixed rule costs the same from the first file on and protects only up to the search length it was built for.}\label{fig:price}
 \end{figure}}
 
 The result is not one-sided. If the length of the search were known beforehand, a fixed rule would be the cheaper choice: for $10^3$ comparisons it needs \ResFixedThousandPair{} places for two people, and the counted rule needs \ResPriceHundredsPair{} once 110 files were compared. But the owner cannot prove how long the search was (Proposition~\ref{prop:alone}), so a fixed rule has to be built for the longest search that a judge would believe possible. Against $10^{12}$ hidden comparisons it needs \ResFixedTrillionPair{} places from the first file on. The counted rule starts at \ResPriceOnePair{} and reaches \ResPriceThousandsPair{} after more than a thousand files. \longonly{Figure~\ref{fig:price} shows the same for every number up to a million. }\longonly{Counting also tells the judge the number, which no fixed rule does.}
 
-A place costs text. In English prose from three kinds of sources our word list finds about 18 places in 1{,}000 words, so \ResPriceOnePair{} places take about 4{,}700 words. \longonly{Short documents run out: with 32 places nobody can be named after about 110 comparisons.}
+A place costs text. In English prose from three kinds of sources our word list finds about 18 places in 1{,}000 words, so \ResPriceOnePair{} places take about 6{,}300 words. \longonly{Short documents run out: with 32 places nobody can be named after about 110 comparisons.}
 
 \section{Implementation and Evaluation}\label{sec:eval}
 \subsection{Implementation}
@@ -261,7 +259,7 @@ A tracer that returns how well each copy fits is more useful to an honest owner,
 
 \subsection{What Does a Counted Comparison Cost?}
 \begin{table}[t]
-\caption{\ResCostStamp{} Cost of comparison number $\ell$ for 100 recipients and 204 places. Mean and 95\% interval over \ResCostRuns{} runs of \ResCostFiles{} files; server and witness on one machine, no network. Right column: the first two rows are means over files 101 to 1{,}000, the others hold at 1{,}000.}\label{tab:cost}
+\caption{\ResCostStamp{} Cost of comparison number $\ell$ for 100 recipients and 379 places. Mean and 95\% interval over \ResCostRuns{} runs of \ResCostFiles{} files; server and witness on one machine, no network. Right column: the first two rows are means over files 101 to 1{,}000, the others hold at 1{,}000.}\label{tab:cost}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lcc@{}}
@@ -298,7 +296,7 @@ Print and scan$^{*}$ & \ResFormatScanLost & \ResFormatScanOne & \ResFormatScanSw
 \end{table}
 A strict rule is worth little if real files cannot meet it. We joined texts of the Brown corpus~\cite{brown1979} (government, scholarly, press) into \ResFormatDocuments{} documents with 120 places each, wrote them as word-processor files, and read a marked copy back in five ways: as plain text, as PDF, retyped with one letter in a hundred wrong, as a photo of a screen, and as a print that was scanned. The files and the text recognition~\cite{smith2007tesseract} are real; photos and scans are simulated from the page image. Each reading was judged ten times with 100 new simulated recipients, for one leaker, for one who first swapped a fifth of all places, and for two who mixed their copies by chance. The ten judgements of one file share its reading and are not independent.
 
-Table~\ref{tab:formats} shows the result~\ResFormatStamp. One leaker is always reported, and two who mix nearly always. The weak column is the leaker who swaps a fifth of the places. As file number 1 such a copy is mostly still recognised, as number 1{,}111 in less than half of the cases. This is the price of the stricter rule for a document of this length. Of \ResFormatPlaces{} places in each row, between \ResFormatLeastWrong{} and \ResFormatMostWrong{} were read as the wrong wording. In \ResFormatOnlyOthers{} of \ResFormatAll{} judgements a report named only people who had not leaked.\longonly{ No phone, printer or person was part of this experiment, so it says that the wording survives these formats, not how a real photo behaves.}
+Table~\ref{tab:formats} shows the result~\ResFormatStamp. One leaker is always reported. Two who mix are reported in every cell as file number 1, except for the photo, where the text recognition lost some places. As number 1{,}111 they are found in fewer than one of five cases, because 120 places are too few for that number (Table~\ref{tab:price}). A leaker who swaps a fifth of the places is mostly recognised as number 1, and in less than half of the cases as number 1{,}111. A long search is thus paid for with leakers who escape, not with innocent people who are named. Of \ResFormatPlaces{} places in each row, between \ResFormatLeastWrong{} and \ResFormatMostWrong{} were read as the wrong wording. In \ResFormatOnlyOthers{} of \ResFormatAll{} judgements a report named only people who had not leaked.\longonly{ No phone, printer or person was part of this experiment, so it says that the wording survives these formats, not how a real photo behaves.}
 
 \section{Related Work}\label{sec:related}
 \textbf{Fingerprinting and dishonest accusers.} Boneh and Shaw~\cite{boneh1998} and Tardos~\cite{tardos2008} bound the chance that an innocent user is accused for one pirated copy and a trusted tracer. Dynamic schemes bound it over many rounds, again for a trusted tracer~\cite{laarhoven2013}. Asymmetric schemes keep the marked copy from the distributor~\cite{pfitzmann1996asym,memon2001buyer,kiayias2015,bianchi2014\longonly{,bianchi2015}}\longonly{, more recently with ledgers~\cite{frattolillo2021,li2023wmchain,chen2026wmcommit}}. In the scheme of Charpentier et al., the provider learns half of each codeword, makes a list of suspects with it, and a judge tests the other half~\cite{charpentier2011}. The provider can therefore still search alone with its half, and as we read it, the error is stated for one copy.\longonly{ LIME formalises who is responsible for a leaked document along a chain of transfers~\cite{backes2015lineage}; it does not treat repeated tests.}
@@ -309,7 +307,7 @@ Table~\ref{tab:formats} shows the result~\ResFormatStamp. One leaker is always r
 
 \textbf{Repeated tests.} Online control of the familywise error rate~\cite{tian2021fwer} \longonly{and anytime-valid inference~\cite{ramdas2023anytime} }\ifshortversion keeps\else keep\fi{} one error over an unlimited sequence of tests, for an analyst who reports all of them. Our rule is an instance \longonly{of the first }with an unusual price, places in a document.\longonly{ Interactive fingerprinting codes~\cite{steinke2016interactive} bound false accusations over adaptive rounds; there the tracer asks the questions and is trusted.} STAR records statistical tests with running numbers in a public list, for a data owner who does not collude with the testers~\cite{servan2019star}.\longonly{ EvidenceTree logs automated experiments~\cite{bacon2026evidencetree}. Section~\ref{sec:alone} says why that assumption fails for leaks, and how asymmetric marks replace it.}
 
-\textbf{Verifiable detection.} PVMark proves in zero knowledge that a watermark detector ran correctly~\cite{duan2026pvmark}. This concerns one run, not the number of runs.\longonly{ Liu et al.\ show how a malicious accuser can claim a model that is not theirs~\cite{liu2023falseclaims}, and Cohen et al.\ study adaptive users of text watermarks~\cite{cohen2024adaptive}.}
+\longonly{\textbf{Verifiable detection.} PVMark proves in zero knowledge that a watermark detector ran correctly~\cite{duan2026pvmark}. This concerns one run, not the number of runs. Liu et al.\ show how a malicious accuser can claim a model that is not theirs~\cite{liu2023falseclaims}, and Cohen et al.\ study adaptive users of text watermarks~\cite{cohen2024adaptive}.}
 
 \textbf{Logs.} Transparency logs make actions visible that would otherwise stay secret~\ifshortversion\cite{rfc9162}\else\cite{rfc9162,hicks2023sok}\fi, and accountable decryption gives out a result only after it is logged~\cite{ryan2017accdec,li2024accdec}. We use both.
 
@@ -320,9 +318,9 @@ Table~\ref{tab:formats} shows the result~\ResFormatStamp. One leaker is always r
 
 \longonly{\textbf{The reading.} $W$ counts readings and does not see the file. Whether the wording really stood in the file is checked by $V$ (A4). A reader that changes its reading of the same file gets a new number for each.}
 
-\textbf{Per document.} The limit holds for each document. An owner of 1{,}000 documents has to expect up to one wrong report among them, and somebody who registers one text many times gets a new limit each time. The number of documents is in the log.
+\textbf{Per document.} The limit holds for each document. An owner of 1{,}000 documents has to expect up to one wrong report among them, and somebody who registers one text many times gets a new limit each time. \longonly{The number of documents is in the log.}
 
-\textbf{What defeats the mark.} Four or more people who mix their copies, or anybody who rewrites the text, can escape. Search soundness still holds then: the result is ``nobody'', not somebody else. An innocent person beside a leaker is a different matter: rule~(\ref{eq:rule}) does not cover it, and an accuser with a helper can cause it (Section~\ref{sec:beside}).
+\textbf{What defeats the mark.} Four or more people who mix their copies, or anybody who rewrites the text, can escape. Search soundness still holds then: the result is ``nobody'', not somebody else. In documents that are too short for Theorem~\ref{thm:found}, two or three people can, too.
 
 \textbf{After a break.} Codewords stay hidden only as long as the key encapsulation holds. Who records the delivery and breaks it later can compare alone, and Proposition~\ref{prop:alone} applies.
 

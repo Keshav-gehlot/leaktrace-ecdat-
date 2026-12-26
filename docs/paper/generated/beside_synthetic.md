@@ -17,28 +17,28 @@ Calculated, not simulated. 100 places, nobody leaked. Per cent of documents in w
 
 ## An innocent person beside a helper
 One recipient works with the accuser. Per cent of documents in which a report about two people names an innocent one, after 1, 10, 100 and 1,000 files
-(calculated for the program's rule), then how many of the simulated documents did so within ten files, and in how many of those the stricter rule would have named an innocent person.
+(calculated for the rule the program had until 26 December 2026), then how many of the simulated documents did so within ten files, and in how many of those the program's rule of today names an innocent person.
 
 | places | after 1 | after 10 | after 100 | after 1000 | documents | simulated within 10 | stricter rule |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 83 | 0.8 | 8.1 | 32.4 | 91.0 | 2000 | 161 | 0 |
-| 160 | 0.9 | 8.3 | 48.2 | 99.2 | 2000 | 175 | 0 |
-| 300 | 1.3 | 12.6 | 60.1 | 99.8 | 2000 | 246 | 0 |
+| 83 | 0.8 | 8.1 | 32.4 | 91.0 | 1000 | 71 | 0 |
+| 160 | 0.9 | 8.3 | 48.2 | 99.2 | 1000 | 91 | 0 |
+| 300 | 1.3 | 12.6 | 60.1 | 99.8 | 1000 | 110 | 0 |
 
-The stricter rule is proven for every way to choose the files (`proofs/Named.v`, `nobody_named`); this simulation tries only one way. The program does not use it yet.
+The stricter rule is proven for every way to choose the files (`proofs/Named.v`, `nobody_named`); this simulation tries only one way. The program uses it since 26 December 2026.
 
 ## What the stricter rule costs
-How often leakers who mix their copies are still found with the first file, in the worst of 4 ways to mix that were tried (each place by chance, what the fewest received, a part from each, nearly all from one); then the same with one place in ten changed.
+How often leakers who mix their copies are still found with the first file, in the worst of 5 ways to mix that were tried (each place by chance, what the fewest received, a part from each, nearly all from one, the cleverest way we know); then the same with one place in ten changed.
 
 | leakers | places | documents | found worst | found worst with errors |
 | --- | --- | --- | --- | --- |
-| 2 | 83 | 1000 | 445 | 91 |
-| 2 | 100 | 1000 | 686 | 177 |
-| 2 | 115 | 1000 | 1000 | 344 |
+| 2 | 83 | 1000 | 189 | 72 |
+| 2 | 100 | 1000 | 465 | 173 |
+| 2 | 111 | 1000 | 1000 | 357 |
 | 2 | 160 | 1000 | 1000 | 787 |
 | 2 | 300 | 1000 | 1000 | 1000 |
-| 3 | 204 | 1000 | 703 | 35 |
-| 3 | 300 | 1000 | 996 | 550 |
-| 3 | 400 | 1000 | 1000 | 941 |
-| 3 | 500 | 1000 | 1000 | 995 |
-| 3 | 600 | 1000 | 1000 | 1000 |
+| 3 | 204 | 1000 | 0 | 0 |
+| 3 | 300 | 1000 | 13 | 16 |
+| 3 | 350 | 1000 | 659 | 143 |
+| 3 | 379 | 1000 | 1000 | 419 |
+| 3 | 500 | 1000 | 1000 | 994 |

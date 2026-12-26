@@ -31,7 +31,7 @@ from leaktrace.wire import _open  # noqa: E402
 from leaktrace.witness import Witness  # noqa: E402
 
 OUT = ROOT / "docs" / "paper" / "generated"
-PEOPLE, PLACES, MARKS, DOC = 100, 204, (1, 10, 100, 1000), "PLAN"
+PEOPLE, PLACES, MARKS, DOC = 100, personal.THREE, (1, 10, 100, 1000), "PLAN"
 clock = time.perf_counter
 
 
@@ -129,7 +129,7 @@ def main() -> int:
     files, runs = (numbers + [1000])[0], (numbers[1:] + [3])[0]
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(min(3, runs)) as pool:
-        rows = [r for part in pool.map(run, [(s, files, folder / f"looks-{files}-{s}.json") for s in range(runs)]) for r in part]
+        rows = [r for part in pool.map(run, [(s, files, folder / f"looks-{PLACES}-{files}-{s}.json") for s in range(runs)]) for r in part]
     value = lambda what, n: [v for _, w, m, v in rows if (w, m) == (what, n)]
     mean = lambda what, n: sum(value(what, n)) / runs
     marks = [n for n in MARKS if n <= files]

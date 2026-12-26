@@ -133,11 +133,16 @@ class Device:
         self.home.mkdir(parents=True, exist_ok=True)
         self.cfg = self._read("device.json")
 
-    def _read(self, name: str) -> dict:
+    def _read(self, name: str, must: bool = False) -> dict:
+        """``must``: a file that is there and cannot be opened is an error, not an empty one, because its content would be written over."""
         try:
-            got = json.loads((self.home / name).read_text(encoding="utf-8"))
+            got = json.loads(watch.text(self.home / name))
             return got if isinstance(got, dict) else {}
-        except (OSError, ValueError):
+        except (FileNotFoundError, ValueError):
+            return {}
+        except OSError:
+            if must:
+                raise
             return {}
 
     def _write(self, name: str, data: dict) -> None:
@@ -159,7 +164,7 @@ class Device:
                 time.sleep(0.05)
 
     def _save(self, **changes) -> None:
-        self.cfg = self._read("device.json") | changes      # the other process may have written since: keep its answer
+        self.cfg = self._read("device.json", must=True) | changes       # the other process may have written since: keep its answer
         self._write("device.json", self.cfg)
 
     @property

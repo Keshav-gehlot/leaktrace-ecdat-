@@ -415,10 +415,12 @@ Candidates A and B are kept for a later paper (`docs/paper/later/forward_nonfram
 
 | One rule, safe for this many hidden files | Places | Counted, leak found as file number | Places |
 |---|---|---|---|
-| 1,000 | 99 | 1 to 10 | 83 |
-| 1,000,000 | 122 | 111 | 108 |
-| 10^12 | 167 | 1,111 | 117 |
-| 2^64 | 220 | 111,111 | 135 |
+| 1,000 | 141 | 1 to 10 | 111 |
+| 1,000,000 | 185 | 111 | 161 |
+| 10^12 | 273 | 1,111 | 179 |
+| 2^64 | 378 | 111,111 | 214 |
+
+(Numbers of 26 December 2026, when everybody in a report had to pass a test of their own. Before: 83 to 135 for the counted rule, 99 to 220 for the fixed one.)
 
 If the length of the search were known, the fixed rule would even be a little cheaper. Counting pays because nobody can know it, and because the judge learns the number. No fixed rule helps against a tester that answers with a score.
 
@@ -438,6 +440,7 @@ Not reached, as before: full texts behind the IEEE and ACM paywalls.
 **Nightly refresh, 26 Dec 2026:** OpenAlex, 2021 and later, three queries, titles only: "mixed tuple innocent user accused with colluder joint decoder fingerprinting malicious accuser" (0 results), "false accusation bound every accused user adaptive tracing dishonest distributor" (3), "group accusation innocent framed colluding user traitor tracing" (6). By title nothing closer; none was opened. This does not show novelty.
 
 ### 11.4 After the critic's feedback (25 Dec 2026)
+**Since 26 Dec 2026 the program uses the rule described here**, and `proofs/Found.v` shows who is still found: two people who mix always from 111 places on, three from 379. Not reviewed by a cryptographer.
 **Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:
 budget of 0.001 for each investigation, honest tracer, and the sentence "Repeated investigations need a separately allocated total budget". It states the open problem that counted comparisons answer.
 

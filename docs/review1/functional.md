@@ -59,6 +59,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-36 | Documents and mail shall be protected so that the server cannot read them alone. | US-41 | US-41 AC1–7 | Prototype, off by default; server and witness together can open a document |
 | FR-38 | The device apps shall open documents with the person's own keys and check the server's keys, its log and the person's receipts themselves. | US-44 | US-44 AC1–7 | Prototype; the phone was tried on an emulator only; a server that showed the device another log from the first day is not noticed |
 | FR-39 | A copy on a public page shall be followed until it is gone, with a request to the site and a proof the site can check. | US-45 | US-45 AC1–5 | Prototype; no request was sent to a real site; the proof needs witnesses the site trusts |
+| FR-40 | The server shall make encrypted backups that can be restored, and show how long requests take and which failed. | US-46 | US-46 AC1–4 | Prototype; tried with SQLite only; off until it is configured |
 
 ## 4. Non-functional requirements
 

@@ -36,9 +36,19 @@ class Trouble(ValueError):
     """The server does not fit what this device noted about it."""
 
 
+def text(path: Path) -> str:
+    """The file's text. On Windows a file cannot be opened for a moment while another process puts a new one in its place."""
+    for _ in range(20):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(0.05)
+    return path.read_text(encoding="utf-8")
+
+
 def _read(folder: Path) -> dict:
     try:
-        return json.loads((folder / "server.json").read_text(encoding="utf-8"))
+        return json.loads(text(folder / "server.json"))
     except FileNotFoundError:
         return {}
     except ValueError as e:         # never start afresh in silence: that is what somebody would want who damaged it

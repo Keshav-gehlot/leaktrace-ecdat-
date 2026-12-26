@@ -12,17 +12,32 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 24 Dec 2026 (UTC)
+Last updated: 26 Dec 2026 (UTC)
 
 ## 1. Now
-**Done on 24 Dec 2026:** the paper rebuilt around counted comparisons (full 7 pages, short 6), both measurements in it, slides, notes and counts updated: 1443 test runs, 776 cases, 1108 without databases.
+**State of `main` (26 Dec 2026):** the paper rebuilt around counted comparisons (#5), then two rounds of bug fixes in the server, command line, window,
+pages, phone app and ECDAT (`tests/test_bug_hunt.py` has a test for each of the 13 bugs of 25 Dec). All builds passed. No self-updating version is
+published, because the update key is not on GitHub.
 
-**26 Dec 2026, on the branch `autopilot/2026-12-26`:** the limit of 1 in 1,000 did not cover an innocent person named beside a helper of the accuser; measured, and a stricter rule proven (paper Section V-E, `proofs/Named.v`, docs/paper/FEEDBACK_2026-12-25.md). Full 8 pages, short 6. The program still uses the old rule: Keshav decides.
+**Keshav, 26 Dec 2026:** "Merge pull request 6 and build the stricter rule", with a skill and a checklist for production readiness.
+
+| What | State |
+|---|---|
+| Pull request #6 | merged into `main` |
+| The stricter rule in the program | built, on `claude/work-on-a-and-b` (pull request #7): everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
+| Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`), docs/OPERATIONS.md, `scripts/load_check.py` |
+| Branch `fix/bug-hunt-3-2026-12-26` | phone pages, research code, ECDAT's reader; checks passed, no pull request, clashes in one place; needs Keshav's word |
+
+**What the rule does.** Nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
+Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
 
 **Next, in this order**
-1. The new draft pull request from `claude/work-on-a-and-b`: follow its checks. Merging needs Keshav's word.
-2. What the paper lacks and only people can give: a cryptographer's check, real photos and prints, people with marked copies.
-3. Open queue in `AUTOPILOT.md`: privacy notice drafts in Indian languages, architecture step 2 after Review 1.
+1. Keshav: merge #7? Merge the third round of bug fixes?
+2. The open findings in docs/PRODUCTION_READINESS.md.
+3. What only people can give: a cryptographer's check, real photos and prints, people with marked copies, the Scopus and Web of Science searches.
+4. Architecture step 2 after Review 1.
+
+**Not to be done:** privacy notice drafts in Hindi and Tamil (Keshav, 25 Dec 2026).
 
 ## 2. The paper that is being written
 **Title (Keshav agreed to the change with the request above):** "How Many Copies Did You Compare? Leak Accusations Whose Error
@@ -57,6 +72,7 @@ different looks with one number a proof against the witness.
 - A witness who works with the accuser can compare without a number.
 - The reading of the found file is the server's own statement.
 - The limit holds per document, for up to 100 recipients.
+- The limit does not cover an innocent person named beside a guilty one (section 1).
 - Four or more people together, or rewriting the text, defeat the mark.
 - A match shows whose copy was used, not who leaked it.
 - No real photos, prints or people yet.
@@ -65,26 +81,26 @@ different looks with one number a proof against the witness.
 ## 3. Numbers in use
 Generated files are the source: `docs/paper/generated/`. These are for orientation.
 
-- **Whole error of the counted rule:** 0.873/1000 + 0.111/1000 = 0.984/1000 per document.
+- **Whole error of the counted rule:** 0.826/1000 + 0.107/1000 = 0.932/1000 per document, for anybody named, alone or beside others.
 - **Simulation, 1,000 documents, nobody leaked:** one rule per file names an innocent person in 0, 7, 70 and 490 documents after
   1, 10, 100 and 1,000 files. Counted: 0 each time.
 - **Score attack:** 101 questions to a tester that shows scores framed the chosen person in 1,000 of 1,000 runs. Counted: 0.
 
-Places needed in the document (one person / two together / one of two alone / three together):
+Places needed in the document (one person / two always / one of two alone / three always):
 
 | | Places |
 |---|---|
-| Fixed rule, safe for 1,000 hidden files | 32 / 99 / 198 / 237 |
-| Fixed rule, safe for 10^6 | 39 / 122 / 261 / 283 |
-| Fixed rule, safe for 10^12 | 59 / 167 / 384 / 375 |
-| Counted, file 1 | 32 / 83 / 160 / 204 |
-| Counted, file 111 | 34 / 108 / 234 / 260 |
-| Counted, file 1,111 | 38 / 117 / 260 / 279 |
+| Fixed rule, safe for 1,000 hidden files | 32 / 141 / 203 / 466 |
+| Fixed rule, safe for 10^6 | 39 / 185 / 263 / 596 |
+| Fixed rule, safe for 10^12 | 59 / 273 / 386 / 854 |
+| Counted, file 1 | 32 / 111 / 160 / 379 |
+| Counted, file 111 | 34 / 161 / 237 / 531 |
+| Counted, file 1,111 | 38 / 179 / 263 / 584 |
 
-- **Formats** (30 documents, 120 places, 300 judgements each): one leaker always found; two who mix 95.3 to 100 % at number 1,111; one who
-  swaps a fifth of the places 83 to 98 % at number 1, but only 27.7 to 48.3 % at number 1,111. Nobody reported without a leaker in 18,000 judgements.
-- **Cost** (100 people, 204 places, 3 × 1,000 files): comparing 0.8 s at first, 2.2 s on average for files 101 to 1,000; package 1.5 to 7.2 MB;
-  outside check 0.08 to 0.34 s; 12 of 12 leakers and nobody else reported.
+- **Formats** (30 documents, 120 places, 300 judgements each, rule of 26 Dec 2026): one leaker always found; two who mix 100 % as file number 1 (85.3 % from a photo),
+  but only 11 to 16.7 % as number 1,111, for which 120 places are too few; one who swaps a fifth of the places 90.7 to 98 %, then 25 to 47.3 %. Nobody reported without a leaker in 18,000 judgements.
+- **Cost** (100 people, 379 places, 3 × 1,000 files): comparing 0.8 s at first, 1.9 s on average for files 101 to 1,000; package 1.5 to 7.2 MB;
+  outside check 0.06 to 0.30 s; 12 of 12 leakers and nobody else reported.
 
 ## 4. Closest work, and what we may say
 - **Kuribayashi and Funabiki 2019** (read in full): a delegated server answers yes or no; the number of requests "is limited".
@@ -98,6 +114,8 @@ Places needed in the document (one person / two together / one of two alone / th
 - **Dwork et al. 2015; Steinke and Ullman 2016:** adaptive questions; the tester is trusted there.
 - **National Research Council 1996, recommendation 5.1:** multiply the random-match probability by the size of the database.
 - **VanderPlas et al. 2024:** the number of comparisons has to be reported. We make that number checkable.
+- **ZK-Trace 2026** (IEEE TAES; extracts read, see #6): an error limit per investigation and an honest tracer; it says that repeated investigations need a total budget of their own.
+- **Meerwald and Furon 2012:** the idea behind the stricter rule. Not ours.
 - **PVMark 2026:** proves that a detector ran correctly, not how often.
 
 **Files that describe the paper and have to match it:** `docs/NOVELTY.md`, `docs/COUNTED_COMPARISONS.md`,
@@ -113,7 +131,7 @@ Places needed in the document (one person / two together / one of two alone / th
 - Photos and prints of the test pages; a small test with real people (`docs/PERSONAL_TEST.md`).
 - Review 1 date: the papers say both 9 January and 23–30 January 2027.
 - Author list, department and funding for the paper; an open-source licence.
-- The remote branch `claude/mac-diagnosis` is no longer needed: ask before deleting it.
+- The remote branches `claude/mac-diagnosis`, `ccr-e5ff6a73-lyedb4` (taken over into #6) and the merged `fix/` and `autopilot/` ones are no longer needed: ask before deleting them.
 
 ## 6. Commands
 In the commands, `python` is the project's environment, and the PostgreSQL and MongoDB addresses are local test servers.
@@ -143,3 +161,5 @@ python scripts/looks_cost.py FOLDER 1000 3 --write
 - Replacing `module.time.time` changes the clock of the whole program. Measure with `time.perf_counter()`.
 - Don't change code while a full test run is going.
 - Before recommending a method, calculate the simplest alternative. "Why not just a stricter rule?" was missed at first.
+- Several sessions work on this repository at the same time. Fetch `main` and the open pull requests before starting and again before pushing.
+- A limit covers only what its definition counts as wrong. Ask what an accuser with a helper can do, not only one who works alone.

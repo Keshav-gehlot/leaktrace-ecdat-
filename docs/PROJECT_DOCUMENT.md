@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,443 test runs in 776 test cases, all passed |
+| Tests | 1,516 test runs in 819 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -475,7 +475,7 @@ Compare one found file with everybody's copies, and a good rule names an innocen
 
 **Why somebody else has to count.** An owner who can compare alone tests many files and starts the official procedure only with the one that fitted. To everybody else that looks exactly like one single comparison. So logs, witnesses and time stamps alone do not help, and the paper proves it.
 
-**Why not simply one very strict rule?** It works up to a number of hidden files that has to be guessed beforehand. To report two people who mix their copies it needs 122 marked places for a million hidden files and 167 for a million million, from the first file on. Counting needs 83 for the first ten files and 117 after more than a thousand.
+**Why not simply one very strict rule?** It works up to a number of hidden files that has to be guessed beforehand. To find two people who mix their copies it needs 185 marked places for a million hidden files and 273 for a million million, from the first file on. Counting needs 111 for the first ten files and 179 after more than a thousand.
 
 **What could be new:** an error limit that covers the whole search, against an accuser who is the opponent, together with a count that somebody outside can check. In the papers, patents and products read so far we did not find it. Committing a rule beforehand, getting stricter with each test, logs and witnesses are known, and are cited.
 
@@ -614,7 +614,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,443 of 1,443 runs passed, in 776 test cases, with PostgreSQL and MongoDB connected |
+| Automated tests | 1,516 of 1,516 runs passed, in 819 test cases, with PostgreSQL and MongoDB connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |
@@ -631,8 +631,8 @@ Found and fixed on 24 December 2026: on macOS the background check sometimes end
 | English text rewritten freely, not used for tuning | noticed in 142 of 150; hint at a wrong document in 2 of 150 |
 | Code on a look-only page, simulated photo of the whole page | found in 8 of 8 |
 | Personal copies: one person leaks | named from 32 places on, about 1,800 words |
-| Personal copies: two people mix theirs | reported together from 83 places on, about 4,700 words |
-| Personal copies: a report in which no named copy was used | at most 1 document in 1,000, for any number of compared files (counting proven by machine, not reviewed) |
+| Personal copies: two people mix theirs | always found from 111 places on, about 6,300 words; three people from 379 |
+| Personal copies: somebody named whose copy was not used, alone or beside others | at most 1 document in 1,000, for any number of compared files (counting proven by machine, not reviewed) |
 | Nobody leaked, 1,000 files compared, simulated | one rule for every file names an innocent person in 490 of 1,000 documents, counted comparisons in 0 |
 
 ## 15. Limits, and what comes next

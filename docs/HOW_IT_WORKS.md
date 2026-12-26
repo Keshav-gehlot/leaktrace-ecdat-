@@ -70,8 +70,8 @@ sealed mail only.
 
 **Personal copies** say "for example" to one person and "for instance" to another, in places the administrator picked. When a
 copy is found, its wording is compared with what each person received. A fit names the copy, not who passed it on: a copy
-can be stolen, lent or left open. In a long document it also works when two or three people mix their copies; the report then names them together, and at least one of these
-copies was used: [what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md).
+can be stolen, lent or left open. In a long document it also works when two or three people mix their copies; the report then names them together, and each of them
+explains places in the file that the others cannot: [what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md).
 Whoever compares enough files finds one that fits somebody innocent by chance. So the witness gives every file a number, in the log, before there is a result. The later the number, the
 more has to fit, and somebody outside can count all tries: [counted comparisons](COUNTED_COMPARISONS.md).
 

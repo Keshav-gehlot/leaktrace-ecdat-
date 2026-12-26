@@ -19,8 +19,9 @@ never seen the witness believes the server about who that is. The server and a w
 (``dealers``). What the witnesses send travels through the server encrypted to the person's ML-KEM key, so unlike in the paper's
 model the draw is hidden only as long as ML-KEM holds. Whoever swaps the wordings again, or rewrites the text, removes the mark.
 People who compare their copies and mix them: from TWO places on, one of two still fits alone. A witness that draws alone also
-compares two and three copies together: from PAIR places on two people, from THREE on three people are reported as a group, and
-at least one copy of a reported group was used. docs/PERSONAL_COPIES_PROOF.md has the proofs, proofs/ the machine-checked part.
+compares two and three copies together. Everybody in a reported group has to explain places that the others cannot, so that nobody
+innocent is named beside a leaker either, not even on purpose. From PAIR places on two people who mix whole copies are always found,
+from THREE on three people. docs/PERSONAL_COPIES_PROOF.md has the proofs, proofs/ the machine-checked part.
 Once a draw was opened, or a group was reported, the server knows something about those draws. The witness never uses them against
 anybody again for another file.
 
@@ -43,7 +44,7 @@ from collections import defaultdict
 from fractions import Fraction
 
 from . import embedding, looks, opening, sealed, sharing, wording
-from .accusation import (FIRST, GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, by_chance, false_accusation_bound, group_bound, judge, mark_commitment,
+from .accusation import (FIRST, GUILTY, P_ONE, SCALE, AccusationError, Parameters, Segment, false_accusation_bound, group_bound, judge, mark_commitment, meets,
                          one_of_two, parameters, params_from, params_json, passes, threshold_for, together, whole_bound)
 from .extract import Unreadable, inside, text_of
 from .lettermark import MarkError, Skeleton
@@ -59,8 +60,9 @@ TAG = b"leaktrace/personal/v1"
 EARLY = {1: (4_000_000, 2 ** 30, 2 ** 36), 3: (7_000_000,), 5: (12_000_000,)}
 LATER = {1: (10 ** 9, 2 ** 37, 2 ** 44), 3: (1_200_000_000,), 5: (2_000_000_000,)}
 LEAST = 32                      # places for each witness that draws
-# Places from which people who mix their copies are found in at least 99.5 of 100 cases, whatever they do (proofs/Numbers.v). One witness draws.
-PAIR, TWO, THREE = 83, 160, 204                 # two of them as a pair, one of the two alone, three of them as a group
+# Places from which people who mix whole copies are found, whatever they do. One witness draws. PAIR and THREE: always, somebody alone or two or three
+# of them together (proofs/Found.v). TWO: one of the two alone, in at least 99.5 of 100 cases (proofs/Numbers.v).
+PAIR, TWO, THREE = 111, 160, 379
 RAW = ("personal.rule", "personal.package", "personal.look")     # logged as they are, not as a salted hash, so that a judge can use the proofs
 MOST = 2000
 USED = "used"                   # in place of an opened draw: known since another file, so it was not compared
@@ -75,7 +77,7 @@ def rule(document_id: bytes, places: int, dealers: int = 1) -> Parameters:
     early, bias = EARLY[dealers], [P_ONE // 2] * places
     alone = dealers == 1            # only a witness that draws alone holds whole copies and can compare them together
     return parameters(document_id, 1 + (places >= PAIR) + (places >= THREE) if alone else 1, bias, threshold_for(bias, Fraction(dealers, early[0]), 1, dealers),
-                      dealers, (dealers - 1) // 2, early[1:], LATER[dealers])
+                      dealers, (dealers - 1) // 2, early[1:], LATER[dealers], alone)
 
 
 def _bound(p: Parameters) -> float:
@@ -379,8 +381,8 @@ def witness_turn(signer, key: bytes, w, state: dict, save, send) -> int:
                 if m["document"] == doc:
                     m.setdefault("used", w["found"])
             save(state)
-        names, alike, slips = best or ((), 0, 0)
-        post({"want": "together", "copy": w["copy"], "draws": list(names), "alike": alike, "slips": slips} | (
+        names, alike, slips, own = best or ((), 0, 0, ())
+        post({"want": "together", "copy": w["copy"], "draws": list(names), "alike": alike, "slips": slips, "own": list(own)} | (
             {"look": look, "commitments": [Segment(words[n], bytes.fromhex(mine[n]["salt"])).commitment(params, 0).hex() for n in names]} if params.later else {}))
         done += 1
     return done
@@ -498,8 +500,7 @@ def _grouped(c, b: dict, docs: dict) -> dict:
         raise CentralError("this comparison has no number in the log yet, or another one")
     odds = params.at(look)[1:] or params.odds
     account = {n: a for n, a in c.db.q("SELECT id, account_id FROM personal_draws WHERE doc_id=? AND receipt IS NOT NULL", (doc,))}
-    if draws and (not 2 <= len(set(draws)) == len(draws) <= len(odds) + 1 or not set(draws) <= account.keys() or not 0 <= slips <= alike <= MOST
-                  or by_chance(alike, slips, odds[len(draws) - 2])):
+    if draws and (len(set(draws)) != len(draws) or not set(draws) <= account.keys() or not meets(params, look, len(draws), b)):
         raise CentralError("that group does not meet the rule for this document")
     if params.later and [x for n in b["draws"] for (x,) in c.db.q("SELECT commitment FROM personal_shares WHERE draw=? AND segment=0", (int(n),))] != b.get("commitments"):
         raise CentralError("that is not what the witness committed to")
@@ -605,7 +606,7 @@ def overview(c) -> dict:
             who, numbers = {n: a for n, a, _ in draws}, [d["look"]["number"] for (_, text), (_, d) in there.items() if text == found]
             copies.append({"copy": i, "number": max(numbers, default=None), "sha384": sha, "source": source, "at": at, "read": len(found) - found.count("-"), "of": len(found),
                            "people": [{"account_id": a, "name": names.get(a, ""), "result": next(x for x in ("fits", "waiting", "not compared", "does not fit") if x in fs)} for a, fs in by_person.items()],
-                           "together": {"waiting": bool(_to_group(c, doc, i, p)), "alike": group[0][1] if group else 0, "slips": group[0][2] if group else 0,
+                           "together": {"waiting": bool(_to_group(c, doc, i, p)), "each": bool(p.get("each")), "alike": group[0][1] if group else 0, "slips": group[0][2] if group else 0,
                                         "people": [{"account_id": a, "name": names.get(a, "")} for a in dict.fromkeys(who[n] for n in json.loads(group[0][0]))] if group else []}})
         out.append({"doc_id": doc, "title": title, "made_at": made, "places": p["places"], "needed": p["threshold"] / SCALE / 2 + p["places"] / p["segments"] / 2,
                     "changes": max(0, (p["places"] - p["threshold"] // SCALE - 1) // 2) if p["segments"] == 1 else None,

@@ -15,13 +15,14 @@ import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from fractions import Fraction
+from functools import cache
 from math import comb
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 from leaktrace import personal as p  # noqa: E402
-from leaktrace.accusation import FIRST, P_ONE, SCALE, by_chance, score, stage, together, whole_bound  # noqa: E402
+from leaktrace.accusation import FIRST, P_ONE, SCALE, by_chance, most_slips, score, stage, together, whole_bound  # noqa: E402
 
 ONE = p.EARLY[1][0]
 
@@ -64,26 +65,42 @@ def missed(n: int, people: int, enough: int) -> float:
     return sum(comb(n, k) * same ** k * (ways - same) ** (n - k) for k in range(enough)) / ways ** n
 
 
+SIZES = [2 * p.RECEIPTS * comb(p.RECEIPTS - 1, g - 1) for g in (1, 2, 3)]       # everybody alone, beside each other one, beside each other two; 2 for the yes or no of their program
+
+
+def slips_alone(n: int, z: int) -> int:
+    """The most places at which somebody may differ from the file and still be named alone."""
+    return (n - z - 1) // 2
+
+
+def pair_missed(n: int, slips: int, enough: int) -> float:
+    """The chance that two people who mix their copies in the cleverest way are not found: neither alone, nor together.
+
+    They received different wordings at D places, D binomial(n, 1/2). Each of these is a mismatch for one of the two and explained by the
+    other. Neither is named alone if both have more than ``slips`` mismatches; the pair is not named if one of them explains fewer than
+    ``enough``. So they get away exactly if slips + 1 < enough and D is at least 2 * (slips + 1)."""
+    return 0.0 if slips + 1 >= enough else sum(comb(n, k) for k in range(2 * (slips + 1), n + 1)) / 2 ** n
+
+
 def numbers() -> None:
     one, groups = ONE, dict(zip((2, 3), p.EARLY[1][1:]))
-    sizes = [2 ** g * comb(p.RECEIPTS, g) for g in (1, 2, 3)]
+    sizes = SIZES
     first, later = (sum(Fraction(files * s, o) for s, o in zip(sizes, odds)) for files, odds in ((10, p.EARLY[1]), (Fraction(800, 3), p.LATER[1])))
     print(f"wrong reports: {float(1000 * first):.3f} in 1,000 documents from the first ten files, {float(1000 * later):.3f} from all later ones together")
     assert first + later <= Fraction(1, 1000) and whole_bound(p.rule(b"d", 2000), p.RECEIPTS) <= p.RATE
     enough = {g: next(k for k in range(100) if 2 ** k >= o) for g, o in groups.items()}
-    print(f"one group of two in {groups[2]:,}, one of three in {groups[3]:,}; places that must be alike: {enough[2]} and {enough[3]}")
+    print(f"one group of two in {groups[2]:,}, one of three in {groups[3]:,}; places that everybody has to explain if nothing was changed: {enough[2]} and {enough[3]}")
     first = lambda test: next(n for n in range(32, 400) if test(n))
-    found = {p.PAIR: first(lambda n: missed(n, 2, enough[2]) <= .005), p.THREE: first(lambda n: missed(n, 3, enough[3]) <= .005),
-             p.TWO: first(lambda n: n > 100 and missed(n, 2, least_limit(n, one) + 1) <= .005)}
-    assert all(a == b for a, b in found.items()), found
-    print(f"places from which they are found in 995 of 1,000 cases: a pair {p.PAIR}, one of the two alone {p.TWO}, three {p.THREE}")
-    print("\n| Places | about so many words | Limit | One person: changed places allowed | Two people: found alone | as a pair | Three: found as a group |\n|---|---|---|---|---|---|---|")
-    for n in (32, 50, 83, 100, 160, 204, 300, 500):
+    _, pair, two, three = places_needed(p.EARLY[1], lambda n: least_limit(n, one))
+    assert (pair, two, three) == (p.PAIR, p.TWO, p.THREE) and two == first(lambda n: n > 100 and missed(n, 2, least_limit(n, one) + 1) <= .005)
+    print(f"places from which people who mix whole copies are always found: two {p.PAIR}, three {p.THREE}; one of the two alone in 995 of 1,000 cases: {p.TWO}")
+    print("\n| Places | about so many words | Limit | One person: changed places allowed | Two people: one of them alone | alone or as a pair | Three people |\n|---|---|---|---|---|---|---|")
+    for n in (32, 50, 83, 100, p.PAIR, 160, 300, p.THREE, 500):
         z = least_limit(n, one)
         assert z == p.rule(b"d", n).threshold // SCALE
         share = lambda x: "always but for 1 in a million" if x < 1e-6 else f"{100 * (1 - x):.1f}%"
-        print(f"| {n} | {round(n / 17.6 * 10) * 100:,} | {z} | {(n - z - 1) // 2} | {share(missed(n, 2, z + 1))} | {share(missed(n, 2, enough[2]))} | {share(missed(n, 3, enough[3]))} |")
-    print("\nThe price of searching: places from which people are found in 995 of 1,000 cases, by the number of the comparison.")
+        print(f"| {n} | {round(n / 17.6 * 10) * 100:,} | {z} | {slips_alone(n, z)} | {share(missed(n, 2, z + 1))} | {'always' if n >= p.PAIR else share(pair_missed(n, slips_alone(n, z), enough[2]))} | {'always' if n >= p.THREE else 'not promised'} |")
+    print("\nThe price of searching: places from which one person is found, two or three who mix whole copies are always found, and one of two alone in 995 of 1,000 cases, by the number of the comparison.")
     print("| File number | One person, nothing changed | Two people: together | one of them alone | Three people |\n|---|---|---|---|---|")
     for look, *places in prices():
         print(f"| {look:,} | {' | '.join(map(str, places))} |")
@@ -94,15 +111,21 @@ def numbers() -> None:
 
 
 def places_needed(odds, limit=None) -> tuple[int, int, int, int]:
-    """Places from which one person with an unchanged copy, two together, one of the two alone and three are found in 995 of 1,000 cases, if one,
-    two and three people in ``odds`` may pass by chance. ``limit``: the rule for the first ten files, a limit on the score instead of a count."""
+    """Places from which one person with an unchanged copy is found, two and three who mix whole copies always, and one of the two alone in 995 of
+    1,000 cases, if one, two and three people in ``odds`` may pass by chance. Order: one, two, one of two alone, three.
+    ``limit``: the rule for the first ten files, a limit on the score instead of a count.
+
+    Why "always" (proofs/Found.v). Somebody who is not named alone differs from the file at more than ``slips`` places. Two people: each of
+    these places is explained by the other one, and ``clean`` of them are enough. Three people: if each explains ``clean`` places that the
+    others cannot, all three are named. If one explains fewer, these are the only slips of the other two, who are named together as soon as
+    so few slips are no accident among the places at which each of them differs."""
     o1, o2, o3 = odds
-    same = {g: next(k for k in range(400) if 2 ** k >= o) for g, o in ((1, o1), (2, o2), (3, o3))}
-    # one of the two alone: all n places can be read, and at least so many of them agree
-    most = limit or (lambda n: next((n - 2 * s for s in range(n, -1, -1) if not by_chance(n, s, o1)), n + 2) - 2)
+    clean = {g: next(k for k in range(400) if 2 ** k >= o) for g, o in ((1, o1), (2, o2), (3, o3))}
+    beside = next(k for k in range(3000) if most_slips(k, o2) >= clean[3] - 1)
+    slips = cache(lambda n: slips_alone(n, limit(n)) if limit else most_slips(n, o1))
     at = lambda test: next(n for n in range(5, 3000) if test(n))
-    return (max(p.LEAST, same[1]), at(lambda n: missed(n, 2, same[2]) <= .005),
-            at(lambda n: n > 100 and missed(n, 2, most(n) + 1) <= .005), at(lambda n: missed(n, 3, same[3]) <= .005))
+    from_ = lambda need: at(lambda n: slips(n) >= need - 1 and slips(n + 1) >= need - 1)
+    return (max(p.LEAST, clean[1]), from_(clean[2]), at(lambda n: n > 100 and missed(n, 2, n - 2 * slips(n)) <= .005), from_(max(beside, clean[3])))
 
 
 def prices():
@@ -119,7 +142,7 @@ HIDDEN = (10, 10 ** 3, 10 ** 6, 10 ** 9, 10 ** 12, 2 ** 64)
 def fixed_rules():
     """(comparisons nobody can see, places as in ``prices``): one rule for every file, strict enough for so many of them. It may name an innocent
     person as rarely as the counted rule, in 1 of 1,000 documents, and shares that among one, two and three people as the first ten files do."""
-    sizes = [2 ** g * comb(p.RECEIPTS, g) for g in (1, 2, 3)]
+    sizes = SIZES
     first = sum(Fraction(10 * s, o) for s, o in zip(sizes, p.EARLY[1]))
     for hidden in HIDDEN:
         odds = [-(-o * hidden * first * 1000 // 10) for o in p.EARLY[1]]
@@ -180,14 +203,14 @@ def coq() -> None:
         print("Coq is not installed here, so the machine-checked part was not checked.")
         return
     closed = 0
-    for f in ("PersonalCopies.v", "Limits.v", "Numbers.v", "Named.v"):
+    for f in ("PersonalCopies.v", "Limits.v", "Numbers.v", "Named.v", "Found.v"):
         r = subprocess.run(["coqc", "-q", f], cwd=here, capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"{f} was not accepted (exit {r.returncode}):\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
         closed += r.stdout.split("\n").count("Closed under the global context")
-    if closed != 7:
+    if closed != 9:
         sys.exit(f"something rests on an unproven step:\n{r.stdout}")
-    print("Coq accepted the proofs, and none of the seven statements rests on an axiom or an unproven step.")
+    print("Coq accepted the proofs, and none of the nine statements rests on an axiom or an unproven step.")
 
 
 def main() -> int:

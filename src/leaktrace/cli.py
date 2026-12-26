@@ -117,6 +117,12 @@ SERVICES = """# Optional services for this LeakTrace server. Take the # away fro
 #LEAKTRACE_HAND_IN_URL=
 #LEAKTRACE_HAND_IN_PORT=
 
+# One encrypted backup a day of the database file and the server's keys, tried after it is written; the newest 7 are kept.
+# Choose a folder on another disk. Without the passphrase (12 characters or more) nobody can open them: keep it somewhere else, too.
+# Then switch backups on in the privacy notice:
+#LEAKTRACE_BACKUP_FOLDER=
+#LEAKTRACE_BACKUP_PASSPHRASE=
+
 # Installed programs, here and on everybody's devices, fetch new versions by themselves. To switch that off:
 #LEAKTRACE_UPDATES=off
 """
@@ -165,7 +171,7 @@ def start(argv: list[str]) -> int:
     import threading
     import webbrowser
 
-    from . import network, update
+    from . import network, ops, update
     from .central import CentralError, DatabaseGone, central_from_folder, db_name, keep_to_times, make_server
     ap = argparse.ArgumentParser(prog="leaktrace start", description=start.__doc__)
     ap.add_argument("--home", type=Path, default=_home(), help="folder for keys and database (default: %(default)s)")
@@ -230,6 +236,7 @@ def start(argv: list[str]) -> int:
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     central.console_url = central.console_url or url.rstrip("/")
     keep_to_times(central)
+    ops.keep(central, db, keys)
     print(f"LeakTrace console: {url}\nAdmin token (keep it private): {token}\n"
           f"Devices connect to: {where}\n{outside}"
           f"Database: {db_name(db)}\nKeys and settings: {a.home}\nLeave this window open. Press Ctrl+C to stop."
@@ -273,6 +280,31 @@ def _records(a) -> int:
         print("The server does not act on these rows. Find out who did this. If the tables are right as they are now: leaktrace records --accept")
     c.db.conn.close()
     return 0 if not wrong or a.accept else 1
+
+
+def _backup(a) -> int:
+    """leaktrace backup and restore. The passphrase is asked for, or taken from LEAKTRACE_BACKUP_PASSPHRASE."""
+    import getpass
+
+    from . import ops
+    if a.cmd == "backup" and not a.check:
+        services(a.home / "services.txt")
+    phrase = os.environ.get("LEAKTRACE_BACKUP_PASSPHRASE") or getpass.getpass("Passphrase of the backup: ")
+    try:
+        if a.cmd == "restore":
+            ops.restore(a.file, a.to, phrase)
+            print(f"Restored to {a.to}. Start it with: leaktrace start --home \"{a.to}\"\nBefore that read docs/OPERATIONS.md: witnesses refuse a log that got shorter, "
+                  "and what was erased after the backup has to be erased again.")
+            return 0
+        got = ops.check(a.file, phrase) if a.check else ops.backup(os.environ.get("LEAKTRACE_DB") or str(a.home / "leaktrace.db"), a.home / "leaktrace-keys", a.file, phrase)
+    except (ops.BackupError, OSError) as e:
+        print(f"NOT DONE: {e}", file=sys.stderr)
+        return 1
+    print(f"{a.file}: the log in it was checked, {got['entries']:,} entries." if got["database"] else
+          f"{a.file}: only the server's keys. The database is at PostgreSQL: use the backups of the service that runs it.")
+    if got.get("changed_outside"):
+        print(f"{got['changed_outside']} row(s) were changed outside LeakTrace before this backup: leaktrace records", file=sys.stderr)
+    return 0
 
 
 def _own_keys(a) -> None:
@@ -356,6 +388,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--db", default="", help="only with `leaktrace serve`: its database")
     p.add_argument("--keys", default="", help="only with `leaktrace serve`: its key folder")
     p.add_argument("--accept", action="store_true", help="you looked at the list, and the tables are right as they are now; this goes into the log")
+    p = sub.add_parser("backup", help="on the server's computer: write the database and the server's keys into one encrypted file, and try it")
+    p.add_argument("file", type=Path)
+    p.add_argument("--home", type=Path, default=_home(), help="folder of `leaktrace start` (default: %(default)s)")
+    p.add_argument("--check", action="store_true", help="only try a backup that is there already")
+    p = sub.add_parser("restore", help="unpack a backup into a new folder; then: leaktrace start --home FOLDER")
+    p.add_argument("file", type=Path)
+    p.add_argument("--to", type=Path, required=True)
     p = sub.add_parser("request", help="fetch the key-release gate inputs for one release")
     p.add_argument("--server", required=True)
     p.add_argument("--index", type=int, required=True)
@@ -723,6 +762,8 @@ def _run(a) -> int:
         print(f"encrypted: {', '.join(done)}" if done else "no plain key files left")
     elif a.cmd == "records":
         return _records(a)
+    elif a.cmd in ("backup", "restore"):
+        return _backup(a)
     elif a.cmd == "request":
         _write(a.out, _http(a.server, _token("LEAKTRACE_ADMIN_TOKEN"), "GET", f"/releases/{a.index}/request"))
         print(f"wrote {a.out}")
