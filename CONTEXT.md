@@ -19,23 +19,21 @@ Last updated: 26 Dec 2026 (UTC)
 pages, phone app and ECDAT (`tests/test_bug_hunt.py` has a test for each of the 13 bugs of 25 Dec). All builds passed. No self-updating version is
 published, because the update key is not on GitHub.
 
-**Open, not in `main`**
+**Keshav, 26 Dec 2026:** "Merge pull request 6 and build the stricter rule", with a skill and a checklist for production readiness.
 
-| Where | What | State |
-|---|---|---|
-| Pull request #6, `autopilot/2026-12-26` | **a gap in the paper's limit** (next paragraph), a stricter rule, Theorem 3, Coq proof `proofs/Named.v` | checks passed; needs Keshav's word |
-| Branch `fix/bug-hunt-3-2026-12-26` | bugs in the phone's pages, research code and ECDAT's reader | checks passed, no pull request; clashes in one place with #6 |
+| What | State |
+|---|---|
+| Pull request #6 | merged into `main` |
+| The stricter rule in the program | built, on `claude/work-on-a-and-b` (pull request #7): everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
+| Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`), docs/OPERATIONS.md, `scripts/load_check.py` |
+| Branch `fix/bug-hunt-3-2026-12-26` | phone pages, research code, ECDAT's reader; checks passed, no pull request, clashes in one place; needs Keshav's word |
 
-**The gap.** The limit of 1 in 1,000 covers only reports in which nobody named is guilty. An accuser with one helper among the recipients can get an
-innocent person named beside the helper: in 8 to 13 % of documents within ten files, in over 90 % within 1,000. Recalculated with separate code on 26 Dec:
-8.3, 8.4 and 13.0 % for 83, 160 and 300 places (3,000 simulated documents each). **Until the rule changes, a report about two or three people says nothing about any one of them.**
-The stricter rule closes it, at a price: about 115 places instead of 83 to find two people who mix, about 300 instead of 204 for three. The program still has the old rule.
-
-**26 Dec 2026, on the branch `autopilot/2026-12-26`:** the limit of 1 in 1,000 did not cover an innocent person named beside a helper of the accuser; measured, and a stricter rule proven (paper Section V-E, `proofs/Named.v`, docs/paper/FEEDBACK_2026-12-25.md). Full 8 pages, short 6. The program still uses the old rule: Keshav decides.
+**What the rule does.** Nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
+Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
 
 **Next, in this order**
-1. Keshav: merge #6? Give the program the stricter rule? Merge the third round of bug fixes?
-2. Review 1 numbers: the documents say 1,443 runs in 776 cases, but tests were added since. Recount with all databases once the open branches are in, then slides, forms and exports.
+1. Keshav: merge #7? Merge the third round of bug fixes?
+2. The open findings in docs/PRODUCTION_READINESS.md.
 3. What only people can give: a cryptographer's check, real photos and prints, people with marked copies, the Scopus and Web of Science searches.
 4. Architecture step 2 after Review 1.
 
@@ -83,21 +81,21 @@ different looks with one number a proof against the witness.
 ## 3. Numbers in use
 Generated files are the source: `docs/paper/generated/`. These are for orientation.
 
-- **Whole error of the counted rule:** 0.873/1000 + 0.111/1000 = 0.984/1000 per document.
+- **Whole error of the counted rule:** 0.826/1000 + 0.107/1000 = 0.932/1000 per document, for anybody named, alone or beside others.
 - **Simulation, 1,000 documents, nobody leaked:** one rule per file names an innocent person in 0, 7, 70 and 490 documents after
   1, 10, 100 and 1,000 files. Counted: 0 each time.
 - **Score attack:** 101 questions to a tester that shows scores framed the chosen person in 1,000 of 1,000 runs. Counted: 0.
 
-Places needed in the document (one person / two together / one of two alone / three together):
+Places needed in the document (one person / two always / one of two alone / three always):
 
 | | Places |
 |---|---|
-| Fixed rule, safe for 1,000 hidden files | 32 / 99 / 198 / 237 |
-| Fixed rule, safe for 10^6 | 39 / 122 / 261 / 283 |
-| Fixed rule, safe for 10^12 | 59 / 167 / 384 / 375 |
-| Counted, file 1 | 32 / 83 / 160 / 204 |
-| Counted, file 111 | 34 / 108 / 234 / 260 |
-| Counted, file 1,111 | 38 / 117 / 260 / 279 |
+| Fixed rule, safe for 1,000 hidden files | 32 / 141 / 203 / 466 |
+| Fixed rule, safe for 10^6 | 39 / 185 / 263 / 596 |
+| Fixed rule, safe for 10^12 | 59 / 273 / 386 / 854 |
+| Counted, file 1 | 32 / 111 / 160 / 379 |
+| Counted, file 111 | 34 / 161 / 237 / 531 |
+| Counted, file 1,111 | 38 / 179 / 263 / 584 |
 
 - **Formats** (30 documents, 120 places, 300 judgements each): one leaker always found; two who mix 95.3 to 100 % at number 1,111; one who
   swaps a fifth of the places 83 to 98 % at number 1, but only 27.7 to 48.3 % at number 1,111. Nobody reported without a leaker in 18,000 judgements.

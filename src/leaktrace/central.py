@@ -79,7 +79,7 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   SOC analyst token (a person token whose account role is "soc"; cannot manage
   accounts, roles, documents or files, and only adds case notes, never changes
   or removes anything; every lookup is logged on the analyst's own timeline):
-    GET  /soc/alerts?since=<log_index>   findings, identifications and refused access, newest last, with case status
+    GET  /soc/alerts?since=<log_index>&before=<log_index>   findings, identifications and refused access, newest last, 2,000 at a time, with case status
     POST /soc/cases/<log_index>  {"status": "open" | "investigating" | "closed", "note"}  case note on one alert
     GET  /soc/accounts
     GET  /soc/accounts/<id>/timeline
@@ -126,6 +126,8 @@ HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
     GET  /whoami                {"kind": "admin" | "soc" | "person" | "device"}
     GET  /log                   {"size", "root"}
     GET  /log/key               the log's signing public key (witnesses pin it once)
+    GET  /health                {"ok": true} if the server and its database answer; no sign-in
+    GET  /ops                   how long each kind of request took, faults, the last backup, for the admin (ops.py)
     GET  /trust                 public keys of the distributor, the log and every witness (pin once)
     GET  /log/head              latest signed tree head + cosignatures
     GET  /log/consistency?first=<m>&second=<n>
@@ -157,7 +159,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import segno
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, personal, pins, privacy, records, reworded, screencode, sealed, sharing, takedown, testmark, update, viewer, webwatch, workspaces
+from . import alerts, connect, evidence, handin, keyrequests, mail, ocr, ops, personal, pins, privacy, records, reworded, screencode, sealed, sharing, takedown, testmark, update, viewer, webwatch, workspaces
 from .extract import Unreadable, inside, is_plain, text_of
 from .gate import ReleaseRequest
 from .keystore import seed as _seed
@@ -402,6 +404,8 @@ class Central:
         self.stores: list = []         # where the log's hash chain is pinned outside this server (pins.py)
         self.pins: dict[str, list] = {}         # store: the pins it held when last asked
         self.pin_trouble: dict[str, str] = {}
+        self.times = ops.Times(__doc__)  # how long requests take, for the administrator
+        self.backups: dict = {"at": 0, "folder": "", "trouble": ""}      # ops.keep
         self.services: list[str] = []  # other companies this server gives personal data or document IDs to
         self.views: dict[tuple, tuple[float, int]] = {}     # (person, document, session) that looks at pages now: since when, log entry
         self.rewrites = None                # reworded.index: which documents it holds, and the index
@@ -1250,12 +1254,16 @@ class Central:
         """Every SOC lookup lands on the analyst's own timeline: who looked at what, when."""
         self._tx(lambda: self._event("soc.viewed", {"what": what, "target": target}, account_id=analyst))
 
-    def soc_alerts(self, analyst: int, since: int = -1) -> list[dict]:
+    AT_ONCE = 2000          # alerts in one answer
+
+    def soc_alerts(self, analyst: int, since: int = -1, before: int | None = None) -> list[dict]:
+        """The newest AT_ONCE alerts after ``since``, oldest first. Older ones: ask again with the first one's number as ``before``."""
         self._soc_view(analyst, "alerts", since)
         marks = ",".join("?" * len(self.ALERT_KINDS))
         rows = self.db.q(f"SELECT e.idx, e.at, e.kind, e.account_id, a.name, e.device_id, e.doc_id, e.detail "
                          f"FROM events e LEFT JOIN accounts a ON a.id = e.account_id "
-                         f"WHERE e.kind IN ({marks}) AND e.erased=0 AND e.idx > ? ORDER BY e.idx", (*self.ALERT_KINDS, since))
+                         f"WHERE e.kind IN ({marks}) AND e.erased=0 AND e.idx > ? AND e.idx < ? ORDER BY e.idx DESC LIMIT ?",
+                         (*self.ALERT_KINDS, since, self.log.size if before is None else before, self.AT_ONCE))[::-1]
         cases = self._cases()
         return [{"log_index": i, "at": at, "kind": k, "account_id": acc, "name": n, "device_id": d, "doc_id": doc,
                  "detail": json.loads(det), "status": cases[i][-1]["status"] if i in cases else "open",
@@ -1435,6 +1443,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             pass
 
         def _send(self, code: int, obj) -> None:
+            self.said = code
             data = json.dumps(obj).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -1504,6 +1513,9 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             if method == "GET" and parts == ["log", "key"]:
                 s = central.log_signer
                 return {"alg": s.alg, "public_key": s.public_key().hex()}
+            if method == "GET" and parts == ["health"]:
+                central.db.q("SELECT 1")            # a database that is gone answers with 503
+                return {"ok": True}
             if method == "GET" and parts == ["trust"]:
                 return central.trust()
             if method == "GET" and parts == ["log", "head"]:
@@ -1579,7 +1591,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if not central.is_soc(user):
                     return 403, {"error": "SOC team only"}
                 if method == "GET" and parts == ["soc", "alerts"]:
-                    return central.soc_alerts(user, int(qs.get("since", ["-1"])[0]))
+                    return central.soc_alerts(user, int(qs.get("since", ["-1"])[0]), int(qs["before"][0]) if "before" in qs else None)
                 if method == "GET" and parts == ["soc", "accounts"]:
                     return central.soc_accounts(user)
                 if method == "GET" and len(parts) == 4 and parts[1] == "accounts" and parts[3] == "timeline":
@@ -1654,6 +1666,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return {"policy": p, "warnings": central.warnings(p) if p else [], "notice": privacy.notice(p) if p else None}
             if method == "GET" and parts == ["evidence"]:
                 return evidence.status(central) | {"outside": pins.report(central)}
+            if method == "GET" and parts == ["ops"]:
+                return central.times.show() | {"backups": central.backups | {"allowed": bool((central.policy() or {}).get("backups")), "keep": ops.KEEP, "postgresql": central.db.pg}}
             if method == "GET" and parts == ["updates"]:
                 return central.updates.state() if central.updates else {"on": False}
             if method == "GET" and parts == ["chain"]:
@@ -1731,6 +1745,13 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             return 404, {"error": "not found"}
 
         def _handle(self, method: str) -> None:
+            started, self.said, self.number = time.perf_counter(), 200, secrets.token_hex(6)
+            try:
+                self._answer(method)
+            finally:
+                central.times.add(method, self.path, self.said, time.perf_counter() - started, self.number)
+
+        def _answer(self, method: str) -> None:
             try:
                 out = self._route(method)
             except DatabaseGone as e:
@@ -1741,7 +1762,7 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return self._send(400, {"error": str(e)})
             except Exception:       # a fault of the server: say so, and leave the details in its own window
                 traceback.print_exc()
-                return self._send(500, {"error": "the server had a fault; its window says more"})
+                return self._send(500, {"error": "the server had a fault; its window says more", "request": self.number})
             if isinstance(out, Path):
                 return self._file(out)
             if isinstance(out, tuple):
@@ -1840,6 +1861,7 @@ def main(argv: list[str] | None = None) -> None:
     srv = make_server(central, token, a.host, a.port, a.k)
     central.console_url = central.console_url or f"http://127.0.0.1:{srv.server_address[1]}"
     keep_to_times(central)
+    ops.keep(central, a.db, Path(a.keys))
     print(f"LeakTrace central on http://{a.host}:{srv.server_address[1]} (db {db_name(a.db)})")
     srv.serve_forever()
 

@@ -46,7 +46,7 @@ def domains(text: str) -> list[str]:
 
 def policy_from(given: dict) -> dict:
     """The organisation's settings with defaults filled in; ValueError says what is missing or wrong."""
-    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains", "personal_copies", "sealed", "sealed_only"}
+    unknown = set(given) - set(_TEXT) - set(_DAYS) - {"regions", "accounts", "work_domains", "personal_copies", "sealed", "sealed_only", "backups"}
     if unknown:
         raise ValueError(f"unknown privacy settings: {', '.join(sorted(unknown))}")
     p = {k: str(given.get(k) or default).strip()[:500] for k, default in _TEXT.items()}
@@ -61,7 +61,7 @@ def policy_from(given: dict) -> dict:
         raise ValueError("the notice needs the organisation's name and a contact")
     p["accounts"] = [a for a in PARTS if a in (given.get("accounts") or ())]       # live mail and Drive accounts (connect.py)
     p["personal_copies"], p["sealed"] = bool(given.get("personal_copies")), bool(given.get("sealed"))       # personal.py, sealed.py
-    p["sealed_only"] = bool(given.get("sealed_only"))
+    p["sealed_only"], p["backups"] = bool(given.get("sealed_only")), bool(given.get("backups"))             # sealed.py, ops.py
     if p["sealed_only"] and not p["sealed"]:
         raise ValueError("only sealed documents and mail can be asked for when sealing is allowed")
     p["work_domains"] = ", ".join(domains(str(given.get("work_domains") or "")))
@@ -181,7 +181,8 @@ def notice(p: dict) -> dict:
             f"{p['evidence_days']} days.",
             f"Messages and their files: {p['keep_days']} days, or until everybody who has them deletes them.",
             "After that the details are erased, or, if an open investigation needs them, when it ends. The tamper-evident "
-            "log keeps only a number that no longer leads to you."]),
+            "log keeps only a number that no longer leads to you.",
+            *(["Encrypted backups are made in case the server breaks. What was erased stays in them until they are deleted, 7 days later."] if p.get("backups") else [])]),
         ("How it is used", [
             "A match is a lead for a person to check. It is not proof that you leaked anything, and nothing about you is "
             "decided automatically."]),

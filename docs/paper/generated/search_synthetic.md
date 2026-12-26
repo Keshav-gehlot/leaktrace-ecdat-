@@ -27,12 +27,12 @@ Calculated from the rule, not simulated: places a document needs so that people 
 
 | number | one person | two together | one of two alone | three together |
 | --- | --- | --- | --- | --- |
-| 1 | 32 | 83 | 160 | 204 |
-| 11 | 32 | 99 | 206 | 242 |
-| 111 | 34 | 108 | 234 | 260 |
-| 1,111 | 38 | 117 | 260 | 279 |
-| 11,111 | 42 | 126 | 283 | 297 |
-| 111,111 | 46 | 135 | 306 | 316 |
+| 1 | 32 | 111 | 160 | 379 |
+| 11 | 32 | 144 | 211 | 480 |
+| 111 | 34 | 161 | 237 | 531 |
+| 1,111 | 38 | 179 | 263 | 584 |
+| 11,111 | 42 | 196 | 288 | 634 |
+| 111,111 | 46 | 214 | 311 | 687 |
 
 ## Why not simply one very strict rule?
 That works, too, up to a number that has to be guessed beforehand. Calculated: places a document needs if one rule for every file has to name an innocent person in at most
@@ -40,9 +40,9 @@ That works, too, up to a number that has to be guessed beforehand. Calculated: p
 
 | hidden | one person | two together | one of two alone | three together |
 | --- | --- | --- | --- | --- |
-| 10 | 32 | 83 | 155 | 204 |
-| 1,000 | 32 | 99 | 198 | 237 |
-| 1,000,000 | 39 | 122 | 261 | 283 |
-| 1,000,000,000 | 49 | 144 | 324 | 329 |
-| 1,000,000,000,000 | 59 | 167 | 384 | 375 |
-| 18,446,744,073,709,551,616 | 83 | 220 | 530 | 482 |
+| 10 | 32 | 111 | 160 | 378 |
+| 1,000 | 32 | 141 | 203 | 466 |
+| 1,000,000 | 39 | 185 | 263 | 596 |
+| 1,000,000,000 | 49 | 229 | 326 | 724 |
+| 1,000,000,000,000 | 59 | 273 | 386 | 854 |
+| 18,446,744,073,709,551,616 | 83 | 378 | 533 | 1,167 |

@@ -835,6 +835,18 @@ CASES = {
     "test_a_token_goes_over_plain_http_to_this_computer_only": ("US-29", "AC1", "http addresses that only look like 127.0.0.1", "Refused before anything is sent"),
     "test_a_late_page_is_not_shown_under_another_document_or_after_closing": ("US-38", "AC1", "Second document opened, or window closed, while a page is on its way", "Late page is dropped"),
     "test_a_page_that_waits_goes_on_after_one_failed_look": ("US-13", "AC4", "Server away for one look", "The page looks again"),
+    "test_a_backup_of_a_running_server_opens_again_with_its_log_and_keys": ("US-46", "AC1", "Backup while the server runs, restored in a new folder", "Same log, same keys, server starts"),
+    "test_a_backup_that_was_changed_cut_off_or_opened_with_another_passphrase_is_refused": ("US-46", "AC2", "Changed, shortened and wrongly unlocked backups", "Each refused"),
+    "test_the_server_makes_one_backup_a_day_and_deletes_only_its_own_old_ones": ("US-46", "AC1", "Many days, other files in the folder", "One a day, newest 7 kept, other files untouched"),
+    "test_no_backup_is_made_until_the_notice_tells_people_that_erased_data_stays_in_it": ("US-46", "AC3", "Folder set, notice without the sentence", "No backup; made once the notice says so"),
+    "test_backup_and_restore_on_the_command_line": ("US-46", "AC1", "leaktrace backup, --check, restore", "Restored; never over an existing folder"),
+    "test_request_times_name_no_document_and_no_person_and_only_the_administrator_sees_them": ("US-46", "AC4", "Requests for documents and people, then /ops", "Kinds only; other people refused"),
+    "test_the_95th_percentile_is_taken_from_the_newest_requests": ("US-46", "AC4", "Many request times", "Right percentiles from the newest 1,000"),
+    "test_nobody_innocent_is_named_beside_somebody_who_helps_the_accuser": ("US-40", "AC3", "Accuser with one helper searches for a file that adds an innocent person", "Innocent person never named"),
+    "test_a_document_from_before_the_stricter_rule_keeps_the_rule_that_its_log_holds": ("US-40", "AC3", "Document with the older committed rule", "Judged and checked by that rule; its commitment is unchanged"),
+    "test_whoever_was_not_used_is_named_no_more_often_than_the_rule_says": ("US-40", "AC3", "All outcomes counted for short texts", "Never above the limit of the rule"),
+    "test_people_who_mix_whole_copies_are_always_found_from_the_places_that_the_program_names": ("US-40", "AC3", "Every split of 111 and 379 places", "Two and three people always found"),
+    "test_the_cleverest_way_to_mix_works_below_the_named_places_and_never_from_there_on": ("US-40", "AC3", "Copies mixed to escape, below and at the named lengths", "Escape below, never from there on"),
 }
 
 

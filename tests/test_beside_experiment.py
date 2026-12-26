@@ -46,3 +46,9 @@ def test_hiding_the_number_of_tries_undoes_the_correction():
 @pytest.mark.parametrize("mix", list(ex.MIXES))
 def test_two_leakers_are_found_in_simulation(mix):
     assert all(ex.still_found((2, 160, mix, 0, s)) for s in range(30))
+
+
+def test_the_cleverest_way_to_mix_works_below_the_named_places_and_never_from_there_on():
+    two, three = ex.personal.PAIR, ex.personal.THREE
+    assert all(ex.still_found((2, two, ex.CLEVER, 0, s)) for s in range(100)) and all(ex.still_found((3, three, ex.CLEVER, 0, s)) for s in range(100))
+    assert sum(ex.still_found((2, 83, ex.CLEVER, 0, s)) for s in range(100)) < 40 and sum(ex.still_found((3, 300, ex.CLEVER, 0, s)) for s in range(100)) < 10

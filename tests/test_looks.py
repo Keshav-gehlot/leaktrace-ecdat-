@@ -10,7 +10,7 @@ from math import comb
 
 import pytest
 from test_central import DIST, LOGK, W1, W2, dbpath  # noqa: F401
-from test_personal import ID, c, give, mix, results, turn  # noqa: F401
+from test_personal import DIFFER, ID, c, from_the_second, give, mix, results, turn  # noqa: F401
 from test_wording import report
 
 from leaktrace import accusation, looks, package, personal, verify
@@ -30,7 +30,7 @@ def test_the_stages_and_the_whole_error_as_the_proof_counts_them():
         for places in (32, 83, 160, 2000 // dealers):
             p = personal.rule(b"d", places * dealers, dealers)
             assert .9e-3 < whole_bound(replace(p, threshold=SCALE * places), 100) + 5e-4 * (dealers == 1) + (dealers > 1) * 9e-4 and whole_bound(p, 100) <= looks.RATE
-    p, sizes = personal.rule(b"d", 40), (200, 4 * comb(100, 2), 8 * comb(100, 3))
+    p, sizes = personal.rule(b"d", 40), (200, 2 * 100 * 99, 2 * 100 * comb(99, 2))
     first = sum(Fraction(10 * s, o) for s, o in zip(sizes, (4_000_000, *p.odds)))
     later = sum(Fraction(100 * 10 ** i * s, o * 16 ** i) for i in range(60) for s, o in zip(sizes, p.later))
     assert first + later <= Fraction(1, 1000) and abs(float(later) - (whole_bound(p, 100) - accusation.false_accusation_bound(p, 2000) - accusation.group_bound(p, 100, 10))) < 1e-12
@@ -261,16 +261,16 @@ def test_a_fit_that_is_good_enough_for_the_first_file_is_not_for_a_late_one(c):
 
 
 def test_a_group_can_be_checked_outside_and_its_draws_stay_closed(c):
-    mix(c, "MEMO", personal.PAIR, (0, 2), random.Random(3).choice)
+    mix(c, "MEMO", personal.PAIR, (0, 2), from_the_second(30), draws=DIFFER)
     turn(c)
     turn(c)                                                             # groups come after everybody was compared alone
     data = packed(c, "personal.together")
     got, _ = points(c, data)
-    assert got[COUNTED][0] == PASSED and got[MEETS][0] == PASSED and "at least one of the copies that Asha" in got[MEETS][1] and "Chitra" in got[MEETS][1]
+    assert got[COUNTED][0] == PASSED and got[MEETS][0] == PASSED and "each explains places that the others cannot" in got[MEETS][1] and "Asha" in got[MEETS][1] and "Chitra" in got[MEETS][1]
     m = json.loads(zipfile.ZipFile(io.BytesIO(data)).read("personal/match.json"))
     assert not m["named"] and not any(d["bits"] in json.dumps(m) for d in c.state["drawn"].values())
     ben = next(json.loads(x)["idx"] for x in zipfile.ZipFile(io.BytesIO(data)).read("entries.jsonl").splitlines() if json.loads(x)["kind"] == "release.person" and json.loads(x)["account_id"] == c.people[1].id) - 1
     match = lambda fn: lambda b: json.dumps(fn(json.loads(b))).encode()
-    for fn, why in ((lambda m: m["group"]["releases"].__setitem__(0, ben), "not the ones shown"), (lambda m: m["group"]["said"].update(alike=80), "did not sign"), (lambda m: m["group"].update(releases=m["group"]["releases"][:1]), "not the ones shown")):
+    for fn, why in ((lambda m: m["group"]["releases"].__setitem__(0, ben), "not the ones shown"), (lambda m: m["group"]["said"].update(alike=80), "did not sign"), (lambda m: m["group"]["said"].update(own=[60, 60]), "did not sign"), (lambda m: m["group"].update(releases=m["group"]["releases"][:1]), "not the ones shown")):
         got, _ = points(c, changed(data, "personal/match.json", match(lambda m, fn=fn: fn(m) or m)))
         assert got[MEETS][0] == FAILED and why in got[MEETS][1], got[MEETS]

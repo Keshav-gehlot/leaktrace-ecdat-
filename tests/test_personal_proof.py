@@ -17,6 +17,9 @@ HALF = P_ONE // 2
 _spec = importlib.util.spec_from_file_location("personal_proof", ROOT / "scripts" / "personal_proof.py")
 proof = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(proof)
+_spec = importlib.util.spec_from_file_location("beside_experiment", ROOT / "scripts" / "beside_experiment.py")
+beside = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(beside)
 
 
 def stat(y, group):
@@ -31,12 +34,17 @@ def stat(y, group):
 
 def test_the_proof_is_about_the_limits_that_the_program_uses():
     assert (ROOT / "proofs" / "Limits.v").read_text(encoding="utf-8") == proof.limits_v()
-    text = (ROOT / "proofs" / "Numbers.v").read_text(encoding="utf-8")
-    assert (personal.PAIR, personal.TWO, personal.THREE) == tuple(int(re.search(rf"{t}\b.*?\((\d+) <= n", text, re.S)[1]) for t in ("Theorem pair_reported", "Theorem two_named", "Theorem three_reported"))
+    text, found, named = ((ROOT / "proofs" / f"{f}.v").read_text(encoding="utf-8") for f in ("Numbers", "Found", "Named"))
+    assert (personal.PAIR, personal.TWO, personal.THREE) == tuple(int(re.search(rf"{t}\b.*?\((\d+) <= n", text + found, re.S)[1]) for t in ("Theorem two_always", "Theorem two_named", "Theorem three_always"))
     assert (personal.RECEIPTS, accusation.FIRST, personal.MOST, personal.LEAST) == (100, 10, 2000, 32) and "size ones_ <= 100" in text and "reply ends report looks 0 [] x)" in text
     assert [int(re.search(rf"Definition D{w} := (\d+)", text)[1]) for w in (1, 3, 5)] == [personal.EARLY[w][0] for w in (1, 3, 5)]
-    assert text.count("Print Assumptions") == 6
-    assert not re.search(r"\b(Admitted|admit|Axiom|Parameter|Conjecture)\b", text + (ROOT / "proofs" / "PersonalCopies.v").read_text(encoding="utf-8"))
+    assert [f.count("Print Assumptions") for f in (text, named, found)] == [6, 1, 2]
+    assert not re.search(r"\b(Admitted|admit|Axiom|Parameter|Conjecture)\b", text + found + named + (ROOT / "proofs" / "PersonalCopies.v").read_text(encoding="utf-8"))
+
+
+def unexplained(y, others):
+    """`unexplained` of proofs/Named.v: only the places where all the others received something else than the file says."""
+    return [v if v is not None and all(x[i] != v for x in others) else None for i, v in enumerate(y)]
 
 
 def test_the_program_scores_as_the_proof_says():
@@ -50,7 +58,37 @@ def test_the_program_scores_as_the_proof_says():
             k, e = stat(y, xs[:g])
             odds = tuple(rng.choice((1, 3, 50)) if s == g else 2 ** 63 for s in (2, 3))
             got = together(Parameters(b"d", 1, (HALF,) * n, SCALE, bytes(32), odds=odds), dict(enumerate(xs[:g])), y)
-            assert got == (None if by_chance(k, (k - e) // 2, odds[g - 2]) else (tuple(range(g)), k, (k - e) // 2))
+            tests = [stat(unexplained(y, xs[:i] + xs[i + 1:g]), [xs[i]]) for i in range(g)]            # `explains` of proofs/Found.v for everybody
+            fair = [not by_chance(k_, (k_ - e_) // 2, odds[g - 2]) for k_, e_ in tests]
+            assert (got is not None) == (all(fair) and not by_chance(k, (k - e) // 2, odds[g - 2]))    # a rule from before `each` asks for both
+            new = together(Parameters(b"d", 1, (HALF,) * n, SCALE, bytes(32), odds=odds, each=True), dict(enumerate(xs[:g])), y)
+            assert new == ((tuple(range(g)), k, (k - e) // 2, tuple(k_ for k_, _ in tests)) if all(fair) else None)
+            assert all((k_ - e_) // 2 == (k - e) // 2 for k_, e_ in tests)                              # the slips are the same places for everybody
+
+
+def test_whoever_was_not_used_is_named_no_more_often_than_the_rule_says():
+    n, words = 5, list(product((0, 1), repeat=5))
+    rng = random.Random(2)
+    for odds in (3, 5, 16):
+        for others in (1, 2):
+            for _ in range(60):                                                                 # whatever the accuser knows about the others and puts into the file
+                known, y = [rng.choice(words) for _ in range(others)], [rng.choice((0, 1, None)) for _ in range(n)]
+                hits = sum(not by_chance(k, (k - e) // 2, odds) for k, e in (stat(unexplained(y, known), [x]) for x in words))
+                assert odds * hits <= len(words)
+
+
+def test_people_who_mix_whole_copies_are_always_found_from_the_places_that_the_program_names():
+    rng = random.Random(9)
+    for people, places in ((2, personal.PAIR), (3, personal.THREE)):
+        rule = personal.rule(b"d", places)
+        slips = proof.slips_alone(places, rule.threshold // SCALE)
+        for turn_ in range(25):
+            drawn = {i: [rng.randrange(2) for _ in range(places)] for i in range(people)}
+            as_ints = [sum(b << i for i, b in enumerate(d)) for d in drawn.values()]
+            file = beside.clever(as_ints, places, rule) if turn_ % 2 else None                    # every second time in the cleverest way we know
+            found = [file >> i & 1 if turn_ % 2 else rng.choice([d[i] for d in drawn.values()]) for i in range(places)]
+            alone = [i for i, d in drawn.items() if sum(a != b for a, b in zip(d, found)) <= slips]
+            assert alone or together(rule, drawn, found)
 
 
 def test_every_case_of_a_short_text_keeps_to_the_bounds():

@@ -98,7 +98,7 @@ def main() -> int:
         all_ = texts(folder, kind)
         words, n = sum(len(t.split()) for t in all_), sum(map(count, all_))
         print(f"| {kind} | {words:,} | {n:,} | {1000 * n / words:.1f} |")
-    sizes = (50, personal.PAIR, personal.TWO, personal.THREE, 300)
+    sizes = (50, personal.PAIR, personal.TWO, 300, personal.THREE)
     print(f"\nEach number: how often somebody who leaked was reported in {ROUNDS} simulated leaks, and in brackets how many of these reports named a group.")
     print("\n| What was leaked | " + " | ".join(f"{n} places" for n in sizes) + " | places not read |\n|---|" + "---|" * (len(sizes) + 1))
     wrong = beside = total = 0

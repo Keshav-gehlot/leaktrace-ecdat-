@@ -415,10 +415,12 @@ Candidates A and B are kept for a later paper (`docs/paper/later/forward_nonfram
 
 | One rule, safe for this many hidden files | Places | Counted, leak found as file number | Places |
 |---|---|---|---|
-| 1,000 | 99 | 1 to 10 | 83 |
-| 1,000,000 | 122 | 111 | 108 |
-| 10^12 | 167 | 1,111 | 117 |
-| 2^64 | 220 | 111,111 | 135 |
+| 1,000 | 141 | 1 to 10 | 111 |
+| 1,000,000 | 185 | 111 | 161 |
+| 10^12 | 273 | 1,111 | 179 |
+| 2^64 | 378 | 111,111 | 214 |
+
+(Numbers of 26 December 2026, when everybody in a report had to pass a test of their own. Before: 83 to 135 for the counted rule, 99 to 220 for the fixed one.)
 
 If the length of the search were known, the fixed rule would even be a little cheaper. Counting pays because nobody can know it, and because the judge learns the number. No fixed rule helps against a tester that answers with a score.
 
