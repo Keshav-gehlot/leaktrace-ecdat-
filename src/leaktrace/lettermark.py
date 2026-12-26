@@ -20,6 +20,7 @@ import difflib
 import io
 import re
 import zipfile
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass
 from html import unescape
@@ -57,7 +58,7 @@ def _xml(data: bytes) -> str:
             if z.getinfo(PART).file_size > MAX_XML:
                 raise MarkError("the document is too large")
             return z.read(PART).decode("utf-8")
-    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, RuntimeError, OSError) as e:
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, RuntimeError, OSError, EOFError, zlib.error) as e:
         raise MarkError("this is not a Word file (.docx)") from e
 
 
@@ -68,7 +69,7 @@ def _with(data: bytes, xml: str) -> bytes:
         with zipfile.ZipFile(io.BytesIO(data)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
             for i in old.infolist():
                 new.writestr(i.filename, xml.encode("utf-8") if i.filename == PART else old.read(i))
-    except zipfile.BadZipFile as e:
+    except (zipfile.BadZipFile, RuntimeError, OSError, EOFError, zlib.error) as e:
         raise MarkError("the Word file is damaged") from e
     return out.getvalue()
 

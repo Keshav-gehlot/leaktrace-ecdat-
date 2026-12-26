@@ -94,6 +94,8 @@ def configure(central, dates: dict[str, str], cbom: dict | None = None, nist: bo
     inventory does not list, or on an algorithm without a date."""
     cbom = cbom or own_inventory()
     try:
+        # CycloneDX lets a component go without a reference; everything here names components by it
+        cbom = cbom | {"components": [c if c.get("bom-ref") else c | {"bom-ref": f"leaktrace/component-{i}"} for i, c in enumerate(cbom["components"])]}
         for c in cbom["components"]:
             if c.get("type") == "cryptographic-asset" and not dates.get(c["name"]):
                 day = (nist and end_date(c["name"])) or otherwise

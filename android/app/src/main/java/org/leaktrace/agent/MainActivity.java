@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private TextView message;
     private AlertDialog dialog;
     private String shown = "";
+    private int visit;              // goes up with every page: an answer that comes late must not replace a newer one
     private boolean newCode;
     private List<Uri> given;        // shared from another app and not shown yet
     private String givenText = "";
@@ -203,6 +204,12 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** For an answer that fills or opens a page: dropped when the person has gone on to another one meanwhile. */
+    private void askHere(String what, String arg, Then then) {
+        int here = visit;
+        ask(what, arg, v -> { if (visit == here) then.run(v); });
+    }
+
     private void failed(JSONObject got) {
         wrong(got.optString("error"));
         String key = got.optString("key");              // somebody's key is new: only the person can say whether it is right
@@ -234,6 +241,7 @@ public class MainActivity extends Activity {
     private boolean begin(String name, String title) {
         if (shown.equals(name)) return false;
         shown = name;
+        visit++;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         page.removeAllViews();
         parts = 0;
@@ -451,6 +459,7 @@ public class MainActivity extends Activity {
     private final List<File> attached = new ArrayList<>();
     private Button mail, updates, trouble;
     private String box = "inbox";
+    private Long older;             // the list goes on after this message; null: from the newest
     private File fetched;           // a saved file waits here until the person has said where it goes
     private Runnable listAttached = () -> { };
 
@@ -489,6 +498,7 @@ public class MainActivity extends Activity {
 
     private void showMail(String which, Long before) {
         box = which;
+        older = before;
         boolean inbox = which.equals("inbox");
         mailPage("list", inbox ? "Inbox" : "Sent");
         button("Write a message", true, () -> write("", ""));
@@ -496,9 +506,7 @@ public class MainActivity extends Activity {
         message = line();
         say("Fetching…");
         CheckJob.mailSeen(this);
-        String here = shown;
-        ask("mail", which + (before == null ? "" : "&before=" + before), v -> {
-            if (!shown.equals(here) || !box.equals(which)) return;
+        askHere("mail", which + (before == null ? "" : "&before=" + before), v -> {
             JSONObject got = (JSONObject) v;
             JSONArray all = got.getJSONArray("messages");
             message.setText("Your address: " + got.getString("address") + ". It works only inside LeakTrace." + (all.length() == 0 ? "\nNo messages." : ""));
@@ -531,7 +539,7 @@ public class MainActivity extends Activity {
 
     private void open(int id) {
         say("Fetching…");
-        ask("mail_read", String.valueOf(id), v -> {
+        askHere("mail_read", String.valueOf(id), v -> {
             JSONObject m = (JSONObject) v, from = m.getJSONObject("from");
             mailPage("message", subject(m));
             text("From: " + people(new JSONArray().put(from), true) + "\nTo: " + people(m.getJSONArray("to"), true) + "\nSent: " + when(this, m));
@@ -549,8 +557,8 @@ public class MainActivity extends Activity {
             String re = m.getString("subject");
             button("Reply", true, () -> write(from.optString("address"), re.toLowerCase().startsWith("re:") ? re : "Re: " + re));
             button("Delete", () -> new AlertDialog.Builder(this).setMessage("Delete this message from your mail?").setNegativeButton("Keep", null)
-                    .setPositiveButton("Delete", (d, w) -> ask("mail_delete", String.valueOf(id), x -> showMail(box, null))).show());
-            button("Back", () -> showMail(box, null));
+                    .setPositiveButton("Delete", (d, w) -> askHere("mail_delete", String.valueOf(id), x -> showMail(box, older))).show());
+            button("Back", () -> showMail(box, older));
         });
     }
 
@@ -601,12 +609,14 @@ public class MainActivity extends Activity {
                         .put("text", body.getText().toString().trim()).put("files", paths).put("seal", shut[0]);
                 say("Checking and sending…");
                 send[0].setEnabled(false);
+                int here = visit;
                 worker.execute(() -> {
                     JSONObject got = Core.call(this, "mail_send", arg.toString());
                     main.post(() -> {
                         if (isDestroyed()) return;
                         send[0].setEnabled(true);
                         if (!got.optBoolean("ok")) { failed(got); return; }     // what was written stays
+                        if (visit != here) { say("Your message was sent."); return; }
                         clean();
                         showMail("sent", null);
                     });
@@ -647,12 +657,14 @@ public class MainActivity extends Activity {
                 String arg = new JSONObject().put("text", body.getText().toString()).put("source", where.getText().toString()).put("files", paths).toString();
                 say("Comparing…");
                 send[0].setEnabled(false);
+                int here = visit;
                 worker.execute(() -> {
                     JSONObject got = Core.call(this, "hand_in", arg);
                     main.post(() -> {
                         if (isDestroyed()) return;
                         send[0].setEnabled(true);
                         if (!got.optBoolean("ok")) { wrong(got.optString("error")); return; }     // what was chosen stays
+                        if (visit != here) { say(got.optString("value")); return; }
                         clean();
                         body.setText("");
                         listAttached.run();
@@ -664,7 +676,8 @@ public class MainActivity extends Activity {
             }
         });
         button("Back", this::home);
-        if (!files.isEmpty()) worker.execute(() -> take(files));
+        int here = visit;
+        if (!files.isEmpty()) worker.execute(() -> take(files, here));
     }
 
     private String names(String none, String some) {
@@ -686,8 +699,7 @@ public class MainActivity extends Activity {
         mailPage("documents", "Documents");
         message = line();
         say("Fetching…");
-        ask("documents", "", v -> {
-            if (!shown.equals("mail documents")) return;
+        askHere("documents", "", v -> {
             JSONArray all = (JSONArray) v;
             say(all.length() == 0 ? "Nobody has shared a document with you." : "The phone opens documents itself, with keys that stay on it. Every opening leaves a receipt.");
             for (int i = 0; i < all.length(); i++) {
@@ -716,8 +728,7 @@ public class MainActivity extends Activity {
         mailPage("receipts", "Receipts");
         message = line();
         say("Checking the server's log…");
-        ask("receipts", "", v -> {
-            if (!shown.equals("mail receipts")) return;
+        askHere("receipts", "", v -> {
             JSONObject s = (JSONObject) v;
             if (!s.getString("trouble").isEmpty()) { showTrouble(s.getString("trouble")); return; }
             JSONArray all = s.getJSONArray("receipts");
@@ -785,7 +796,7 @@ public class MainActivity extends Activity {
         File picture = room("page.png");
         int wide = getResources().getDisplayMetrics().widthPixels * (large ? 2 : 1);
         try {
-            ask("look", new JSONObject().put("doc", doc).put("session", session).put("page", number).put("width", Math.min(1240, wide)).put("path", picture.getPath()).toString(), v -> {
+            askHere("look", new JSONObject().put("doc", doc).put("session", session).put("page", number).put("width", Math.min(1240, wide)).put("path", picture.getPath()).toString(), v -> {
                 JSONObject p = (JSONObject) v;
                 shown = "";
                 mailPage("look", title);
@@ -836,16 +847,29 @@ public class MainActivity extends Activity {
 
     /** Lets a bridge.py action write a file into the app and asks the person where it goes. name: null when the action gives it. */
     private void keep(String what, JSONObject arg, String name, String said) {
+        if (keeping) { wrong("One file is still on its way. Save that one first."); return; }
+        if (worker.isShutdown()) return;
+        keeping = true;
         fetched = room("fetched");
         try {
             arg.put("path", fetched.getPath());
         } catch (JSONException e) {
             throw new IllegalArgumentException(e);
         }
-        ask(what, arg.toString(), v -> { say(""); where(name == null ? String.valueOf(v) : name, name == null ? said : said + (v instanceof Number ? v + "." : "")); });
+        worker.execute(() -> {
+            JSONObject got = Core.call(this, what, arg.toString());
+            main.post(() -> {
+                if (isDestroyed()) return;
+                if (!got.optBoolean("ok")) { keeping = false; failed(got); return; }
+                Object v = got.opt("value");
+                say("");
+                where(name == null ? String.valueOf(v) : name, name == null ? said : said + (v instanceof Number ? v + "." : ""));
+            });
+        });
     }
 
     private String afterSaving = "";
+    private boolean keeping;        // one at a time: a second file would take the place of the first before it is saved
 
     private void where(String name, String said) {
         afterSaving = said;
@@ -862,7 +886,8 @@ public class MainActivity extends Activity {
             List<Uri> chosen = new ArrayList<>();
             if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) chosen.add(data.getClipData().getItemAt(i).getUri());
             else if (data.getData() != null) chosen.add(data.getData());
-            worker.execute(() -> take(chosen));
+            int here = visit;
+            worker.execute(() -> take(chosen, here));
         } else if (request == BRING && result == RESULT_OK && data != null && data.getData() != null) {
             Uri from = data.getData();
             File to = room("backup");
@@ -870,17 +895,18 @@ public class MainActivity extends Activity {
                 String wrong = "";
                 try (InputStream in = getContentResolver().openInputStream(from); OutputStream out = new FileOutputStream(to)) {
                     copy(in, out, 1 << 20);
-                } catch (IOException | SecurityException e) {
+                } catch (IOException | RuntimeException e) {
                     wrong = "The file could not be read: " + e.getMessage();
                 }
                 String w = wrong;
                 main.post(() -> {
                     if (!w.isEmpty()) { to.delete(); wrong(w); return; }
-                    ask("bring", args("path", to.getPath(), "phrase", phrase).toString(), v -> { showKeys(); say(String.valueOf(v)); });
+                    ask("bring", args("path", to.getPath(), "phrase", phrase).toString(), v -> { if (shown.equals("mail keys")) showKeys(); say(String.valueOf(v)); });
                     phrase = "";
                 });
             });
         } else if (request == SAVE) {
+            keeping = false;
             File from = fetched;
             String more = afterSaving;
             Uri to = result == RESULT_OK && data != null ? data.getData() : null;
@@ -890,7 +916,7 @@ public class MainActivity extends Activity {
                     try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
                         copy(in, out, Long.MAX_VALUE);
                         said = ("Saved. " + more).trim();
-                    } catch (IOException | SecurityException e) {
+                    } catch (IOException | RuntimeException e) {
                         said = "The file could not be saved: " + e.getMessage();
                     }
                 }
@@ -915,7 +941,7 @@ public class MainActivity extends Activity {
     }
 
     /** Copies the chosen files into the app, because the right to read them ends with this screen. */
-    private void take(List<Uri> chosen) {
+    private void take(List<Uri> chosen, int here) {
         String trouble = "";
         long left = MOST;
         for (File f : attached) left -= f.length();
@@ -923,19 +949,25 @@ public class MainActivity extends Activity {
             String name = "file";
             try (Cursor c = getContentResolver().query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0).replace('/', '_');
+            } catch (RuntimeException e) {      // the other app has taken the right to read it back, or does not answer: opening it says so
+                name = "file";
             }
             File dir = room(String.valueOf(System.nanoTime()));
             File to = new File(dir.getPath() + " " + name);
             try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(to)) {
                 left -= copy(in, out, left);
-                main.post(() -> { attached.add(to); listAttached.run(); });
-            } catch (IOException | SecurityException e) {
+                main.post(() -> {
+                    if (visit != here) { to.delete(); return; }        // chosen for a message that is not being written any more
+                    attached.add(to);
+                    listAttached.run();
+                });
+            } catch (IOException | RuntimeException e) {
                 to.delete();
                 trouble = name + " was not attached: " + e.getMessage();
             }
         }
         String s = trouble;
-        main.post(() -> say(s));
+        main.post(() -> { if (visit == here) say(s); });
     }
 
     private static long copy(InputStream in, OutputStream out, long most) throws IOException {
@@ -954,7 +986,7 @@ public class MainActivity extends Activity {
         if (shown.equals("mail list") || shown.equals("hand in") || shown.equals("mail documents")) home();
         else if (shown.equals("mail trouble") || shown.equals("mail ask")) home();
         else if (shown.equals("mail look") || shown.equals("mail receipts") || shown.equals("mail keys")) { clean(); documents(); }
-        else if (shown.startsWith("mail")) { clean(); showMail(box, null); }
+        else if (shown.startsWith("mail")) { clean(); showMail(box, older); }
         else super.onBackPressed();
     }
 
@@ -972,7 +1004,7 @@ public class MainActivity extends Activity {
         words.setMinLines(2);
         words.setGravity(Gravity.TOP);
         message = line();
-        ask("kinds", "", v -> {
+        askHere("kinds", "", v -> {
             JSONArray all = (JSONArray) v;
             for (int i = 0; i < all.length(); i++) {
                 String kind = all.getJSONArray(i).getString(0), label = all.getJSONArray(i).getString(1);

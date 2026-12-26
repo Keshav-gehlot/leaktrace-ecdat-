@@ -355,7 +355,9 @@ def _macho(data: bytes, base: int = 0) -> dict[str, str]:
         n, = struct.unpack_from(">I", data, 4)
         out: dict[str, str] = {}
         for i in range(min(n, 20)):
-            out |= _macho(data, struct.unpack_from(">5I", data, 8 + 20 * i)[2])
+            at = struct.unpack_from(">5I", data, 8 + 20 * i)[2]
+            if data[at:at + 4] != CLASS:       # a list in a list, or one that leads to itself
+                out |= _macho(data, at)
         return out
     order = "<" if magic in (b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe") else ">"
     wide = magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf")
@@ -443,7 +445,7 @@ def _java(classes: set[str], strings: list[str]) -> list[Hit]:
 # ---- keys and certificates -------------------------------------------------------------------------
 
 _PEM = re.compile(rb"-----BEGIN ((?:TRUSTED )?CERTIFICATE|(?:RSA |EC |DSA |ENCRYPTED |OPENSSH )?PRIVATE KEY|(?:RSA )?PUBLIC KEY)-----.{20,20000}?-----END \1-----", re.S)
-_SIGNED = (("RSA", "rsa"), ("ECDSA", "ecdsa"), ("Ed25519", "ed25519"), ("DSA", "dsa"), ("ML-DSA-", "ml-dsa"), ("SLH-DSA", "slh-dsa"))
+_SIGNED = (("RSA", "rsa"), ("ECDSA", "ecdsa"), ("Ed25519", "ed25519"), ("ML-DSA-", "ml-dsa"), ("SLH-DSA", "slh-dsa"), ("DSA", "dsa"))      # the longer names first
 
 
 def _key_kind(key) -> str:
@@ -567,10 +569,12 @@ def _ar(data: bytes, depth: int):
     p, names = 8, b""
     while p + 60 <= len(data):
         label, size = data[p:p + 16].rstrip(), int(data[p + 48:p + 58])
+        if size < 0:               # would go round for ever
+            return
         body = data[p + 60:p + 60 + size]
         if label == b"//":
             names = body
-        elif label not in (b"/", b"/SYM64/", b"__.SYMDEF"):
+        elif label not in (b"/", b"__.SYMDEF") and not re.match(rb"/[^\d]", label):     # lists of names, such as /SYM64/ and /<ECSYMBOLS>/
             if label.startswith(b"/"):
                 label = names[int(label[1:]):].split(b"\n")[0]
             elif label.startswith(b"#1/"):

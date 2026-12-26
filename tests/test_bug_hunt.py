@@ -1,11 +1,15 @@
 """The bugs found on 25 and 26 Dec 2026, one test or more for each, with the steps that showed them."""
 import argparse
+import copy
+import dataclasses
+import datetime
 import http.client
 import io
 import json
 import queue
 import shutil
 import socket
+import struct
 import subprocess
 import threading
 import types
@@ -20,7 +24,9 @@ from test_personal import c as personal_c, give, turn  # noqa: F401 (a fixture)
 
 from ecdat import scan as ecdat_scan
 from ecdat.__main__ import main as ecdat_main
-from leaktrace import cli, connect, device_app, handin, mail, personal, sharing, update, webwatch
+from ecdat import binary
+from leaktrace import (cli, connect, device_app, evidence, handin, lettermark, mail, personal, renewal, sharing, update, webwatch, witness as witnesses,
+                       wording, workspaces)
 from leaktrace.agent import _http
 from leaktrace.central import Central, CentralError, _seal, _token_hash, make_server
 from leaktrace.extract import Unreadable, inside
@@ -402,3 +408,78 @@ const {opens} = async () => {{ looks++; throw new Error("away"); }};
 {body}
 {look}(); setImmediate(() => setImmediate(() => console.log(JSON.stringify(looks))));""")
     assert got == 3
+
+
+# ==== third round, 26 Dec 2026: research code and ECDAT's reader of compiled files ====
+WORDS = "alpha beta gamma delta epsilon zeta eta theta "
+
+
+def word_file(broken=None):
+    """A Word file; ``broken``: the part whose packed bytes are damaged."""
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", f"<w:document><w:p><w:r><w:t>{WORDS * 20}</w:t></w:r></w:p></w:document>")
+        z.writestr("word/media/a.bin", bytes(range(256)) * 40)
+    data = bytearray(b.getvalue())
+    if broken:
+        at = zipfile.ZipFile(io.BytesIO(data)).getinfo(broken).header_offset + 30 + len(broken)
+        data[at:at + 6] = bytes(x ^ 255 for x in data[at:at + 6])
+    return bytes(data)
+
+
+@pytest.mark.parametrize("part", ["word/document.xml", "word/media/a.bin"])
+def test_a_damaged_word_file_is_refused_with_a_reason(part):
+    assert lettermark.prepare(word_file(), 5)[0].positions == 5
+    for make in (lambda d: lettermark.prepare(d, 5), wording.prepare):
+        with pytest.raises(lettermark.MarkError):
+            make(word_file(part))
+
+
+def test_wordings_with_a_sharp_s_are_found_and_a_turkish_i_does_no_harm():
+    [place] = wording.places(f"{WORDS}die Stra\u00dfe ist lang {WORDS}".encode(), [("Stra\u00dfe", "Gasse")])
+    assert (place.here, place.other) == ("Stra\u00dfe", "Gasse")
+    assert wording.places(f"{WORDS}\u0131n total {WORDS}".encode()) == []
+
+
+def test_an_oversized_log_head_is_refused():
+    assert witnesses.verify_tree_head(witnesses.SignedTreeHead(1, b"x" * 2000, 1, "ml-dsa-87", b"k", b"s"), b"k") is False
+
+
+def test_a_renewal_chain_with_an_unknown_hash_is_refused():
+    link = dataclasses.replace(renewal.origin(b"content", 1, "SHA-384"), hash_alg="MD5")
+    assert renewal.verify_chain(b"content", [link], 2, {"MD5": 9}, {}, [], ()) == (False, "link 0: unknown algorithm")
+
+
+def test_an_inventory_whose_components_have_no_reference_is_taken(x):
+    cbom = copy.deepcopy(evidence.own_inventory())
+    cbom["components"].append({"type": "library", "name": "zlib"})
+    del next(c for c in cbom["components"] if c["name"] == "AES-GCM")["bom-ref"]
+    got = evidence.configure(x, {}, cbom, otherwise="2040-01-01")
+    assert next(a for a in got["algorithms"] if a["name"] == "AES-GCM")["date"] == "2040-01-01"
+    assert "AES-GCM" in {a["name"] for a in workspaces.crypto(x, 1)["algorithms"]}
+
+
+def library(*members):
+    return b"!<arch>\n" + b"".join(n.ljust(48) + s.ljust(10) + b"`\n" + d for n, s, d in members)
+
+
+PROGRAM = b"MZ" + b"\0" * 200 + b"expand 32-byte k"
+
+
+def test_ecdat_ends_with_programs_that_lead_to_themselves():
+    assert list(binary.scan_bytes(b"\xca\xfe\xba\xbe" + struct.pack(">I5I", 1, 7, 3, 0, 100, 0) + bytes(100))) == []
+    assert list(binary.scan_bytes(library((b"a.o/", b"-60", b"")))) == []
+
+
+def test_ecdat_reads_a_windows_library_past_its_lists_of_names():
+    got = list(binary.scan_bytes(library((b"/<ECSYMBOLS>/", b"4", b"abcd"), (b"a.o/", str(len(PROGRAM)).encode(), PROGRAM))))
+    assert [(p, h.algorithm) for p, h in got] == [("a.o", "ChaCha20")]
+
+
+def test_ecdat_names_the_signature_of_a_post_quantum_certificate():
+    from cryptography import x509
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+    from cryptography.hazmat.primitives.serialization import Encoding
+    key, name, day = mldsa.MLDSA87PrivateKey.generate(), x509.Name([]), datetime.datetime(2026, 1, 1)
+    made = x509.CertificateBuilder(name, name, key.public_key(), 5, day, day.replace(year=2030)).sign(key, None)
+    assert {h.algorithm for _, h in binary.scan_bytes(made.public_bytes(Encoding.PEM))} == {"ML-DSA-87"}

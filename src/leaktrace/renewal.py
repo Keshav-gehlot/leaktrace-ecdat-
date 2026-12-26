@@ -216,6 +216,8 @@ def verify_chain(content: bytes | None, chain: Sequence[Link], t: int, deadlines
         return False, "chain does not start with an origin link"
     if chain[0].extra_deps != frozenset(evidence_deps):
         return False, DEPS_CHANGED
+    if chain[0].hash_alg not in HASHES:
+        return False, "link 0: unknown algorithm"
     if content is not None and HASHES[chain[0].hash_alg](content) != chain[0].digest:
         return False, "content does not match the origin digest"
     for i in range(1, len(chain)):

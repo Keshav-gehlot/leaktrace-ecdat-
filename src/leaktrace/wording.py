@@ -110,12 +110,12 @@ def _options(own: Iterable[tuple[str, str]]) -> dict[str, str]:
         a, b = a.strip(), b.strip()
         if not _OWN.fullmatch(a) or not _OWN.fullmatch(b) or a.casefold() == b.casefold():
             raise MarkError(f"not a pair of wordings: {a!r} and {b!r}. Use two different ones of letters, digits and spaces, up to 60 characters")
-        out.setdefault(a.casefold(), b)
-        out.setdefault(b.casefold(), a)
+        out.setdefault(a.lower(), b)            # not casefold: "stra\u00dfe" would become "strasse", which is not in the text
+        out.setdefault(b.lower(), a)
     for a, b, both in PAIRS:
-        out.setdefault(a.casefold(), b)
+        out.setdefault(a.lower(), b)
         if both:
-            out.setdefault(b.casefold(), a)
+            out.setdefault(b.lower(), a)
     return out
 
 
@@ -130,7 +130,9 @@ def _find(word: bool, text: str, own: Iterable[tuple[str, str]]) -> list[tuple[i
         for m, other in sorted(found, key=lambda x: (x[0].start(), -x[0].end())):
             here = m.group()
             if other is None:
-                other = options[here.casefold()]
+                other = options.get(here.lower())
+                if other is None:               # re.I also takes the Turkish i without a dot for an i
+                    continue
                 if here[0].isupper():
                     other = other[0].upper() + other[1:]
             elif (here in _SMALL or other in _SMALL) and _NAMED.search(inside[max(0, m.start() - 40):m.start()]):

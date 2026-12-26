@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from typing import Callable, Mapping, Sequence
 
 from .merkle import DEFAULT_HASHER, verify_consistency
-from .receipts import MAX_SIG, VERIFIERS, Signer, _field, key_id
+from .receipts import MAX_SIG, VERIFIERS, ReceiptError, Signer, _field, key_id
 
 STH_TAG = b"leaktrace/sth/v1"
 COSIG_TAG = b"leaktrace/cosig/v1"
@@ -83,7 +83,7 @@ def sign_tree_head(log, signer: Signer, timestamp: int) -> SignedTreeHead:
 def verify_tree_head(sth: SignedTreeHead, log_public_key: bytes) -> bool:
     try:
         body = sth.body()
-    except WitnessError:
+    except (WitnessError, ReceiptError):
         return False
     return _verify(sth.alg, log_public_key, sth.key_id, body, sth.signature)
 

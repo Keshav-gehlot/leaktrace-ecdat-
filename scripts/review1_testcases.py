@@ -830,6 +830,14 @@ CASES = {
     "test_a_token_goes_over_plain_http_to_this_computer_only": ("US-29", "AC1", "http addresses that only look like 127.0.0.1", "Refused before anything is sent"),
     "test_a_late_page_is_not_shown_under_another_document_or_after_closing": ("US-38", "AC1", "Second document opened, or window closed, while a page is on its way", "Late page is dropped"),
     "test_a_page_that_waits_goes_on_after_one_failed_look": ("US-13", "AC4", "Server away for one look", "The page looks again"),
+    "test_a_damaged_word_file_is_refused_with_a_reason": ("US-16", "AC1", "Word file with damaged packed bytes", "Refused with a reason, no crash"),
+    "test_wordings_with_a_sharp_s_are_found_and_a_turkish_i_does_no_harm": ("US-40", "AC1", "Owner's wording with ß; a dotless i in the text", "Place found; no crash"),
+    "test_an_oversized_log_head_is_refused": ("US-05", "AC1", "Log head with a root of 2,000 bytes", "Refused"),
+    "test_a_renewal_chain_with_an_unknown_hash_is_refused": ("US-17", "AC2", "Renewal chain that begins with an unknown hash", "Refused with a reason"),
+    "test_an_inventory_whose_components_have_no_reference_is_taken": ("US-17", "AC1", "CycloneDX file with components without bom-ref", "Taken; dates apply"),
+    "test_ecdat_ends_with_programs_that_lead_to_themselves": ("US-15", "AC1", "Program list and library entry that lead back to themselves", "Scan ends"),
+    "test_ecdat_reads_a_windows_library_past_its_lists_of_names": ("US-15", "AC1", "Windows library with an ECSYMBOLS list", "Program after it is scanned"),
+    "test_ecdat_names_the_signature_of_a_post_quantum_certificate": ("US-15", "AC1", "Certificate signed with ML-DSA-87", "Reported as ML-DSA-87, not DSA"),
 }
 
 
