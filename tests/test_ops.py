@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -120,6 +121,14 @@ def get(base, path, token=""):
         return e.code, json.loads(e.read())
 
 
+def until(done) -> None:
+    for _ in range(200):
+        if done():
+            return
+        time.sleep(.05)
+    raise AssertionError("waited ten seconds for nothing")
+
+
 def test_request_times_name_no_document_and_no_person_and_only_the_administrator_sees_them(home, monkeypatch, capsys):
     srv = make_server(home, ADMIN, k=1)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -128,6 +137,7 @@ def test_request_times_name_no_document_and_no_person_and_only_the_administrator
     assert get(base, "/ops")[0] == 401 and get(base, "/ops", "no-such-token")[0] in (401, 403)
     get(base, "/documents/SECRET-PLAN/file?x=Asha", ADMIN)
     get(base, "/accounts/77/timeline", ADMIN)
+    until(lambda: home.times.show()["requests"] == 5)       # a request is counted just after its answer has gone out
     status, got = get(base, "/ops", ADMIN)
     assert status == 200 and "SECRET-PLAN" not in json.dumps(got) and "Asha" not in json.dumps(got) and "77" not in json.dumps([k["kind"] for k in got["kinds"]])
     kinds = {k["kind"]: k for k in got["kinds"]}
@@ -136,6 +146,8 @@ def test_request_times_name_no_document_and_no_person_and_only_the_administrator
     capsys.readouterr()
     monkeypatch.setattr(home, "accounts", lambda: 1 / 0)
     status, said = get(base, "/accounts", ADMIN)
+    until(lambda: home.times.show()["failed"])
+    time.sleep(.05)
     row = next(json.loads(x) for x in capsys.readouterr().err.splitlines() if x.startswith("{"))
     assert status == 500 and row["request"] == said["request"] and row["event"] == "request.failed" and row["kind"] == "GET /accounts" and set(row) <= {"at", "level", "service", "event", "request", "kind", "status", "ms"}
     srv.shutdown()

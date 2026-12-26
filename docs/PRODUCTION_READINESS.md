@@ -20,7 +20,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | P2 | server | No request times, faults only as loose text | A slow or failing server goes unnoticed | **Fixed:** times per kind of request, one JSON line per fault or slow request, `GET /health` |
 | P2 | `/soc/alerts` | Sent every alert at once | Grows without limit | **Fixed:** 2,000 at a time; the console shows 100 and loads more |
 | P2 | server | No limit on the number of all requests from one address | One signed-in person can slow the server for everybody | **Open.** On one computer the risk is small; behind the internet the proxy has to do it |
-| P2 | `/forensics/*` | Eight people at once wait 1 to 2.4 seconds with 20,000 entries | Slow for a security team | **Open.** Fast enough for one or two people |
+| P2 | `/forensics/*` | Eight people at once wait 0.9 to 2.1 seconds with 20,000 entries | Slow for a security team | **Open.** Fast enough for one or two people |
 | P2 | updates | There is no automatic way back from a bad version | A bad version stays until the next one | **Open**, on purpose: going back would let somebody bring back a known fault. CI installs, updates and removes each version before it is published |
 | P3 | start | The first scan of the server's own cryptography takes about 10 seconds | The evidence page waits for it right after a start | Runs in the background when the server starts |
 | P3 | PostgreSQL | A time limit for connecting, none for a single query | A stuck query holds one request | Open |
@@ -30,7 +30,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 ## The 32 points
 | # | Point | Status | Evidence or what is missing | Next |
 |---|---|---|---|---|
-| 1 | Redis caching | Not applicable | One process; most requests take about 4 ms with 20,000 entries. A second store would add a place for stale rights | Measure again with a real load |
+| 1 | Redis caching | Not applicable | One process; most requests take 1 to 3 ms with 20,000 entries. A second store would add a place for stale rights | Measure again with a real load |
 | 2 | Debounced search | Unverified | Search waits 140 ms after the last key; no test for it | |
 | 3 | Lazy images | Not applicable | The console shows no lists of pictures; pages of look-only documents load one by one | |
 | 4 | WebP | Not applicable | One picture, already WebP; everything else is SVG or fonts | |
@@ -64,7 +64,30 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | 32 | 95th percentile | Verified | **System Settings, Server**; `tests/test_ops.py`. Nobody is warned when it rises | A limit that sends an alert |
 
 ## Measured
-The final table follows; a first run was made while other programs used the computer.
+[SYNTHETIC] 200 people, 300 documents, 20,000 log entries, SQLite, 4 virtual cores
+
+| Request | Status | Half (ms) | 95 of 100 (ms) | 95 of 100, 8 at once (ms) | Answer (KB) | Queries | Half with a tenth of the entries (ms) |
+|---|---|---|---|---|---|---|---|
+| `/health` | 200 | 0.9 | 1.3 | 12.5 | 0.0 | 1 | 3.9 |
+| `/accounts` | 200 | 1.5 | 1.7 | 26.4 | 20.7 | 3 | 1.7 |
+| `/documents` | 200 | 2.5 | 3.4 | 40.2 | 55.9 | 4 | 3.1 |
+| `/devices` | 200 | 1.0 | 1.3 | 13.8 | 0.0 | 1 | 1.0 |
+| `/log/head` | 200 | 1.1 | 1.8 | 14.6 | 9.6 | 5 | 1.1 |
+| `/forensics/state` | 200 | 1.0 | 1.9 | 11.7 | 0.0 | 1 | 1.1 |
+| `/forensics/records` | 200 | 131.8 | 247.0 | 1768.7 | 775.7 | 13 | 71.2 |
+| `/forensics/audit` | 200 | 120.0 | 171.9 | 902.6 | 0.8 | 11 | 12.0 |
+| `/forensics/documents` | 200 | 60.1 | 83.1 | 901.1 | 122.5 | 9 | 56.6 |
+| `/forensics/graph` | 200 | 179.6 | 223.2 | 1634.7 | 163.9 | 17 | 57.7 |
+| `/forensics/crypto` | 200 | 207.5 | 261.2 | 2138.5 | 15.3 | 19 | 154.7 |
+| `/accounts/1/timeline` | 200 | 1.7 | 4.0 | 60.4 | 11.7 | 2 | 1.1 |
+| `/personal` | 200 | 1.4 | 1.5 | 23.5 | 0.1 | 4 | 1.4 |
+| `/chain?last=400` | 200 | 1.2 | 1.6 | 31.0 | 7.0 | 4 | 1.5 |
+| `/soc/alerts` | 200 | 17.9 | 26.7 | 228.3 | 405.1 | 11 | 11.0 |
+| `/ops` | 200 | 1.3 | 1.6 | 46.5 | 2.1 | 1 | 1.2 |
+
+The server itself counted 896 requests and 0 faults.
+
+Made-up people and documents on one virtual machine, 26 December 2026, no network between browser and server: `python scripts/load_check.py 20000`. This is a check for slow spots, not a promise.
 
 ## Changing to this version
 1. Nothing has to be converted: this version changes no table, and old documents keep their rule.
