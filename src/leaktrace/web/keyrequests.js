@@ -53,7 +53,12 @@ async function openRequests() {
     const c = el("article", null, "ask"), h = el("div", null, "head"), t = el("div"); t.append(el("h3", x.doc_id), el("p", "Request " + x.request + ", " + brief(x.asked_at), "soft")); h.append(t, requestState(x)); c.append(h, gateSteps(x));
     if (x.state === "ready") c.append(row(button(x.times ? "Get it again" : "Get the key and open", () => collect(x), "lock", ""), el("span", many(x.times_left, "time") + " left, until " + brief(x.ends), "soft"))); return c;
   }) : [nothing("You have not asked for a key yet.", "lock")]));
-  if (r.requests.some(x => x.state === "waiting")) requestsAgain = setTimeout(() => { if (kind && route.view === "requests" && !document.hidden && !document.querySelector("dialog[open]")) openRequests().catch(() => {}); else if (kind && route.view === "requests") requestsAgain = setTimeout(openRequests, 4000); }, 4000);
+  if (r.requests.some(x => x.state === "waiting")) requestsAgain = setTimeout(lookAgain, 4000);
+}
+/* while a request waits. A server that is away for a moment, a hidden page or an open window does not end it */
+function lookAgain() {
+  if (!kind || route.view !== "requests") return; const later = () => { clearTimeout(requestsAgain); requestsAgain = setTimeout(lookAgain, 4000); };
+  if (document.hidden || document.querySelector("dialog[open]")) later(); else openRequests().catch(later);
 }
 /* the administrator's side: everybody's requests, and whether documents leave the server in this way only */
 async function openGateDesk() {

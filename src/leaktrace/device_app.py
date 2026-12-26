@@ -336,8 +336,8 @@ class Window:
         def go():
             try:
                 out = (job(), None)
-            except (OSError, Refused, ValueError) as e:
-                out = (None, str(e))
+            except (Exception, SystemExit) as e:        # whatever it is: the person has to read it, or the window waits for ever
+                out = (None, str(e) if isinstance(e, (OSError, Refused, ValueError, SystemExit)) else f"This did not work: {e!r}")
                 if getattr(e, "key", ""):       # fetch.NewKey: only the person can say whether it is right
                     then_, key = then, e.key
                     self.done.put((lambda _, error: self._new_key(error, key, job, then_), out))
@@ -1048,7 +1048,7 @@ class Window:
         self.show_status() if self.dev.agreed else self.show_stopped()
 
     def show_data(self) -> None:
-        self.work(self.dev.my_data, lambda d, e: self.show_text("What is recorded about you", e) if e else self._data(*d))
+        self.load(self.dev.my_data, lambda d, e: self.show_text("What is recorded about you", e) if e else self._data(*d))
 
     def _data(self, words: str, whole: str) -> None:
         from tkinter import filedialog

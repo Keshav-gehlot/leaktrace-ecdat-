@@ -541,14 +541,14 @@ async function showMail(which, before, current) {
   const other = $("mailbox").dataset.box !== which + before; $("mailbox").dataset.box = which + before;
   const ul = el("ul", null, "letters"), today = new Date().toDateString();
   ul.append(...got.messages.map(m => {
-    const li = el("li", null, m.unread ? "new" : ""), b = el("button"), at = new Date(m.at * 1000), s = el("span", null, "sub"); b.type = "button"; b.onclick = () => run(() => openMail(m.id, which)); if (m.id === current) b.setAttribute("aria-current", "true");
+    const li = el("li", null, m.unread ? "new" : ""), b = el("button"), at = new Date(m.at * 1000), s = el("span", null, "sub"); b.type = "button"; b.onclick = () => run(() => openMail(m.id, which, before)); if (m.id === current) b.setAttribute("aria-current", "true");
     s.append(m.subject || "(no subject)"); if (m.files.length) s.append(icon("clip"));
     b.append(el("u"), el("b", which === "inbox" ? m.from.name : m.to.map(p => p.name).join(", ")), el("span", at.toDateString() === today ? at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : at.toLocaleDateString()), s); if (m.unread) b.ariaDescription = "new"; li.append(b); return li;
   }));
   $("mailbox").replaceChildren(got.messages.length ? ul : nothing(which === "inbox" ? "No messages." : "Nothing sent.", "mail")); if (other) enter([...ul.children].slice(0, 20), 10, 28);
   if (got.messages.length === 100) $("mailbox").append(button("Older messages", () => showMail(which, last.id)));
 }
-async function openMail(id, which) {
+async function openMail(id, which, before) {
   const m = await unseal(await api("/mail/" + id)), box = $("letter"), files = el("ul", null, "att"), dl = el("dl");
   list(dl, [["From", names([m.from])], ["To", names(m.to)], ["Sent", when(m.at)], ...(m.deleted_on ? [["Deleted by itself on", new Date(m.deleted_on * 1000).toLocaleDateString()]] : [])]);
   m.files.forEach(f => {
@@ -563,7 +563,7 @@ async function openMail(id, which) {
   });
   box.replaceChildren(el("h2", m.subject || "(no subject)"), ...(m.sealed ? [pill(m.opened ? "Sealed: opened here, signature checked" : "Sealed", m.opened ? "good" : "wait", "lock")] : []), dl, el("p", m.text, "words"), ...(m.files.length ? [files] : []), row(button("Reply", () => write(m.from.address, /^re:/i.test(m.subject) ? m.subject : "Re: " + m.subject, m.opened), "reply"),
     button("Delete", async () => { if (!await ask({title: "Delete this message?", text: "It leaves your mail only. The other people keep theirs.", yes: "Delete", danger: true})) return; await api("/mail/" + id + "/delete", {}); blank(); await showMail(which); say("Deleted."); }, "bin")));
-  enter([...box.children], 14, 45); await showMail(which, null, id); await showLog(); if (innerWidth <= 900) box.scrollIntoView({block: "start"});
+  enter([...box.children], 14, 45); await showMail(which, before, id); await showLog(); if (innerWidth <= 900) box.scrollIntoView({block: "start"});
 }
 async function write(to, subject, sealed_) {
   const f = $("compose").elements, {people: book, sealed, sealed_only: only} = await api("/mail/people"); $("sealit").hidden = !sealed || !window.isSecureContext; f.seal.disabled = !!only;

@@ -37,6 +37,7 @@ import shlex
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -205,7 +206,8 @@ class Agent:
 
 
 def _http(server: str, token: str, method: str, path: str, body: dict | None = None, timeout: float = 20):
-    if not server.startswith("https://") and not server.startswith("http://127.0.0.1"):
+    u = urllib.parse.urlsplit(server)
+    if u.scheme != "https" and (u.scheme, u.hostname) != ("http", "127.0.0.1"):
         raise SystemExit("server must be https (http only for 127.0.0.1 testing)")
     req = urllib.request.Request(server.rstrip("/") + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),

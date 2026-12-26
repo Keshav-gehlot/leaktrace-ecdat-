@@ -23,6 +23,7 @@ LEAKTRACE_UPDATES=off in services.txt switches it off for the server and everybo
 
 from __future__ import annotations
 
+import http.client
 import base64
 import hashlib
 import json
@@ -173,8 +174,11 @@ def _get(url: str, to: Path, limit: int) -> None:
     if u.scheme != "https" and not (u.scheme == "http" and u.hostname == "127.0.0.1"):
         raise UpdateError("updates come over https only")
     req = urllib.request.Request(url, headers={"User-Agent": "LeakTrace"})
-    with urllib.request.build_opener(_SafeRedirects).open(req, timeout=30) as r, to.open("wb") as out:
-        _copy(r, out, limit)
+    try:
+        with urllib.request.build_opener(_SafeRedirects).open(req, timeout=30) as r, to.open("wb") as out:
+            _copy(r, out, limit)
+    except http.client.HTTPException as e:      # cut off in the middle: like no network, ask again later
+        raise UpdateError(f"the download was cut off: {e!r}") from e
 
 
 def _copy(source, out, limit: int) -> None:

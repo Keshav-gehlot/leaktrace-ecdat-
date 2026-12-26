@@ -820,6 +820,16 @@ CASES = {
     "test_two_servers_on_one_database_agree": ("US-24", "AC2", "Two servers write and sign in turn", "Same signed state; both logs verify"),
     "test_an_erased_person_gets_nothing_new": ("US-30", "AC5", "New key, device, role or release for an erased person", "Refused"),
     "test_a_share_with_01_is_a_share_with_1": ("US-27", "AC6", "Share with person 01, then withdrawn", "Gives access to person 1, then no more"),
+    "test_a_witness_goes_on_signing_whatever_the_server_sends_for_its_other_tasks": ("US-05", "AC1", "Odd or cut-off answers for a witness's other tasks", "Said; the log is signed in every round"),
+    "test_a_witness_that_starts_again_with_register_is_known_already": ("US-05", "AC1", "Witness started twice with --register", "Registered once, signs both times"),
+    "test_the_command_line_says_what_is_wrong_without_a_traceback": ("US-29", "AC1", "Server away; file missing; file that is not JSON", "One line and exit code 1"),
+    "test_start_names_a_port_that_another_program_has": ("US-29", "AC1", "Port used by another program", "Port named, server not started"),
+    "test_a_program_that_is_no_web_server_is_not_taken_for_leaktrace": ("US-29", "AC1", "Another program answers on the port", "Not taken for LeakTrace, no crash"),
+    "test_an_update_that_is_cut_off_is_asked_for_again_later": ("US-37", "AC1", "List of versions cut off in the middle", "Reason kept, asked again later"),
+    "test_the_window_shows_every_kind_of_trouble": ("US-31", "AC1", "Damaged key; unexpected fault", "Shown to the person"),
+    "test_a_token_goes_over_plain_http_to_this_computer_only": ("US-29", "AC1", "http addresses that only look like 127.0.0.1", "Refused before anything is sent"),
+    "test_a_late_page_is_not_shown_under_another_document_or_after_closing": ("US-38", "AC1", "Second document opened, or window closed, while a page is on its way", "Late page is dropped"),
+    "test_a_page_that_waits_goes_on_after_one_failed_look": ("US-13", "AC4", "Server away for one look", "The page looks again"),
 }
 
 

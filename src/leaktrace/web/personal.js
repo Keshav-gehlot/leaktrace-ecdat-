@@ -28,7 +28,11 @@ async function openPersonal() {
   const mine = new Set(r.documents.map(d => d.doc_id)), pick = (s, ds) => { const was = s.value; s.replaceChildren(...ds.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id))); if (ds.some(d => d.doc_id === was)) s.value = was; };
   pick($("personalcompare").elements.doc, r.documents); $("personalfound").hidden = !r.documents.length;
   if (admin) { const free = docs.filter(d => d.stored && !mine.has(d.doc_id)); pick($("personalplaces").elements.doc, free); $("personalnew").hidden = !r.allowed || !r.witnesses || !free.length; }
-  if (r.documents.some(d => d.waiting || d.copies.some(x => x.people.some(p => p.result === "waiting")))) personalAgain = setTimeout(() => route.view === "evidence" && route.q.tab === "personal" && kind && !document.querySelector("dialog[open]") && openPersonal().catch(() => {}), 5000);
+  if (r.documents.some(d => d.waiting || d.copies.some(x => x.people.some(p => p.result === "waiting")))) personalAgain = setTimeout(personalLook, 5000);
+}
+function personalLook() {
+  if (!kind || route.view !== "evidence" || route.q.tab !== "personal") return; const later = () => { clearTimeout(personalAgain); personalAgain = setTimeout(personalLook, 5000); };
+  if (document.querySelector("dialog[open]")) later(); else openPersonal().catch(later);
 }
 /* the owner looks at every place before anything is swapped: only they know whether both wordings mean the same there */
 function showPlaces(doc, own, r) {

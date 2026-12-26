@@ -1,8 +1,16 @@
-"""The bugs found on 25 Dec 2026, one test or more for each, with the steps that showed them."""
+"""The bugs found on 25 and 26 Dec 2026, one test or more for each, with the steps that showed them."""
+import argparse
+import http.client
 import io
+import json
+import queue
+import shutil
 import socket
+import subprocess
 import threading
+import types
 import zipfile
+from pathlib import Path
 
 import pytest
 from test_central import DIST, LOGK, POLICY, dbpath  # noqa: F401 (dbpath is a fixture: SQLite and, if set up, PostgreSQL)
@@ -12,7 +20,8 @@ from test_personal import c as personal_c, give, turn  # noqa: F401 (a fixture)
 
 from ecdat import scan as ecdat_scan
 from ecdat.__main__ import main as ecdat_main
-from leaktrace import connect, handin, mail, personal, sharing, webwatch
+from leaktrace import cli, connect, device_app, handin, mail, personal, sharing, update, webwatch
+from leaktrace.agent import _http
 from leaktrace.central import Central, CentralError, _seal, _token_hash, make_server
 from leaktrace.extract import Unreadable, inside
 from leaktrace.receipts import key_id
@@ -246,3 +255,150 @@ def test_a_share_with_01_is_a_share_with_1(x):
     assert not sharing.refusal(x, a, "D")
     sharing.unshare(x, "D", "person", f"00{a}")
     assert sharing.refusal(x, a, "D")
+
+
+# ==== second round, 26 Dec 2026: command line, window, browser pages ====
+class Stop(Exception):
+    pass
+
+
+def rounds(n):
+    left = [n]
+
+    def wait(_):
+        left[0] -= 1
+        if not left[0]:
+            raise Stop
+    return wait
+
+
+@pytest.fixture
+def witness(door, tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAKTRACE_ADMIN_TOKEN", "t" * 20)
+    return lambda n: cli._keep_signing(argparse.Namespace(server=f"http://127.0.0.1:{door.server_address[1]}", keys=str(tmp_path / "w"), name="w1",
+                                                          register=True, every=5, share="", compare=[]), rounds(n))
+
+
+@pytest.mark.parametrize("trouble", [KeyError("x"), http.client.IncompleteRead(b"")])
+def test_a_witness_goes_on_signing_whatever_the_server_sends_for_its_other_tasks(x, witness, monkeypatch, capsys, trouble):
+    def bad(*a):
+        x.create_account(f"P{x.log.size}")          # so that there is something new to sign
+        raise trouble
+    monkeypatch.setattr(personal, "witness_turn", bad)
+    with pytest.raises(Stop):
+        witness(3)
+    assert x.db.q("SELECT COUNT(*) FROM cosignatures")[0][0] == 3 and "nothing drawn" in capsys.readouterr().err
+
+
+def test_a_witness_that_starts_again_with_register_is_known_already(x, witness):
+    for _ in range(2):
+        with pytest.raises(Stop):
+            witness(1)
+    assert x.db.q("SELECT COUNT(*) FROM witnesses") == [(1,)]
+
+
+def taken():
+    s = socket.socket()
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):      # Windows lets two programs share a port otherwise
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    return s, s.getsockname()[1]
+
+
+def answers(text):
+    s, port = taken()
+
+    def go():
+        k, _ = s.accept()
+        k.recv(2000)
+        k.sendall(text)
+        k.close()
+    threading.Thread(target=go, daemon=True).start()
+    return f"http://127.0.0.1:{port}/"
+
+
+def test_the_command_line_says_what_is_wrong_without_a_traceback(tmp_path, capsys):
+    s, port = taken()
+    s.close()
+    assert cli.main(["trust", "--server", f"http://127.0.0.1:{port}", "--out", str(tmp_path / "t.json")]) == 1
+    assert cli.main(["verify", "--trust", str(tmp_path / "missing.json"), "--k", "1"]) == 1
+    (tmp_path / "bad.json").write_text("{")
+    assert cli.main(["verify", "--trust", str(tmp_path / "bad.json"), "--k", "1"]) == 1
+    assert capsys.readouterr().err.count("NOT DONE") == 3
+
+
+def test_start_names_a_port_that_another_program_has(tmp_path, monkeypatch):
+    s, port = taken()
+    monkeypatch.setattr(cli, "_runs", lambda url: False)
+    with pytest.raises(SystemExit, match=f"port {port} cannot be used"):
+        cli.main(["start", "--home", str(tmp_path), "--port", str(port), "--no-browser", "--no-devices"])
+    s.close()
+
+
+def test_a_program_that_is_no_web_server_is_not_taken_for_leaktrace():
+    assert cli._runs(answers(b"hello\r\n")) is False
+
+
+def test_an_update_that_is_cut_off_is_asked_for_again_later(tmp_path):
+    relay = update.Relay(tmp_path, {"source": answers(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\nhalf"), "version": "1"})
+    assert relay.look() is None and "cut off" in relay.why
+
+
+@pytest.mark.parametrize("trouble,says", [(SystemExit("the key is damaged"), "the key is damaged"), (KeyError("x"), "This did not work: KeyError('x')")])
+def test_the_window_shows_every_kind_of_trouble(trouble, says):
+    window = types.SimpleNamespace(root=types.SimpleNamespace(config=lambda **k: None), done=queue.Queue())
+
+    def job():
+        raise trouble
+    device_app.Window.work(window, job, "then")
+    assert window.done.get(timeout=5) == ("then", (None, says))
+
+
+def test_a_token_goes_over_plain_http_to_this_computer_only():
+    for url in ("http://127.0.0.1.example.invalid", "http://127.0.0.1@example.invalid", "http://example.invalid"):
+        with pytest.raises(SystemExit, match="must be https"):
+            _http(url, "secret", "GET", "/")
+
+
+WEB = Path(cli.__file__).with_name("web")
+PAGE = """
+const things = {}, thing = () => ({dataset: {}, classList: {add() {}, remove() {}, toggle() {}}, setAttribute() {}, removeAttribute(a) { delete this[a]; }, getAttribute(a) { return this[a]; },
+  addEventListener(e, f) { (this.on ??= {})[e] = f; }, showModal() { this.open = true; }, close() { this.open = false; this.on.close(); }});
+const $ = id => things[id] ??= thing(), addEventListener = () => {}, document = {addEventListener() {}, hasFocus: () => true, querySelector: () => null, hidden: false};
+const said = [], say = t => said.push(t), showLog = () => {}, showFiles = () => {}, when = String;
+"""
+
+
+def node(code):
+    out = subprocess.run([shutil.which("node"), "-"], input=PAGE + code, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr[-800:]
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_a_late_page_is_not_shown_under_another_document_or_after_closing():
+    got = node("""
+const open = [], api = path => new Promise(done => open.push(() => done({png_b64: path.split("/")[2], page: 1, pages: 1, note: "", ends: null, log_index: 1})));
+""" + (WEB / "viewer.js").read_text(encoding="utf-8") + """
+(async () => {
+  const a = lookAt({doc_id: "A", title: "A"}); $("viewer").close();
+  const b = lookAt({doc_id: "B", title: "B"}); open[0](); await a; const early = $("vpage").src ?? null; open[1](); await b; const then = $("vpage").src;
+  delete $("vpage").src; const c = showPage(1); $("viewer").close(); open[2](); await c;
+  console.log(JSON.stringify([early, then, $("vpage").src ?? null, open.length]));
+})();""")
+    assert got == [None, "data:image/png;base64,B", None, 3]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+@pytest.mark.parametrize("file,look,opens,view", [("keyrequests.js", "lookAgain", "openRequests", "requests"), ("personal.js", "personalLook", "openPersonal", "evidence")])
+def test_a_page_that_waits_goes_on_after_one_failed_look(file, look, opens, view):
+    source = (WEB / file).read_text(encoding="utf-8")
+    body = source[source.index(f"function {look}()"):]
+    body = body[:body.index("\n}") + 2]
+    got = node(f"""
+let looks = 0, requestsAgain = 0, personalAgain = 0, kind = "person"; const route = {{view: "{view}", q: {{tab: "personal"}}}}, clearTimeout = () => {{}}, setTimeout = f => {{ if (looks < 3) f(); }};
+const {opens} = async () => {{ looks++; throw new Error("away"); }};
+{body}
+{look}(); setImmediate(() => setImmediate(() => console.log(JSON.stringify(looks))));""")
+    assert got == 3

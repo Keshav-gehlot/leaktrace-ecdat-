@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import os
 import secrets
@@ -154,7 +155,7 @@ def _runs(url: str) -> bool:
     try:
         with urllib.request.urlopen(url, timeout=3) as r:
             return b"LeakTrace" in r.read(4096)
-    except OSError:
+    except (OSError, http.client.HTTPException):        # nothing there, or something that is no web server
         return False
 
 
@@ -201,12 +202,19 @@ def start(argv: list[str]) -> int:
         print(f"Cannot start: {e}. Check {a.home / 'services.txt'}.", file=sys.stderr)
         return 1
     update.record(central, update.installed())
-    srv = make_server(central, token, "127.0.0.1", a.port, a.k)
+
+    def listen(port: int, where: str = "127.0.0.1", admin: str | None = None, **how):
+        try:
+            return make_server(central, admin, where, port, a.k, **how)
+        except (OSError, OverflowError) as e:
+            raise SystemExit(f"Cannot start: port {port} cannot be used ({e}). Another program may have it: end that one, or choose another port "
+                             "(--port, --device-port, LEAKTRACE_HAND_IN_PORT).") from None
+    srv = listen(a.port, admin=token)
     listeners = [srv]
     where = "off (--no-devices)" if a.no_devices else "off: this Python is older than 3.13; use the built program"
     if not a.no_devices and network.supported():
         central.link_secret = _seed(keys, "devices")
-        devices = make_server(central, None, "0.0.0.0", a.device_port, a.k)
+        devices = listen(a.device_port, "0.0.0.0")
         network.use_tls(devices, central.link_secret)
         port = devices.server_address[1]
         central.device_urls = [f"https://{x}:{port}" for x in [*a.address, *network.addresses()]]
@@ -215,7 +223,7 @@ def start(argv: list[str]) -> int:
         where = ", ".join(central.device_urls)
     outside = ""
     if central.hand_in_url:
-        page = make_server(central, None, "127.0.0.1", int(os.environ.get("LEAKTRACE_HAND_IN_PORT") or 8752), public=True)
+        page = listen(int(os.environ.get("LEAKTRACE_HAND_IN_PORT") or 8752), public=True)
         threading.Thread(target=page.serve_forever, daemon=True).start()
         listeners.append(page)
         outside = f"Page for people without an account: {central.hand_in_url}, which must lead to http://127.0.0.1:{page.server_address[1]}\n"
@@ -429,7 +437,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except (fetch.Refusal, watch.Trouble) as e:
         raise SystemExit(f"REFUSED: {e}") from None
-
+    except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:     # server away, file missing or not JSON: no traceback
+        print(f"NOT DONE: {e}", file=sys.stderr)
+        return 1
 
 
 def _ask(a, timeout: float = 60):
@@ -451,7 +461,8 @@ def _cosign(a) -> int:
     signer = MLDSASigner(seed=_seed(Path(a.keys), a.name))
     admin = os.environ.get("LEAKTRACE_ADMIN_TOKEN", "")
     http = lambda m, p, b: _http(a.server, admin, m, p, b)
-    if a.register:
+    # a witness that starts again with --register is known already
+    if a.register and signer.public_key().hex() not in {w["public_key"] for w in http("GET", "/trust", None)["witnesses"]}:
         http("POST", "/witnesses", {"alg": signer.alg, "public_key": signer.public_key().hex(), "label": a.name})
     w = open_witness(Path(a.keys), a.name, signer, http("GET", "/log/key", None))
     try:
@@ -538,8 +549,10 @@ def _draw(a) -> int:
         except urllib.error.HTTPError as e:
             if e.code != 404:       # a server from before this existed
                 print(f"{what}: {e.read().decode('utf-8', 'replace')[:300]}", file=sys.stderr, flush=True)
-        except OSError as e:
-            print(f"{what}: {e}", file=sys.stderr, flush=True)
+        except WitnessError:        # the log itself is not what it should be: that does end it
+            raise
+        except Exception as e:  # noqa: BLE001 (whatever the server sent: the log is signed all the same)
+            print(f"{what}: {e!r}", file=sys.stderr, flush=True)
     return done
 
 
@@ -562,7 +575,7 @@ def _keep_signing(a, wait=time.sleep) -> int:
         except WitnessError as e:
             print(f"REFUSED: {e}. This witness signs nothing more until somebody has looked into it.", file=sys.stderr)
             return 1
-        except OSError as e:        # the server is away or busy: look again later. A refusal (wrong token) will not get better
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:        # the server is away or busy: look again later. A refusal (wrong token) will not get better
             if isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429:
                 raise
             print(f"not signed: {e}", file=sys.stderr, flush=True)

@@ -79,6 +79,8 @@ public class CheckJob extends JobService {
                     stop(this);
                 } else if (!Core.mayReadFiles(this)) {      // taken away, or lost when the phone went off
                     note(this, NO_ACCESS, "LeakTrace cannot read any file", "It may no longer read Download and Documents. Tap to allow it again.", false);
+                } else if (state.isEmpty()) {       // the check broke off: do not claim that everything was looked at
+                    note(this, ACTIVE, "The last LeakTrace check did not finish", "It tries again within about an hour. Tap to see more.", true);
                 } else {
                     note(this, ACTIVE, "LeakTrace is active", "It checks Download and Documents for copies of protected documents.", true);
                 }
