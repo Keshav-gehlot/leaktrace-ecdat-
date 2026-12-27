@@ -7,7 +7,7 @@ A match is a lead to a copy. **No proof here, and none that is possible, says wh
 
 ## In plain words
 
-One document, at most 100 copies given out, **any number of found files compared**, one witness who draws the wordings:
+One document, at most 100 copies given out, **any number of found files compared**, one honest witness who draws the wordings:
 
 | | What is proven | From how many places | About so many words |
 |---|---|---|---|

@@ -407,7 +407,7 @@ Candidates A and B are kept for a later paper (`docs/paper/later/forward_nonfram
 1. Two definitions for an accuser who is the opponent: search soundness (one error limit for a whole adaptive search) and countability (a stated number cannot be too low).
 2. **Counting needs a second party** (Proposition 1). An accuser who can test files alone tests many and starts the protocol only with the one that fitted. Everybody else then sees exactly what they see from somebody who compared one file.
    So no log, witness or time stamp can tell the two apart.
-3. A mechanism that meets both, with a machine-checked limit for up to 100 recipients and any number of files.
+3. A mechanism that meets both if the witness is honest, with a machine-checked limit for up to 100 recipients and any number of files.
 4. Its price against the simplest alternative, one very strict rule, and measurements of the running system.
 
 ### 11.2 Two questions a reviewer will ask

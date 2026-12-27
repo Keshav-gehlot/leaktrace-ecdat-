@@ -432,7 +432,7 @@ What we did not find on their pages is an answer that somebody *else* can check 
 |---|---|
 | Each half is sold for text documents, nobody found who joins them. A gap in the market, not a research claim | all four steps, as prototypes |
 | A signed result shows what the service said, not that it is right | rule in a witnessed log beforehand, signature of the person |
-| Wrong names are measured on test files, or stated for one scan. Nobody outside learns how many scans there were | at most 1 in 1,000 documents for any number of compared files, and an outsider can count them; proven by machine, not reviewed yet |
+| Wrong names are measured on test files, or stated for one scan. Nobody outside learns how many scans there were | with an honest witness, at most 1 in 1,000 documents for any number of compared files, and an outsider can count them; proven by machine, not reviewed yet |
 | When two people mix their copies, the services tested for it name nobody | names one of up to three, in long documents, in simulation |
 | A site cannot check a takedown request | a proof that opens only what is on the page |
 | Nothing on accusations that must hold for years | post-quantum signatures, witnesses, renewal |
@@ -464,7 +464,7 @@ Compare one found file with everybody's copies, and a good rule names an innocen
 
 **The mechanism.** Only a witness knows the wordings, so the server cannot compare alone. The witness gives each found file the document's next number and signs it. The number has to stand in the log before the witness compares. The later the number, the more has to fit. A match is shown together with every try before it, also those where nothing fitted.
 
-**What holds.** In at most 1 of 1,000 documents is anybody ever reported without a copy of the reported people having been used, for any number of files, also if each file is made from all answers before. The Coq proof checker accepts the counting. An outsider with the witness's key can recount every try.
+**What holds.** As long as the witness is honest, in at most 1 of 1,000 documents is anybody ever named whose copy was not used, alone or beside others, for any number of files, also if each file is made from all answers before. The Coq proof checker accepts the counting. An outsider with the witness's key can recount every try.
 
 | Simulated: nobody leaked, files compared | One rule for every file: documents that name an innocent person, of 1,000 | Counted |
 |---|---|---|

@@ -85,8 +85,8 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[garciacid2024]** Marta Irene Garcia Cid and others. "PQ-REACT: Post Quantum Cryptography Framework for Energy Aware Contexts". *ARES (ACM)*, 2024. https://doi.org/10.1145/3664476.3670868
 
 ### Accountable decryption, watermarking protocols, asymmetric fingerprinting, long-term evidence (added 3 Dec 2026; title/author/year from OpenAlex)
-- **[ryan2017accdec]** Mark D. Ryan. "Making Decryption Accountable". *Security Protocols XXV (SPW)*, 2017. https://doi.org/10.1007/978-3-319-71075-4_11
-- **[li2024accdec]** Rujia Li et al. "Accountable Decryption Made Formal and Practical". *IEEE Transactions on Information Forensics and Security*, 2024. https://doi.org/10.1109/TIFS.2024.3515808
+- **[ryan2017accdec]** Mark D. Ryan. "Making Decryption Accountable". *Security Protocols XXV (SPW)*, pp. 93–98, 2017. https://doi.org/10.1007/978-3-319-71075-4_11
+- **[li2024accdec]** Rujia Li et al. "Accountable Decryption Made Formal and Practical". *IEEE Transactions on Information Forensics and Security*, vol. 20, pp. 620–635, 2025. https://doi.org/10.1109/TIFS.2024.3515808
 - **[pfitzmann1996asym]** Birgit Pfitzmann and Matthias Schunter. "Asymmetric Fingerprinting". *EUROCRYPT '96*, 1996. https://doi.org/10.1007/3-540-68339-9_8
 - **[pfitzmann1997asym]** Birgit Pfitzmann and Michael Waidner. "Asymmetric fingerprinting for larger collusions". *ACM CCS*, 1997. https://doi.org/10.1145/266420.266453
 - **[charpentier2011]** Ana Charpentier et al. "An Asymmetric Fingerprinting Scheme Based on Tardos Codes". *Information Hiding*, 2011. https://doi.org/10.1007/978-3-642-24178-9_4
@@ -94,7 +94,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[bianchi2014]** Tiziano Bianchi and Alessandro Piva. "TTP-Free Asymmetric Fingerprinting Based on Client Side Embedding". *IEEE Transactions on Information Forensics and Security*, 2014. https://doi.org/10.1109/TIFS.2014.2340581
 - **[bianchi2015]** Tiziano Bianchi, Alessandro Piva and Dasara Shullani. "Anticollusion solutions for asymmetric fingerprinting protocols based on client side embedding". *EURASIP Journal on Information Security*, 2015, art. 6. https://doi.org/10.1186/s13635-015-0023-y (publisher record checked by Keshav, 3 Dec 2026; OpenAlex match)
 - **[frattolillo2020]** Franco Frattolillo. "A Watermarking Protocol Based on Blockchain". *Applied Sciences*, 2020. https://doi.org/10.3390/app10217746
-- **[chen2026wmcommit]** Zhanzhuo Chen et al. "Blockchain-Based Copyright Accountability with Encrypted Watermark Commitments". *MLMC*, 2026. https://doi.org/10.1109/MLMC69743.2026.11686827
+- **[chen2026wmcommit]** Zhanzhuo Chen et al. "Blockchain-Based Copyright Accountability with Encrypted Watermark Commitments". *MLMC*, pp. 1–6, 2026. https://doi.org/10.1109/MLMC69743.2026.11686827
 - **[meng2021lts]** Long Meng and Liqun Chen. "Analysis of Client-Side Security for Long-Term Time-Stamping Services". *ACNS*, 2021. https://doi.org/10.1007/978-3-030-78372-3_2
 - **[meng2022lts]** Long Meng and Liqun Chen. "A Blockchain-Based Long-Term Time-Stamping Scheme". *ESORICS*, 2022. https://doi.org/10.1007/978-3-031-17140-6_1
 - **[backes2015lineage]** Michael Backes, Niklas Grimm and Aniket Kate. "Data Lineage in Malicious Environments". *IEEE TDSC*, 2015. https://doi.org/10.1109/TDSC.2015.2399296

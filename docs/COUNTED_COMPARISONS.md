@@ -20,7 +20,7 @@ The server cannot compare alone. A witness drew the wordings, and only the witne
 ## What holds
 | Property | Says | Basis |
 |---|---|---|
-| **The error covers the whole search** | In at most 1 of 1,000 documents is anybody ever named whose copy was not used, alone or beside others, for **any** number of files, also if each file is made from all answers before and the accuser works with some recipients | counting proven, checked by Coq (`nobody_named`); the steps around it argued by hand: [PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md) |
+| **The error covers the whole search** | With an honest witness, in at most 1 of 1,000 documents is anybody ever named whose copy was not used, alone or beside others, for **any** number of files, also if each file is made from all answers before and the accuser works with some recipients | counting proven, checked by Coq (`nobody_named`); the steps around it argued by hand: [PERSONAL_COPIES_PROOF.md](PERSONAL_COPIES_PROOF.md) |
 | **Nobody can hide a try** | A match with number 40 means 40 comparisons. If one is missing, the check fails | the witness's signatures, the hash chain and the log |
 | **An outsider can recount** | `leaktrace verify` needs the evidence package and the witness's key, not the server | points "Every comparison is counted" and "The match meets the rule" |
 

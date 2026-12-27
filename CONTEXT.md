@@ -28,7 +28,7 @@ published, because the update key is not on GitHub.
 | Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`), docs/OPERATIONS.md, `scripts/load_check.py` |
 | Branch `fix/bug-hunt-3-2026-12-26` | phone pages, research code, ECDAT's reader; checks passed, no pull request, clashes in one place; needs Keshav's word |
 
-**What the rule does.** Nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
+**What the rule does.** With an honest witness, nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
 Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
 
 **Next, in this order**

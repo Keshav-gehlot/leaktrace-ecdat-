@@ -19,6 +19,12 @@ def test_a_helper_gets_an_innocent_person_named_beside_them_far_more_often_than_
     assert after[1] < after[10] < after[100] < after[1000] < 1
 
 
+def test_the_documented_command_simulates_as_many_documents_as_the_paper_says():
+    rows = (ROOT / "docs" / "paper" / "generated" / "beside_helper.csv").read_text(encoding="utf-8").splitlines()
+    at = rows[0].split(",").index("documents")
+    assert {int(r.split(",")[at]) for r in rows[1:]} == {ex.DOCUMENTS} and f"--write          {ex.DOCUMENTS:,} documents" in ex.__doc__
+
+
 def test_the_stricter_rule_asks_everybody_in_a_report_to_explain_what_the_others_cannot():
     places, rng = 200, random.Random(1)
     a, b, c = (rng.getrandbits(places) for _ in range(3))

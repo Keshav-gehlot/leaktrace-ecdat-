@@ -49,7 +49,7 @@ There it also says what was checked by a machine, what only by hand, and what a 
 ## What a report means
 
 - **One name:** the copy given to this person was used. It does not say who passed it on.
-- **Two or three names:** the file mixes these copies, and each of them explains places that the others cannot. By chance, somebody whose copy was not used is named in at most 1 of 1,000 documents.
+- **Two or three names:** the file mixes these copies, and each of them explains places that the others cannot. By chance, somebody whose copy was not used is named in at most 1 of 1,000 documents, as long as the witness is honest.
   Documents set up before 26 December 2026 have an older rule: there the others may have nothing to do with it.
 - **The number of the comparison:** the witness numbers every file before there is a result, also those where nothing fits. The later the number, the more has to fit, so that searching long does not make
   an innocent person fit ([COUNTED_COMPARISONS.md](COUNTED_COMPARISONS.md)). The places above are for the first ten files.

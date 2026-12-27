@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from leaktrace import personal
 from leaktrace.accusation import by_chance, passes, together
 
-PEOPLE, LENGTHS, MARKS, PLANNED = 100, (83, 160, 300), (1, 10, 100, 1000), 100
+PEOPLE, LENGTHS, MARKS, PLANNED, DOCUMENTS = 100, (83, 160, 300), (1, 10, 100, 1000), 100, 1000
 RATE = Fraction(1, 1000)
 
 
@@ -173,7 +173,7 @@ def table(name: str, head: list[str], rows: list[list], write: bool) -> str:
 
 
 def main() -> int:
-    write, rounds = "--write" in sys.argv, int(next((a for a in sys.argv[1:] if a.isdigit()), 2000))
+    write, rounds = "--write" in sys.argv, int(next((a for a in sys.argv[1:] if a.isdigit()), DOCUMENTS))
     rows = []
     with ProcessPoolExecutor(4) as pool:
         chances = list(pool.map(calculated, LENGTHS))
