@@ -45,6 +45,7 @@ from .keystore import MIN_PASSPHRASE, _kek
 
 MAGIC, PIECE, KEEP, EVERY = b"leaktrace/backup/v1\n", 1 << 20, 7, 86400
 NAME = re.compile(r"leaktrace-\d{8}-\d{6}\.ltb")
+KEY_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")      # every name that LeakTrace itself gives a file in the key folder
 SLOW, NEWEST = 2.0, 1000
 
 
@@ -113,7 +114,8 @@ def _phrase(passphrase: str) -> bytes:
 
 # --- writing, unpacking, trying ---
 def backup(db: str, keys: Path, to: Path, passphrase: str) -> dict:
-    """Write one backup and try it. The server may keep running meanwhile."""
+    """Write one backup and try it. The server may keep running meanwhile. Files in the key folder that LeakTrace did not make, such as macOS's
+    .DS_Store, are not taken in; ``left_out`` names them."""
     phrase, pg = _phrase(passphrase), db.startswith(("postgresql://", "postgres://"))
     if not any(keys.glob("master.seed*")):
         raise BackupError(f"there are no server keys in {keys}")
@@ -121,15 +123,19 @@ def backup(db: str, keys: Path, to: Path, passphrase: str) -> dict:
         raise BackupError(f"there is no database at {db}")
     if to.exists():
         raise BackupError(f"{to} is there already")
-    part = to.with_name(f"{to.name}.{secrets.token_hex(4)}.part")
+    part, left_out = to.with_name(f"{to.name}.{secrets.token_hex(4)}.part"), []
     try:
         with tempfile.TemporaryDirectory(prefix="backup-", dir=keys.parent) as tmp, \
                 os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as file:
             out = _Out(file, phrase)
             with tarfile.open(fileobj=out, mode="w|") as tar:
                 for f in sorted(keys.iterdir()):
-                    if f.is_file() and not f.name.endswith(".tmp"):
+                    if not f.is_file() or f.name.endswith(".tmp"):
+                        continue
+                    if KEY_FILE.fullmatch(f.name):
                         tar.add(f, f"leaktrace-keys/{f.name}")
+                    else:
+                        left_out.append(f.name)
                 if not pg:                      # a copy of one moment, also while the server writes
                     copy = Path(tmp, "leaktrace.db")
                     with contextlib.closing(sqlite3.connect(db)) as source, contextlib.closing(sqlite3.connect(copy)) as target:
@@ -142,23 +148,36 @@ def backup(db: str, keys: Path, to: Path, passphrase: str) -> dict:
         os.replace(part, to)
     finally:
         part.unlink(missing_ok=True)
-    return {"file": str(to), "bytes": to.stat().st_size, **said}
+    return {"file": str(to), "bytes": to.stat().st_size, "left_out": left_out, **said}
 
 
 def restore(file: Path, to: Path, passphrase: str) -> None:
-    """Unpack a backup into a folder that is new or empty."""
-    if to.exists() and any(to.iterdir()):
+    """Unpack a backup into a folder that is new or empty. If that fails, nothing of it stays behind: half a server would look like a whole one."""
+    new, phrase = not to.exists(), _phrase(passphrase)
+    if not new and any(to.iterdir()):
         raise BackupError(f"{to} is not empty; choose a new folder, so that nothing is overwritten")
-    phrase = _phrase(passphrase)
-    to.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (to / "leaktrace-keys").mkdir(mode=0o700, exist_ok=True)
+    try:
+        _unpack(file, to, phrase)
+    except BaseException:
+        shutil.rmtree(to / "leaktrace-keys", ignore_errors=True)
+        (to / "leaktrace.db").unlink(missing_ok=True)
+        if new:
+            with contextlib.suppress(OSError):
+                to.rmdir()
+        raise
+
+
+def _unpack(file: Path, to: Path, phrase: bytes) -> None:
     with file.open("rb") as f:
         source = _In(f, phrase)
+        to.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (to / "leaktrace-keys").mkdir(mode=0o700)
         try:
             with tarfile.open(fileobj=source, mode="r|") as tar:
                 for m in tar:
-                    if not m.isfile() or not re.fullmatch(r"leaktrace\.db|leaktrace-keys/[A-Za-z0-9][A-Za-z0-9._-]*", m.name):
-                        raise BackupError("the backup holds something that does not belong there")
+                    folder, _, name = m.name.rpartition("/")
+                    if not m.isfile() or not (m.name == "leaktrace.db" or folder == "leaktrace-keys" and KEY_FILE.fullmatch(name)):
+                        raise BackupError(f"the backup holds something that does not belong there: {m.name!r}")
                     with os.fdopen(os.open(to / m.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as out:
                         shutil.copyfileobj(tar.extractfile(m), out)
         except tarfile.TarError as e:
@@ -193,8 +212,13 @@ def keep(c, db: str, keys: Path, every: float = EVERY, look: float = 600) -> thr
     folder, phrase = os.environ.get("LEAKTRACE_BACKUP_FOLDER", "").strip(), os.environ.get("LEAKTRACE_BACKUP_PASSPHRASE", "")
     if not folder:
         return None
-    _phrase(phrase)
     c.backups.update(folder=folder)
+    try:
+        _phrase(phrase)
+    except BackupError as e:            # a server without backups is better than no server; it says so in its window and in the console
+        c.backups["trouble"] = f"off: {e} (LEAKTRACE_BACKUP_PASSPHRASE in services.txt)"
+        print(f"Backups are {c.backups['trouble']}", file=sys.stderr, flush=True)
+        return None
 
     def loop() -> None:
         while True:
@@ -225,7 +249,7 @@ def daily(c, db: str, keys: Path, folder: Path, phrase: str, every: float = EVER
         c.backups["trouble"] = ""
         return said
     except (OSError, sqlite3.Error, ValueError) as e:       # said in the console and here, and tried again at the next look
-        c.backups["trouble"] = f"the last backup failed: {type(e).__name__}"
+        c.backups["trouble"] = f"the last backup failed: {e if isinstance(e, BackupError) else getattr(e, 'strerror', None) or type(e).__name__}"
         line("backup.failed", level="error", error=type(e).__name__)
         return None
 

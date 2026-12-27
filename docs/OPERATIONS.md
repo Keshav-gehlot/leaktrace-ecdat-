@@ -19,7 +19,8 @@ Once a day by itself:
 1. In `services.txt`: `LEAKTRACE_BACKUP_FOLDER=` a folder on **another disk**, `LEAKTRACE_BACKUP_PASSPHRASE=` the passphrase. Start the server again.
 2. In the console: **System Settings, Privacy**, tick the backups. This changes the privacy notice, so everybody is asked again. It has to be said, because
    **what was erased stays in the backups until they are deleted, 7 days later**.
-3. **System Settings, Server** shows when the last one was made and whether something is wrong.
+3. **System Settings, Server** shows when the last one was made and whether something is wrong. If the passphrase is missing or shorter than
+   12 characters, the server starts all the same, says so there and in its window, and makes no backup.
 
 The newest 7 are kept. Only files with names like `leaktrace-20261226-145746.ltb` are ever deleted.
 
@@ -28,6 +29,7 @@ The newest 7 are kept. Only files with names like `leaktrace-20261226-145746.ltb
 - A backup you make by hand is not deleted by itself. Delete it after 7 days, or tell people that you keep it longer.
 - With PostgreSQL only the keys are in the file. Use the backups of the service that runs the database, and keep both.
 - `services.txt` is not in the file. Note its values somewhere safe.
+- Files in the key folder that LeakTrace did not make, such as `.DS_Store` on a Mac, are left out and named.
 
 ## Restoring
 ```bash
@@ -35,7 +37,7 @@ leaktrace restore leaktrace.ltb --to C:\LeakTrace-restored
 leaktrace start --home C:\LeakTrace-restored
 ```
 
-It never writes over an existing folder. Then:
+It never writes over an existing folder. After a wrong passphrase, or with a damaged file, nothing stays behind and you can try again. Then:
 
 1. **Never run the old and the restored server side by side.** Both would continue the same log in two ways.
 2. **Erase again** what was erased after the backup was made.

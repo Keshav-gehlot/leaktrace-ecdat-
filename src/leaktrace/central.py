@@ -1448,6 +1448,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")       # a browser would keep opened documents and mail on the disk, for anybody who uses it next
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
 

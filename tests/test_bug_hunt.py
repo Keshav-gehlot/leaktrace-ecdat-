@@ -540,3 +540,29 @@ def test_a_damaged_page_does_not_hide_the_rest_of_a_scan(monkeypatch):
     assert ocr.read_pdf(b"one bad three") == "one\nthree"
     with pytest.raises(ocr.NotRead, match="could not read this picture"):
         ocr.read_pdf(b"bad bad")
+
+
+# ==== check of the whole project, 27 Dec 2026 ====
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_older_cases_are_offered_at_once_and_no_case_vanishes_after_loading_them():
+    page = Path(cli.__file__).with_name("console.html").read_text(encoding="utf-8")
+    code = page[page.index("const CASES = "):page.index("// ---- in and out ----")]
+    got = node("""
+const any = () => new Proxy(function () {}, {get: (t, k) => t[k] ?? any(), set: (t, k, v) => { t[k] = v; return true; }, apply: () => any()});
+const el = any, icon = any, pill = any, about = any, to = any, seg = any, group = () => "", link = () => "", word = String, kind = "soc", route = {q: {}}, held = {};
+let cards = 0, count = "", offered = [], empty = ""; const plain = t => t.replace(/[^0-9a-z ]/gi, "");
+things.alerts = {replaceChildren(...x) { cards = x.length; offered = []; empty = ""; }, append(x) { offered.push(...(x.row || [])); }};
+const row = (...x) => ({row: x}), button = (text, press) => ({text: plain(text), press}), nothing = t => { empty = t; return {}; }, many = (n, one) => n + " " + one + "s";
+const fill = (box, make) => make(), badge = () => {}, filters = () => {}, found = (box, t) => { count = plain(t); };
+const cases = (from, to) => Array.from({length: to - from + 1}, (_, i) => ({log_index: from + i, kind: "access.denied", doc_id: "A", account_id: 1, name: "B", at: 1, status: "open", notes: []}));
+const api = async path => path.includes("before=107") ? cases(1, 106) : cases(107, 2106), fetched = (name, path) => held[name] ??= api(path);
+""" + code + """
+(async () => {
+  const now = () => [cards, count, offered.map(b => b.text), empty], seen = [];
+  await openCases(); seen.push(now());
+  await offered.find(b => b.text === "Load older cases").press(); seen.push(now());
+  await openCases(); seen.push(now());
+  console.log(JSON.stringify(seen));
+})();""")
+    first = [100, "2000 cases of the newest 2000", ["Show 100 more of 1900", "Load older cases"], ""]
+    assert got == [first, [200, "2106 cases", ["Show 100 more of 1906"], ""], first]

@@ -302,6 +302,8 @@ def _backup(a) -> int:
         return 1
     print(f"{a.file}: the log in it was checked, {got['entries']:,} entries." if got["database"] else
           f"{a.file}: only the server's keys. The database is at PostgreSQL: use the backups of the service that runs it.")
+    if got.get("left_out"):
+        print(f"Not in it, because LeakTrace did not make them: {', '.join(got['left_out'])}", file=sys.stderr)
     if got.get("changed_outside"):
         print(f"{got['changed_outside']} row(s) were changed outside LeakTrace before this backup: leaktrace records", file=sys.stderr)
     return 0

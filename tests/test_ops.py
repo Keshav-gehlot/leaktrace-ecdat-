@@ -102,6 +102,44 @@ def test_no_backup_is_made_until_the_notice_tells_people_that_erased_data_stays_
     assert row["event"] == "backup.failed" and row["level"] == "error" and str(tmp_path) not in json.dumps(row)
 
 
+def test_files_that_leaktrace_did_not_make_stop_no_backup(home, tmp_path, monkeypatch, capsys):
+    keys = home.home / "leaktrace-keys"
+    for name in (".DS_Store", "log.seed (copy)", "notes \u00fc.txt"):
+        (keys / name).write_text("not a key")
+    got = ops.backup(str(home.home / "leaktrace.db"), keys, tmp_path / "one.ltb", PHRASE)
+    assert sorted(got["left_out"]) == sorted([".DS_Store", "log.seed (copy)", "notes \u00fc.txt"]) and got["entries"] == home.log.size
+    ops.restore(tmp_path / "one.ltb", tmp_path / "again", PHRASE)
+    assert {p.name for p in (tmp_path / "again" / "leaktrace-keys").iterdir()} == {p.name for p in keys.iterdir()} - set(got["left_out"])
+    assert ops.daily(home, str(home.home / "leaktrace.db"), keys, tmp_path / "daily", PHRASE) and home.backups["trouble"] == "" and ".DS_Store" in home.backups["left_out"]
+    monkeypatch.setenv("LEAKTRACE_BACKUP_PASSPHRASE", PHRASE)
+    monkeypatch.delenv("LEAKTRACE_DB", raising=False)
+    assert main(["backup", str(tmp_path / "two.ltb"), "--home", str(home.home)]) == 0 and ".DS_Store" in capsys.readouterr().err
+
+
+def test_nothing_stays_behind_when_a_restore_fails(home, tmp_path):
+    file, bad, to = tmp_path / "one.ltb", tmp_path / "bad.ltb", tmp_path / "new"
+    ops.backup(str(home.home / "leaktrace.db"), home.home / "leaktrace-keys", file, PHRASE)
+    bad.write_bytes(file.read_bytes()[:-1])
+    for what, phrase, error in ((file, PHRASE + "!", ops.BackupError), (bad, PHRASE, ops.BackupError), (tmp_path / "nothere.ltb", PHRASE, FileNotFoundError)):
+        with pytest.raises(error):
+            ops.restore(what, to, phrase)
+        assert not to.exists()
+    to.mkdir()
+    with pytest.raises(ops.BackupError, match="wrong passphrase"):
+        ops.restore(file, to, PHRASE + "!")
+    assert to.exists() and not list(to.iterdir())           # a folder that was there before stays
+    ops.restore(file, to, PHRASE)                           # the second try, into the same folder
+    assert (to / "leaktrace.db").exists() and (to / "leaktrace-keys" / "master.seed").exists()
+
+
+@pytest.mark.parametrize("phrase", ["", "too short"])
+def test_the_server_starts_without_a_usable_backup_passphrase_and_says_so(home, tmp_path, monkeypatch, capsys, phrase):
+    monkeypatch.setenv("LEAKTRACE_BACKUP_FOLDER", str(tmp_path / "backups"))
+    monkeypatch.setenv("LEAKTRACE_BACKUP_PASSPHRASE", phrase)
+    assert ops.keep(home, str(home.home / "leaktrace.db"), home.home / "leaktrace-keys") is None
+    assert "12 characters" in home.backups["trouble"] and "LEAKTRACE_BACKUP_PASSPHRASE" in capsys.readouterr().err and not (tmp_path / "backups").exists()
+
+
 def test_backup_and_restore_on_the_command_line(home, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("LEAKTRACE_BACKUP_PASSPHRASE", PHRASE)
     monkeypatch.delenv("LEAKTRACE_DB", raising=False)

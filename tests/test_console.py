@@ -38,6 +38,21 @@ def test_console_page_is_served_with_a_strict_policy_and_no_data(site):
     assert "Release a document" in page and "DOC-A" not in page and "innerHTML" not in page
 
 
+def test_a_browser_is_told_to_keep_no_answer_on_the_disk(site):
+    _, url, _, tok = site
+
+    def heads(path, token):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + path, headers={"Authorization": "Bearer " + token})) as r:
+                return r.status, r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers
+    for path, token, status in (("/files/DOC-A?session=s", tok["Alice"], 200), ("/mail", tok["Alice"], 200), ("/me/data", tok["Alice"], 200),
+                                ("/accounts", ADMIN, 200), ("/files/DOC-A", tok["Bob"], 403), ("/accounts", "wrong", 401)):
+        got, h = heads(path, token)
+        assert (got, h["Cache-Control"], h["X-Content-Type-Options"]) == (status, "no-store", "nosniff"), path
+
+
 def test_whoami_and_lists_follow_the_token(site):
     _, url, _, tok = site
     assert call(url, "/whoami", ADMIN)[1] == {"kind": "admin"}
