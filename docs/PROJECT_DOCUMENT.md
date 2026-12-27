@@ -4,7 +4,7 @@
 
 M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot and two teammates. Guide: Dr. M. Jeyaselvi.
 
-**As of 24 December 2026.** LeakTrace is a working test version and a research project (declared maturity: TRL 3), not a finished product. This document says for every part whether it runs today, is only planned, or is not proven.
+**As of 27 December 2026.** LeakTrace is a working test version and a research project (declared maturity: TRL 3), not a finished product. This document says for every part whether it runs today, is only planned, or is not proven.
 
 ## 1. In short
 
@@ -20,7 +20,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 
 **What it does not do.** LeakTrace shows that a copy exists and who had received the document. It does not prove who leaked it.
 
-| | State on 24 December 2026 |
+| | State on 27 December 2026 |
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |

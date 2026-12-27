@@ -21,7 +21,7 @@ ends. It is public like everything here, so nothing private goes in.
     watermark) on post-quantum cryptography, and finds leaked copies (LeakWatch).
   - **ECDAT** = Enterprise Cryptographic Discovery and Analysis Tool (write it out in docs):
     finds the cryptography a system uses and writes a signed CycloneDX 1.6 CBOM.
-- **Everything in one document (for people, dated 24 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it.
+- **Everything in one document (for people, dated 27 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it (built by `scripts/project_document_pdf.py`).
 - **Brief:** docs/PROJECT_BRIEF.md. **References and gap:** docs/REFERENCES.md.
 
 ## 2. Dates

@@ -4,6 +4,7 @@ Each functional test case maps one test (parametrised cases grouped) to the user
 acceptance criterion it checks. The "Actual" column is copied from this run, never typed.
 Run: python scripts/review1_testcases.py
 """
+import csv
 import os
 import re
 import subprocess
@@ -861,10 +862,38 @@ CASES = {
     "test_whoever_was_not_used_is_named_no_more_often_than_the_rule_says": ("US-40", "AC3", "All outcomes counted for short texts", "Never above the limit of the rule"),
     "test_people_who_mix_whole_copies_are_always_found_from_the_places_that_the_program_names": ("US-40", "AC3", "Every split of 111 and 379 places", "Two and three people always found"),
     "test_the_cleverest_way_to_mix_works_below_the_named_places_and_never_from_there_on": ("US-40", "AC3", "Copies mixed to escape, below and at the named lengths", "Escape below, never from there on"),
+    # --- 27 Dec 2026: the check of the whole project ---
+    "test_a_browser_is_told_to_keep_no_answer_on_the_disk": ("US-27", "AC1", "Opened document, lists and refusals", "Each answer tells the browser to store nothing, so the next person at the computer finds nothing"),
+    "test_older_cases_are_offered_at_once_and_no_case_vanishes_after_loading_them": ("US-28", "AC1", "More than 2,000 alerts in the console; older ones loaded, filters changed", "Every alert stays in the list"),
+    "test_files_that_leaktrace_did_not_make_stop_no_backup": ("US-46", "AC1", ".DS_Store and other foreign files in the key folder", "Backup made without them; they are named"),
+    "test_nothing_stays_behind_when_a_restore_fails": ("US-46", "AC2", "Restore with a wrong passphrase, then with the right one into the same folder", "Nothing left after the first; the second works"),
+    "test_the_server_starts_without_a_usable_backup_passphrase_and_says_so": ("US-46", "AC1", "Backup folder set, passphrase missing or too short", "Server starts; the console says that backups are off"),
+    "test_the_documented_command_simulates_as_many_documents_as_the_paper_says": ("US-40", "AC8", "Documented command for one simulation, and the paper's data file", "The same number of documents"),
 }
 
 
+def gaps() -> tuple[list[str], list[str]]:
+    """What does not fit together: a case for a story or criterion that the backlog lacks, and a story whose criteria differ between the
+    backlog's two files or that has no case although it is not blocked. And the blocked stories without a case."""
+    rows = {r["ID"]: r for r in csv.DictReader((OUT.parent / "product_backlog.csv").open(encoding="utf-8"))}
+    page = dict(re.findall(r"^\| (US-\d+) \| (.*) \|$", (OUT.parent / "backlog.md").read_text(encoding="utf-8"), re.M))
+    bad, used = [], set()
+    for name, (story, criteria, *_) in CASES.items():
+        named = re.findall(r"US-\d+", story)
+        used.update(named)
+        known = " ".join(rows[s]["Acceptance criteria"] if s in rows else "" for s in named)
+        bad += [f"{name}: {a} is not in {story}" for a in re.findall(r"AC\d+", criteria) if not re.search(rf"\b{a}\b", known)]
+    bad += [f"{s}: the criteria differ between product_backlog.csv and backlog.md" for s, r in rows.items()
+            if r["Acceptance criteria"].rstrip(".") != page[s].split(" | ")[2].replace("<br>", "; ").rstrip(".")]
+    idle = [s for s in rows if s not in used]
+    return bad + [f"{s}: no test case" for s in idle if not rows[s]["Status"].startswith("Blocked")], [f"{s} ({rows[s]['Status']})" for s in idle]
+
+
 def main() -> int:
+    wrong, idle = gaps()
+    if wrong:
+        print("the backlog and the test cases do not fit:", *wrong, sep="\n  ")
+        return 1
     subprocess.run([sys.executable, "-m", "pytest", "-q", f"--junitxml={XML}"], cwd=ROOT,
                    stdout=subprocess.DEVNULL)
     results: "OrderedDict[str, list[str]]" = OrderedDict()
@@ -893,6 +922,7 @@ def main() -> int:
           if os.environ.get("LEAKTRACE_TEST_PG") and os.environ.get("LEAKTRACE_TEST_MONGO") else []),
         "Environment: laboratory (team machine / CI), synthetic data only. Each case comes from an acceptance",
         "criterion in `product_backlog.csv`. The Actual column is copied from the run, not typed.",
+        *([f"Without a test case, because it is not built: {', '.join(idle)}."] if idle else []),
         "",
         "| TC | Story | AC | Input / steps | Expected | Actual | Runs | Test |",
         "|---|---|---|---|---|---|---|---|",

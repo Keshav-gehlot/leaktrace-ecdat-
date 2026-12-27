@@ -28,6 +28,7 @@ Sprint 1's users are technical (security engineers, auditors), and its stories a
 Design choices: every check is shown as its own line with the same wording as the code's refusal reasons, so a user sees exactly which check failed; refusals are never hidden behind a generic error; quantum class is shown as text, not colour alone.
 
 ![Screen 1](ui/01_demo_cli.png)
+![Screen 1, continued](ui/01_demo_cli_scan.png)
 ![Screen 2](ui/02_ecdat_cli.png)
 ![Screen 3](ui/03_wf_releases.png)
 ![Screen 4](ui/04_wf_verify.png)

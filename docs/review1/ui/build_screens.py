@@ -60,9 +60,13 @@ def wf(title, active, body):
             f'<div class="frame"><nav><b>LeakTrace console</b>{nav}</nav><main>{body}</main></div></body></html>')
 
 
+DEMO = (HERE / "demo_output.txt").read_text()
+CUT = DEMO.index("[7]")         # two pictures: one would be taller than a page
 SCREENS = {
     "01_demo_cli": term("Screen 1 (Sprint 1, built): end-to-end demo in the terminal. US-01 to US-06, US-09",
-                        "python -m leaktrace.demo --out out/", (HERE / "demo_output.txt").read_text()),
+                        "python -m leaktrace.demo --out out/", DEMO[:CUT].rstrip()),
+    "01_demo_cli_scan": term("Screen 1, continued: the demo ends with a scan of LeakTrace's own source. US-07 to US-09",
+                             "python -m leaktrace.demo --out out/", DEMO[CUT:]),
     "02_ecdat_cli": term("Screen 2 (Sprint 1, built): ECDAT scan with signed CBOM. US-07, US-08",
                          "python -m ecdat tests/fixtures/ecdat_seeded -o cbom.json --target seeded --sign",
                          (HERE / "ecdat_output.txt").read_text()),
@@ -105,8 +109,8 @@ time      2027-01-09 05:30 IST<br>log index 3 Â· tree size 4<br>key ID    9f2câ€
 for name, doc in SCREENS.items():
     (HERE / f"{name}.html").write_text(doc)
 js = """const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();
-const p=await b.newPage({viewport:{width:1100,height:700},deviceScaleFactor:2});
-for(const n of %s){await p.goto('file://%s/'+n+'.html');await p.screenshot({path:'%s/'+n+'.png',fullPage:true});}
+const p=await b.newPage({viewport:{width:1100,height:300},deviceScaleFactor:2});
+for(const n of %s){await p.setViewportSize({width:n.endsWith('_scan')?1350:1100,height:300});await p.goto('file://%s/'+n+'.html');await p.screenshot({path:'%s/'+n+'.png',fullPage:true});}
 await b.close();})();""" % (json.dumps(list(SCREENS)), HERE, HERE)
 subprocess.run(["node", "-e", js], check=True)
 for name in SCREENS:

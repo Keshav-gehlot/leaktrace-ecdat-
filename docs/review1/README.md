@@ -19,7 +19,7 @@ Everything here is generated from the repository and its test runs. Names, regis
 
 Word and PowerPoint versions for submission are in `submission/`:
 
-- `LeakTrace_Review1.pptx`: the 20-minute Review 1 deck (14 slides, speaker notes on each)
+- `LeakTrace_Review1.pptx`: the 20-minute Review 1 deck (17 slides, speaker notes on each)
 - `LeakTrace_Validation_Form.docx`, `LeakTrace_Project_Handbook.docx`: filled from the project's facts; names, register numbers, supervisor, signatures, sprint length and Planner link are left for the team
 - `LeakTrace_Invention_Disclosure_DRAFT.docx`: draft only. The code and drafts are already public on GitHub, which may count as prior disclosure, so talk to the SRM IPR cell before filing
 - `LeakTrace_Review1_*.docx`: the documents above, exported with `reference.docx`

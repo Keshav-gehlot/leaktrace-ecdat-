@@ -53,6 +53,8 @@ Source files for MS Planner import: `product_backlog.csv` (one card per story; p
 | US-45 | E9 Leak monitoring | As a document owner, I want a copy that was found on a public page removed and followed until it is gone, so that a leak does not stay online. | AC1 every copy is followed from found to gone, and one that comes back names the earlier finding<br>AC2 the request holds what its legal basis asks for; a person confirms and sends it, and the server keeps no name from it<br>AC3 the site can check by itself that text of its page was registered earlier, and learns nothing else about the document<br>AC4 search words for more copies come only from text that is public already<br>AC5 only the administrator writes requests; the security team can read how far they are. | Must | 8 | 2 | In progress |
 | US-46 | E1 Release evidence | As the person who runs the server, I want backups that I can restore and to see how the server is doing, so that a lost disk does not take the evidence with it. | AC1 a backup is encrypted, opened again and checked before it counts<br>AC2 a changed, cut or wrongly unlocked backup is refused<br>AC3 daily backups wait until the notice tells people that erased data stays in them for up to 7 days<br>AC4 times and faults are kept per kind of request, without names. | Must | 5 | 2 | In progress |
 
+US-22 is not built, so it has no test case. Personal copies (US-40) already give a lead to the recipient, by their wording instead of a Tardos code.
+
 ## Sprint 1 backlog (committed: US-01 – US-09, 37 story points; all done)
 
 Each task links to the commit that finished it, so the panel can check the dates.

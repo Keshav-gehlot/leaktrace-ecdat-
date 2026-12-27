@@ -1,5 +1,5 @@
 digraph LLD {
-  graph [rankdir=TB, fontname="Helvetica", label="Low-level design: modules, types and functions (Python package layout)", labelloc=t, fontsize=14, nodesep=0.4];
+  graph [rankdir=TB, fontname="Helvetica", label="Low-level design: modules, types and functions (Python package layout)", labelloc=t, fontsize=14, nodesep=0.4, ratio=0.56];
   node [shape=record, fontname="Helvetica", fontsize=9, style=filled, fillcolor="#ffffff", color="#333333"];
   edge [fontname="Helvetica", fontsize=8, arrowhead=vee];
 

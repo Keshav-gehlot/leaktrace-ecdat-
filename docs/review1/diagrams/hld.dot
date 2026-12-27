@@ -1,58 +1,68 @@
+// High-level design. The places are fixed, so that the text stays large enough for the slide (12.1 x 4.9 inches) and for a Word page.
 digraph HLD {
-  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.5, size="16,7", ratio=compress, label="LeakTrace + ECDAT: high-level design (Review 1)", labelloc=t, fontsize=14];
-  node  [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#333333"];
-  edge  [fontname="Helvetica", fontsize=9, color="#333333"];
+  graph [layout=neato, splines=line, outputorder=nodesfirst, pad=0.03, bgcolor=white];
+  node  [pin=true, fixedsize=true, width=1.94, height=0.62, margin=0, fontname="Carlito", fontsize=12.5, shape=box, style="rounded,filled", color="#333333", fontcolor="#16212c"];
+  edge  [color="#333333", penwidth=1.3, arrowsize=0.9];
 
-  subgraph cluster_actors { label="Actors"; style=dashed; color="#999999";
-    owner [label="Document owner\n(distributor)", shape=ellipse, fillcolor="#f2f2f2"];
-    recip [label="Recipient", shape=ellipse, fillcolor="#f2f2f2"];
-    auditor [label="Auditor /\ninvestigator", shape=ellipse, fillcolor="#f2f2f2"];
-    engineer [label="Security engineer", shape=ellipse, fillcolor="#f2f2f2"];
-  }
-  subgraph cluster_lt { label="LeakTrace"; color="#1f5f8b"; style="rounded";
-    enc  [label="Document encryption\nAES-256-GCM", fillcolor="#dbeaf5"];
-    rcpt [label="Receipt issuer\nsigned release receipts", fillcolor="#dbeaf5"];
-    log  [label="Transparency log\nRFC 9162 Merkle tree\ninclusion + consistency proofs", fillcolor="#dbeaf5"];
-    sth  [label="Log operator\nsigned tree heads", fillcolor="#dbeaf5"];
-    wit  [label="Witnesses (n)\ncosign if consistent\nquorum k of n", fillcolor="#dbeaf5"];
-    gate [label="Key-release gate\n6 checks, named refusals", fillcolor="#dbeaf5"];
-    pq   [label="pqcore\nML-DSA-87, ML-KEM-1024,\nSLH-DSA, HKDF", fillcolor="#dbeaf5"];
-    wm   [label="Receipt-bound watermark\nresearch prototype only", fillcolor="#ffffff", style="rounded,dashed"];
-    ren  [label="Evidence renewal\nSLH-DSA + anchoring", fillcolor="#e3f1e4"];
-  }
-  subgraph cluster_ec { label="ECDAT"; color="#7a4b00"; style="rounded";
-    scan [label="Scanner\nsource code (v0)", fillcolor="#f7e6c7"];
-    cbom [label="CBOM writer\nCycloneDX 1.6 + signature", fillcolor="#f7e6c7"];
-    bin  [label="Binary / container\nscanning", fillcolor="#e3f1e4"];
-  }
+  // LeakTrace
+  wm    [pos="1.05,4.2!", label=<<B><FONT POINT-SIZE="16">Watermark</FONT></B><BR/>research only>, style="rounded,dashed"];
+  enc   [pos="3.55,4.2!", label=<<B><FONT POINT-SIZE="16">Encryption</FONT></B><BR/>AES-256-GCM>, fillcolor="#dbeaf5"];
+  gate  [pos="8.55,4.2!", label=<<B><FONT POINT-SIZE="16">Key-release gate</FONT></B><BR/>six checks>, fillcolor="#dbeaf5"];
+  rcpt  [pos="3.55,3.08!",  label=<<B><FONT POINT-SIZE="16">Receipt issuer</FONT></B><BR/>signs every release>, fillcolor="#dbeaf5"];
+  log   [pos="6.05,3.08!",  label=<<B><FONT POINT-SIZE="16">Transparency log</FONT></B><BR/>Merkle tree, RFC 9162>, fillcolor="#dbeaf5"];
+  sth   [pos="8.55,3.08!",  label=<<B><FONT POINT-SIZE="16">Log operator</FONT></B><BR/>signs tree heads>, fillcolor="#dbeaf5"];
+  wit   [pos="11.05,3.08!", label=<<B><FONT POINT-SIZE="16">Witnesses</FONT></B><BR/>k of n cosign>, fillcolor="#dbeaf5"];
+  pq    [pos="3.55,1.98!",  label=<<B><FONT POINT-SIZE="16">Post-quantum core</FONT></B><BR/><FONT POINT-SIZE="11.5">ML-DSA, ML-KEM, SLH-DSA</FONT>>, fillcolor="#dbeaf5"];
+  ren   [pos="8.55,1.98!",  label=<<B><FONT POINT-SIZE="16">Evidence renewal</FONT></B><BR/>SLH-DSA, anchoring>, fillcolor="#e3f1e4"];
 
-  owner -> enc [label="document"];
-  owner -> rcpt [label="release to recipient"];
-  enc -> gate [label="document key"];
-  rcpt -> log [label="append receipt"];
-  log -> sth [label="size, root"];
-  sth -> wit [label="tree head +\nconsistency proof"];
-  wit -> gate [label="cosignatures"];
-  recip -> gate [label="receipt + head +\ninclusion proof"];
-  gate -> recip [label="key (only if all\nchecks pass)"];
-  auditor -> log [label="verify proofs"];
-  engineer -> scan [label="source tree"];
-  scan -> cbom [label="findings"];
-  cbom -> engineer [label="signed CBOM"];
-  pq -> rcpt [label="signatures"];
-  wm -> enc [style=dashed, color="#888888"];
-  cbom -> ren [label="legacy algorithm\nfound"];
-  bin -> cbom [label="findings"];
+  // ECDAT
+  scan  [pos="3.55,0.88!", label=<<B><FONT POINT-SIZE="16">Source scanner</FONT></B><BR/>finds algorithms in code>, fillcolor="#f7e6c7"];
+  cbom  [pos="6.05,0.88!", label=<<B><FONT POINT-SIZE="16">CBOM writer</FONT></B><BR/>CycloneDX 1.6, signed>, fillcolor="#f7e6c7"];
+  bin   [pos="8.55,0.88!", label=<<B><FONT POINT-SIZE="16">Program scanner</FONT></B><BR/><FONT POINT-SIZE="11.5">compiled code, containers</FONT>>, fillcolor="#e3f1e4"];
 
-  subgraph cluster_legend { label="Legend"; color="#999999"; style=dashed; fontsize=10;
-    l1 [label="Built in Sprint 1", fillcolor="#dbeaf5"];
-    l2 [label="ECDAT, built in Sprint 1", fillcolor="#f7e6c7"];
-    l5 [label="Prototype, started early", fillcolor="#e3f1e4"];
-    l3 [label="Planned (Sprint 3)", style="rounded,dashed", fillcolor="#ffffff"];
-    l4 [label="Actor", shape=ellipse, fillcolor="#f2f2f2"];
-    l1 -> l2 [label="solid arrow: data flow", fontsize=8];
-    l2 -> l5 [style=invis];
-    l5 -> l3 [label="dashed: planned flow", style=dashed, color="#888888", fontsize=8];
-    l3 -> l4 [style=invis];
-  }
+  // people
+  node  [shape=ellipse, fillcolor="#f2f2f2", style=filled, fontsize=15];
+  owner    [pos="1.05,3.08!",   label="Document owner"];
+  recip    [pos="11.05,4.2!", label="Recipient"];
+  auditor  [pos="6.05,1.98!",   label="Auditor"];
+  engineer [pos="1.05,0.88!",  label="Security engineer"];
+
+  // words beside the arrows
+  node  [shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=12.5, fontcolor="#333333"];
+  t1  [pos="1.72,3.72!",   label="document"];
+  t2  [pos="2.3,3.2!",   label="release"];
+  t3  [pos="4.8,3.2!",   label="receipt"];
+  t4  [pos="7.3,3.2!",   label="root"];
+  t5  [pos="9.8,3.2!",   label="head"];
+  t6  [pos="6.05,4.33!",  label="document key"];
+  t7  [pos="9.12,3.6!",   label="cosignatures"];
+  t8  [pos="9.8,4.63!",   label="receipt, head, proof"];
+  t9  [pos="11.05,3.76!",  label="key, if all six pass"];
+  t10 [pos="3.98,2.53!",    label="signatures"];
+  t11 [pos="6.58,2.53!",    label="checks proofs"];
+  t12 [pos="2.3,1.0!",   label="source"];
+  t13 [pos="4.8,1.0!",   label="finds"];
+  t14 [pos="7.3,1.0!",   label="finds"];
+  t15 [pos="8.42,1.4!",  label="legacy algorithm"];
+  t16 [pos="3.55,0.33!",   label="signed CBOM"];
+
+  // bends
+  node  [shape=point, width=0.01, height=0.01, style=invis];
+  b1 [pos="6.05,0.2!"]; b2 [pos="1.05,0.2!"];
+  g1 [pos="10.07,4.32!"]; g2 [pos="9.53,4.32!"]; g3 [pos="9.53,4.08!"]; g4 [pos="10.07,4.08!"];
+
+  wm -> enc [style=dashed, color="#777777"];
+  owner -> enc; owner -> rcpt; enc -> gate; rcpt -> log; log -> sth; sth -> wit; wit -> gate;
+  g1 -> g2; g3 -> g4;
+  pq -> rcpt; auditor -> log;
+  engineer -> scan; scan -> cbom; bin -> cbom; cbom -> ren;
+  cbom -> b1 [arrowhead=none]; b1 -> b2 [arrowhead=none]; b2 -> engineer;
+
+  // legend
+  node [shape=box, fixedsize=true, width=0.3, height=0.2, style="rounded,filled", color="#333333", label=""];
+  k1 [pos="0.2,-0.1!", fillcolor="#dbeaf5"]; k2 [pos="2.75,-0.1!", fillcolor="#f7e6c7"]; k3 [pos="5.1,-0.1!", fillcolor="#e3f1e4"];
+  k4 [pos="7.55,-0.1!", style="rounded,dashed", fillcolor="#ffffff"]; k5 [pos="10.45,-0.1!", shape=ellipse, style=filled, fillcolor="#f2f2f2"];
+  node [shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=12.5, fontcolor="#333333"];
+  l1 [pos="1.43,-0.1!", label="LeakTrace, built in Sprint 1"]; l2 [pos="3.83,-0.1!", label="ECDAT, built in Sprint 1"]; l3 [pos="6.22,-0.1!", label="prototype, started early"];
+  l4 [pos="8.78,-0.1!", label="research, not in the product"]; l5 [pos="10.92,-0.1!", label="person"];
 }
