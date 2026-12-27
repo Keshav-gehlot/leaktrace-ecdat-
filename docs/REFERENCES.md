@@ -32,6 +32,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 ### Repeated comparisons and hidden tries (added 24 Dec 2026, for the paper and docs/COUNTED_COMPARISONS.md; read in extracts unless marked)
 - **[kuribayashi2019]** Minoru Kuribayashi and Nobuo Funabiki. "Decentralized Tracing Protocol for Fingerprinting System". *APSIPA Transactions on Signal and Information Processing*, 2019. https://doi.org/10.1017/atsip.2018.28 (original source, kept; **read in full**)
 - **[servan2019star]** Sacha Servan-Schreiber et al. "STAR: Statistical Tests with Auditable Results". *arXiv*, 2019. https://arxiv.org/abs/1901.10875 (original source, kept; design and threat model read)
+- **[chettupalli2026skills]** Sai Praveen Chettupalli and Narahara Chari Dingari. "Certifying That an Agent Skill Helps: Anytime-Valid, Resubmission-Proof and Verifiable Admission for Skill Registries". *arXiv*, 2026. https://arxiv.org/abs/2611.40028 (added 28 Dec 2026)
 - **[bacon2026evidencetree]** Pierre-Luc Bacon et al. "EvidenceTree: An Auditable Confirmation Harness for Adaptive Scientific Agents". *arXiv*, 2026. https://arxiv.org/abs/2612.02770
 - **[vanderplas2024]** Susan VanderPlas et al. "Hidden Multiple Comparisons Increase Forensic Error Rates". *PNAS*, 2024. https://doi.org/10.1073/pnas.2401326121
 - **[tian2021fwer]** Jinjin Tian and Aaditya Ramdas. "Online Control of the Familywise Error Rate". *Statistical Methods in Medical Research*, 2021. https://doi.org/10.1177/0962280220983381
@@ -143,3 +144,8 @@ Keshav's rule: cite papers from 2021 or later; keep a pre-2021 reference only wh
 - **Added where the paper had [CITATION NEEDED]:** RFC 9162 (2021); FIPS 205 for the SLH-DSA-SHA2-256s security category.
 - **Kept as original sources:** Merkle 1987; Chor et al. 1994; Boneh–Shaw 1998; Tardos 2008; Pfitzmann–Schunter 1996; Crosby–Wallach 2009; Krawczyk 2010 (HKDF); Charpentier 2011, Bianchi–Piva 2014, Bianchi et al. 2015, Kiayias et al. 2015 (closest prior art named in NOVELTY.md); Melara 2015 (CONIKS); Syta 2016 (witness cosigning); Ryan 2017 (accountable decryption); Backes 2015 (LIME data lineage).
 - Printed reference list after the change: 38 entries, 22 from 2021+, 15 pre-2021 originals, 1 undated software entry (CBOMkit). This is a metadata check, not a reading: each new reference still has to be read before submission, and the independent audit's publisher-level verification is still open.
+
+### A quantum result on structured lattices (added 28 Dec 2026, for the paper's section on limits)
+- **[anthropic2026galactic]** Anthropic. "Galactic Quasi-Polynomial Quantum Algorithms for Integral and Module Lattices". Preprint, November 2026, not peer reviewed. https://github.com/anthropics/formal-math/tree/main/lattices (read in parts: abstract, limitations, parameter sets, ML-KEM and ML-DSA; proofs not checked)
+- **[cirg2026lattices]** Cryptography Incident Review Group. "Initial Assessment of Anthropic's Findings on Lattice Cryptography". 30 November 2026. https://cirg.org/statements/1/ (**read in full**)
+- **[nist2026statement]** NIST. "NIST Statement on Implications of Recent Research on Cryptographic Security". 3 December 2026. https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security (**read in full**)

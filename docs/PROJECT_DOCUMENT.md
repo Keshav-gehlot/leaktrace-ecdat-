@@ -547,6 +547,7 @@ False takedown requests with fake "originals" are a known problem: one analysis 
 | Work | Close to | Difference, as far as it was read |
 |---|---|---|
 | Kuribayashi and Funabiki 2019 | counted comparisons | a server answers yes or no and limits requests; no error over all of them, no public count |
+| Registry for agent skills, arXiv 2611.40028 (Nov 2026) | counted comparisons | the same structure (hidden tests, counted attempts, one error for all) for admitting AI skills; no leaks, no codes, and the party that tests is trusted. Read in extracts |
 | STAR, arXiv 1901.10875 (2019) | counted comparisons | makes statistical tests auditable, but trusts the owner of the data. In a leak case the owner is the one who tests |
 | Wathīqa, IETF Internet-Draft, 2026 | A and B | keeps *data* authentic across algorithms, not an accusation against a person. The newest version is not read yet |
 | Dilly and Martina, SBSeg 2026 | B | moves old signatures under post-quantum timestamps; in the abstract no inventory decides what is renewed. Not read in full |
