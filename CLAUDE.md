@@ -21,7 +21,7 @@ ends. It is public like everything here, so nothing private goes in.
     watermark) on post-quantum cryptography, and finds leaked copies (LeakWatch).
   - **ECDAT** = Enterprise Cryptographic Discovery and Analysis Tool (write it out in docs):
     finds the cryptography a system uses and writes a signed CycloneDX 1.6 CBOM.
-- **Everything in one document (for people, dated 27 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it (built by `scripts/project_document_pdf.py`).
+- **Everything in one document (for people, dated 27 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it (built by `scripts/document_copies.py`).
 - **Brief:** docs/PROJECT_BRIEF.md. **References and gap:** docs/REFERENCES.md.
 
 ## 2. Dates
@@ -149,7 +149,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1161 on 26 Dec 2026; 1516 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1186 on 27 Dec 2026; 1542 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```
@@ -161,8 +161,8 @@ tests on PostgreSQL 16. Push to main only when CI is green.
 Review 1 numbers come from the tests: after adding tests, map each new test in
 `scripts/review1_testcases.py` (CASES) and run it to regenerate docs/review1/test_cases.md, then
 update the counts in docs/review1/*.md **and in the slides, handbook and validation form** (docs/review1/submission/, edited
-in place: they have no Markdown source; slides 5, 6, 11, 13, 14, 15 and 17 hold numbers) and re-export the other .docx files with pandoc
-(command in AUTOPILOT.md / the nightly-run notes).
+in place: they have no Markdown source; slides 5, 6, 11, 13, 14, 15 and 17 hold numbers) and rebuild the other Word files, the guide and the
+project PDF with `python scripts/document_copies.py`. The generator refuses criteria that are not in the backlog.
 
 ## 7. Open work (AUTOPILOT.md is the queue; work it in order)
 - **Research (blocks the watermark):** choose the client-side embedding protocol (direction 5 is written and prototyped; it needs

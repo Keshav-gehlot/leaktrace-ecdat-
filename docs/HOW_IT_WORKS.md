@@ -4,7 +4,7 @@ LeakTrace protects an organisation's confidential documents. It records who rece
 can quietly change later, and it looks for copies that turn up where they should not be. ECDAT, its second part, finds out
 which cryptography a system uses, so that the evidence can be renewed before an algorithm becomes unsafe.
 
-This page explains the whole application for readers who are new to it. As of 24 December 2026 it is a test version and a
+This page explains the whole application for readers who are new to it. As of 27 December 2026 it is a test version and a
 research project of SRMIST, not a finished product.
 
 ## 1. The parts

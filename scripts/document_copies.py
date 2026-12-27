@@ -1,9 +1,10 @@
-"""Builds docs/LeakTrace_Project_Document.pdf from docs/PROJECT_DOCUMENT.md.
+"""Makes the copies for people who do not read Markdown: docs/LeakTrace_Project_Document.pdf, docs/LeakTrace_How_It_Works.docx and the
+eight documents of Review 1 as Word files. Run it after every change to one of them:
 
-    python scripts/project_document_pdf.py
+    python scripts/document_copies.py
 
-Needs pandoc, pdftotext (poppler) and Node with Playwright, which are not project dependencies. It prints three times: to
-learn the page numbers of the contents, to print them, and to see that nothing moved.
+Needs pandoc, pdftotext (poppler) and Node with Playwright, which are not project dependencies. The PDF is printed three times: to learn
+the page numbers of the contents, to print them, and to see that nothing moved. The slides and the three forms have no Markdown source.
 """
 import html
 import re
@@ -14,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCS, WEB = ROOT / "docs", ROOT / "src" / "leaktrace" / "web"
 SOURCE, OUT = DOCS / "PROJECT_DOCUMENT.md", DOCS / "LeakTrace_Project_Document.pdf"
+GUIDE = DOCS / "LeakTrace_How_It_Works.docx"
+REVIEW, ONLINE = DOCS / "review1", "https://github.com/Keshav-gehlot/leaktrace-ecdat-/blob/main/"
 
 CSS = """
 @font-face{font-family:Geist;src:url(%(web)s/geist.woff2);font-weight:100 900}
@@ -58,15 +61,29 @@ def find(heads: list, pages: list[str]) -> dict[str, int]:
     return found
 
 
-def main() -> None:
+def word(source: Path, out: Path, style: Path) -> None:
+    """One Markdown file as a Word file that looks like ``style``. Links to other files of the project lead to GitHub."""
+    def online(m: re.Match) -> str:
+        name, _, part = m[2].partition("#")
+        return f"{m[1]}{ONLINE}{(source.parent / name).resolve().relative_to(ROOT).as_posix()}{'#' + part if part else ''})"
+    text = re.sub(r"(?<!!)(\[[^\]]*\]\()(?!https?:|mailto:|#)([^)\s]+)\)", online, source.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as tmp:
+        new = Path(tmp, out.name)
+        subprocess.run(["pandoc", "-f", "markdown", "-o", str(new), f"--resource-path={source.parent}", f"--reference-doc={style}"],
+                       input=text, text=True, encoding="utf-8", check=True)
+        out.write_bytes(new.read_bytes())
+    print(out.name)
+
+
+def pdf_of_the_project_document() -> None:
     body = subprocess.run(["pandoc", "-f", "gfm", "-t", "html5", "--no-highlight", "--wrap=none", str(SOURCE)],
                           capture_output=True, text=True, check=True, encoding="utf-8").stdout
     first, rest = body.split("<h2", 1)
-    rest, facts = "<h2" + rest, re.findall(r"<p>.*?</p>", first, re.S)
+    rest, facts = "<h2" + rest, re.findall(r"<p>.*?</p>", first, re.DOTALL)
     date = re.search(r"As of (\d+ \w+ \d{4})", first)[1]
     rest = re.sub(r'<p>(<img [^>]*?alt="([^"]*)"[^>]*>)</p>', r"<figure>\1<figcaption>\2</figcaption></figure>", rest)
-    heads = [h for part in rest.split('<h2 id="appendix')[:1] for h in re.findall(r'<h([23]) id="([^"]+)">(.*?)</h\1>', part, re.S)]
-    heads += re.findall(r'<h(2) id="(appendix[^"]*)">(.*?)</h2>', rest, re.S)
+    heads = [h for part in rest.split('<h2 id="appendix')[:1] for h in re.findall(r'<h([23]) id="([^"]+)">(.*?)</h\1>', part, re.DOTALL)]
+    heads += re.findall(r'<h(2) id="(appendix[^"]*)">(.*?)</h2>', rest, re.DOTALL)
     for n in range(1, 12):      # the long chapters begin on a new page
         rest = re.sub(rf'<h2 (id="{n}-)', r'<h2 class="new" \1', rest, count=1)
     cover = ('<section id="cover"><div class="where">SRMIST · M.Tech major project</div><h1>LeakTrace + ECDAT</h1><div class="what">Complete project '
@@ -86,6 +103,13 @@ def main() -> None:
         assert stable, "the page numbers moved between the two prints"
         OUT.write_bytes(pdf.read_bytes())
     print(f"{OUT.name}: {len(text.split(chr(12))) - 1} pages, {len(heads)} headings")
+
+
+def main() -> None:
+    pdf_of_the_project_document()
+    word(DOCS / "HOW_IT_WORKS.md", GUIDE, GUIDE)
+    for name in ("architecture", "backlog", "demo_script", "functional", "retrospective", "test_cases", "trl_declaration", "ui_design"):
+        word(REVIEW / f"{name}.md", REVIEW / "submission" / f"LeakTrace_Review1_{name}.docx", REVIEW / "submission" / "reference.docx")
 
 
 if __name__ == "__main__":

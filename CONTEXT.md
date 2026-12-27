@@ -12,38 +12,35 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 26 Dec 2026 (UTC)
+Last updated: 27 Dec 2026 (UTC)
 
 ## 1. Now
-**State of `main` (26 Dec 2026):** the paper rebuilt around counted comparisons (#5), then two rounds of bug fixes in the server, command line, window,
-pages, phone app and ECDAT (`tests/test_bug_hunt.py` has a test for each of the 13 bugs of 25 Dec). All builds passed. No self-updating version is
-published, because the update key is not on GitHub.
+**State of `main` (27 Dec 2026):** the paper built around counted comparisons (#5), innocent people beside a leaker (#6), the stricter
+rule for group reports with backups and request times (#7), four rounds of bug fixes (`tests/test_bug_hunt.py`), and the twelve faults that
+the check of the whole project found. No self-updating version is published, because the update key is not on GitHub.
 
-**Keshav, 26 Dec 2026:** "Merge pull request 6 and build the stricter rule", with a skill and a checklist for production readiness.
+**Keshav, 27 Dec 2026:** "yes, combine them, fix all 12 faults and merge into main".
 
 | What | State |
 |---|---|
-| Pull request #6 | merged into `main` |
-| The stricter rule in the program | built, on `claude/work-on-a-and-b` (pull request #7): everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
+| Pull requests #6 and #7 | in `main` |
+| The stricter rule in the program | built: everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
 | Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`), docs/OPERATIONS.md, `scripts/load_check.py` |
-| Branch `fix/bug-hunt-3-2026-12-26` | phone pages, research code, ECDAT's reader; checks passed, no pull request, clashes in one place; needs Keshav's word |
+| Review 1 | 1,542 test runs in 839 cases. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
 
 **What the rule does.** With an honest witness, nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
 Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
 
 **Next, in this order**
-1. Keshav: merge #7? Merge the third round of bug fixes?
+1. Keshav: protect `main` on GitHub before the update key is set there. From then on every push to `main` publishes a signed update.
 2. The open findings in docs/PRODUCTION_READINESS.md.
 3. What only people can give: a cryptographer's check, real photos and prints, people with marked copies, the Scopus and Web of Science searches.
 4. Architecture step 2 after Review 1.
 
 **Not to be done:** privacy notice drafts in Hindi and Tamil (Keshav, 25 Dec 2026).
 
-**26 Dec 2026, bug hunts:** rounds 1 and 2 are on main. `fix/bug-hunt-4-2026-12-26` holds rounds 3 and 4 together with main and waits for Keshav.
-The Review 1 counts are to be updated once, after that branch is on main.
-
 ## 2. The paper that is being written
-**Title (Keshav agreed to the change with the request above):** "How Many Copies Did You Compare? Leak Accusations Whose Error
+**Title (agreed by Keshav on 24 Dec 2026):** "How Many Copies Did You Compare? Leak Accusations Whose Error
 Covers the Whole Search".
 
 **Only main claim (a candidate, not reviewed by a cryptographer):** a leak accusation whose error limit holds however many files
