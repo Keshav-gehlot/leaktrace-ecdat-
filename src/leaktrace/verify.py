@@ -27,7 +27,7 @@ import zipfile
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
-from .accusation import AccusationError, Segment, by_chance, mark_commitment, params_from, passes, whole_bound
+from .accusation import AccusationError, Segment, mark_commitment, meets, params_from, passes, whole_bound
 from .anchor import Pin, check_anchored, extend, START
 from .evidence import _plan, link_from
 from .inventory import depends_on, evidence_origin
@@ -406,23 +406,25 @@ class _Check:
         if g := m.get("group"):
             b, kid = g["said"], m["witnesses"][0]
             w = next(w for w in self.trust["witnesses"] if w["key_id"] == kid)
-            strict = self.rule.at(t)[1:] or self.rule.odds
             if b["witness"] != kid or b["want"] != "together" or b["look"] != t or not VERIFIERS[w["alg"]](
                     bytes.fromhex(w["public_key"]), statement(b, b"leaktrace/personal/v1"), bytes.fromhex(b["signature"])):
                 return FAILED, "the witness did not sign this answer about several copies"
             size = len(b["commitments"])
-            if not 2 <= size <= len(strict) + 1 or not 0 <= b["slips"] <= b["alike"] <= len(found) or by_chance(b["alike"], b["slips"], strict[size - 2]):
+            if not meets(self.rule, t, size, b):
                 return FAILED, f"these copies together do not fit well enough for comparison {t}"
             if len(set(g["releases"])) != size or any(self.receipts[i].ack is None or not self.rule_at < i or self.receipts[i].ack.mark_commitment != mark_commitment([bytes.fromhex(x)])
                                                       for i, x in zip(g["releases"], b["commitments"])):
                 return FAILED, "the copies the witness named are not the ones shown here"
             who = [self.name(self.person(i)) for i in g["releases"]]
             self.named.append({"entries": g["releases"], "to": who, "agree": b["alike"] - b["slips"], "of": b["alike"]})
-            said.append(f"at least one of the copies that {' and '.join(who)} received was used. The witness signed this; it keeps the wordings closed, because the others may be innocent")
+            said.append(f"the copies that {' and '.join(who)} received fit together" + (": each explains places that the others cannot" if self.rule.each else
+                        ". At least one of them was used. This document's rule is from before 26 Dec 2026: it says nothing about any single one of these people, who may be innocent")
+                        + ". The witness signed this and keeps the wordings closed, so nobody outside can check them")
         if not said:
             return FAILED, "the package names no copy"
         return PASSED, "; ".join(said) + (f". For comparison {t} the rule fixed in the log lets a wrong match pass so rarely that all comparisons of this document together, "
-                                          f"however many there will be, name a wrong copy in at most 1 of {round(1 / RATE):,} documents")
+                                          f"however many there will be, " + ("name anybody whose copy was not used" if self.rule.each or not m.get("group") else "name only people whose copies were not used")
+                                          + f" in at most 1 of {round(1 / RATE):,} documents")
 
     def run(self) -> dict:
         extra = (("Every comparison is counted", self.every_comparison), ("The match meets the rule", self.match)) if "personal/match.json" in self.parts else ()

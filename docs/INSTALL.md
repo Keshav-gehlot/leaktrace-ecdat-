@@ -48,6 +48,8 @@ For many computers at once: `LeakTrace-Setup.exe /VERYSILENT /COMPONENTS=agent`.
 If you ran LeakTrace before 22 Dec 2026, the server refuses the old database, because names could
 not be erased from it. Move `%LOCALAPPDATA%\LeakTrace\leaktrace.db` away and start again.
 
+**Before you use it for real, set up backups:** [OPERATIONS.md](OPERATIONS.md). A lost disk takes the log and the signing keys with it.
+
 ## 2. Connect a Windows computer
 1. In the console: **System Settings**, **Devices**, choose the person, name the device, **Add device**, **Copy code**.
    The code works like a password and is shown once.
@@ -206,8 +208,8 @@ Word and plain text, English wordings, numbers and dates built in, others by han
    also when nothing fits, and later ones need a better fit ([why](COUNTED_COMPARISONS.md)).
 
 A fit is a lead to one person's copy, not proof of who passed it on. No cryptographer has reviewed the method. Rewriting the
-text removes the mark. With 83 places, about 4,700 words, two people who mix their copies are still found, with 204 places,
-about 11,600 words, three. If the answer names several people, at least one of their copies was used and the others may have nothing to do with it
+text removes the mark. With 111 places, about 6,300 words, two people who mix their copies are still found, with 379 places,
+about 21,500 words, three. If the answer names several people, each of them explains places in the file that the others cannot
 ([what is proven](PERSONAL_COPIES_PROOF.md), [what was measured](PERSONAL_COPIES.md), [testing it with real people](PERSONAL_TEST.md)).
 
 ## 13. Sealed documents and mail

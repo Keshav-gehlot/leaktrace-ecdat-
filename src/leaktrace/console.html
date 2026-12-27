@@ -157,11 +157,14 @@ main{display:grid;gap:14px;padding:18px 28px 56px;max-width:1480px;grid-template
     <label class="full">Your organisation's mail domains, needed for connected accounts<input name="work_domains" placeholder="example.org" spellcheck="false" autocapitalize="none"></label>
     <label class="check full"><input type="checkbox" name="personal_copies"> Documents may be given out as personal copies, whose wording differs from person to person (experimental)</label>
     <label class="check full"><input type="checkbox" name="sealed"> Allow sealed documents and sealed mail, which this server cannot read. Sealed mail is not compared with the protected documents</label>
+    <label class="check full"><input type="checkbox" name="backups"> Keep encrypted backups for 7 days. Erased data stays in them until then. The folder is set in services.txt</label>
     <label class="check full"><input type="checkbox" name="sealed_only"> Take new documents and mail in sealed form only. Documents are then added with <code>leaktrace add --sealed</code></label>
     <div class="row full"><button>Save notice</button><button type="button" class="quiet" id="preview">Read it</button></div></form>
     <div id="warnings"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="accounts"><h2>Connected accounts</h2><p class="soft">Each person decides for themself whether to connect their own work account. You see that it is connected and how often a copy was found, never what is in it.</p><div id="accountdesk" class="stacked"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="updates"><h2>Updates</h2><p class="soft">A new version is built and tested on GitHub after each change to the main branch, and signed only if every test passed. The server looks for one every ten minutes. People's devices get it from this server.</p><dl id="updates"></dl></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="server"><h2>Backups</h2><dl id="backups"></dl></section>
+  <section class="card wide" data-view="settings" data-for="admin" data-tab="server"><h2>How long requests take</h2><p class="soft" id="timesnote"></p><div id="times" class="scroll stack"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="privacy"><h2>Privacy requests</h2><div id="requests" class="scroll stack"></div></section>
   <section class="card wide" data-view="settings" data-for="admin" data-tab="addresses"><h2>Addresses</h2>
     <form id="domain"><label>Addresses end in @<input name="domain" required spellcheck="false"></label><button class="quiet">Save ending</button></form>
@@ -257,7 +260,7 @@ const VIEWS = [["overview", "Overview", "admin soc", "What is on record, what ha
   ["log", "Verify", "out declined person device", "Check a receipt against the log yourself."], ["me", "You", "person soc", "Your sign-in and your data."]];
 const TABS = {evidence: [["register", "Register"], ["release", "Release a document", "admin"], ["add", "Add a document", "admin"], ["share", "Sharing", "admin"], ["requests", "Key requests", "admin"], ["personal", "Personal copies"], ["web", "Public web"], ["verify", "Verify a receipt"], ["report", "Hand in a copy"]],
   crypto: [["overview", "Status"], ["algorithms", "Algorithms"], ["map", "Dependencies"], ["components", "Components"], ["lifecycle", "Lifecycle"], ["keys", "Keys"], ["renewal", "Dates and renewal", "admin"]],
-  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["updates", "Updates"], ["addresses", "Addresses"]]};
+  audit: [["records", "Records"], ["chain", "Signed heads"], ["checks", "Checks"]], settings: [["people", "People"], ["groups", "Groups"], ["devices", "Devices"], ["privacy", "Privacy"], ["accounts", "Connected accounts"], ["updates", "Updates"], ["server", "Server"], ["addresses", "Addresses"]]};
 const OPEN = {overview: openOverview, investigations: openCases, timeline: openTimeline, graph: openGraph, evidence: openEvidence, crypto: openCrypto, audit: openAudit, requests: openRequests, me: openAccounts};
 
 // ---- messages and questions ----
@@ -353,7 +356,7 @@ function go(v, id = "", q = {}, still_here) {
   } else document.title = "LeakTrace console";
   $("tabs").hidden = !tabs.length || !kind; $("tabs").replaceChildren(...tabs.map(([t, text]) => { const a = to(link(v, "", {tab: t}), text); if (t === tab) a.setAttribute("aria-current", "page"); return a; })); { const a = $("tabs").querySelector("[aria-current]"); if (a) $("tabs").scrollLeft = a.offsetLeft - $("tabs").offsetLeft - 40; }
   if (id && OPEN[v]) details(id, !still_here); else shut(true);
-  OPEN[v]?.(); if (tab === "accounts") run(openAccountDesk); if (tab === "updates") run(openUpdates); if (!changed_) return;
+  OPEN[v]?.(); if (tab === "accounts") run(openAccountDesk); if (tab === "updates") run(openUpdates); if (tab === "server") run(openServer); if (!changed_) return;
   enter([...all("main>section:not([hidden])")], 6, 30); enter([...all("main>section:not([hidden]) :is(tbody tr,.tile,.steps li,.letters li)")].slice(0, 24), 5, 14);
   if (kind && !still_here && !id && v !== was.view) { scrollTo(0, 0); $("title").focus({preventScroll: true}); }
 }
@@ -368,6 +371,13 @@ async function openUpdates() {
     : r.why && !r.newest ? pill("No version could be fetched: " + r.why, "wait") : news ? pill("A newer version is being installed", "wait") : pill("Up to date", "good");
   list(dl, [["State", state], ["This server", r.installed ? r.installed + " (commit " + r.commit.slice(0, 10) + ")" : "run without an installer"],
     ["Newest version", r.newest ? r.newest + (r.made ? ", made " + new Date(r.made).toLocaleString() : "") : "none seen yet"], ["Last look", r.looked_at ? when(r.looked_at) : "not yet"]]);
+}
+async function openServer() {
+  const r = await api("/ops"), b = r.backups, state = b.postgresql ? pill("The database is at PostgreSQL: only the keys are backed up here", "wait") : !b.folder ? pill("No daily backup: LEAKTRACE_BACKUP_FOLDER is empty in services.txt", "wait")
+    : b.trouble ? pill(b.trouble, "wrong") : b.at ? pill("Made, opened again and checked", "good") : pill("The first one is being made", "wait");
+  list($("backups"), [["State", state], ["Last backup", b.at ? when(b.at) + (b.bytes ? ", " + (b.bytes / 1e6).toFixed(1) + " MB" : "") : "none since this start"], ["Folder", b.folder || "none"], ["Kept", "the newest " + b.keep]]);
+  $("timesnote").textContent = "Since " + when(r.since) + ": " + many(r.requests, "request", "requests") + ", " + (r.failed ? many(r.failed, "fault", "faults") + " of the server" : "no fault of the server") + ". 95 of 100 requests took no longer than the time in the third column, of the newest " + r.newest.toLocaleString() + " of each kind. Kept in memory only, without names.";
+  table($("times"), ["Request", "Half took up to", "95 of 100 took up to", "Longest", "How many", "Refused", "Faults"], r.kinds.slice(0, 40).map(k => [k.kind, k.p50_ms + " ms", k.p95_ms + " ms", k.most_ms + " ms", k.count, k.refused, k.failed ? pill(String(k.failed), "wrong") : 0]), "No request yet.");
 }
 
 // ---- the log ----
@@ -430,7 +440,7 @@ async function showPrivacy() {
   const [p, devices, requests] = await Promise.all([api("/privacy/policy"), api("/devices"), api("/privacy/requests")]);
   const f = $("policy").elements, v = p.policy || {keep_days: 365, evidence_days: 1095};
   $("nopolicy").hidden = !!p.policy; $("preview").hidden = !p.policy;
-  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = ["personal_copies", "sealed", "sealed_only"].includes(x.name) ? !!v[x.name] : (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
+  for (const x of f) if (x.name && x.name !== "regions") x.type === "checkbox" ? x.checked = ["personal_copies", "sealed", "sealed_only", "backups"].includes(x.name) ? !!v[x.name] : (v.accounts || []).includes(x.name.slice(4)) : x.value = v[x.name] ?? "";
   if (v.regions) f.regions.value = v.regions.join(",");
   $("preview").onclick = () => readNotice(p.notice, false);
   $("warnings").replaceChildren(...p.warnings.map(w => el("p", w, "soft")));
@@ -575,12 +585,13 @@ async function write(to, subject, sealed_) {
 const CASES = {open: "Open", investigating: "Being looked into", closed: "Closed"};
 async function openCases() {
   await fill($("alerts"), async () => {
-    const alerts = kind === "soc" ? await fetched("alerts", "../soc/alerts") : (await theRecords()).records.filter(e => e.case).map(e => ({log_index: e.id, kind: e.kind, doc_id: e.doc_id, account_id: e.account_id, name: e.name, at: e.at, status: e.case, notes: []}));
+    const older = kind === "soc" && await fetched("alerts", "../soc/alerts"); let shown_ = 100;
+    const alerts = older ? [...older] : (await theRecords()).records.filter(e => e.case).map(e => ({log_index: e.id, kind: e.kind, doc_id: e.doc_id, account_id: e.account_id, name: e.name, at: e.at, status: e.case, notes: []}));
     badge("investigations", alerts.filter(a => a.status === "open").length, true);
     filters($("ifilters"), [["state", "Status", Object.entries(CASES)], ["kind", "Kind", [...new Set(alerts.map(a => a.kind))].map(k => [k, word(k)])], ["doc", "Document", [...new Set(alerts.map(a => a.doc_id).filter(Boolean))].sort().map(d => [d, d])]], () => paint());
     const paint = () => {
       const q = route.q, hit = alerts.filter(a => (!q.state || a.status === q.state) && (!q.kind || a.kind === q.kind) && (!q.doc || a.doc_id === q.doc)).sort((a, b) => b.log_index - a.log_index); found($("ifilters"), many(hit.length, "case"));
-  $("alerts").replaceChildren(...hit.map(a => {
+  $("alerts").replaceChildren(...hit.slice(0, shown_).map(a => {
     const card = el("article", null, "alert " + group(a.kind)), g = el("span", null, "glyph"), box = el("div"), f = el("form"), n = el("input"), head = el("div", null, "head"), s = seg("status", CASES, a.status, "Case status");
     g.append(icon(group(a.kind) === "find" ? "finding" : "lock")); head.append(el("h3", word(a.kind) + (a.doc_id ? ": " + a.doc_id : "")), pill(CASES[a.status], a.status === "closed" ? "" : a.status === "open" ? "wait" : "lead", a.status === "closed" ? "historical" : a.status === "open" ? "pending" : "search"));
     const text = el("p", null, "soft"); text.append(about("entry:" + a.log_index, "Entry " + a.log_index), ", " + when(a.at) + ". "); box.append(head, text);
@@ -592,6 +603,9 @@ async function openCases() {
     f.onsubmit = e => { e.preventDefault(); run(async () => { await api("/soc/cases/" + a.log_index, {status: new FormData(f).get("status"), note: n.value}); await showLog(); say("Case note saved."); }, e.submitter); };
     box.append(f); card.append(g, box); return card;
   }));
+      const more = button("Load older cases", async () => { const got = await api("/soc/alerts?before=" + Math.min(...alerts.map(a => a.log_index))); alerts.push(...got); if (got.length < 2000) older.length = 0; shown_ += 100; paint(); }, "search");
+      if (hit.length > shown_) $("alerts").append(row(button("Show 100 more of " + (hit.length - shown_).toLocaleString(), async () => { shown_ += 100; paint(); }, "search")));
+      else if (older && older.length >= 2000) $("alerts").append(row(more));
       if (!hit.length) $("alerts").append(nothing(alerts.length ? "No case fits these filters." : "Nothing waits to be looked into.", "privacy"));
     }; paint();
   });
@@ -641,7 +655,7 @@ $("inbox").onclick = () => run(() => showMail("inbox")); $("sent").onclick = () 
 on("password", async (f, form) => { await api("/me/password", {old: f.old.value, new: f.new.value}); form.reset(); $("len").style.setProperty("--v", 0); say("Password saved. Next time you can sign in with " + $("myaddress").textContent + "."); });
 $("password").elements.new.oninput = e => { const n = [...e.target.value].length; $("len").style.setProperty("--v", Math.min(1, n / 15)); $("len").classList.toggle("enough", n >= 15); };
 on("policy", async f => {
-  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked), personal_copies: f.personal_copies.checked, sealed: f.sealed.checked, sealed_only: f.sealed_only.checked};
+  const p = {regions: f.regions.value.split(","), accounts: ["mail", "drive"].filter(x => f["acc_" + x].checked), personal_copies: f.personal_copies.checked, sealed: f.sealed.checked, sealed_only: f.sealed_only.checked, backups: f.backups.checked};
   for (const x of f) if (x.name && x.name !== "regions" && x.type !== "checkbox" && x.value.trim()) p[x.name] = x.type === "number" ? +x.value : x.value.trim();
   await api("/privacy/policy", p); await showPrivacy(); showHome(); await showLog(); say("Saved. Everybody is asked to read and answer the new notice.");
 });

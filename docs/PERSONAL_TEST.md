@@ -10,7 +10,7 @@ gets lost on the way. For that you need people. **No such test has been done yet
 
 ## Before you start
 1. Write down, with date, how many leaks there will be, of which kind, and what counts as found. Do not change it later.
-2. Take a text of at least 12,000 English words, so that there are 204 places or more. Read every place yourself and keep only those where both wordings mean the same.
+2. Take a text of at least 22,000 English words, so that there are 379 places or more (6,500 words and 111 places if at most two people will mix). Read every place yourself and keep only those where both wordings mean the same.
 3. System Settings, Privacy: tick personal copies. Keep the witness running ([INSTALL.md](INSTALL.md), sections 1 and 12).
 4. Every person opens their own copy with `leaktrace open --keys FOLDER`.
 
@@ -38,7 +38,7 @@ One line for each file. The examiner fills in the left part first.
 
 Also ask every person at the end: did you notice wordings that seemed odd? Which?
 
-"Right" means for *alone* that this person's copy was used, and for *together* that at least one of the named copies was. Also note every innocent person who stood in a report.
+"Right" means for *alone* that this person's copy was used, and for *together* that every named copy was. Note every innocent person who stood in a report: there should be none.
 
 ## What such a test shows, and what it does not
 - It shows whether real copying, typing and photographing leaves enough places readable. That is the open question.

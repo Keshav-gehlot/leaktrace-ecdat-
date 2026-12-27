@@ -8,6 +8,8 @@ import sys
 import threading
 import time
 
+from pathlib import Path
+
 import pytest
 
 from leaktrace import network
@@ -569,7 +571,7 @@ def test_sign_in_entry_is_added_and_removed(tmp_path, monkeypatch):
     assert entry() == ""
 
 
-def test_two_writers_of_one_state_file_do_not_disturb_each_other(tmp_path):
+def test_two_writers_of_one_state_file_do_not_disturb_each_other(tmp_path, monkeypatch):
     """The window and the background process keep their state in the same folder."""
     import threading
     failed = []
@@ -585,3 +587,21 @@ def test_two_writers_of_one_state_file_do_not_disturb_each_other(tmp_path):
     [t.join() for t in both]
     assert failed == [] and Device(tmp_path)._read("status.json")["i"] == 149
     assert [p.name for p in tmp_path.iterdir()] == ["status.json"]
+
+    # Windows refuses to open a file for a moment while the other process puts a new one in its place
+    me, real, refused = Device(tmp_path), Path.read_text, [3]
+    me._write("device.json", {"token": "kept", "urls": []})
+
+    def read(path, *a, **kw):
+        if path.name == "device.json" and refused[0]:
+            refused[0] -= 1
+            raise PermissionError(13, "in use", str(path))
+        return real(path, *a, **kw)
+    monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setattr("leaktrace.watch.time.sleep", lambda s: None)
+    me._save(agreed=True)
+    assert refused == [0] and json.loads(real(tmp_path / "device.json")) == {"token": "kept", "urls": [], "agreed": True}
+    refused[0] = 1000                   # refused for good: nothing is written over
+    with pytest.raises(PermissionError):
+        me._save(agreed=False)
+    assert json.loads(real(tmp_path / "device.json")) == {"token": "kept", "urls": [], "agreed": True}

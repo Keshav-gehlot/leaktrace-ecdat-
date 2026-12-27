@@ -87,7 +87,10 @@ def shot(path: Path) -> None:
 def wait(what: str, test, seconds: float = 60):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        got = test()
+        try:
+            got = test()
+        except PermissionError:         # Windows, while the app puts a new file in its place
+            got = None
         if got:
             print("PASS", what, flush=True)
             return got

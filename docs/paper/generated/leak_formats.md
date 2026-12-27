@@ -8,17 +8,17 @@ A percentage is the share of the 300 judgements in which somebody who leaked was
 | The leaked copy | Places not read | Read wrongly | Who leaked | number 1 | number 11 | number 111 | number 1,111 | Reports without a leaker |
 |---|---|---|---|---|---|---|---|---|
 | text copied, formatting gone | 7 of 3,600 | 0 | one recipient | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
-| text copied, formatting gone | 7 of 3,600 | 0 | one who swapped a fifth | 96.7% | 79.0% | 65.0% | 48.3% | 0 |
-| text copied, formatting gone | 7 of 3,600 | 0 | two who mix theirs | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
+| text copied, formatting gone | 7 of 3,600 | 0 | one who swapped a fifth | 97.3% | 79.0% | 63.7% | 45.7% | 0 |
+| text copied, formatting gone | 7 of 3,600 | 0 | two who mix theirs | 100.0% | 56.3% | 32.7% | 16.7% | 0 |
 | Word file saved as PDF | 9 of 3,600 | 0 | one recipient | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
-| Word file saved as PDF | 9 of 3,600 | 0 | one who swapped a fifth | 96.7% | 79.0% | 60.7% | 43.0% | 0 |
-| Word file saved as PDF | 9 of 3,600 | 0 | two who mix theirs | 100.0% | 100.0% | 100.0% | 99.3% | 0 |
+| Word file saved as PDF | 9 of 3,600 | 0 | one who swapped a fifth | 96.7% | 83.3% | 63.7% | 41.3% | 0 |
+| Word file saved as PDF | 9 of 3,600 | 0 | two who mix theirs | 100.0% | 52.3% | 32.3% | 16.3% | 0 |
 | retyped, 1 letter in 100 wrong | 27 of 3,600 | 1 | one recipient | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
-| retyped, 1 letter in 100 wrong | 27 of 3,600 | 1 | one who swapped a fifth | 98.0% | 74.3% | 56.7% | 40.0% | 0 |
-| retyped, 1 letter in 100 wrong | 27 of 3,600 | 1 | two who mix theirs | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
+| retyped, 1 letter in 100 wrong | 27 of 3,600 | 1 | one who swapped a fifth | 98.0% | 77.3% | 57.3% | 40.0% | 0 |
+| retyped, 1 letter in 100 wrong | 27 of 3,600 | 1 | two who mix theirs | 100.0% | 55.3% | 28.3% | 13.3% | 0 |
 | photo of a screen, text recognition | 333 of 3,600 | 5 | one recipient | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
-| photo of a screen, text recognition | 333 of 3,600 | 5 | one who swapped a fifth | 83.0% | 61.0% | 43.0% | 27.7% | 0 |
-| photo of a screen, text recognition | 333 of 3,600 | 5 | two who mix theirs | 100.0% | 99.7% | 99.0% | 95.3% | 0 |
+| photo of a screen, text recognition | 333 of 3,600 | 5 | one who swapped a fifth | 90.7% | 67.7% | 46.0% | 25.0% | 0 |
+| photo of a screen, text recognition | 333 of 3,600 | 5 | two who mix theirs | 85.3% | 41.0% | 20.7% | 11.0% | 0 |
 | print and scan, text recognition | 14 of 3,600 | 0 | one recipient | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
-| print and scan, text recognition | 14 of 3,600 | 0 | one who swapped a fifth | 97.0% | 83.3% | 63.3% | 44.7% | 0 |
-| print and scan, text recognition | 14 of 3,600 | 0 | two who mix theirs | 100.0% | 100.0% | 100.0% | 100.0% | 0 |
+| print and scan, text recognition | 14 of 3,600 | 0 | one who swapped a fifth | 97.0% | 79.7% | 65.7% | 47.3% | 0 |
+| print and scan, text recognition | 14 of 3,600 | 0 | two who mix theirs | 100.0% | 55.3% | 30.7% | 14.7% | 0 |

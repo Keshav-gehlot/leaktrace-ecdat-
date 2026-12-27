@@ -11,24 +11,21 @@ One document, at most 100 copies given out, **any number of found files compared
 
 | | What is proven | From how many places | About so many words |
 |---|---|---|---|
-| 1 | At most 1 document in 1,000 ever gets a report in which **nobody's** copy was really used, however many files are compared | always (32 or more) | 1,800 |
+| 1 | At most 1 document in 1,000 ever gets a report that names **anybody** whose copy was not used, alone or beside others, however many files are compared, also if the accuser works with some of the recipients | always (32 or more) | 1,800 |
 | 2 | One person who leaks their copy is named, also if they change some places (table below) | 32 | 1,800 |
-| 3 | Two people who mix their copies are reported **together** in at least 995 of 1,000 cases | 83 | 4,700 |
+| 3 | Two people who mix their copies are **always** found: one of them alone, or both together | 111 | 6,300 |
 | 4 | One of two people who mix their copies is named **alone** in at least 995 of 1,000 cases | 160 | 9,100 |
-| 5 | Three people who mix their copies are reported **together** in at least 995 of 1,000 cases | 204 | 11,600 |
+| 5 | Three people who mix their copies are **always** found: one, two or all three of them | 379 | 21,500 |
 
 Lines 2 to 5 are for the first ten files. After them more has to fit: "The price of searching" below.
 
 Lines 3 to 5 hold for *every* way of mixing, as long as the found copy is complete and says at each place what at least one of them received. Changing more is line 2 and
 the section "What each change costs".
 
-**"Together" means: at least one of these copies was used. The others may have nothing to do with it.** Line 1 counts a report as wrong only if none
-of the named copies was used. An innocent person can therefore stand beside a leaker in a report: 4 times in 5,000 simulated documents
-(docs/PERSONAL_COPIES.md).
-
-**With an accuser who tries, it is far more often** (25 Dec 2026, `scripts/beside_experiment.py`). In those 5,000 documents nobody aimed at it. An accuser who works with one recipient, and changes that copy just
-enough, gets an innocent person named beside this helper in 8 to 13 of 100 documents within ten files, and in more than 9 of 10 within 1,000. `proofs/Named.v` proves a stricter rule that limits this to 1 in 1,000: everybody
-in a report has to explain places that the others cannot. **The program does not use that rule yet.** Until it does, a report about two or three people says nothing about any single one of them.
+**What changed on 26 December 2026.** Until then a group was judged as a whole: at least one of the named copies was used, and the others might have had nothing to do with it. That let an accuser with one helper
+among the recipients get an innocent person named beside this helper in 8 to 13 of 100 documents within ten files, and in more than 9 of 10 within 1,000 (`scripts/beside_experiment.py`). Now everybody in a report has
+to explain places that the others cannot. The price is more places: 111 instead of 83 for two people, 379 instead of 204 for three. Documents that were set up before keep the rule that stands in their log, and
+a group has to meet both. For them a report about several people still says nothing for certain about any single one.
 
 A place is a word, number or date that can be written in two ways. The word counts assume 17.6 places per 1,000 words, the average of the measured English texts.
 
@@ -36,9 +33,9 @@ A place is a word, number or date that can be written in two ways. The word coun
 
 - **Draw.** For each person and each place the witness throws a fair coin: first or second wording. The hash of the draw is in the log before the person gets the copy.
 - **One person.** Over the places that can be read: matches minus mismatches. The person is named if this is above the limit *z*(*n*) for *n* places.
-- **Two or three people**, only if nobody is named alone. Take the places where all of them received the same wording: *k* can be read, *s* of them say something
-  else. The group is reported if *D* · (C(*k*,0) + … + C(*k*,*s*)) ≤ 2^*k*, with *D* = 2^30 for two people and 2^36 for three. Without any *s*
-  that takes 30 places alike for two people and 36 for three. The smallest group that meets the rule is reported, and of those of one size the one that fits best.
+- **Two or three people**, only if nobody is named alone. Everybody in the group is tested. For one of them, take the places where all the *others* received something else than the file says: *k* of
+  them can be read, and at *s* of these this person did not receive it either. The person passes if *D* · (C(*k*,0) + … + C(*k*,*s*)) ≤ 2^*k*, with *D* = 2^30 for two people and 2^36 for three. Without any *s*
+  that takes 30 places of one's own for two people and 36 for three. The group is reported if **everybody** in it passes: the smallest such group, and of those of one size the one that fits best.
 - **The number of the comparison.** That holds for the first ten files. For the next 100 the last formula decides for one person too, with *D* = 10^9 for one, 2^37 for two and 2^44 for three; for the next
   1,000 *D* is 16 times as large, for the next 10,000 again, and so on. The witness signs the number, and the number is in the log, before there is a result: [COUNTED_COMPARISONS.md](COUNTED_COMPARISONS.md).
 - **Used draws.** After a person was named, their draw is never compared with another file. After a group was reported, no draw of that document that existed then is.
@@ -47,61 +44,66 @@ The limits and all numbers *D* are in the log before the first copy is given out
 
 ## The statements the checker accepted
 
-`proofs/PersonalCopies.v` has the general theorems, `proofs/Numbers.v` puts in the program's numbers from `proofs/Limits.v`. Probabilities are counts there: every
+`proofs/PersonalCopies.v` has the general theorems, `proofs/Numbers.v` puts in the program's numbers from `proofs/Limits.v`, `proofs/Named.v` protects everybody who is named, and `proofs/Found.v` says who is still found. Probabilities are counts there: every
 draw is equally likely, so "at most 1 in *D*" reads *D* · (draws where it happens) ≤ (all draws). Nothing rests on an axiom or a gap; `Print Assumptions` prints
-"Closed under the global context" for all six.
+"Closed under the global context" for all nine.
 
-1. **`wrong_report`.** Take any number of people whose copies the attacker does *not* hold, up to 100, with all their pairs and threes. Before the first file each of their
-   programs may tell the attacker one yes or no that depends in any way on their draw. The attacker then makes any number of files, one after the other, each from everything answered before,
-   also answers that name people it works with. In at most 1 of 1,000 draws is anybody of the others ever reported, alone or in a group made only of them.
+1. **`nobody_named`.** Take any number of people whose copies the attacker does *not* hold, up to 100, each of them alone, beside every other person and beside every two others. The attacker may know the copies of
+   those others. Before the first file each program may tell the attacker one yes or no that depends in any way on its draw. The attacker then makes any number of files, one after the other, each from everything
+   answered before, also answers that name people it works with. In at most 1 of 1,000 draws is anybody of the first ever named. (`wrong_report` is the older statement for the rule from before 26 December 2026: it counts
+   a report as wrong only if none of the named copies was used.)
 2. **`one_named`.** A file made from one person's copy names them if fewer than *n* − *z*(*n*) points were lost to changes.
 3. **`one_of_two`, `two_named`.** Whatever two people choose, their two scores add up to twice the number of places where both received the same. One of them has at
    least that number. From 160 places on it is above the limit in at least 995 of 1,000 draws.
-4. **`pair_reported`, `three_reported`.** Where all of them received the same, the file can say nothing else, so there is no mismatch. 83 and 204 places are the
-   smallest lengths where 30 and 36 such places come together in at least 995 of 1,000 draws. That these are the *smallest* was calculated, not proven.
+4. **`two_always`, `three_always`.** Whoever is not named alone differs from the file at 30 places or more if the text has 111, and at 141 or more if it has 379. Two people: at each place where one is wrong, the other
+   explains the file, so both explain at least 30 places that the other cannot, without a slip. Three people: if each explains 36 places alone, all three pass. If one explains 35 or fewer, these are the only
+   places where the other two are both wrong, and 35 slips among 141 places are no accident, so these two are named together. No chance is involved: this holds for every draw. That 111 and 379 are the *smallest*
+   lengths was calculated, not proven. (`pair_reported` and `three_reported` are the older statements for the older rule.)
 
-**Why the first one holds.** Take one group and one file that was chosen without knowing their draws. At each place where all of them received the same, that wording is one of the two with equal
-chance, so each readable one is a fair coin (`rare`). The rule is built so that so many fair coins pass at most once in *D*. The yes or no from each of *g* people multiplies
-this by at most 2^*g* (`one_group`): sum over all answers they could have given. As long as nobody innocent was reported, every answer is something the attacker could have worked out itself, so
-making files one after the other brings no more than a list fixed beforehand (`answers_do_not_help`). Then add up over all groups and the first ten files:
+**Why the first one holds.** Take one innocent person, the others in the group with their copies known, and one file that was chosen without knowing this person's draw. Which places are looked at is then fixed, and at each
+of them the person's wording is one of the two with equal chance: a fair coin (`one_test`). The rule is built so that so many fair coins pass at most once in *D*. The yes or no of the person's program doubles this at most.
+As long as nobody innocent was named, every answer is something the attacker could have worked out itself, so making files one after the other brings no more than a list fixed beforehand
+(`answers_do_not_help`). Then add up over all people, all choices of others and the first ten files:
 
 - alone: 100 · 10 · 2 / 4,000,000 = 1/2,000
-- pairs: 4,950 · 10 · 4 / 2^30 = 0.18 in 1,000
-- threes: 161,700 · 10 · 8 / 2^36 = 0.19 in 1,000
+- beside one other: 100 · 99 · 10 · 2 / 2^30 = 0.18 in 1,000
+- beside two others: 100 · 4,851 · 10 · 2 / 2^36 = 0.14 in 1,000
 
-Together 0.873 in 1,000. The later files come in blocks of 100, 1,000, 10,000 and so on, and each block is 16 times as strict as the one before (`game_blocks`). So they count together like
-100 · (1 + 10/16 + (10/16)^2 + …) = 800/3 files under the first of these rules, which makes 0.111 in 1,000. **All files, without an end: 0.984 in 1,000.**
+Together 0.826 in 1,000. The later files come in blocks of 100, 1,000, 10,000 and so on, and each block is 16 times as strict as the one before (`game_blocks`). So they count together like
+100 · (1 + 10/16 + (10/16)^2 + …) = 800/3 files under the first of these rules, which makes 0.106 in 1,000. **All files, without an end: 0.932 in 1,000.**
 
 ## What each change costs
 
 A place that says what none of them received costs at most 2 points, a place left out 1 (`change_costs`). One person is therefore still named with this many places changed:
 
-| Places | about so many words | Limit | One person: changed places allowed | Two people: found alone | as a pair | Three: found as a group |
+| Places | about so many words | Limit | One person: changed places allowed | Two people: one of them alone | alone or as a pair | Three people |
 |---|---|---|---|---|---|---|
-| 32 | 1,800 | 26 | 2 | 0.0% | 0.0% | 0.0% |
-| 50 | 2,800 | 34 | 7 | 0.3% | 10.1% | 0.0% |
-| 83 | 4,700 | 45 | 18 | 19.0% | 99.6% | 0.0% |
-| 100 | 5,700 | 50 | 24 | 46.0% | 100.0% | 0.9% |
-| 160 | 9,100 | 63 | 48 | 99.6% | all but 1 in a million | 79.3% |
-| 204 | 11,600 | 72 | 65 | 100.0% | all but 1 in a million | 99.5% |
-| 300 | 17,000 | 87 | 106 | all but 1 in a million | all but 1 in a million | all but 1 in a million |
-| 500 | 28,400 | 112 | 193 | all but 1 in a million | all but 1 in a million | all but 1 in a million |
+| 32 | 1,800 | 26 | 2 | 0.0% | 0.0% | not promised |
+| 50 | 2,800 | 34 | 7 | 0.3% | 0.3% | not promised |
+| 83 | 4,700 | 45 | 18 | 19.0% | 19.0% | not promised |
+| 100 | 5,700 | 50 | 24 | 46.0% | 46.0% | not promised |
+| 111 | 6,300 | 52 | 29 | 71.5% | always | not promised |
+| 160 | 9,100 | 63 | 48 | 99.6% | always | not promised |
+| 300 | 17,000 | 87 | 106 | all but 1 in a million | always | not promised |
+| 379 | 21,500 | 98 | 140 | all but 1 in a million | always | always |
+| 500 | 28,400 | 112 | 193 | all but 1 in a million | always | always |
 
-The columns for two and three people are guaranteed minimums for the way of mixing that is best for the leakers, without further changes. For groups that also swap other places nothing is proven; the
-simulation shows it gets worse fast (below).
+The columns for two and three people are guaranteed minimums for the way of mixing that is best for the leakers, without further changes. Below 379 places three people can escape on purpose: in the cleverest way
+we know, 13 of 1,000 simulated threes were found with 300 places and 659 with 350. For groups that also swap other places nothing is proven; the simulation shows it gets worse (below).
 
 ## The price of searching
 
-Places from which people are found in 995 of 1,000 cases, by the number of the comparison. Calculated from the rule, not proven in Coq except for the first line:
+Places from which one person is found, two and three who mix whole copies are always found, and one of two alone is found in 995 of 1,000 cases, by the number of the comparison. Calculated from the rule, not
+proven in Coq except for the first line:
 
 | Number | One person, nothing changed | Two people: together | one of them alone | Three people |
 |---|---|---|---|---|
-| 1 to 10 | 32 | 83 | 160 | 204 |
-| 11 | 32 | 99 | 206 | 242 |
-| 111 | 34 | 108 | 234 | 260 |
-| 1,111 | 38 | 117 | 260 | 279 |
-| 11,111 | 42 | 126 | 283 | 297 |
-| 111,111 | 46 | 135 | 306 | 316 |
+| 1 to 10 | 32 | 111 | 160 | 379 |
+| 11 | 32 | 144 | 211 | 480 |
+| 111 | 34 | 161 | 237 | 531 |
+| 1,111 | 38 | 179 | 263 | 584 |
+| 11,111 | 42 | 196 | 288 | 634 |
+| 111,111 | 46 | 214 | 311 | 687 |
 
 ## What the checker did not check
 
@@ -130,7 +132,7 @@ With **3 or 5 witnesses** who each draw a part, only people alone are compared, 
 - **Four or more people** who mix their copies. Nobody may be found. Line 1 still protects everybody whose copy was not used.
 - **Who did it.** The proof ends at the copy.
 - **The server together with the only witness.** They know the draws and can make up a fit. More witnesses help against that, but then no groups are found.
-- **A group's draws stay closed.** Opening them would expose people who may be innocent. An outsider can check the witness's signature, the number of the comparison, the rule and which commitments the
+- **A group's draws stay closed.** Opening them would show what each of these people received. An outsider can check the witness's signature, the number of the comparison, the rule and which commitments the
   report is about, but not that the draws really fit. For a person named alone the draw is opened and an outsider can check that too.
 
 ## Simulation, to compare
@@ -139,20 +141,18 @@ With **3 or 5 witnesses** who each draw a part, only people alone are compared, 
 
 | People who mix | Places | How | Named alone | Reported as a group | Not found |
 |---|---|---|---|---|---|
-| 2 | 83 | by chance | 111 | 89 | 0 |
-| 2 | 83 | a part from each | 86 | 113 | 1 |
-| 2 | 83 | by chance, and 5% of all places swapped | 55 | 68 | 77 |
-| 2 | 83 | by chance, and 10% of all places swapped | 27 | 21 | 152 |
-| 2 | 160 | by chance | 200 | 0 | 0 |
-| 2 | 160 | by chance, and 10% of all places swapped | 175 | 23 | 2 |
-| 3 | 204 | by chance | 159 | 41 | 0 |
-| 3 | 204 | what the fewest received | 0 | 200 | 0 |
-| 3 | 204 | a part from each | 152 | 47 | 1 |
-| 3 | 204 | by chance, and 5% of all places swapped | 94 | 82 | 24 |
-| 3 | 204 | by chance, and 10% of all places swapped | 42 | 74 | 84 |
+| 2 | 111 | by chance | 179 | 21 | 0 |
+| 2 | 111 | a part from each | 181 | 19 | 0 |
+| 2 | 111 | by chance, and 5% of all places swapped | 134 | 0 | 66 |
+| 2 | 111 | by chance, and 10% of all places swapped | 85 | 0 | 115 |
+| 2 | 160 | by chance, and 5% of all places swapped | 197 | 1 | 2 |
+| 2 | 160 | by chance, and 10% of all places swapped | 175 | 0 | 25 |
+| 3 | 379 | what the fewest received | 0 | 200 | 0 |
+| 3 | 379 | always the second wording | 165 | 35 | 0 |
+| 3 | 379 | by chance, and 5% of all places swapped | 197 | 0 | 3 |
+| 3 | 379 | by chance, and 10% of all places swapped | 184 | 0 | 16 |
 
-The other nine lines found all 200. In 0 of 4,000 documents was somebody reported although no named copy was used; the proof allows 4 on average.
-In 3 documents of the last line somebody who had nothing to do with it stood beside a leaker.
+The other ten lines found all 200. In 0 of 4,000 documents was somebody reported although no named copy was used, and nobody innocent stood beside a leaker.
 
 ## Check it yourself
 
@@ -169,11 +169,11 @@ the same for every push. To see it work with real people: [PERSONAL_TEST.md](PER
 **The counting itself is not claimed as new.** What may be new is that the accuser cannot hide the number of comparisons and that the limit covers all of them ([NOVELTY.md, section 10](NOVELTY.md)). Getting stricter
 with each test so that all of them stay within one error rate is known from statistics (Tian and Ramdas 2021, doi:10.1177/0962280220983381). That mixed copies can only contain what one of the leakers had is the marking assumption of Boneh and Shaw (IEEE Trans. Inf. Theory 44(5), 1998,
 doi:10.1109/18.705568). Judging groups of people instead of single ones is joint decoding: Amiri and Tardos (SODA 2009, doi:10.1137/1.9781611973068.38), and in practice Meerwald and Furon
-(IEEE TIFS 7(4), 2012, doi:10.1109/TIFS.2012.2195655). Only their bibliographic data were checked for this page; the papers were not read in full. Whether the exact limits for so few people are published somewhere was not searched.
+(IEEE TIFS 7(4), 2012, doi:10.1109/TIFS.2012.2195655); the second test of each member, given the others, is their idea too. Only their bibliographic data were checked for this page; the papers were not read in full. Whether the exact limits for so few people are published somewhere was not searched.
 
 ## Questions for a reviewer
 
 1. Does the model in `game` leave out anything the server sees? Steps 1 to 4 above are the candidates.
-2. Is it right to call a report wrong only if *none* of the named copies was used? What would a report need to say so that no innocent person is harmed by standing in it?
+2. Does the test in `nobody_named` look only at places that are fixed before the innocent person's draw is known, in the program as well as in the proof?
 3. Is one yes or no per person really all that leaks when a person's program refuses, and are the answers in `search` all that the server gets?
-4. A shorter code for three people: a varying bias needs about 800 places with single scores by our estimate. Would a joint decoder with a hidden bias need fewer than 204?
+4. A shorter code for three people: a varying bias needs about 800 places with single scores by our estimate. Would a joint decoder with a hidden bias need fewer than 379?

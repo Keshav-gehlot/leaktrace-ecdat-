@@ -13,6 +13,7 @@ names from the environment. The values work like passwords: never send or commit
 | [MongoDB Atlas](https://www.mongodb.com/atlas) | the same proof at a second company | hashes only |
 | [Firecrawl](https://www.firecrawl.dev) | the web search of the public web watch | the words you search for; never a document |
 | [Google](https://console.cloud.google.com) (Gmail, Drive), or your own mail server | looking for copies in work accounts that people connect themselves | that LeakTrace reads these accounts; never a protected document |
+| A folder of yours | daily encrypted backups: `LEAKTRACE_BACKUP_FOLDER`, `LEAKTRACE_BACKUP_PASSPHRASE` ([OPERATIONS.md](OPERATIONS.md)) | nothing without the passphrase |
 | Three.js | the 3D view of the log at `/3d` | nothing; it is part of LeakTrace and loads nothing from the internet |
 
 ## Neon: the database

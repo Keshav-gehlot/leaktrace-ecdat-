@@ -31,13 +31,13 @@ def main() -> int:
         y = fixed[hidden]
         ax.plot([1, min(hidden, END)], [y, y], color="#7a8583", lw=1, dashes=(4, 2))
         above = hidden >= END            # below the shortest line, where the counted one does not cross the words
-        ax.text(1.2, y + (1.5 if above else -1.8), f"one rule, safe up to {name} files", color="#4d5856", fontsize=7, va="bottom" if above else "top")
+        ax.text(1.2 if above else 14, y + (2 if above else -3), f"one rule, safe up to {name} files", color="#4d5856", fontsize=7, va="bottom" if above else "top")
         if hidden < END:
             ax.plot([hidden], [y], "x", color="#4d5856", ms=4, mew=1)
     at = sorted(n for n in counted if n < END)
     ax.step([*at, END], [*(counted[n] for n in at), counted[at[-1]]], where="post", color="#1f6f6a", lw=1.8)
-    ax.text(1500, counted[1111] - 3, "counted, no limit", color="#1f6f6a", fontsize=8, va="top", weight="bold")
-    ax.set(xscale="log", xlim=(1, END), ylim=(70, 180), xlabel="number of files compared before the leak was found", ylabel="places needed in the document")
+    ax.text(1500, counted[1111] - 5, "counted, no limit", color="#1f6f6a", fontsize=8, va="top", weight="bold")
+    ax.set(xscale="log", xlim=(1, END), ylim=(95, 290), xlabel="number of files compared before the leak was found", ylabel="places needed in the document")
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", color="#e3e7e6", lw=.5)
     ax.set_axisbelow(True)

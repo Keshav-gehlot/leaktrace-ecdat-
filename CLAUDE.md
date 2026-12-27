@@ -116,13 +116,14 @@ ends. It is public like everything here, so nothing private goes in.
 | `leaktrace/watch.py` | the apps check the server: keys noted at first contact (`server.json`), the log only continues, every own receipt is in it; a mismatch is kept as evidence and stops opening until the person settles it. Blind to a server that lied from the first contact |
 | `leaktrace/handin.py`, `web/handin.*` | links for people without an account to hand in a copy; public only on a port of its own (`LEAKTRACE_HAND_IN_URL`) that serves nothing else; never says whether it matched |
 | `leaktrace/reworded.py` | hint (never a finding) at texts that say the same in other words (six languages; Dutch weak) and at translations by names and numbers (most are missed); handed-in files and public pages only; measured in docs/REWORDED_TEXT.md |
-| `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses; finds one, two or three people who mix theirs (83/160/204 places). The counting is proven and machine-checked for any number of files (`proofs/`, `scripts/personal_proof.py`, docs/PERSONAL_COPIES_PROOF.md), not reviewed. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
+| `leaktrace/wording.py`, `personal.py`, `web/personal.js` | EXPERIMENTAL, off by default: personal copies, each in a wording of its own, drawn by witnesses; finds one, two or three people who mix theirs (111 places for two, 379 for three, 160 for one of two alone); everybody named has to explain what the others cannot (`accusation.explained`, since 26 Dec 2026; older documents keep their logged rule). The counting is proven and machine-checked for any number of files (`proofs/`, `scripts/personal_proof.py`, docs/PERSONAL_COPIES_PROOF.md), not reviewed. A lead, never proof; not the adoption of direction 5; not forward non-frameable (ML-KEM channel) |
 | `leaktrace/looks.py` | counted comparisons (docs/COUNTED_COMPARISONS.md): the witness numbers and signs every compared file, the number stands in the log before there is a result, the rule gets stricter (`accusation.stage`), `verify.py` recounts. **The paper's main claim, a candidate** (docs/NOVELTY.md §11); `scripts/search_experiment.py`, `looks_cost.py` (cost), `leak_formats_experiment.py` (real files, simulated photos) |
 | `leaktrace/sealed.py` | sealed documents (half of the key with a witness, which runs the gate itself) and sealed mail (to the people's own keys); off until the notice says so; `sealed_only` makes the server refuse everything else |
 | `leaktrace/update.py`, `scripts/update_key.py` | automatic updates after a push to main: list of files signed with SLH-DSA, checked on every device; off until Keshav makes the key (docs/INSTALL.md, Updates). Publisher signing prepared, never run: docs/SIGNING.md |
 | `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
 | `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
+| `leaktrace/ops.py` | running a server (docs/OPERATIONS.md, readiness audit: docs/PRODUCTION_READINESS.md): encrypted backup and restore, daily once the notice names it, `/health`, `/ops` (times per kind of request), one JSON line per fault or slow request, never with names |
 | `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) or by mail through Resend for a new finding, without personal data |
 | `leaktrace/pins.py` | pins of the anchor chain at Cloudflare D1 and MongoDB, about hourly; `verify_receipt` and the console use them; all optional services and their settings: docs/SERVICES.md |
 | `leaktrace/mail.py` | addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them; ordinary mail is not end-to-end encrypted (sealed mail: `sealed.py`) |
@@ -148,7 +149,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1108 on 24 Dec 2026; 1443 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1161 on 26 Dec 2026; 1516 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

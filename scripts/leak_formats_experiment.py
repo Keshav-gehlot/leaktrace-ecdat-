@@ -9,8 +9,8 @@ scripts/page_capacity.py simulates from the pages. No phone, printer or person i
 Every document has PLACES places. One marked file is made for each and read back after each of five ways. A uniformly drawn wording is what
 one recipient holds, and also what comes out when two recipients mix theirs place by place by chance, so each reading is judged for both,
 AGAIN times with new recipients, and once more for one who swapped a fifth of the places before leaking (simulated in the reading).
-30 documents take about 20 minutes on four cores, nearly all of it text recognition. What each document gave is kept in FOLDER/leak_formats, so a run
-that was stopped goes on where it was; delete that folder to measure anew.
+30 documents take about 20 minutes on four cores, nearly all of it text recognition. What was read from each document is kept in FOLDER/leak_formats, so a run
+that was stopped goes on where it was, and another rule can be tried on the same readings; delete that folder to measure anew.
 """
 from __future__ import annotations
 
@@ -72,12 +72,11 @@ def judge(rule, drawn: list[list[int]], found: list, look: int, leakers: int) ->
     return any(i < leakers for i in named), bool(named) and min(named) >= leakers
 
 
-def one(job) -> list[tuple]:
-    """[(way, who, look, places not read, read wrongly, how often reported, how often only others)] for one document"""
-    folder, kind, seed = job
-    kept = folder / "leak_formats" / f"{PLACES}-{AGAIN}-{kind}-{seed}.json"
+def readings(folder: Path, kind: str, seed: int) -> tuple[list, dict[str, list]]:
+    """(the wording in the marked file at each place, for each way what was read back)"""
+    kept = folder / "leak_formats" / f"read-{PLACES}-{kind}-{seed}.json"
     if kept.exists():
-        return [tuple(r) for r in json.loads(kept.read_text())]
+        return tuple(json.loads(kept.read_text()))
     cv2.setNumThreads(1)
     rng, noise = random.Random(f"{kind} {seed}"), np.random.default_rng([seed, ord(KINDS[kind])])
     skeleton, versions = wording.prepare(document(folder, kind, rng), range(PLACES))
@@ -90,9 +89,17 @@ def one(job) -> list[tuple]:
         pdf = Path(tmp, "leak.pdf").read_bytes()
     text = text_of(copy)
     copies = {"text": text, "pdf": text_of(pdf), "retyped": retyped(text, rng), **{w: recognised(pdf, name, noise) for w, name in PHOTOS.items()}}
-    rule, out = personal.rule(b"d", PLACES), []
+    out = said, {way: wording.read(skeleton, versions, copies[way]) for way in WAYS}
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text(json.dumps(out))
+    return out
+
+
+def one(job) -> list[tuple]:
+    """[(way, who, look, places not read, read wrongly, how often reported, how often only others)] for one document"""
+    (said, read), rng, rule, out = readings(*job), random.Random(f"judge {job[1:]}"), personal.rule(b"d", PLACES), []
     for way in WAYS:
-        found = wording.read(skeleton, versions, copies[way])
+        found = read[way]
         lost, wrong = found.count(None), sum(a is not None and a != b for a, b in zip(found, said))
         hits = {(k, look): [0, 0] for k in WHO for look in LOOKS}
         for _ in range(AGAIN):
@@ -105,8 +112,6 @@ def one(job) -> list[tuple]:
                     got = judge(rule, first + others, copy, look, 2 if k == "two" else 1)
                     hits[k, look] = [a + b for a, b in zip(hits[k, look], got)]
         out += [(way, k, look, lost, wrong, *hits[k, look]) for k, look in hits]
-    kept.parent.mkdir(exist_ok=True)
-    kept.write_text(json.dumps(out))
     return out
 
 

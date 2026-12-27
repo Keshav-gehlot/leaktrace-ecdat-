@@ -32,11 +32,12 @@ and refuses parameters that miss the agreed rate. Two consequences:
   should score privately and open only what passed.
 For a bias of 1/2 everywhere the bound is not an estimate but the exact count.
 
-Several people together (``together``): two or three who mix their copies can keep every single score low, but where all of
-them received the same symbol the copy can say nothing else. So a dealer who holds the whole codeword also asks of every two
-and every three recipients whether the found symbols agree with what they received alike, more often than chance explains.
-The answer names no culprit: at least one of the group's copies was used. proofs/ holds machine-checked proofs of the counting,
-docs/PERSONAL_COPIES_PROOF.md says what they cover.
+Several people together (``together``): two or three who mix their copies can keep every single score low. So a dealer who holds
+the whole codeword also asks of every two and every three recipients whether each of them explains symbols that the others cannot
+(``each``): where all the others received something else than the copy says, this one has to fit more often than chance explains.
+Without that, an accuser with one helper gets innocent people named beside the helper (scripts/beside_experiment.py). The idea is
+Meerwald and Furon's (docs/references.bib). proofs/ holds machine-checked proofs of the counting, docs/PERSONAL_COPIES_PROOF.md
+says what they cover. Rules without ``each`` are from before 26 Dec 2026 and stay checkable.
 
 Many files (``later``): whoever compares enough files finds one that fits an innocent person by chance. A rule with ``later``
 gets stricter with the number of the comparison (``stage``), so that all comparisons together, without an end, stay within the
@@ -55,9 +56,10 @@ import struct
 from bisect import bisect_left
 from dataclasses import dataclass
 from fractions import Fraction
-from functools import lru_cache
+from functools import lru_cache, reduce
 from itertools import combinations
 from math import isqrt
+from operator import and_, or_
 from typing import Mapping, Sequence
 
 from .merkle import DEFAULT_HASHER, verify_inclusion
@@ -98,6 +100,7 @@ class Parameters:
     faulty: int = 0          # dealers that may work with the distributor or with a leaker
     odds: tuple[int, ...] = ()      # for groups of 2, 3, ... recipients: one group in so many may pass by chance, for each file
     later: tuple[int, ...] = ()     # after the first ten files: one recipient, two, three ... in so many, 16 times as many with each stage
+    each: bool = False       # everybody in a group has to explain what the others cannot
 
     def __post_init__(self) -> None:
         if not 1 <= len(self.bias) <= MAX_LEN or any(not 0 < p < P_ONE for p in self.bias):
@@ -112,6 +115,8 @@ class Parameters:
             raise AccusationError("groups can be compared only by one dealer and with a bias of 1/2")
         if self.later and (len(self.later) != len(self.odds) + 1 or any(p != P_ONE // 2 for p in self.bias) or any(not 0 < o < 2**64 for o in self.later)):
             raise AccusationError("a rule for later files needs a bias of 1/2 and one number for each size of group")
+        if self.each and not self.odds:
+            raise AccusationError("a rule for everybody in a group needs groups")
 
     def at(self, look: int) -> tuple[int, ...]:
         """What holds instead of the threshold and the odds at this comparison: one recipient, two, three in so many. Empty for the first ten."""
@@ -134,7 +139,7 @@ class Parameters:
                 + struct.pack(">QQQQQ", self.coalition, self.threshold, self.segments, self.faulty, len(self.bias))
                 + b"".join(struct.pack(">I", p) for p in self.bias)
                 + (b"/together" + b"".join(struct.pack(">Q", o) for o in self.odds) if self.odds else b"")
-                + (b"/later" + b"".join(struct.pack(">Q", o) for o in self.later) if self.later else b""))
+                + (b"/later" + b"".join(struct.pack(">Q", o) for o in self.later) if self.later else b"") + (b"/each" if self.each else b""))
         return hashlib.sha384(body).digest()
 
     def entry(self) -> bytes:
@@ -143,21 +148,21 @@ class Parameters:
 
 
 def parameters(document_id: bytes, coalition: int, bias: Sequence[int], threshold: int,
-               segments: int = 1, faulty: int = 0, odds: Sequence[int] = (), later: Sequence[int] = ()) -> Parameters:
-    return Parameters(document_id, coalition, tuple(bias), threshold, secrets.token_bytes(SALT_LEN), segments, faulty, tuple(odds), tuple(later))
+               segments: int = 1, faulty: int = 0, odds: Sequence[int] = (), later: Sequence[int] = (), each: bool = False) -> Parameters:
+    return Parameters(document_id, coalition, tuple(bias), threshold, secrets.token_bytes(SALT_LEN), segments, faulty, tuple(odds), tuple(later), each)
 
 
 def params_json(p: Parameters) -> dict:
     """Only for a bias of 1/2, which is what personal copies use."""
     return {"document_id": p.document_id.decode(), "coalition": p.coalition, "places": len(p.bias), "threshold": p.threshold, "salt": p.salt.hex(),
-            "segments": p.segments, "faulty": p.faulty} | ({"odds": list(p.odds)} if p.odds else {}) | ({"later": list(p.later)} if p.later else {})
+            "segments": p.segments, "faulty": p.faulty} | ({"odds": list(p.odds)} if p.odds else {}) | ({"later": list(p.later)} if p.later else {}) | ({"each": True} if p.each else {})
 
 
 def params_from(d: Mapping) -> Parameters:
     if not 0 < d["places"] <= MAX_LEN:
         raise AccusationError("a rule needs places")
     return Parameters(d["document_id"].encode(), d["coalition"], (P_ONE // 2,) * d["places"], d["threshold"], bytes.fromhex(d["salt"]), d["segments"], d["faulty"],
-                      tuple(d.get("odds", ())), tuple(d.get("later", ())))
+                      tuple(d.get("odds", ())), tuple(d.get("later", ())), d.get("each", False) is True)
 
 
 @dataclass(frozen=True)
@@ -293,17 +298,24 @@ def odds_for(receipts: int, copies: int, false_rate: float, sizes: Sequence[int]
     return tuple(math.ceil(2 ** g * math.comb(receipts, g) * copies * len(sizes) / Fraction(str(false_rate))) for g in sizes)
 
 
+def _tests(params: Parameters, receipts: int) -> list[int]:
+    """How many tests an innocent could pass, for groups of 2, 3, ..., times 2 for each person tested whose program told one yes or no."""
+    one = lambda g: 2 * receipts * math.comb(receipts - 1, g - 1) if params.each else 2 ** g * math.comb(receipts, g)
+    return [one(g) for g in range(2, len(params.odds) + 2)]
+
+
 def group_bound(params: Parameters, receipts: int, copies: int) -> float:
-    """Upper bound on the chance that ever a group is reported in which nobody's codeword was used."""
-    return float(sum(Fraction(2 ** g * math.comb(receipts, g) * copies, o) for g, o in enumerate(params.odds, 2)))
+    """Upper bound on the chance that ever a group is reported in which nobody's codeword was used; with ``each``, in which somebody's was not."""
+    return float(sum(Fraction(n * copies, o) for n, o in zip(_tests(params, receipts), params.odds)))
 
 
 def whole_bound(params: Parameters, receipts: int) -> float:
-    """Upper bound on the chance that ever anybody is reported, alone or in a group, whose codeword was not used, for any number of files.
+    """Upper bound on the chance that ever anybody is reported whose codeword was not used, for any number of files: alone, or in a group in which
+    nobody's was. With ``each`` it covers everybody in every group (proofs/Named.v).
     The stages add up to 100 * (1 + 10/16 + 100/256 + ...) = 800/3 files at the first one's odds."""
     if not params.later:
         raise AccusationError("this rule covers a fixed number of files only")
-    sizes = [2 * receipts * params.segments] + [2 ** g * math.comb(receipts, g) for g in range(2, len(params.odds) + 2)]
+    sizes = [2 * receipts * params.segments] + _tests(params, receipts)
     return (false_accusation_bound(params, 2 * receipts * FIRST) + group_bound(params, receipts, FIRST)
             + float(sum(Fraction(800 * n, 3 * o) for n, o in zip(sizes, params.later))))
 
@@ -332,26 +344,63 @@ def passes(params: Parameters, index: int, bits: Sequence[int], found: Sequence[
     return not by_chance(len(fits), fits.count(False), strict[0])
 
 
-def together(params: Parameters, codewords: Mapping, found: Sequence[int | None], look: int = 1) -> tuple[tuple, int, int] | None:
-    """(names, places alike, slips) of the smallest group whose copies together explain the found one, or None.
+@lru_cache(maxsize=65536)
+def most_slips(alike: int, odds: int) -> int:
+    """The largest number of slips that chance does not explain; -1 if chance explains even none."""
+    total, c, s = 0, odds, -1
+    while s < alike and (total := total + c) <= 1 << alike:
+        s, c = s + 1, c * (alike - s - 1) // (s + 2)
+    return s
 
-    Run in private by the one dealer, and only when no single codeword passes. At least one of the group's copies was used; the
-    others may have nothing to do with it. Of several groups of one size it is the one that fits best."""
-    mask = lambda bits, want: sum(1 << i for i, b in enumerate(bits) if b == want)
-    zeros, ones = mask(found, 0), mask(found, 1)
-    received = {name: mask(bits, 1) for name, bits in codewords.items()}
+
+def explained(own: Sequence[int], slips: int, odds: int) -> bool:
+    """Does everybody in a group explain what the others cannot? ``own``: for each, the readable places where all the others received something else
+    than the copy says. ``slips``: the places where nobody in the group received it. They are among the places of everybody."""
+    return all(0 <= slips <= k and not by_chance(k, slips, odds) for k in own)
+
+
+def together(params: Parameters, codewords: Mapping, found: Sequence[int | None], look: int = 1) -> tuple[tuple, int, int, tuple] | None:
+    """(names, places alike, slips, ``own`` of ``explained``) of the smallest group whose copies together explain the found one, or None.
+
+    Run in private by the one dealer, and only when no single codeword passes. Of several groups of one size it is the one that
+    fits best. A document with a rule from before ``each`` has to meet that rule and this one."""
+    readable = sum(1 << i for i, b in enumerate(found) if b is not None)
+    ones = sum(1 << i for i, b in enumerate(found) if b == 1)
+    wrong = {name: (sum(1 << i for i, b in enumerate(bits) if b == 1) ^ ones) & readable for name, bits in codewords.items()}
     for size, odds in enumerate(params.at(look)[1:] or params.odds, 2):
-        best = None
-        for names in combinations(received, size):
-            every, some = received[names[0]], received[names[0]]
-            for name in names[1:]:
-                every, some = every & received[name], some | received[name]
-            fits, slips = (every & ones | zeros & ~some).bit_count(), (every & zeros | ones & ~some).bit_count()
-            if (best is None or (slips, -fits) < best[1]) and not by_chance(fits + slips, slips, odds):
-                best = names, (slips, -fits)
+        best, least = None, next(k for k in range(65) if odds <= 1 << k)     # with fewer places of their own nobody explains anything
+        near = [n for n, w in wrong.items() if w.bit_count() >= least]
+        # the places of one person are those where all the others are wrong; the slips are those where everybody is
+        rest = {names: reduce(and_, (wrong[n] for n in names)) for names in combinations(near, size - 1)}
+        own = {names: m.bit_count() for names, m in rest.items()}
+        for names, others in rest.items():
+            if own[names] < least:
+                continue
+            for last in near[near.index(names[-1]) + 1:]:
+                k = min([own[names]] + [own[names[:i] + names[i + 1:] + (last,)] for i in range(size - 1)])
+                slips = (others & wrong[last]).bit_count()
+                if k < least or slips > most_slips(k, odds):                 # more places never allow fewer slips, so the least one decides
+                    continue
+                group = *names, last
+                alike = slips + (readable & ~reduce(or_, (wrong[n] for n in group))).bit_count()
+                if (params.each or not by_chance(alike, slips, odds)) and (best is None or (slips, slips - alike) < best[1]):
+                    best = group, (slips, slips - alike), alike
         if best:
-            return best[0], best[1][0] - best[1][1], best[1][0]
+            group, (slips, _), alike = best
+            return group, alike, slips, tuple(own[group[:i] + group[i + 1:]] for i in range(size))
     return None
+
+
+def meets(params: Parameters, look: int, size: int, said: Mapping) -> bool:
+    """Do the numbers in a dealer's signed answer about a group of this size meet the document's rule? They stay the dealer's word: the codewords are
+    closed. The server asks this, and so does everybody outside."""
+    strict, n = params.at(look)[1:] or params.odds, len(params.bias)
+    alike, slips, own = said["alike"], said["slips"], said.get("own")
+    if not 2 <= size <= len(strict) + 1 or type(alike) is not int or type(slips) is not int or not 0 <= slips <= alike <= n:
+        return False
+    if params.each:
+        return isinstance(own, list) and len(own) == size and all(type(k) is int and k <= n for k in own) and explained(own, slips, strict[size - 2])
+    return not by_chance(alike, slips, strict[size - 2])         # a rule from before 26 Dec 2026
 
 
 def commit(log, params: Parameters) -> int:

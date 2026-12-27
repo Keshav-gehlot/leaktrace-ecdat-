@@ -3,6 +3,7 @@ import base64
 import json
 import random
 import threading
+from dataclasses import replace
 
 import pytest
 from test_central import ADMIN, DIST, LOGK, POLICY, W1, W2, agree, dbpath  # noqa: F401 (dbpath is a fixture)
@@ -18,6 +19,7 @@ from leaktrace.pqcore import MLDSASigner, Recipient
 from leaktrace.receipts import acknowledge, key_id
 from leaktrace.witness import Witness
 
+DIFFER = 1               # with these draws the first and the third person differ at 60 places or more, so that neither has to fit alone
 W3 = MLDSASigner(seed=b"3" * 32)
 ID = lambda w: key_id(w.alg, w.public_key())
 
@@ -28,6 +30,7 @@ def c(dbpath, monkeypatch):  # noqa: F811
     monkeypatch.setattr(personal.time, "time", c.clock)
     monkeypatch.setattr(embedding.secrets, "randbelow", random.Random(11).randrange)       # the same draws in every run: what is promised holds in 995 of 1,000 cases, not always
     c.set_policy(POLICY | {"personal_copies": True})
+    c.draw_from = lambda seed: monkeypatch.setattr(embedding.secrets, "randbelow", random.Random(seed).randrange)
     c.people = [Person(c, name, "finance", n) for n, name in enumerate(("Asha", "Ben", "Chitra"), 1)]
     c.register_document("PLAN", "Plan", report(40), roles=["finance"])
     c.add_witness(W1.alg, W1.public_key(), "w1")
@@ -115,8 +118,10 @@ def test_two_people_who_mix_their_copies_do_not_get_away_in_a_long_document(c):
     assert "fits" in (got["Asha"], got["Chitra"]) and got["Ben"] == "does not fit"
 
 
-def mix(c, doc, places, who, choose, seed=6):
+def mix(c, doc, places, who, choose, seed=6, draws=None):
     """Everybody gets a copy of a document with so many places; some make one file out of theirs, sentence by sentence."""
+    if draws:
+        c.draw_from(draws)
     c.register_document(doc, doc.title(), report(places, seed), roles=["finance"])
     made = personal.switch_on(c, doc, list(range(places)), [])
     copies = [give(c, p, doc=doc).decode().split("\n\n") for p in c.people]
@@ -130,13 +135,22 @@ def of(c, doc, copy=0):
     return d["copies"][copy]
 
 
+def from_the_second(places):
+    """So many places from the second person where the two differ, everything else from the first: the best that two can do against the rule."""
+    left = [places]
+
+    def choose(said):
+        left[0] -= said[0] != said[1]
+        return said[1] if left[0] >= 0 else said[0]
+    return choose
+
+
 def fewest(said):
     return min(said, key=said.count)
 
 
 def test_two_people_who_mix_a_short_text_are_reported_together(c):
-    rng = random.Random(3)
-    made, _ = mix(c, "MEMO", personal.PAIR, (0, 2), rng.choice)
+    made, _ = mix(c, "MEMO", personal.PAIR, (0, 2), from_the_second(30), draws=DIFFER)
     assert made["leakers"] == 2 and "one_of_two" not in made and made["bound"] <= personal.RATE
     turn(c)                                                               # everybody alone
     got = of(c, "MEMO")
@@ -176,7 +190,34 @@ def test_three_people_who_mix_their_copies_are_reported_together(c):
     got = of(c, "BOOK")
     assert {p["result"] for p in got["people"]} == {"does not fit"}       # one by one, they get away with it
     assert [p["name"] for p in got["together"]["people"]] == ["Asha", "Ben", "Dora"]
-    assert personal.THREE == 204 and personal.PAIR == 83
+    assert personal.THREE == 379 and personal.PAIR == 111
+
+
+def test_nobody_innocent_is_named_beside_somebody_who_helps_the_accuser():
+    """The helper's own copy, with just so many places changed that it does not fit alone: until 26 Dec 2026 that named somebody innocent beside them."""
+    n, rule, rng = personal.PAIR, personal.rule(b"d", personal.PAIR), random.Random(5)
+    drawn = {i: [rng.randrange(2) for _ in range(n)] for i in range(30)}
+    drawn[1] = [b ^ (i < 50) for i, b in enumerate(drawn[0])]                         # an innocent person; the two copies differ at 50 places
+    found = [b ^ (i < 25 or i >= n - 5) for i, b in enumerate(drawn[0])]
+    assert not any(accusation.passes(rule, 0, d, found) for d in drawn.values())
+    assert not accusation.by_chance(n - 50, 5, rule.odds[0])                          # what the old rule asked: 56 of the 61 places where both received the same
+    assert not accusation.explained((30, 30), 5, rule.odds[0])                        # but at 5 of the helper's 30 mismatches the other one does not fit either
+    assert accusation.together(rule, drawn, found) is None and accusation.together(replace(rule, each=False), drawn, found) is None
+
+
+def test_a_document_from_before_the_stricter_rule_keeps_the_rule_that_its_log_holds():
+    old = accusation.Parameters(b"PLAN", 2, (accusation.P_ONE // 2,) * 40, 28 * accusation.SCALE, bytes(32), odds=(2 ** 30, 2 ** 36), later=(10 ** 9, 2 ** 37, 2 ** 44))
+    assert old.commitment().hex() == "1ac52d15b02c92702b81d382321095ddccdf8c2d29b4fd00e53012cb88434abf55e1024c469ea446af21bcd2b3b429c0"
+    assert "each" not in accusation.params_json(old) and accusation.params_from(accusation.params_json(old)) == old
+    new = replace(old, each=True)
+    assert accusation.params_json(new)["each"] is True and accusation.params_from(accusation.params_json(new)) == new and new.commitment() != old.commitment()
+    said = {"alike": 35, "slips": 0}
+    assert accusation.meets(old, 1, 2, said) and not accusation.meets(new, 1, 2, said)          # without the places of everybody the new rule is not met
+    assert accusation.meets(new, 1, 2, said | {"own": [30, 31]}) and not accusation.meets(new, 1, 2, said | {"own": [29, 40]})
+    for bad in ([30], [30, 31, 32], [30, 41], [30, True], [30, "31"], "30", None):
+        assert not accusation.meets(new, 1, 2, said | {"own": bad})
+    with pytest.raises(AccusationError, match="needs groups"):
+        replace(old, odds=(), later=(), each=True)
 
 
 def test_a_text_that_nobody_received_is_reported_for_no_group(c):
@@ -192,10 +233,10 @@ def test_a_text_that_nobody_received_is_reported_for_no_group(c):
 
 
 def test_a_group_is_only_taken_from_the_witness_and_only_if_it_meets_the_rule(c):
-    mix(c, "MEMO", personal.PAIR, (0, 2), random.Random(3).choice)
+    mix(c, "MEMO", personal.PAIR, (0, 2), from_the_second(30), draws=DIFFER)
     turn(c)
     draws = [n for (n,) in c.db.q("SELECT id FROM personal_draws ORDER BY id")]
-    for change, why in ({"alike": 29}, "rule"), ({"slips": 9}, "rule"), ({"draws": draws[:1]}, "rule"), ({"draws": [draws[0]] * 2}, "rule"), ({"draws": [draws[0], 99]}, "rule"), ({"copy": 9}, "no such"):
+    for change, why in ({"own": [29, 30]}, "rule"), ({"own": [60]}, "rule"), ({"own": None}, "rule"), ({"alike": -1}, "rule"), ({"slips": 9}, "rule"), ({"draws": draws[:1]}, "rule"), ({"draws": [draws[0]] * 2}, "rule"), ({"draws": [draws[0], 99]}, "rule"), ({"copy": 9}, "no such"):
         with pytest.raises(CentralError, match=why):
             turn(c, state=json.loads(json.dumps(c.state)), change=lambda b: personal_signed(b | change) if b["want"] == "together" else b)
     with pytest.raises(AccessDenied, match="registered witness"):

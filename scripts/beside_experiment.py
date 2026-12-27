@@ -9,7 +9,8 @@
    works with one recipient, knows that copy, and changes just enough places that this recipient is no longer named alone. How often does a
    report then name two people, one of them innocent? Calculated, and simulated with the program's own rule and comparison.
 3. The stricter rule: everybody in a report must explain places that the others in it cannot. proofs/Named.v proves that with the same
-   numbers nobody innocent is named in more than 1 of 1,000 documents, beside a leaker or not. THE PROGRAM DOES NOT USE IT YET.
+   numbers nobody innocent is named in more than 1 of 1,000 documents, beside a leaker or not. The program uses it since 26 Dec 2026
+   (accusation.explained); part 2 shows the rule from before that date.
    What it costs: how often two or three people who mix their copies are still found.
 """
 from __future__ import annotations
@@ -78,6 +79,23 @@ MIXES = {       # what the leaked copy says at a place, from what each of the le
     "a part from each": lambda got, i, n, rng: got[i * len(got) // n],
     "nearly all from one": lambda got, i, n, rng: got[0] if rng.random() < .9 else rng.choice(got[1:]),
 }
+CLEVER = "the cleverest way we know"
+WAYS = (*MIXES, CLEVER)
+
+
+def clever(drawn: list[int], places: int, rule) -> int:
+    """The leaked copy of people who know all their copies and the rule. Two: just so many places from the second that the first is no longer
+    named alone. Three: one of them explains only 35 places, which is not enough for all three together, and as slips too many for the other
+    two; these two share the rest so that neither is named alone."""
+    if len(drawn) == 2:
+        a, b = drawn
+        differ = [i for i in range(places) if (a ^ b) >> i & 1]
+        return a ^ sum(1 << i for i in differ[:changes(rule, places, 1)])
+    only = [[i for i in range(places) if (drawn[x] ^ drawn[x - 1]) >> i & 1 and (drawn[x] ^ drawn[x - 2]) >> i & 1] for x in range(3)]
+    c, b, a = sorted(range(3), key=lambda x: len(only[x]))
+    own = {a: (len(only[a]) + len(only[b])) // 2, b: len(only[b]), c: 35}
+    most = drawn[0] & drawn[1] | drawn[0] & drawn[2] | drawn[1] & drawn[2]
+    return most ^ sum(1 << i for x in range(3) for i in only[x][:own[x]])
 
 
 def still_found(job) -> bool:
@@ -85,8 +103,9 @@ def still_found(job) -> bool:
     people, places, mix, errors, seed = job
     rng, rule, found = random.Random(f"found {job}"), personal.rule(b"d", places), 0
     drawn = [rng.getrandbits(places) for _ in range(people)]
+    whole = clever(drawn, places, rule) if mix == CLEVER else 0
     for i in range(places):
-        found |= (MIXES[mix]([d >> i & 1 for d in drawn], i, places, rng) ^ (rng.random() < errors)) << i
+        found |= ((whole >> i & 1 if mix == CLEVER else MIXES[mix]([d >> i & 1 for d in drawn], i, places, rng)) ^ (rng.random() < errors)) << i
     if any(places - 2 * (d ^ found).bit_count() > rule.threshold // (1 << 32) for d in drawn):
         return True
     return any(all(explains(d, [o for o in group if o is not d], found, places, personal.EARLY[1][size - 1]) for d in group)
@@ -98,21 +117,26 @@ def as_int(bits) -> int:
 
 
 def simulated(job) -> tuple[int, int]:
-    """In the first ten files: (was an innocent person reported beside the helper, would the stricter rule have named one)"""
+    """In the first ten files: (did the rule from before 26 Dec 2026 report an innocent person beside the helper, does the program's rule name one)"""
     places, seed = job
     rng, rule = random.Random(f"beside {places} {seed}"), personal.rule(b"d", places)
     two = replace(rule, odds=rule.odds[:1], later=rule.later[:2])          # pairs only: trying all threes takes a hundred times as long
     drawn = {i: [rng.randrange(2) for _ in range(places)] for i in range(PEOPLE)}
+    whole = {i: as_int(bits) for i, bits in drawn.items()}
     for look in range(1, 11):
         found = list(drawn[0])
         for i in rng.sample(range(places), changes(rule, places, look)):
             found[i] ^= 1
         assert not passes(rule, 0, drawn[0], found, look)       # somebody innocent alone is left out: at most once in 40,000 files
-        group = together(two, drawn, found, look)
-        if group and any(group[0]):                 # the game ends here: no draw of this document is compared again
-            a, b = (as_int(drawn[n]) for n in group[0])
-            f = as_int(found)
-            return 1, int(explains(a, [b], f, places, two.odds[0]) and explains(b, [a], f, places, two.odds[0]))
+        f, odds, fits = as_int(found), (two.at(look)[1:] or two.odds)[0], []
+        for a, b in combinations(range(PEOPLE), 2):
+            alike = ~(whole[a] ^ whole[b]) & (1 << places) - 1
+            k, slips = alike.bit_count(), (alike & (whole[a] ^ f)).bit_count()
+            if not by_chance(k, slips, odds):
+                fits.append((slips, slips - k, a, b))
+        if fits and max(min(fits)[2:]):                 # the game ends here: no draw of this document is compared again
+            now = together(two, drawn, found, look)
+            return 1, int(bool(now and any(now[0])))
     return 0, 0
 
 
@@ -157,9 +181,9 @@ def main() -> int:
             got = list(pool.map(simulated, [(places, s) for s in range(rounds)], chunksize=10))
             rows.append([places, *(f"{100 * chance[n]:.1f}" for n in MARKS), rounds, sum(g[0] for g in got), sum(g[1] for g in got)])
         price, rounds_ = [], 1000
-        for people, sizes in ((2, (83, 100, 115, 160, 300)), (3, (204, 300, 400, 500, 600))):
+        for people, sizes in ((2, (83, 100, 111, 160, 300)), (3, (204, 300, 350, 379, 500))):
             for places in sizes:
-                worst = [min(sum(pool.map(still_found, [(people, places, m, e, s) for s in range(rounds_)], chunksize=50)) for m in MIXES) for e in (0, .1)]
+                worst = [min(sum(pool.map(still_found, [(people, places, m, e, s) for s in range(rounds_)], chunksize=50)) for m in WAYS) for e in (0, .1)]
                 price.append([people, places, rounds_, *worst])
     text = f"""# [SYNTHETIC] Fair baselines, and an innocent person beside a helper
 
@@ -174,14 +198,14 @@ Calculated, not simulated. 100 places, nobody leaked. Per cent of documents in w
 
 ## An innocent person beside a helper
 One recipient works with the accuser. Per cent of documents in which a report about two people names an innocent one, after 1, 10, 100 and 1,000 files
-(calculated for the program's rule), then how many of the simulated documents did so within ten files, and in how many of those the stricter rule would have named an innocent person.
+(calculated for the rule the program had until 26 December 2026), then how many of the simulated documents did so within ten files, and in how many of those the program's rule of today names an innocent person.
 
 {table("beside_helper.csv", ["places", "after_1", "after_10", "after_100", "after_1000", "documents", "simulated_within_10", "stricter_rule"], rows, write)}
 
-The stricter rule is proven for every way to choose the files (`proofs/Named.v`, `nobody_named`); this simulation tries only one way. The program does not use it yet.
+The stricter rule is proven for every way to choose the files (`proofs/Named.v`, `nobody_named`); this simulation tries only one way. The program uses it since 26 December 2026.
 
 ## What the stricter rule costs
-How often leakers who mix their copies are still found with the first file, in the worst of {len(MIXES)} ways to mix that were tried ({", ".join(MIXES)}); then the same with one place in ten changed.
+How often leakers who mix their copies are still found with the first file, in the worst of {len(WAYS)} ways to mix that were tried ({", ".join(WAYS)}); then the same with one place in ten changed.
 
 {table("beside_price.csv", ["leakers", "places", "documents", "found_worst", "found_worst_with_errors"], price, write)}
 """
