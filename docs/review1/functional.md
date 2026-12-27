@@ -75,3 +75,4 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | NFR-08 Reproducibility | One command builds, tests and demonstrates; CI on Python 3.10, 3.12, 3.13, 3.14. | US-09 | GitHub Actions | Met |
 | NFR-09 Privacy | The log holds only salted hashes of what concerns a person, so details can be erased; tests use synthetic data only. | US-01, US-30 | US-30 tests; `docs/PRIVACY.md` | Met in the prototype; the notice text has had no legal review |
 | NFR-10 Sustainability | Carbon use measured with CodeCarbon (offline, India grid). | — | `carbon/emissions.csv` | Set up; baseline due at Review 2 |
+| NFR-11 Availability | Nobody can hold up the server for everybody else: each person, device and address has a share of requests, and the database a time limit. | US-46 | `tests/test_ops.py`, `tests/test_services.py` | Met on one computer; behind the internet the proxy has to limit addresses |

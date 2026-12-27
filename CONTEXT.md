@@ -12,7 +12,7 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 27 Dec 2026 (UTC)
+Last updated: 28 Dec 2026 (IST)
 
 ## 1. Now
 **State of `main` (27 Dec 2026):** the paper built around counted comparisons (#5), innocent people beside a leaker (#6), the stricter
@@ -25,8 +25,8 @@ the check of the whole project found. No self-updating version is published, bec
 |---|---|
 | Pull requests #6 and #7 | in `main` |
 | The stricter rule in the program | built: everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
-| Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`), docs/OPERATIONS.md, `scripts/load_check.py` |
-| Review 1 | 1,542 test runs in 839 cases. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
+| Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`, and since 28 Dec a share of requests for everybody), time limits for PostgreSQL, docs/OPERATIONS.md, `scripts/load_check.py` |
+| Review 1 | 1,549 test runs in 846 cases (28 Dec 2026); the slides and forms still say 1,542 and 839. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
 
 **What the rule does.** With an honest witness, nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
 Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
@@ -72,7 +72,7 @@ different looks with one number a proof against the witness.
 - A witness who works with the accuser can compare without a number.
 - The reading of the found file is the server's own statement.
 - The limit holds per document, for up to 100 recipients.
-- The limit does not cover an innocent person named beside a guilty one (section 1).
+- Encryption and signatures rest on the same kind of lattice. One advance could end both, and the deliveries pass through the owner (section on limits, 28 Dec 2026).
 - Four or more people together, or rewriting the text, defeat the mark.
 - A match shows whose copy was used, not who leaked it.
 - No real photos, prints or people yet.

@@ -60,4 +60,10 @@ LeakTrace installs only higher version numbers, so that nobody can bring back an
 3. New versions so far only added tables and columns, so the version before can still read the database.
 
 ## Behind the internet
-The console listens on this computer only. Put a proxy with a certificate in front if people have to reach it from outside. The proxy should also limit how many requests one address may send, and compress text (gzip or Brotli). LeakTrace itself limits sign-ins with a password, the number and size of handed-in copies, and the size of every request, but not the number of all requests.
+The console listens on this computer only. Put a proxy with a certificate in front if people have to reach it from outside. The proxy should also compress text (gzip or Brotli) and limit how many requests one address may send: LeakTrace sees only the proxy's address, which has no limit.
+
+## Limits
+- **Requests:** each person and each device may send 600 a minute, up to 300 of them at once. So may each address for requests without a valid sign-in; people who signed in at that address do not notice. Whoever sends more gets status 429 and the seconds to wait; the apps and the command line wait by themselves.
+  Set another number with `LEAKTRACE_REQUESTS_PER_MINUTE` in `services.txt`; 0 switches the limit off. The administrator's token, requests without a sign-in from the server's own computer, and the console's own pages, scripts and fonts are not counted. The count is kept in memory only.
+- **PostgreSQL:** all requests share one connection. So the server waits 30 seconds for a lock and 5 minutes for a statement, and notices a lost connection after about a minute. Then the request ends with status 503 and "try again"; nothing of it is stored.
+- LeakTrace also limits sign-ins with a password, the number and size of handed-in copies, and the size of every request.

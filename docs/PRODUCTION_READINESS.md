@@ -1,6 +1,6 @@
 # How ready LeakTrace is for real use
 
-Audit of 26 December 2026 against the 32 points of Keshav's checklist. **LeakTrace is ready for a demo and a small trial inside one organisation. It is not ready for production.**
+Audit of 26 December 2026 against the 32 points of Keshav's checklist; points 18 and 29 updated on 28 December 2026. **LeakTrace is ready for a demo and a small trial inside one organisation. It is not ready for production.**
 What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERATIONS.md).
 
 **How the statuses are used.** *Verified*: a test, a measurement or a run on this version shows it. *Needs work*: something is missing. *Not applicable*: this design does not have the part.
@@ -20,11 +20,11 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | P1 | device app on Windows | While one process replaces a state file, Windows refuses the other one for a moment; the app took that for an empty file and could write the file anew without the device's code | The device loses its connection and has to be enrolled again. Seen in CI only as a failed read in the test script, never as a lost code | **Fixed:** the app waits and tries again, and writes over nothing it could not read. `tests/test_device.py` |
 | P2 | server | No request times, faults only as loose text | A slow or failing server goes unnoticed | **Fixed:** times per kind of request, one JSON line per fault or slow request, `GET /health` |
 | P2 | `/soc/alerts` | Sent every alert at once | Grows without limit | **Fixed:** 2,000 at a time; the console shows 100 and loads more |
-| P2 | server | No limit on the number of all requests from one address | One signed-in person can slow the server for everybody | **Open.** On one computer the risk is small; behind the internet the proxy has to do it |
+| P2 | server | No limit on the number of all requests from one address | One signed-in person can slow the server for everybody | **Fixed on 28 December 2026:** 600 a minute for each person, device and address ([OPERATIONS.md](OPERATIONS.md)). `tests/test_ops.py`. Behind a proxy, requests without a sign-in have to be limited there |
 | P2 | `/forensics/*` | Eight people at once wait 0.9 to 2.1 seconds with 20,000 entries | Slow for a security team | **Open.** Fast enough for one or two people |
 | P2 | updates | There is no automatic way back from a bad version | A bad version stays until the next one | **Open**, on purpose: going back would let somebody bring back a known fault. CI installs, updates and removes each version before it is published |
 | P3 | start | The first scan of the server's own cryptography takes about 10 seconds | The evidence page waits for it right after a start | Runs in the background when the server starts |
-| P3 | PostgreSQL | A time limit for connecting, none for a single query | A stuck query holds one request | Open |
+| P2 (was P3) | PostgreSQL | A time limit for connecting, none for a lock or a query. This table first said that a stuck query holds one request. That was wrong: all requests share one connection | One stuck query, or a table locked by somebody else, holds the whole server | **Fixed on 28 December 2026:** 30 seconds for a lock, 5 minutes for a statement, a lost connection is noticed after about a minute. `tests/test_services.py`, on PostgreSQL 16 |
 | P3 | `/accounts`, a person's timeline | Whole lists in one answer | 21 KB with 200 people; matters from many thousands | Open |
 | P3 | Pillow 13.0.0 | CVE-2026-137940: a division by -1 in `ImageMath` crashes the program | None here: our only division there is by 20 or more | No fixed version was named yet; check again |
 
@@ -48,7 +48,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | 15 | Keys on the server only | Verified | Service keys come from `services.txt` or the environment; no secret-looking string found in tracked files (four common patterns, not a full scan) | Turn on GitHub's secret scanning |
 | 16 | Roles | Verified | `tests/test_central.py`, `test_console.py`: wrong role gets 403, refusals are logged | |
 | 17 | No SQL injection | Unverified | Values are always bound; only fixed table and column names are put into SQL text. Read, not attacked | Outside security test |
-| 18 | Rate limits | Needs work | Password sign-in and handed-in copies are limited, other requests are not | Proxy, or a limit per person |
+| 18 | Rate limits | Verified | Password sign-in, handed-in copies and all requests per person, device and address (`tests/test_ops.py`) | Behind the internet, a limit per address in the proxy, too |
 | 19 | Secure cookies | Not applicable | No cookies; tokens go in a header and are stored as hashes | |
 | 20 | Many servers | Not applicable | One server writes the log, on purpose: two writers could fork it | |
 | 21 | Job queue | Not applicable | A few background tasks inside the server; open alerts stay in a queue and are tried three times | Later, if work piles up |
@@ -59,7 +59,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | 26 | Backups | Verified | Made, opened again and restored in tests, SQLite only. Not tried with a real lost disk; off until configured | Switch it on; practise one restore |
 | 27 | Structured logs | Verified | One JSON line per fault or slow request, without names (`tests/test_ops.py`) | |
 | 28 | OpenTelemetry | Needs work | Not built. With one process, the request times show the same | Only with several services |
-| 29 | Time limits | Verified | 60 seconds for a silent connection, limits on calls to outside services. Not for single PostgreSQL queries | See P3 |
+| 29 | Time limits | Verified | 60 seconds for a silent connection, limits on calls to outside services, on PostgreSQL locks and statements (`tests/test_services.py`) | |
 | 30 | Integration tests | Verified | CI runs the server on SQLite and PostgreSQL and drives the programs on Windows, Linux, macOS and an Android emulator | |
 | 31 | Automatic way back | Needs work | See the finding on updates | |
 | 32 | 95th percentile | Verified | **System Settings, Server**; `tests/test_ops.py`. Nobody is warned when it rises | A limit that sends an alert |

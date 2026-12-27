@@ -227,6 +227,51 @@ def test_the_server_goes_on_after_the_database_closed_the_connection():
 
 
 @pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+def test_a_lock_or_a_statement_that_does_not_end_does_not_stop_the_server(monkeypatch):
+    """One connection serves everybody, so whatever holds it holds all requests."""
+    import psycopg
+
+    from leaktrace import central
+    monkeypatch.setattr(central, "LOCK_WAIT", "300ms")
+    monkeypatch.setattr(central, "WORK", "2s")
+    path = _pg_db()
+    c = open_central(path)
+    c.create_account("Alice")
+    with psycopg.connect(path) as other:                            # for example a window with an open transaction, left standing
+        other.execute("LOCK TABLE events, accounts IN ACCESS EXCLUSIVE MODE")
+        with pytest.raises(DatabaseGone, match="LockNotAvailable"):
+            c.accounts()                                            # a read
+        with pytest.raises(DatabaseGone, match="LockNotAvailable"):
+            c.create_account("Bob")                                 # a write
+        with pytest.raises(DatabaseGone, match="LockNotAvailable"), c.db.snapshot():
+            c.accounts()                                            # several reads of one moment
+        with serve(c) as url:
+            assert call(url, "/accounts", ADMIN)[0] == 503
+        other.rollback()
+    with pytest.raises(DatabaseGone, match="QueryCanceled"):
+        c.db.q("SELECT pg_sleep(30)")
+    c.create_account("Bob")
+    assert [a["name"] for a in c.accounts()] == ["Alice", "Bob"] and c.log.size == 2 and c.verify_log() and not c.db.in_tx
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+def test_the_time_limits_hold_after_a_new_connection_and_in_every_transaction():
+    c = open_central(_pg_db())
+    now = lambda: c.db.q("SELECT current_setting('lock_timeout'), current_setting('statement_timeout')")
+    assert now() == [("30s", "5min")]
+    c.db.conn.close()
+    assert now() == [("30s", "5min")]
+    c.db.q("SELECT set_config('lock_timeout', '0', false)")          # what a connection pooler hands out: a session without them
+    assert now() == [("0", "5min")]
+    assert c._tx(now) == [("30s", "5min")]
+    c.db.conn.close()
+    with pytest.raises(DatabaseGone), c.db.snapshot():
+        c.db.conn.close()
+        c.db.q("SELECT 1")
+    assert c.create_account("Alice") and c.verify_log()
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
 def test_two_servers_on_one_database_keep_one_log():
     path = _pg_db()
     one, two = open_central(path), open_central(path)

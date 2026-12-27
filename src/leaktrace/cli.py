@@ -123,6 +123,9 @@ SERVICES = """# Optional services for this LeakTrace server. Take the # away fro
 #LEAKTRACE_BACKUP_FOLDER=
 #LEAKTRACE_BACKUP_PASSPHRASE=
 
+# How many requests a minute one person or device may send; 0 switches the limit off:
+#LEAKTRACE_REQUESTS_PER_MINUTE=600
+
 # Installed programs, here and on everybody's devices, fetch new versions by themselves. To switch that off:
 #LEAKTRACE_UPDATES=off
 """

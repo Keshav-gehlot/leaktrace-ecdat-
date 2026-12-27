@@ -37,6 +37,7 @@ import shlex
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
@@ -212,8 +213,15 @@ def _http(server: str, token: str, method: str, path: str, body: dict | None = N
     req = urllib.request.Request(server.rstrip("/") + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+    for more in (True, True, True, True, False):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:         # too much in a short time: the server says how long to wait
+            wait = e.headers.get("Retry-After") or ""
+            if e.code != 429 or not wait.isdecimal() or not more:
+                raise
+        time.sleep(min(int(wait), 30))
 
 
 def service_file(kind: str, args: list[str]) -> str:

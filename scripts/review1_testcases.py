@@ -868,6 +868,13 @@ CASES = {
     "test_files_that_leaktrace_did_not_make_stop_no_backup": ("US-46", "AC1", ".DS_Store and other foreign files in the key folder", "Backup made without them; they are named"),
     "test_nothing_stays_behind_when_a_restore_fails": ("US-46", "AC2", "Restore with a wrong passphrase, then with the right one into the same folder", "Nothing left after the first; the second works"),
     "test_the_server_starts_without_a_usable_backup_passphrase_and_says_so": ("US-46", "AC1", "Backup folder set, passphrase missing or too short", "Server starts; the console says that backups are off"),
+    "test_everybody_has_a_share_of_requests_of_their_own": ("US-46", "AC5", "Many requests by one person, one by another, then a pause; 10,050 addresses", "Only the first waits; unused requests are not saved up; memory stays bounded"),
+    "test_whoever_sends_too_much_waits_and_nobody_else_does": ("US-46", "AC5", "Requests beyond one person's share, one of them with a 3 MB body", "Answer 429 with the seconds to wait; nothing done; other people and the administrator go on"),
+    "test_an_address_without_a_sign_in_has_a_share_too": ("US-46", "AC5", "Open routes, wrong tokens and a password guess from one far address", "All count together, then 429; people signed in at the same address go on"),
+    "test_the_apps_wait_their_turn_instead_of_giving_up": ("US-46", "AC5", "Command line and app send more than their share; a server that never takes more", "They wait and get every answer; after five tries they say why not"),
+    "test_the_share_of_requests_is_a_setting": ("US-46", "AC5", "Setting empty, 120, 0, and no number", "Default, 120 a minute, no limit; the server refuses to start with nonsense"),
+    "test_a_lock_or_a_statement_that_does_not_end_does_not_stop_the_server": ("US-46", "AC5", "PostgreSQL tables locked by somebody else; a query of 30 seconds", "Reads, writes and requests end with 'try again' in time; afterwards everything works and the log verifies"),
+    "test_the_time_limits_hold_after_a_new_connection_and_in_every_transaction": ("US-46", "AC5", "Connection cut; a session that lost its settings, as behind a connection pooler", "The limits are there again; every transaction sets them itself"),
     "test_the_documented_command_simulates_as_many_documents_as_the_paper_says": ("US-40", "AC8", "Documented command for one simulation, and the paper's data file", "The same number of documents"),
 }
 

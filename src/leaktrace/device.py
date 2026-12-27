@@ -47,7 +47,8 @@ class Refused(Exception):
 
     def __init__(self, status: int, body: dict) -> None:
         super().__init__(str(body.get("error", f"the server refused ({status})")))
-        self.status, self.needs_notice = status, bool(body.get("needs_notice"))
+        self.status, self.needs_notice, wait = status, bool(body.get("needs_notice")), body.get("wait")
+        self.wait = min(wait, 30) if status == 429 and isinstance(wait, int) and wait > 0 else 0        # seconds until the server takes more
 
 
 def read_code(code: str) -> dict:
@@ -177,13 +178,25 @@ class Device:
         self.cfg = self._read("device.json")
         return self.enrolled and bool(self.cfg.get("agreed"))
 
+    def _ask(self, url: str, *what) -> dict:
+        """One request. A device that fetches much at once waits its turn instead of giving up."""
+        for _ in range(4):
+            try:
+                return request(url, self.cfg, *what)
+            except Refused as e:
+                if not e.wait:
+                    raise
+                pause = e.wait
+            time.sleep(pause)
+        return request(url, self.cfg, *what)
+
     def call(self, method: str, path: str, body: dict | None = None, timeout: float = 20, into: tuple[Path, int] | None = None) -> dict:
         """Ask the server, at the address that worked last time first."""
         last: Exception = OSError("this device is not enrolled")
         best = self._read("address.json").get("url")
         for u in sorted(self.cfg.get("urls", []), key=lambda x: x != best):
             try:
-                out = request(u, self.cfg, method, path, body, timeout, into)
+                out = self._ask(u, method, path, body, timeout, into)
             except OSError as e:
                 last = e
                 continue

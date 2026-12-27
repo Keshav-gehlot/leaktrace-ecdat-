@@ -261,6 +261,26 @@ def line(event: str, level: str = "info", **more) -> None:
           file=sys.stderr, flush=True)
 
 
+class Quota:
+    """How many requests one person, device or address may send: ``per_minute`` on average and half of that at once. Counted in memory only."""
+
+    def __init__(self, per_minute: int = 600, clock=time.monotonic) -> None:
+        self.rate, self.most, self.clock, self.lock, self.left = per_minute / 60, max(per_minute / 2, 1), clock, threading.Lock(), {}
+
+    def wait(self, who) -> int:
+        """Counts one request of ``who``. 0: it may go on; otherwise the whole seconds until the next one may."""
+        if not self.rate:
+            return 0
+        with self.lock:
+            now = self.clock()
+            left, at = self.left.pop(who, (self.most, now))
+            left = min(self.most, left + (now - at) * self.rate)
+            self.left[who] = (left - (left >= 1), now)          # at the end, so the first is whoever was quiet the longest
+            if len(self.left) > 10_000:
+                del self.left[next(iter(self.left))]
+            return 0 if left >= 1 else math.ceil((1 - left) / self.rate)
+
+
 class Times:
     """How long the newest requests of each kind took, and how many failed."""
 

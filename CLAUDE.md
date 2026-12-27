@@ -123,7 +123,7 @@ ends. It is public like everything here, so nothing private goes in.
 | `scripts/build_installers.py`, `scripts/installer/`, `scripts/installer_e2e.py` | installers for Windows (Inno Setup), macOS (.pkg) and Linux (.deb, .rpm), built and installed, updated and removed in CI |
 | `leaktrace/privacy.py` | terms and privacy notice (GDPR, DPDP Act and Rules), consent per version, own data, requests, erasure that leaves the log intact; docs/PRIVACY.md |
 | `leaktrace/evidence.py` | renewal of the server's receipts under SLH-DSA on dates the administrator enters |
-| `leaktrace/ops.py` | running a server (docs/OPERATIONS.md, readiness audit: docs/PRODUCTION_READINESS.md): encrypted backup and restore, daily once the notice names it, `/health`, `/ops` (times per kind of request), one JSON line per fault or slow request, never with names |
+| `leaktrace/ops.py` | running a server (docs/OPERATIONS.md, readiness audit: docs/PRODUCTION_READINESS.md): encrypted backup and restore, daily once the notice names it, `/health`, `/ops` (times per kind of request), a share of requests for each person, device and address, one JSON line per fault or slow request, never with names |
 | `leaktrace/alerts.py` | message to a webhook (`LEAKTRACE_ALERT_URL`) or by mail through Resend for a new finding, without personal data |
 | `leaktrace/pins.py` | pins of the anchor chain at Cloudflare D1 and MongoDB, about hourly; `verify_receipt` and the console use them; all optional services and their settings: docs/SERVICES.md |
 | `leaktrace/mail.py` | addresses and mailboxes inside LeakTrace; protected documents reach only people who may open them; ordinary mail is not end-to-end encrypted (sealed mail: `sealed.py`) |
@@ -149,7 +149,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1186 on 27 Dec 2026; 1542 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026; 1549 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

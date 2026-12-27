@@ -175,6 +175,8 @@ from .witness import Cosignature, SignedTreeHead, sign_tree_head, verify_seen, v
 VIEW_SECONDS = 12 * 3600      # after that, looking at a document again leaves a new receipt
 MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
+# PostgreSQL: how long to wait for a lock, and how long one statement may work. The second is generous, because a start reads the whole log
+LOCK_WAIT, WORK = "30s", "5min"
 CONSOLE = Path(__file__).with_name("console.html")
 VIEW = CONSOLE.with_name("chain3d.html")
 KINDS_OF_FILE = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
@@ -295,6 +297,7 @@ class _DB:
             ddl = _TABLES.format(pk="SERIAL PRIMARY KEY", blob="BYTEA")
             for stmt in filter(str.strip, ddl.split(";")):
                 self.conn.execute(stmt)
+            self._limit()       # not before: a new index on a large table may take its time
         else:
             self.conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
             self.conn.execute("PRAGMA foreign_keys = ON")
@@ -308,9 +311,23 @@ class _DB:
         # a database on another computer is only spoken to encrypted, unless its address says otherwise
         tls = {} if host in (None, "localhost", "127.0.0.1", "::1") or "sslmode=" in self.path else {"sslmode": "require"}
         try:        # no prepared statements: a connection pooler in between may not know them
-            self.conn = psycopg.connect(self.path, autocommit=True, prepare_threshold=None, connect_timeout=15, **tls)
+            self.conn = psycopg.connect(self.path, autocommit=True, prepare_threshold=None, connect_timeout=15,
+                                        keepalives_idle=30, keepalives_interval=10, keepalives_count=3, tcp_user_timeout=60_000, **tls)
         except self.gone as e:      # its text can repeat the address
             raise DatabaseGone(f"{db_name(self.path)} cannot be reached ({type(e).__name__})") from None
+
+    @contextlib.contextmanager
+    def _asked(self):
+        """PostgreSQL's errors about a connection that is lost or a statement that took too long, in words for whoever asked."""
+        try:
+            yield
+        except self.gone as e:
+            raise DatabaseGone(f"the database did not answer ({type(e).__name__}); try again") from None
+
+    def _limit(self) -> None:
+        """One connection serves everybody, so a statement that never ends would stop the whole server."""
+        with self._asked():
+            self.conn.execute(f"SET lock_timeout='{LOCK_WAIT}'; SET statement_timeout='{WORK}'")
 
     def q(self, sql: str, params: tuple = ()) -> list[tuple]:
         with self.mine:
@@ -328,14 +345,16 @@ class _DB:
             if not self.conn.closed or self.in_tx or not sql.startswith(("SELECT", "BEGIN")):
                 raise DatabaseGone(f"the database did not answer ({type(e).__name__}); try again") from None
             self._connect()
-            cur = self.conn.execute(sql, params)
+            self._limit()
+            with self._asked():
+                cur = self.conn.execute(sql, params)
         return cur.fetchall() if cur.description else []
 
     def many(self, sql: str, rows: list[tuple]) -> None:
         """The same change for many rows, without one trip to the database for each."""
         with self.mine:
             if self.pg:
-                with self.conn.cursor() as cur:
+                with self._asked(), self.conn.cursor() as cur:
                     cur.executemany(sql.replace("?", "%s"), rows)
             else:
                 self.conn.executemany(sql, rows)
@@ -353,7 +372,8 @@ class _DB:
                 yield
             finally:
                 self.in_tx = False
-                self.conn.execute("ROLLBACK")
+                with contextlib.suppress(DatabaseGone):         # a connection that broke has ended it already
+                    self.q("ROLLBACK")
 
     def insert(self, sql: str, params: tuple) -> int:
         if self.pg:
@@ -370,8 +390,8 @@ class _DB:
             self.mine.release()
             raise
         self.in_tx = True
-        if self.pg:
-            self.q("LOCK TABLE events IN EXCLUSIVE MODE")
+        if self.pg:         # the limits again, in the same trip: a session behind a connection pooler keeps no settings
+            self.q(f"SET LOCAL lock_timeout='{LOCK_WAIT}'; SET LOCAL statement_timeout='{WORK}'; LOCK TABLE events IN EXCLUSIVE MODE")
 
     def commit(self) -> None:
         self.q("COMMIT")
@@ -405,6 +425,7 @@ class Central:
         self.pins: dict[str, list] = {}         # store: the pins it held when last asked
         self.pin_trouble: dict[str, str] = {}
         self.times = ops.Times(__doc__)  # how long requests take, for the administrator
+        self.quota = ops.Quota()         # how many of them one person, device or address may send
         self.backups: dict = {"at": 0, "folder": "", "trouble": ""}      # ops.keep
         self.services: list[str] = []  # other companies this server gives personal data or document IDs to
         self.views: dict[tuple, tuple[float, int]] = {}     # (person, document, session) that looks at pages now: since when, log entry
@@ -1450,6 +1471,8 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")       # a browser would keep opened documents and mail on the disk, for anybody who uses it next
             self.send_header("X-Content-Type-Options", "nosniff")
+            if code == 429 and "wait" in obj:
+                self.send_header("Retry-After", str(obj["wait"]))
             self.end_headers()
             self.wfile.write(data)
 
@@ -1498,6 +1521,17 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 raise CentralError("body must be a JSON object")
             return obj
 
+        def _too_many(self, who) -> tuple | None:
+            """The answer for a person, a device or an address that sent more than its share. This computer has no limit: a proxy in
+            front speaks for everybody from here, so it has to count itself."""
+            wait = 0 if str(who).startswith("127.") else central.quota.wait(who)
+            if not wait:
+                return None
+            left = min(int(self.headers.get("Content-Length", "0")), MAX_UPLOAD)
+            while left > 0 and (part := self.rfile.read(min(left, 1 << 16))):       # read what was sent, so the client gets this answer and not a reset
+                left -= len(part)
+            return 429, {"error": f"Too many requests in a short time. Try again in {wait} second{'s' * (wait != 1)}.", "wait": wait}
+
         @staticmethod
         def _found(b: dict) -> str | bytes:
             return base64.b64decode(b["content_b64"]) if "content_b64" in b else str(b.get("text", ""))
@@ -1509,6 +1543,11 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 return handin.route(central, not public and self._admin(), method, parts[1:], self._token(), self._body, lambda: self._body(MAX_UPLOAD))
             if public:
                 return 404, {"error": "not found"}
+            token, admin = self._token(), self._admin()
+            dev = central.device_for_token(token) if token and not admin else None
+            user = central.user_for_token(token) if token and not admin and not dev else None
+            if not admin and (busy := self._too_many(("device", dev[0]) if dev else ("person", user) if user else self.client_address[0])):
+                return busy
             # open routes: witnesses are checked by signature
             if method == "GET" and parts == ["log"]:
                 return {"size": central.log.size, "root": central.log.root().hex()}
@@ -1547,9 +1586,6 @@ def make_server(central: Central, admin_token: str | None, host: str = "127.0.0.
                 if "code" in b:
                     return by_link(str(b["code"]))
                 return mail.login(central, str(b.get("address", "")), str(b.get("password", "")))
-            admin = self._admin()
-            dev = None if admin else central.device_for_token(self._token())
-            user = None if admin or dev else central.user_for_token(self._token())
             if method == "GET" and parts == ["whoami"] and (admin or dev or user):
                 return {"kind": "admin" if admin else "device" if dev else "soc" if central.is_soc(user) else "person"}
             if dev or user:
@@ -1810,6 +1846,10 @@ def central_from_folder(db: str, keys: Path) -> Central:
     central.stores = pins.from_env(os.environ)
     central.web_key = os.environ.get("LEAKTRACE_FIRECRAWL_KEY", "").strip()
     connect.from_env(central, os.environ)
+    if share := os.environ.get("LEAKTRACE_REQUESTS_PER_MINUTE", "").strip():
+        if not share.isdecimal():
+            raise ValueError("LEAKTRACE_REQUESTS_PER_MINUTE must be a whole number; 0 switches the limit off")
+        central.quota = ops.Quota(int(share))
     central.hand_in_url = os.environ.get("LEAKTRACE_HAND_IN_URL", "").strip()
     if central.hand_in_url and not central.hand_in_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
         raise ValueError("LEAKTRACE_HAND_IN_URL must start with https://, because people send files to it")

@@ -10,7 +10,7 @@ import pytest
 from test_central import ADMIN, POLICY
 from test_wording import report
 
-from leaktrace import ops, privacy
+from leaktrace import agent, device, ops, privacy
 from leaktrace.central import central_from_folder, make_server
 from leaktrace.cli import main
 
@@ -205,3 +205,128 @@ def test_the_95th_percentile_is_taken_from_the_newest_requests():
     for n in range(600):
         t.add("GET", f"/log/{'x' * n}", 200, .001, "n")          # made-up addresses do not fill the memory
     assert len(t.kinds) < 10
+
+
+def test_everybody_has_a_share_of_requests_of_their_own():
+    now = [100.0]
+    q = ops.Quota(60, clock=lambda: now[0])                     # one a second, half a minute's worth at once
+    assert [q.wait("asha") for _ in range(30)] == [0] * 30 and q.wait("asha") == 1
+    assert q.wait("ben") == 0                                   # somebody else notices nothing
+    now[0] += 1
+    assert q.wait("asha") == 0 and q.wait("asha") == 1
+    now[0] += 3600                                              # what was not used is not saved up
+    assert [q.wait("asha") for _ in range(31)] == [0] * 30 + [1]
+    assert [ops.Quota(0).wait("asha") for _ in range(1000)] == [0] * 1000       # switched off
+    slow = ops.Quota(1, clock=lambda: now[0])
+    assert (slow.wait("asha"), slow.wait("asha")) == (0, 60)
+    for n in range(10_050):                                     # many addresses fill no memory, and whoever was quiet the longest is forgotten first
+        q.wait(n)
+    assert len(q.left) == 10_000 and "asha" not in q.left and 10_049 in q.left
+
+
+def _ask(url, path, token="", body=None):
+    req = urllib.request.Request(url + path, None if body is None else json.dumps(body).encode(), {"Authorization": f"Bearer {token}"} if token else {})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, json.loads(r.read()), r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read()), e.headers
+
+
+@pytest.fixture
+def busy(home):
+    """The server with a share of 60 a minute and a clock that stands still, and two people who agreed to the notice."""
+    home.quota = ops.Quota(60, clock=lambda: 5.0)
+    people = {}
+    for name in ("Asha", "Ben"):
+        i = home.create_account(name, "finance")
+        home.answer_notice(i, None, home.notice(i, None)["version"], "agreed")
+        people[name] = home.issue_user_token(i)
+    srv = make_server(home, ADMIN)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield home, f"http://127.0.0.1:{srv.server_address[1]}", people
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_whoever_sends_too_much_waits_and_nobody_else_does(busy):
+    home, url, people = busy
+    assert [_ask(url, "/files", people["Asha"])[0] for _ in range(30)] == [200] * 30
+    code, said, headers = _ask(url, "/files", people["Asha"])
+    assert code == 429 and said == {"error": "Too many requests in a short time. Try again in 1 second.", "wait": 1} and headers["Retry-After"] == "1"
+    code, said, _ = _ask(url, "/me/requests", people["Asha"], {"kind": "access", "text": "x" * 3_000_000})       # with a large body: an answer, not a cut connection
+    assert code == 429 and not home.db.q("SELECT 1 FROM events WHERE kind='privacy.request'")
+    assert _ask(url, "/files", people["Ben"])[0] == 200
+    assert {_ask(url, "/accounts", ADMIN)[0] for _ in range(40)} == {200} and {_ask(url, "/log")[0] for _ in range(40)} == {200}     # the administrator, and this computer
+    shown = {k["kind"]: k for k in home.times.show()["kinds"]}
+    assert shown["GET /files"]["refused"] == 1 and shown["GET /files"]["failed"] == 0
+
+
+def test_an_address_without_a_sign_in_has_a_share_too(busy, monkeypatch):
+    home, url, people = busy
+    asked = []
+    wait = home.quota.wait
+    monkeypatch.setattr(home.quota, "wait", lambda who: asked.append(who) or wait(who))
+    from http.server import BaseHTTPRequestHandler
+    setup = BaseHTTPRequestHandler.setup
+
+    def far(self):                                              # as if every request came from another computer
+        setup(self)
+        self.client_address = ("203.0.113.7", 40000)
+    monkeypatch.setattr(BaseHTTPRequestHandler, "setup", far)
+    assert [_ask(url, "/log/key")[0] for _ in range(20)] == [200] * 20
+    assert [_ask(url, "/files", "a token nobody has")[0] for _ in range(10)] == [401] * 10      # guesses count as well
+    assert _ask(url, "/log/key")[0] == _ask(url, "/login", body={"address": "asha", "password": "guess"})[0] == _ask(url, "/files", "another")[0] == 429
+    for who in (people["Asha"], people["Ben"], ADMIN):          # whoever signed in goes on at the same address, on the open routes too: an office has one address
+        assert _ask(url, "/log/key", who)[0] == _ask(url, "/files" if who != ADMIN else "/accounts", who)[0] == 200
+    assert {w if isinstance(w, str) else w[0] for w in asked} == {"203.0.113.7", "person"}
+
+
+def test_the_apps_wait_their_turn_instead_of_giving_up(busy, monkeypatch):
+    home, url, people = busy
+    now, slept = [5.0], []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        now[0] += seconds
+    home.quota = ops.Quota(60, clock=lambda: now[0])
+    monkeypatch.setattr(agent.time, "sleep", sleep)             # device.py uses the same clock module
+    got = [agent._http(url, people["Asha"], "GET", "/files") for _ in range(33)]
+    assert len(got) == 33 and slept == [1, 1, 1]                # the command line and the agent
+
+    class Phone(device.Device):
+        def __init__(self):
+            self.cfg = {"urls": [url], "token": people["Ben"], "id": "x"}
+
+        def _read(self, name, must=False):
+            return {"url": url}
+    slept.clear()
+    assert len([Phone().call("GET", "/files") for _ in range(32)]) == 32 and slept == [1, 1]
+    home.quota = ops.Quota(60, clock=lambda: 5.0)               # a server that never takes more: the reason, after some tries
+    home.quota.left = {("person", 2): (0, 5.0), ("person", 1): (0, 5.0)}
+    slept.clear()
+    with pytest.raises(device.Refused, match="Too many requests") as e:
+        Phone().call("GET", "/files")
+    assert e.value.status == 429 and len(slept) == 4
+    with pytest.raises(urllib.error.HTTPError):
+        agent._http(url, people["Asha"], "GET", "/files")
+    assert len(slept) == 8
+    for wait in (-5, 10 ** 9, "soon", None, True):              # whatever a server says, the pause is short or none
+        assert 0 <= device.Refused(429, {"wait": wait}).wait <= 30
+    assert device.Refused(403, {"wait": 9}).wait == 0
+
+
+def test_the_share_of_requests_is_a_setting(tmp_path, monkeypatch):
+    from leaktrace.cli import services
+    file = tmp_path / "services.txt"
+    services(file)
+    assert "#LEAKTRACE_REQUESTS_PER_MINUTE=600" in file.read_text(encoding="utf-8")
+    for text, rate in (("", 10), ("120", 2), ("0", 0)):
+        monkeypatch.setenv("LEAKTRACE_REQUESTS_PER_MINUTE", text)
+        c = central_from_folder(str(tmp_path / f"db{text}"), tmp_path / f"keys{text}")
+        assert c.quota.rate == rate
+        c.db.conn.close()
+    for text in ("many", "-1", "2.5"):
+        monkeypatch.setenv("LEAKTRACE_REQUESTS_PER_MINUTE", text)
+        with pytest.raises(ValueError, match="whole number"):
+            central_from_folder(str(tmp_path / "db"), tmp_path / "keys")
