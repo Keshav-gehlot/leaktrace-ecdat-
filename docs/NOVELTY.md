@@ -354,7 +354,9 @@ answers before. (2) *The count can be checked:* from the match, the log and the 
 | **Kuribayashi and Funabiki 2019**, "Decentralized tracing protocol for fingerprinting system", doi 10.1017/atsip.2018.28. *The closest in cryptography* | A server scores for the seller and answers yes or no. On repeated requests: "the number of request is limited in the proposed method, and hence, it is difficult" | no error over all requests, no proof, no public count |
 | **STAR 2019**, arXiv 1901.10875. *The closest in statistics* | A public list of every statistical test on a data set, with error control over all of them, which anybody can audit | assumes that the data owner does not work with the testers. In a leak case the owner *is* the tester |
 | EvidenceTree, arXiv 2612.02770 (Dec 2026) | An auditable ledger of tests by AI agents, inconclusive ones too | not about leaks, codes or framing; trusts the host |
-| **Chettupalli and Dingari 2026**, arXiv 2611.40028 (29 Nov 2026, preprint, read in extracts). *The closest in structure* | A registry admits skills for AI agents: hidden test variants, every started attempt counts, one error over all attempts, a decision that anybody can recompute | another problem: no leak, no codes or coalitions, no accuser who owns the data. Trusts the proctor to keep the tests secret and the registry to link repeated submissions |
+| **Karim et al. 2026, Opal**, arXiv 2612.20280 (12 Dec 2026, preprint; Sections 1 to 3 and Appendix E read). *The closest in purpose* | Proves to a verifier that an AI model carries its owner's watermark. The owner may be dishonest. "The budget is charged when a challenge is issued, even if a proof is abandoned"; the errors of all attempts are added up | the owner holds the detector and can try models alone before the first session, and no session shows that (Proposition 1). The verifier keeps the count, not a public log. The error grows with the number of attempts. "Fingerprinting is out of scope" |
+| **Huang, Abbasi and Reiter 2026**, arXiv 2612.21343 (14 Dec 2026, preprint; Sections 1 to 3 and 7.2 read) | Says what evidence of data use needs: the claimant "must not search over multiple executions [...] or selectively report favorable results" | a requirement, no mechanism: the verifier repeats the run that was reported. How it would notice one that was not, the text does not say (searched in full) |
+| **Chettupalli and Dingari 2026**, arXiv 2611.40028 (29 Nov 2026, preprint; Sections 1 to 5, 7.4, 7.5 and 8, Appendices B and G read in full, the rest in extracts). *The closest in structure* | A registry admits skills for AI agents: hidden test variants, every started attempt counts, one error over all attempts, a decision that anybody can recompute | another problem: no leak, no codes or coalitions, no accuser who owns the data. Every exam gets new tests, while one set of marks has to serve all our comparisons and the opponent knows some of them. Trusts the proctor to keep the tests secret and the registry to link repeated submissions |
 | VanderPlas et al., PNAS 2024, doi 10.1073/pnas.2401326121 | Shows that hidden multiple comparisons raise error rates in forensics | the problem, not a mechanism |
 | Dynamic Tardos, Laarhoven et al. 2013, doi 10.1109/tit.2013.2251756, and the line behind it | Error over many rounds of tracing | the tracer is trusted; tries that are kept back are not considered |
 | Tian and Ramdas 2021, doi 10.1177/0962280220983381 | Getting stricter with each test so that all of them stay within one error rate | statistics; we use the principle and cite it |
@@ -375,6 +377,7 @@ that makes a hidden try show; and a proof against an accuser who learns from eve
 - Only simulated recipients.
 
 **Kill criterion:** a paper, patent or product in which the party that accuses cannot hide how many copies it compared, and the stated error covers all of them.
+**Nearly met since 12 Dec 2026 by Opal** (table above): it counts what a dishonest owner does *in front of the verifier*. What it does alone stays hidden, and that is the part we prove cannot be counted unless the owner loses the marks.
 
 ### 10.2 All candidates, compared
 | Candidate | Verdict | Why |
@@ -452,7 +455,18 @@ Cryptography Incident Review Group (30 Nov 2026, https://cirg.org/statements/1/:
 - **For the paper:** encryption (A3) and signatures (A2) rest on the same kind of lattice here, so one advance could end both. The section on limits says this now, in the full version.
 - **For the choice of algorithms:** nothing changes (Keshav's decision of 20 Dec 2026). A second key encapsulation on another foundation is an open idea for the queue, not built.
 - **Whose word it is:** the AI that drafts this paper comes from the company that published the result. The paper therefore rests its judgement on the review group and on NIST, not on the authors alone.
-- **Not looked up:** the review group also mentions recent *classical* attacks on structured lattices that are slightly faster than exponential (its footnote 1). Look for that source before submission.
+- **Classical attacks (looked up on 29 Dec 2026):** Gao, Han and Hu, arXiv 2610.11254 (8 Oct 2026, preprint; abstract read) give algorithms with about 2^(n / (2 ln ln n)) steps for families that belong to ML-KEM and ML-DSA; "our results do not establish a reduction in the concrete
+  security of the currently specified parameter sets". The full version cites them. This may not be the work that the review group means in its footnote 1, which speaks of attacks that use a refutation of the Exponential Time Hypothesis: one search found no such paper.
+
+**Refresh, 29 Dec 2026: the claim is narrower again.** Two queries in an index of arXiv papers (from June 2025: "accuser hides failed searches: verifiable count of comparisons before a watermark or fingerprint accusation ...", 15 results; "resubmission-proof or
+retry-proof certification with alpha spending and publicly verifiable log of all attempts", 12), titles and abstracts; two in Crossref (10 and 6 results, titles), nothing on the subject. Opened: arXiv 2612.20280, 2612.21343, 2611.40028 and, to rule it out, 2611.07888
+(CountScan counts matching words inside one text, not comparisons).
+- **No longer ours:** that somebody else counts the attempts of a dishonest owner, abandoned ones too, and adds up their errors. Opal does that for proofs of ownership; the authors are those of ZK-Trace.
+- **Still a candidate:** (1) the proof that this is not enough while the owner can test alone, and that nobody else can see the difference; (2) a tracing scheme in which the owner cannot, for fingerprinting codes with leakers who mix; (3) a limit that does not grow with the
+number of files, because the rule gets stricter with it; (4) the number is public and part of the evidence. Opal's error is a constant times the number of attempts.
+- **Useful for the introduction:** Huang, Abbasi and Reiter ask for exactly what we build, for another kind of evidence.
+- **The schedule:** a rule that only gets stricter needs, in the long run, more than log2 of the number of files in extra places (3.3 for each tenfold number); ours takes 4. Chettupalli and Dingari, Corollary 8, state the general fact and call it classical (Elias 1975).
+Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, paywalled full texts. This does not show novelty.
 
 ### 11.4 After the critic's feedback (25 Dec 2026)
 **Since 26 Dec 2026 the program uses the rule described here**, and `proofs/Found.v` shows who is still found: two people who mix always from 111 places on, three from 379. Not reviewed by a cryptographer.

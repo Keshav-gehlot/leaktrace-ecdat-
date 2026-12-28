@@ -46,6 +46,7 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - Page counts: full 8, condensed 8 (rebuilt after the deadline-only baseline; no undefined citations or references).
 
 ## Recorded 24 Dec 2026, rebuilt paper
+- Page counts (29 Dec 2026, after Opal, the requirement of Huang et al., the growth of the rule and the classical lattice algorithms): full 8, condensed 6; no undefined citations, no line too long. The condensed version lost its paragraph on logs, whose sources Section IV cites anyway.
 - Page counts (28 Dec 2026, after the paragraph on a break of the lattice schemes and the registry for agent skills): full 8, condensed 6; no undefined citations, no line too long. Seven sentences were shortened for the condensed version.
 - Page counts (26 Dec 2026): full 8, condensed 6 (IEEE conference layout, references included); no undefined citations, no line too long. Before Section V-E was added (24 Dec 2026): 7 and 6.
 - Still marked in the PDF for Keshav: department and co-authors, cryptographer's check, ethics confirmation, funding and conflicts of interest.
