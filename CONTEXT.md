@@ -12,7 +12,7 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 28 Dec 2026 (IST)
+Last updated: 29 Dec 2026 (IST)
 
 ## 1. Now
 **State of `main` (27 Dec 2026):** the paper built around counted comparisons (#5), innocent people beside a leaker (#6), the stricter
@@ -26,7 +26,7 @@ the check of the whole project found. No self-updating version is published, bec
 | Pull requests #6 and #7 | in `main` |
 | The stricter rule in the program | built: everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
 | Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`, and since 28 Dec a share of requests for everybody), time limits for PostgreSQL, docs/OPERATIONS.md, `scripts/load_check.py` |
-| Review 1 | 1,549 test runs in 846 cases (28 Dec 2026); the slides and forms still say 1,542 and 839. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
+| Review 1 | 1,552 test runs in 849 cases (29 Dec 2026); the slides and forms still say 1,542 and 839. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
 
 **What the rule does.** With an honest witness, nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
 Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
@@ -106,6 +106,9 @@ Places needed in the document (one person / two always / one of two alone / thre
 - **Kuribayashi and Funabiki 2019** (read in full): a delegated server answers yes or no; the number of requests "is limited".
   No number, no total error, no way for a judge to check it. False positive 10^-8 per run. Describe it fairly: one author was a
   general chair of WIFS 2026.
+- **Opal, Dec 2026** (arXiv 2612.20280, by the group behind ZK-Trace; read in parts): a proof that an AI model is somebody's, with a dishonest owner; the verifier charges every session, broken-off ones too,
+  and adds up their errors. So "somebody else counts the accuser's attempts" is not ours any more. Ours: that this misses what the owner tries alone, and a scheme in which the owner cannot try alone.
+- **Huang, Abbasi, Reiter, Dec 2026** (arXiv 2612.21343, read in parts): evidence of data use must not come from a claimant who searches or reports selectively. A requirement, no mechanism.
 - **STAR 2019** (design and threat model read): numbered certificates in a public log; it assumes that the data owner does not
   collude with the testers. In a leak case the owner is the tester.
 - **Charpentier et al. 2011** (read in full): the provider learns half of each codeword and makes the list of suspects with it;
@@ -163,3 +166,5 @@ python scripts/looks_cost.py FOLDER 1000 3 --write
 - Before recommending a method, calculate the simplest alternative. "Why not just a stricter rule?" was missed at first.
 - Several sessions work on this repository at the same time. Fetch `main` and the open pull requests before starting and again before pushing.
 - A limit covers only what its definition counts as wrong. Ask what an accuser with a helper can do, not only one who works alone.
+- A red build is a finding until its log says otherwise. The Windows step that failed on 27 Dec 2026 looked like an unsteady test; the picture of the screen showed the app's window frozen for good.
+- Python looks for garbage in whichever thread makes the next object, and a tkinter picture can only be freed by the window's thread. So the window looks for garbage itself (`device_app.py`, `_drain`). Its tests (`tests/test_window.py`) need a Python with tkinter, and `xvfb-run` on Linux without a screen; otherwise they are skipped.

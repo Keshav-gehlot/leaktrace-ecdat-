@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gc
 import os
 import plistlib      # here and not where it is used: once the program is removed, nothing more can be loaded from it
 import queue
@@ -284,6 +285,7 @@ class Window:
             except (OSError, AttributeError):
                 pass
         self.tk, self.ttk, self.kit = tk, ttk, look
+        gc.disable()                    # only this thread looks for garbage: see _drain()
         self.dev = Device(home)
         self.open = only_one(home, "window.lock")       # no update while the window is open
         self.root = tk.Tk()
@@ -351,11 +353,17 @@ class Window:
         self.work(job, lambda v, e: then(v, e) if self.turn == turn else None)
 
     def _drain(self) -> None:
-        while not self.done.empty():
-            then, (value, error) = self.done.get()
-            self.root.config(cursor="")
-            then(value, error)
-        self.root.after(100, self._drain)
+        try:
+            while not self.done.empty():
+                then, (value, error) = self.done.get()
+                self.root.config(cursor="")
+                then(value, error)
+        finally:                        # whatever a result did, for instance to a page that is gone: the next one still arrives
+            # By itself Python looks for garbage in whichever thread makes the next object. A worker that finds a picture of an
+            # old page there needs this thread to free it, and this one may be waiting for the worker: the window froze for good.
+            if gc.get_count()[0] > 2000:
+                gc.collect()
+            self.root.after(100, self._drain)
 
     def _new_key(self, text: str, key: str, job, then) -> None:
         from tkinter import messagebox

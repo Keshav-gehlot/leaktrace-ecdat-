@@ -32,7 +32,7 @@ ends. It is public like everything here, so nothing private goes in.
 
 ## 3. Novelty (candidate claim, NOT proven) — docs/NOVELTY.md (v7, read §11, then §10)
 - **The paper's only main claim (Keshav, 24 Dec 2026): counted comparisons.** A leak accusation whose error limit covers every file ever compared, with a number an outsider can check.
-  Closest: Kuribayashi and Funabiki 2019; STAR 2019. Parts A and B below are kept for a later paper (docs/paper/later/), part C is in the product.
+  Closest: Kuribayashi and Funabiki 2019; STAR 2019; since Dec 2026 also Opal (arXiv 2612.20280), which counts a dishonest owner's sessions but not what the owner tries alone. Parts A and B below are kept for a later paper (docs/paper/later/), part C is in the product.
 - **Keshav's direction, 24 Dec 2026:** the main point is who leaked a document, where it was uploaded, and getting it removed. As a goal this is sold
   already (docs/COMPETITORS.md: LeakRemover, DoveRunner, EchoMark, TraceReceipt with signed receipts), so the claim is that **nobody has to believe the service or our server**. The team's problem statement and gaps G1–G6, checked, with text to use: docs/PROJECT_STATEMENT.md. Order and title: decided, see above.
 - **Part C (new candidate): a removal request the site can check.** A passage of the page was registered in a witnessed log earlier, shown without the rest of the
@@ -149,7 +149,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026; 1549 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026, and 3 more of the window since 29 Dec; 1552 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m leaktrace.demo       :: Review 1 demo
 ```

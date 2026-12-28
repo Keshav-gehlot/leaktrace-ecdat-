@@ -875,6 +875,10 @@ CASES = {
     "test_the_share_of_requests_is_a_setting": ("US-46", "AC5", "Setting empty, 120, 0, and no number", "Default, 120 a minute, no limit; the server refuses to start with nonsense"),
     "test_a_lock_or_a_statement_that_does_not_end_does_not_stop_the_server": ("US-46", "AC5", "PostgreSQL tables locked by somebody else; a query of 30 seconds", "Reads, writes and requests end with 'try again' in time; afterwards everything works and the log verifies"),
     "test_the_time_limits_hold_after_a_new_connection_and_in_every_transaction": ("US-46", "AC5", "Connection cut; a session that lost its settings, as behind a connection pooler", "The limits are there again; every transaction sets them itself"),
+    # --- 29 Dec 2026: the desktop app's real window ---
+    "test_the_window_does_not_freeze_when_python_looks_for_garbage": ("US-31", "AC6", "New page while Python frees a picture of an old one in another thread", "The page appears; the window does not wait for ever"),
+    "test_the_pictures_of_old_pages_do_not_pile_up": ("US-31", "AC6", "400 page changes, 200 with a picture of their own", "Fewer than 100 pictures are kept"),
+    "test_a_result_for_a_page_that_is_gone_does_not_stop_the_next_ones": ("US-31", "AC6", "File saved, page left before 'Saved' is shown, then mail asked for", "The mail still arrives"),
     "test_the_documented_command_simulates_as_many_documents_as_the_paper_says": ("US-40", "AC8", "Documented command for one simulation, and the paper's data file", "The same number of documents"),
 }
 
