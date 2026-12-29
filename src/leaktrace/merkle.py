@@ -88,6 +88,12 @@ class MerkleLog:
             level += 1
         return self.size - 1
 
+    def copy(self) -> "MerkleLog":
+        """This log as it is now: entries added later do not change it."""
+        out = MerkleLog(self._h)
+        out._full = [list(nodes) for nodes in self._full]
+        return out
+
     def forget_from(self, size: int) -> None:
         """Back to the first ``size`` entries, for entries whose storing failed: they were never part of a signed head."""
         for level, nodes in enumerate(self._full):

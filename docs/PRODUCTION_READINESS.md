@@ -21,11 +21,12 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | P2 | server | No request times, faults only as loose text | A slow or failing server goes unnoticed | **Fixed:** times per kind of request, one JSON line per fault or slow request, `GET /health` |
 | P2 | `/soc/alerts` | Sent every alert at once | Grows without limit | **Fixed:** 2,000 at a time; the console shows 100 and loads more |
 | P2 | server | No limit on the number of all requests from one address | One signed-in person can slow the server for everybody | **Fixed on 28 December 2026:** 600 a minute for each person, device and address ([OPERATIONS.md](OPERATIONS.md)). `tests/test_ops.py`. Behind a proxy, requests without a sign-in have to be limited there |
-| P2 | `/forensics/*` | Eight people at once wait 0.9 to 2.1 seconds with 20,000 entries | Slow for a security team | **Open.** Fast enough for one or two people |
+| P1 | console, Timeline and Audit | In a log of more than 2,000 entries both searched only the newest 2,000 records and said "No event fits these filters", although older ones did. The panels of a person or document and the overview counted only those, the administrator could not reach older cases, and a saved list did not say which part of the log it covers | An investigator can take an unfinished search for a finished one | **Fixed on 30 December 2026:** a person, a document and the cases are looked for in the whole log. A page that shows only the newest records says so, and so does a saved list. `tests/test_workspaces.py`; the pages were walked through in a browser, as administrator and as analyst |
+| P2 | `/forensics/*` | Eight people at once waited 0.7 to 1.5 seconds with 20,000 entries | Slow for a security team | **Fixed on 30 December 2026:** 0.04 to 0.21 seconds if they open the same page, because they share one answer that is begun after they asked. Eight different pages: 0.6 seconds (was 1.2). `tests/test_workspaces.py` |
 | P2 | updates | There is no automatic way back from a bad version | A bad version stays until the next one | **Open**, on purpose: going back would let somebody bring back a known fault. CI installs, updates and removes each version before it is published |
 | P3 | start | The first scan of the server's own cryptography takes about 10 seconds | The evidence page waits for it right after a start | Runs in the background when the server starts |
 | P2 (was P3) | PostgreSQL | A time limit for connecting, none for a lock or a query. This table first said that a stuck query holds one request. That was wrong: all requests share one connection | One stuck query, or a table locked by somebody else, holds the whole server | **Fixed on 28 December 2026:** 30 seconds for a lock, 5 minutes for a statement, a lost connection is noticed. `tests/test_services.py`, on PostgreSQL 16. Tried once by hand on Linux with the line cut: status 503 after 76 seconds, normal again as soon as the line was back. **Still open:** a connection pooler that stays connected and never answers would hold the server |
-| P3 | `/accounts`, a person's timeline | Whole lists in one answer | 21 KB with 200 people; matters from many thousands | Open |
+| P3 | `/accounts`, a person's timeline | Whole lists in one answer | 10,000 people: 4 ms and 0.8 MB. 20,000 events of one person: 33 ms and 2.8 MB | **Left whole on purpose:** scripts and a person's copy of their own data need all of it. What was slow is the page, 2.3 seconds in a browser with 10,000 people. Since 30 December 2026 it shows 100 rows at a time and finds the others by words: 0.2 seconds |
 | P3 | Pillow 13.0.0 | CVE-2026-137940: a division by -1 in `ImageMath` crashes the program | None here: our only division there is by 20 or more | No fixed version was named yet; check again |
 
 ## The 32 points
@@ -35,7 +36,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | 2 | Debounced search | Unverified | Search waits 140 ms after the last key; no test for it | |
 | 3 | Lazy images | Not applicable | The console shows no lists of pictures; pages of look-only documents load one by one | |
 | 4 | WebP | Not applicable | One picture, already WebP; everything else is SVG or fonts | |
-| 5 | Paged lists | Needs work | Alerts and the log are bounded; accounts and timelines are not | Page them before thousands of people |
+| 5 | Paged lists | Verified | Alerts and the log come in parts, the console shows 100 people, devices or shares at a time (seen in a browser, no test); `/accounts` and a person's timeline stay whole, see the findings | |
 | 6 | No N+1 queries | Verified | 1 to 19 queries per request, measured on 16 addresses (`scripts/load_check.py`) | |
 | 7 | Brotli | Needs work | Answers are not compressed; the largest is 776 KB. Harmless on one computer | Let the proxy do it |
 | 8 | Loading states | Unverified | Built in the console, looked at in a browser, no test | |
@@ -69,26 +70,26 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 
 | Request | Status | Half (ms) | 95 of 100 (ms) | 95 of 100, 8 at once (ms) | Answer (KB) | Queries | Half with a tenth of the entries (ms) |
 |---|---|---|---|---|---|---|---|
-| `/health` | 200 | 0.9 | 1.3 | 12.5 | 0.0 | 1 | 3.9 |
-| `/accounts` | 200 | 1.5 | 1.7 | 26.4 | 20.7 | 3 | 1.7 |
-| `/documents` | 200 | 2.5 | 3.4 | 40.2 | 55.9 | 4 | 3.1 |
-| `/devices` | 200 | 1.0 | 1.3 | 13.8 | 0.0 | 1 | 1.0 |
-| `/log/head` | 200 | 1.1 | 1.8 | 14.6 | 9.6 | 5 | 1.1 |
-| `/forensics/state` | 200 | 1.0 | 1.9 | 11.7 | 0.0 | 1 | 1.1 |
-| `/forensics/records` | 200 | 131.8 | 247.0 | 1768.7 | 775.7 | 13 | 71.2 |
-| `/forensics/audit` | 200 | 120.0 | 171.9 | 902.6 | 0.8 | 11 | 12.0 |
-| `/forensics/documents` | 200 | 60.1 | 83.1 | 901.1 | 122.5 | 9 | 56.6 |
-| `/forensics/graph` | 200 | 179.6 | 223.2 | 1634.7 | 163.9 | 17 | 57.7 |
-| `/forensics/crypto` | 200 | 207.5 | 261.2 | 2138.5 | 15.3 | 19 | 154.7 |
-| `/accounts/1/timeline` | 200 | 1.7 | 4.0 | 60.4 | 11.7 | 2 | 1.1 |
-| `/personal` | 200 | 1.4 | 1.5 | 23.5 | 0.1 | 4 | 1.4 |
-| `/chain?last=400` | 200 | 1.2 | 1.6 | 31.0 | 7.0 | 4 | 1.5 |
-| `/soc/alerts` | 200 | 17.9 | 26.7 | 228.3 | 405.1 | 11 | 11.0 |
-| `/ops` | 200 | 1.3 | 1.6 | 46.5 | 2.1 | 1 | 1.2 |
+| `/health` | 200 | 0.6 | 0.9 | 9.0 | 0.0 | 1 | 0.6 |
+| `/accounts` | 200 | 1.0 | 1.2 | 17.1 | 20.7 | 3 | 1.1 |
+| `/documents` | 200 | 1.8 | 2.0 | 30.6 | 55.9 | 4 | 1.9 |
+| `/devices` | 200 | 0.6 | 0.8 | 8.4 | 0.0 | 1 | 0.6 |
+| `/log/head` | 200 | 0.8 | 0.9 | 10.1 | 9.6 | 5 | 0.7 |
+| `/forensics/state` | 200 | 0.6 | 0.7 | 8.6 | 0.0 | 1 | 0.6 |
+| `/forensics/records` | 200 | 74.4 | 87.3 | 214.0 | 775.7 | 13 | 42.9 |
+| `/forensics/audit` | 200 | 39.3 | 40.6 | 95.6 | 0.8 | 11 | 4.1 |
+| `/forensics/documents` | 200 | 47.0 | 50.7 | 108.8 | 122.5 | 9 | 39.4 |
+| `/forensics/graph` | 200 | 89.4 | 91.4 | 213.5 | 163.9 | 17 | 44.8 |
+| `/forensics/crypto` | 200 | 14.4 | 14.9 | 35.6 | 15.3 | 19 | 2.2 |
+| `/accounts/1/timeline` | 200 | 0.9 | 1.1 | 19.5 | 11.7 | 2 | 0.7 |
+| `/personal` | 200 | 0.8 | 0.9 | 14.4 | 0.1 | 4 | 0.9 |
+| `/chain?last=400` | 200 | 0.9 | 1.0 | 20.9 | 7.0 | 4 | 0.9 |
+| `/soc/alerts` | 200 | 11.6 | 12.2 | 137.0 | 405.1 | 11 | 7.8 |
+| `/ops` | 200 | 0.9 | 1.0 | 11.0 | 2.1 | 1 | 0.8 |
 
 The server itself counted 896 requests and 0 faults.
 
-Made-up people and documents on one virtual machine, 26 December 2026, no network between browser and server: `python scripts/load_check.py 20000`. This is a check for slow spots, not a promise.
+Made-up people and documents on one virtual machine, 30 December 2026, no network between browser and server: `python scripts/load_check.py 20000`. This is a check for slow spots, not a promise.
 
 ## Changing to this version
 1. Nothing has to be converted: this version changes no table, and old documents keep their rule.

@@ -87,6 +87,9 @@ The administrator and the security team also have **Evidence Timeline**, **Attri
 and **Audit Workspace** in the console. "Pending" means recorded but not yet signed by enough witnesses; it turns to "Verified" after
 they sign (step 6 of section 1). **Audit Workspace**, **Checks** tests every record again.
 
+In a log of more than 2,000 entries, Timeline and Audit show the newest 2,000 and say so. Choose a person or a document in the filters to search the
+whole log for them. Searching for words covers only what is loaded; **Load older records** adds more.
+
 **To hand the evidence to somebody else,** open a finding or a document in **Evidence Timeline** and choose **Make package**. The file (`.ltp`) can be checked without
 this server and its database, on any computer that has `leaktrace` (from the server package or its zip):
 

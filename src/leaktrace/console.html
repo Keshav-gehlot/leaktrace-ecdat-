@@ -332,6 +332,20 @@ function table(box, heads, rows, empty, name) {
   box.replaceChildren(t);
   if (fresh.length && fresh.length < 9 && shown(box)) { enter(fresh, -6, 40); fresh.forEach(tr => changed(tr)); }
 }
+/* a table that grows with the number of people: 100 rows at a time and words to find the others by. Both stay when the list is loaded again */
+function longTable(box, heads, items, words, cells, empty, name) {
+  if (items.length <= 100) { delete box.inParts; table(box, heads, items.map(cells), empty, name); return; }
+  if (!box.inParts) {
+    const bar = el("div", null, "filters"), l = el("label", "Find", "find"), find = el("input"), out = el("span", null, "out"), body = el("div"), foot = el("div", null, "row"); find.type = "search"; out.setAttribute("role", "status"); l.append(find); bar.append(l, out);
+    box.inParts = {n: 100, find, out, body, foot}; box.replaceChildren(bar, body, foot);
+  }
+  const p = box.inParts, paint = () => {
+    const q = p.find.value.toLowerCase().split(/\s+/), hit = items.filter(x => { const s = words(x).join(" ").toLowerCase(); return q.every(w => s.includes(w)); }), rest = hit.length - p.n;
+    table(p.body, heads, hit.slice(0, p.n).map(cells), "Nothing here fits these words.", name); p.out.textContent = hit.length.toLocaleString() + " of " + items.length.toLocaleString();
+    p.foot.replaceChildren(...(rest > 0 ? [button("Show " + Math.min(100, rest) + " more of " + rest.toLocaleString(), async () => { p.n += 100; paint(); }, "down")] : []));
+  };
+  p.find.oninput = () => { p.n = 100; paint(); }; paint();
+}
 const list = (dl, pairs) => dl.replaceChildren(...pairs.flatMap(([k, v]) => { const d = el("dd"); d.append(v instanceof Node ? v : String(v)); const t = el("dt"); t.append(k); return [t, d]; }));
 const row = (...x) => { const d = el("div", null, "row"); d.append(...x); return d; };
 function seg(name, options, value, label) {
@@ -444,9 +458,9 @@ async function showPrivacy() {
   if (v.regions) f.regions.value = v.regions.join(",");
   $("preview").onclick = () => readNotice(p.notice, false);
   $("warnings").replaceChildren(...p.warnings.map(w => el("p", w, "soft")));
-  table($("devices"), ["ID", "Device", "Person", "Notice", "Last contact", ""], devices.map(d => [d.device_id, d.label, d.name,
+  longTable($("devices"), ["ID", "Device", "Person", "Notice", "Last contact", ""], devices, d => [d.device_id, d.label, d.name, d.revoked ? "removed" : d.answer || "not answered"], d => [d.device_id, d.label, d.name,
     d.revoked ? pill("removed") : d.answer === "agreed" ? pill("agreed", "good") : pill(d.answer || "not answered", d.answer ? "wrong" : "wait"), d.last_seen ? when(d.last_seen) : "never",
-    d.revoked ? "" : button("Remove", async () => { if (!await ask({title: "Remove " + d.label + "?", text: "It can no longer send anything to this server.", yes: "Remove device", danger: true})) return; await api("/devices/" + d.device_id + "/revoke", {}); await showPrivacy(); showHome(); await showLog(); }, "bin")]), "No devices yet.", "devices");
+    d.revoked ? "" : button("Remove", async () => { if (!await ask({title: "Remove " + d.label + "?", text: "It can no longer send anything to this server.", yes: "Remove device", danger: true})) return; await api("/devices/" + d.device_id + "/revoke", {}); await showPrivacy(); showHome(); await showLog(); }, "bin")], "No devices yet.", "devices");
   const open = requests.filter(r => !r.reply).length;
   table($("requests"), ["Asked", "Answer due", "Person", "Request", "Your answer"], requests.map(r => {
     const what = r.kind + (r.text ? ": " + r.text : "");
@@ -488,7 +502,7 @@ async function showAdmin() {
   const gone = p => p.name === "erased " + p.account_id, r = $("release").elements;
   r.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id)));
   for (const s of [r.acc, $("adddev").elements.acc, $("addmember").elements.acc]) s.replaceChildren(...people.filter(p => !gone(p)).map(p => new Option(p.name, p.account_id)));
-  table($("people"), ["ID", "Name", "Role", "LeakTrace address", ""], people.map(p => gone(p) ? [p.account_id, "erased", "", "", ""] : [p.account_id, el("strong", p.name), p.role || "none", p.address, row(
+  longTable($("people"), ["ID", "Name", "Role", "LeakTrace address", ""], people, p => [p.account_id, p.name, p.role, p.address], p => gone(p) ? [p.account_id, "erased", "", "", ""] : [p.account_id, el("strong", p.name), p.role || "none", p.address, row(
     button("Change address", async () => { const a = await ask({title: "New address for " + p.name, field: "Address", value: p.address, yes: "Change address"}); if (a) { await api("/accounts/" + p.account_id + "/address", {address: a.value}); await showAdmin(); await showLog(); say("Address changed."); } }),
     button("New token", async () => { const t = await api("/accounts/" + p.account_id + "/token", {}); once("Token for " + p.name, "It is shown only once and works like a password. Give it to this person only.", t.token); }),
     button("Timeline", async () => go("timeline", "", {person: String(p.account_id)})),
@@ -496,7 +510,7 @@ async function showAdmin() {
       const a = await ask({title: "Erase " + p.name + "?", text: "Name, tokens and devices go now. Findings and receipts go when their keeping time ends. This cannot be undone.", tick: "Erase the findings and receipts now too. Leave this empty while a legal claim is open.", yes: "Erase", danger: true}); if (!a) return;
       const got = await api("/accounts/" + p.account_id + "/erase", {now: a.tick}); await showAdmin(); await showLog();
       say("Erased " + got.erased + " records. " + got.left_until_their_keeping_time + " stay until their keeping time ends.");
-    }, null, "quiet danger"))]), "Nobody yet. Add a person above.", "people");
+    }, null, "quiet danger"))], "Nobody yet. Add a person above.", "people");
   Object.assign(facts, {people: people.filter(p => !gone(p)).length, docs: docs.length, names: docs.map(d => d.doc_id)}); showHome(); showSharing(people.filter(p => !gone(p)), docs, groups);
 }
 /* times are typed and shown in the person's own time zone, and sent as seconds */
@@ -509,9 +523,9 @@ function showSharing(people, docs, groups) {
   s.doc.replaceChildren(...docs.map(d => new Option(d.doc_id + ": " + d.title, d.doc_id))); if (keep) s.doc.value = keep;
   $("roles").replaceChildren(...[...new Set([...people.map(p => p.role), ...docs.flatMap(d => d.shared.filter(x => x.kind === "role").map(x => x.who))])].filter(Boolean).sort().map(x => new Option(x)));
   sharers = {group: groups.map(g => new Option(g.name, g.group_id)), person: people.map(p => new Option(p.name, p.account_id))}; whom();
-  table($("shares"), ["Document", "Shared with", "Until", ""], docs.flatMap(d => d.shared.map(x => { const w = el("span", null, "row"), at = "/documents/" + encodeURIComponent(d.doc_id) + "/access"; w.append(icon({role: "layers", group: "people", person: "recipient"}[x.kind]), el("span", WITH[x.kind], "soft"), el("strong", x.name)); if (x.look_only) w.append(pill("Look only", "", "eye")); return [about("doc:" + d.doc_id, d.doc_id, "plain mono"), w, ending(x), row(
+  longTable($("shares"), ["Document", "Shared with", "Until", ""], docs.flatMap(d => d.shared.map(x => [d, x])), ([d, x]) => [d.doc_id, d.title, WITH[x.kind], x.name], ([d, x]) => { const w = el("span", null, "row"), at = "/documents/" + encodeURIComponent(d.doc_id) + "/access"; w.append(icon({role: "layers", group: "people", person: "recipient"}[x.kind]), el("span", WITH[x.kind], "soft"), el("strong", x.name)); if (x.look_only) w.append(pill("Look only", "", "eye")); return [about("doc:" + d.doc_id, d.doc_id, "plain mono"), w, ending(x), row(
     button("Change end", async () => { const a = await newEnd(d.doc_id + " for " + x.name, x.ends); if (a) { await api(at, {kind: x.kind, who: x.who, ends: seconds(a.value), look_only: x.look_only}); await done("End changed."); } }),
-    button("Stop sharing", async () => { await api(at + "/remove", {kind: x.kind, who: x.who}); await done("No longer shared with " + x.name + "."); }, null, "quiet danger"))]; })), "No document is shared yet.", "people");
+    button("Stop sharing", async () => { await api(at + "/remove", {kind: x.kind, who: x.who}); await done("No longer shared with " + x.name + "."); }, null, "quiet danger"))]; }, "No document is shared yet.", "people");
   const m = $("addmember").elements.group, was = m.value; m.replaceChildren(...groups.map(g => new Option(g.name, g.group_id))); if (was) m.value = was;
   $("groups").replaceChildren(...groups.map(g => {
     const c = el("section", null, "card"), h = el("div", null, "head"), t = el("div", null, "scroll stack"), at = "/groups/" + g.group_id;
@@ -585,12 +599,12 @@ async function write(to, subject, sealed_) {
 const CASES = {open: "Open", investigating: "Being looked into", closed: "Closed"};
 async function openCases() {
   await fill($("alerts"), async () => {
-    const first = kind === "soc" && await fetched("alerts", "../soc/alerts"); let shown_ = 100, older = first.length >= 2000;      // the server sends 2,000 at a time
-    const alerts = first ? [...first] : (await theRecords()).records.filter(e => e.case).map(e => ({log_index: e.id, kind: e.kind, doc_id: e.doc_id, account_id: e.account_id, name: e.name, at: e.at, status: e.case, notes: []}));
+    const soc = kind === "soc", r = soc ? null : await recordsOf(await theRecords(), {cases: 1}), of = es => es.filter(e => e.case).map(e => ({log_index: e.id, kind: e.kind, doc_id: e.doc_id, account_id: e.account_id, name: e.name, at: e.at, status: e.case, notes: []}));
+    const alerts = soc ? [...await fetched("alerts", "../soc/alerts")] : of(r.records); let shown_ = 100, rest = soc ? alerts.length >= 2000 : r.start > 0;      // the server sends 2,000 at a time
     badge("investigations", alerts.filter(a => a.status === "open").length, true);
     filters($("ifilters"), [["state", "Status", Object.entries(CASES)], ["kind", "Kind", [...new Set(alerts.map(a => a.kind))].map(k => [k, word(k)])], ["doc", "Document", [...new Set(alerts.map(a => a.doc_id).filter(Boolean))].sort().map(d => [d, d])]], () => paint());
     const paint = () => {
-      const q = route.q, hit = alerts.filter(a => (!q.state || a.status === q.state) && (!q.kind || a.kind === q.kind) && (!q.doc || a.doc_id === q.doc)).sort((a, b) => b.log_index - a.log_index); found($("ifilters"), many(hit.length, "case") + (older ? " of the newest " + alerts.length.toLocaleString() : ""));
+      const q = route.q, hit = alerts.filter(a => (!q.state || a.status === q.state) && (!q.kind || a.kind === q.kind) && (!q.doc || a.doc_id === q.doc)).sort((a, b) => b.log_index - a.log_index); found($("ifilters"), many(hit.length, "case") + (rest ? " of the newest " + alerts.length.toLocaleString() : ""));
   $("alerts").replaceChildren(...hit.slice(0, shown_).map(a => {
     const card = el("article", null, "alert " + group(a.kind)), g = el("span", null, "glyph"), box = el("div"), f = el("form"), n = el("input"), head = el("div", null, "head"), s = seg("status", CASES, a.status, "Case status");
     g.append(icon(group(a.kind) === "find" ? "finding" : "lock")); head.append(el("h3", word(a.kind) + (a.doc_id ? ": " + a.doc_id : "")), pill(CASES[a.status], a.status === "closed" ? "" : a.status === "open" ? "wait" : "lead", a.status === "closed" ? "historical" : a.status === "open" ? "pending" : "search"));
@@ -603,8 +617,8 @@ async function openCases() {
     f.onsubmit = e => { e.preventDefault(); run(async () => { await api("/soc/cases/" + a.log_index, {status: new FormData(f).get("status"), note: n.value}); await showLog(); say("Case note saved."); }, e.submitter); };
     box.append(f); card.append(g, box); return card;
   }));
-      const more = button("Load older cases", async () => { const got = await api("/soc/alerts?before=" + Math.min(...alerts.map(a => a.log_index))); alerts.push(...got); older = got.length >= 2000; shown_ += 100; paint(); }, "search");
-      const next = [...(hit.length > shown_ ? [button("Show 100 more of " + (hit.length - shown_).toLocaleString(), async () => { shown_ += 100; paint(); }, "search")] : []), ...(older ? [more] : [])]; if (next.length) $("alerts").append(row(...next));
+      const more = button("Load older cases", async () => { const got = soc ? await api("/soc/alerts?before=" + alerts.reduce((m, a) => Math.min(m, a.log_index), Infinity)) : of(await older(r)); alerts.push(...got); rest = soc ? got.length >= 2000 : r.start > 0; shown_ += 100; paint(); }, "search");
+      const next = [...(hit.length > shown_ ? [button("Show 100 more of " + (hit.length - shown_).toLocaleString(), async () => { shown_ += 100; paint(); }, "search")] : []), ...(rest ? [more] : [])]; if (next.length) $("alerts").append(row(...next));
       if (!hit.length) $("alerts").append(nothing(alerts.length ? "No case fits these filters." : "Nothing waits to be looked into.", "privacy"));
     }; paint();
   });
@@ -612,7 +626,7 @@ async function openCases() {
 
 // ---- in and out ----
 async function refresh() {
-  const inside = !!kind, start = read(); route = {view: "", id: "", q: {}}; drop(); known = null; $("door").hidden = inside; $("rail").hidden = $("top").hidden = !inside; $("app").className = inside ? "on" : "off";
+  const inside = !!kind, start = read(); route = {view: "", id: "", q: {}}; drop(); seen = null; $("door").hidden = inside; $("rail").hidden = $("top").hidden = !inside; $("app").className = inside ? "on" : "off";
   $("who").textContent = inside ? {admin: "Administrator", soc: "Security team", person: "Signed in", device: "Device"}[kind] : "Not signed in";
   if ((kind === "person" || kind === "soc") && !await agreed()) {
     kind = "declined"; await showLog(); go("log", "", {}, true); say("You did not agree, so nothing is recorded and no files are shown. Sign in again to change your answer.", true); return;

@@ -161,3 +161,14 @@ def test_forgetting_the_newest_entries_leaves_the_log_as_it_was():
             for i in range(9):
                 x.append(b"new %d" % i)
         assert log.root() == short.root() and [log.inclusion_proof(i) for i in range(log.size)] == [short.inclusion_proof(i) for i in range(log.size)]
+
+
+def test_a_copy_of_the_log_stays_as_it_was_when_the_log_goes_on():
+    log = MerkleLog()
+    for i in range(40):
+        copy, root = log.copy(), log.root()
+        log.append(b"%d" % i)
+        assert copy.size == i and copy.root() == root and list(copy.leaves) == list(log.leaves[:i])
+        assert [copy.root(n) for n in range(i + 1)] == [log.root(n) for n in range(i + 1)]
+        copy.append(b"only in the copy")
+        assert log.leaves[i] == log.leaf_hash(b"%d" % i) and log.size == i + 1

@@ -116,7 +116,7 @@ show who uploaded the page. LeakTrace keeps reading the page, and says when the 
 
 The console has four workspaces. Every line in them is a stored record, and "recorded" is never shown as "verified".
 
-- **Evidence Timeline:** what happened, in order.
+- **Evidence Timeline:** what happened, in order. A long log shows its newest 2,000 entries and says so; choosing a person or a document searches all of it.
 - **Attribution Graph:** which documents, people, receipts and findings belong together.
 - **Cryptographic Inventory:** which algorithms are in use and until when.
 - **Audit Workspace:** every entry of the log with the result of its check. **Checks** tests them all again.

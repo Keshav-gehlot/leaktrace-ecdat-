@@ -2,12 +2,12 @@
 
 import json
 import threading
+import time
 
 import pytest
 
 from leaktrace import evidence, workspaces
 from leaktrace.central import Central, cosig_from, cosign_remote, enrol_message, make_server, sth_json
-from leaktrace.merkle import MerkleLog
 from leaktrace.pqcore import Recipient, SLHDSASigner
 from leaktrace.receipts import acknowledge, key_id
 from leaktrace.witness import Witness
@@ -177,13 +177,6 @@ def test_a_check_of_the_whole_log_is_itself_in_the_log(lab):
     assert states(lab)[done["record"]] == "pending"
 
 
-def test_roots_of_all_prefixes_match_the_log():
-    log = MerkleLog()
-    for i in range(70):
-        log.append(bytes([i]))
-    assert workspaces.prefix_roots(log, set(range(1, 71))) == {n: log.root(n) for n in range(1, 71)}
-
-
 def test_only_the_administrator_and_the_security_team_get_in_and_their_looks_are_logged(lab):
     soc = lab.create_account("Sam", "soc")
     tokens = {n: lab.issue_user_token(a) for n, a in (("soc", soc), ("person", lab.alice))}
@@ -216,3 +209,104 @@ def test_older_records_come_in_pages(lab, monkeypatch):
     assert [r["id"] for r in first["records"]] == list(range(lab.log.size - 4, lab.log.size))
     older = workspaces.records(lab, 2, first["start"])
     assert older["records"][-1]["id"] == first["start"] - 1 and older["size"] == first["size"]
+
+
+def _pages(c, **only):
+    """The numbers of all records, loaded page by page from the newest on, as the console does it."""
+    got, before = [], None
+    while before != 0:
+        page = workspaces.records(c, 2, before, **only)
+        ids = [r["id"] for r in page["records"]]
+        assert ids == sorted(ids) and len(ids) <= workspaces.NEWEST and page["start"] < (page["size"] if before is None else before)
+        got, before = ids + got, page["start"]
+    return got
+
+
+def test_what_a_person_a_document_or_the_cases_have_on_record_is_found_however_old_it_is(lab, monkeypatch):
+    """In a long log somebody's last event can be older than the newest records. That must not look like "nothing on record"."""
+    found = {"sha384": SHA, "containment": 1.0, "seen_at": 1}
+    old = [lab.device_finding(lab.enrol_device(lab.alice, "laptop")[0], lab.alice, found | {"doc_id": "DOC-A", "path": "copy.txt"}), lab.public_finding(found | {"doc_id": "DOC-A", "source": "https://example.org/x"})]
+    for n in range(9):
+        lab.record_release("DOC-B", lab.bob, f"later-{n}")
+    everything = {r["id"]: r for r in workspaces.records(lab, 2)["records"]}
+    monkeypatch.setattr(workspaces, "NEWEST", 3)
+    first = workspaces.records(lab, 2)
+    assert not any(r["account_id"] == lab.alice or r["doc_id"] == "DOC-A" or "case" in r for r in first["records"])       # nothing about her among the newest
+    assert first["people"] == {lab.alice: "Alice", lab.bob: "Bob"} and first["docs"] == ["DOC-A", "DOC-B"]                  # but she can be chosen
+    assert _pages(lab) == sorted(everything) == list(range(lab.log.size))
+    assert _pages(lab, person=lab.alice) == [e["log_index"] for e in lab.timeline(lab.alice)] != []
+    assert _pages(lab, doc="DOC-A") == [i for i, r in everything.items() if r["doc_id"] == "DOC-A"]
+    assert _pages(lab, doc="DOC-A", person=lab.alice) == [lab.first, lab.first + 1, old[0]] and _pages(lab, doc="DOC-A", person=lab.bob) == []
+    cases = workspaces.records(lab, 2, cases=True)["records"]
+    assert cases == [everything[i] for i in old] and [r["case"] for r in cases] == ["open", "open"]              # the same record with the same result of its check
+    assert workspaces.records(lab, 2, person=999) | {"covered": 0} == {"size": lab.log.size, "k": 2, "covered": 0, "start": 0, "records": [], "heads": [], "missing": [], "holes": [], "people": {}, "docs": []}
+
+
+def test_a_look_at_the_records_of_one_person_or_document_says_whose_they_were(lab):
+    sam = lab.create_account("Sam", "soc")
+    for asked, said in (({"person": [str(lab.alice)]}, {"what": "timeline", "target": lab.alice}), ({"doc": ["DOC-A"]}, {"what": "records", "target": "DOC-A"}),
+                        ({"cases": ["1"]}, {"what": "records", "target": None}), ({"person": ["0"]}, {"what": "records", "target": None})):
+        before = lab.log.size
+        workspaces.route(lab, 2, None, "GET", ["records"], asked)
+        assert lab.log.size == before                   # the administrator's looks are not on anybody's timeline
+        got = workspaces.route(lab, 2, sam, "GET", ["records"], asked)
+        assert lab.log.size == before + 1 and lab.timeline(sam)[-1]["detail"] == said
+        assert {r["account_id"] for r in got["records"]} == {lab.alice} if said["what"] == "timeline" else got["records"] is not None
+
+
+class _Counted:
+    """A lock that counts how often somebody came through."""
+
+    def __init__(self):
+        self.lock, self.n = threading.Lock(), 0
+
+    def __enter__(self):
+        self.lock.acquire()
+        self.n += 1
+
+    def __exit__(self, *_):
+        self.lock.release()
+
+
+def test_people_who_ask_at_the_same_time_share_an_answer_that_was_begun_after_they_asked():
+    pages, go, got, runs = workspaces.Together(), threading.Event(), {}, []
+    pages.door = _Counted()
+
+    def make():
+        runs.append(len(runs) + 1)
+        assert go.wait(20)
+        if runs[-1] == 3:
+            raise ValueError("the third one fails")
+        return runs[-1]
+
+    def ask(who, page="audit"):
+        try:
+            got[who] = pages.get((page,), make)
+        except ValueError as e:
+            got[who] = str(e)
+
+    def came(n):
+        until = time.monotonic() + 20
+        while pages.door.n < n and time.monotonic() < until:
+            time.sleep(.005)
+        assert pages.door.n == n
+    crowd = [threading.Thread(target=ask, args=("first",))]
+    crowd[0].start()
+    came(2)                                             # in through the door, and out of the waiting list when the work began
+    crowd += [threading.Thread(target=ask, args=(who,)) for who in ("b", "c", "d")]
+    for t in crowd[1:]:
+        t.start()
+    came(5)
+    assert runs == [1] and not got                      # b, c and d wait for the next answer: the one at work was begun before they asked
+    go.set()
+    for t in crowd:
+        t.join(20)
+    assert got == {"first": 1, "b": 2, "c": 2, "d": 2} and runs == [1, 2] and not pages.waiting
+    ask("e")
+    ask("f")
+    assert got["e"] == "the third one fails" and got["f"] == 4                                      # and a page that failed does not stay broken
+
+
+def test_the_pages_are_the_same_whether_they_are_shared_or_not(lab):
+    for name, one, args in (("records", workspaces.records, (2,)), ("documents", workspaces.documents, ()), ("graph", workspaces.graph, (2,)), ("crypto", workspaces.crypto, (2,)), ("audit", workspaces.audit, (2,))):
+        assert workspaces.route(lab, 2, None, "GET", [name], {}) == one(lab, *args), name

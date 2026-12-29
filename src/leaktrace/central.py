@@ -31,7 +31,7 @@ Files may be of any type; the ones LeakWatch can recognise again are listed in e
 HTTP API (stdlib only; put it behind TLS, e.g. a reverse proxy):
   admin token (env LEAKTRACE_ADMIN_TOKEN, header "Authorization: Bearer <t>"):
     GET  /accounts, GET /documents   lists for the console (no file contents, no tokens)
-    GET  /forensics/records[?before=N] | /records/<n> | /documents | /graph[?doc=|person=] | /crypto | /cbom | /audit
+    GET  /forensics/records[?before=N&doc=&person=&cases=1] | /records/<n> | /documents | /graph[?doc=|person=] | /crypto | /cbom | /audit
                                 for the administrator and role "soc": every record with the result of its check (workspaces.py)
     POST /forensics/check       every check over the whole log; the result is an entry in the log itself
     POST /forensics/package     {"finding": n or "doc": id, "person", "copy", "to"}   evidence that is checked without this server (package.py)
@@ -419,6 +419,7 @@ class Central:
         self.master_key = master_key   # 32 bytes; wraps each file's own AES-256-GCM key
         self.renewer = renewer         # SLH-DSA; signs evidence renewals (evidence.py)
         self.lock = threading.Lock()
+        self.pages = workspaces.Together()
         self.alert = None              # called with (kind, document, log index) for each new finding: alerts.webhook
         self._to_alert: list[tuple[str, str, int]] = []
         self.stores: list = []         # where the log's hash chain is pinned outside this server (pins.py)

@@ -133,8 +133,8 @@ function filters(box, spec, change) {
 }
 const found = (box, text) => { box.querySelector(".out").textContent = text; };
 const STATEOPT = Object.entries(STATES).map(([k, v]) => [k, v[0]]);
-const docOptions = r => [...new Set(r.records.map(e => e.doc_id).filter(Boolean))].sort().map(d => [d, d]);
-const personOptions = r => [...new Map(r.records.filter(e => e.account_id && e.name).map(e => [String(e.account_id), e.name]))].sort((a, b) => a[1].localeCompare(b[1]));
+const docOptions = r => [...new Set([...r.docs, ...r.records.map(e => e.doc_id).filter(Boolean)])].sort().map(d => [d, d]);
+const personOptions = r => Object.entries(r.people).sort((a, b) => a[1].localeCompare(b[1]));
 
 // ---- how much is on record, and in which state ----
 function stateBar(counts, view) {
@@ -152,8 +152,15 @@ function provenance(r) {
   add("Source", "log entries " + (r.size ? r.start + " to " + (r.size - 1) : "none yet")); add("Checked", when(r.checked)); add("Covered by witnesses", r.covered + " of " + r.size + " (" + r.k + " needed)"); return p;
 }
 async function theRecords() { const r = await fetched("records", "records"); r.checked ??= Date.now() / 1000; showState(r); return r; }
+/* Of a long log only the newest records are here. What one person, one document or the cases have in the whole log is asked for by itself, so nobody takes a part for all of it. */
+async function recordsOf(r, q = route.q) {
+  const w = new URLSearchParams(["person", "doc", "cases"].filter(x => q[x]).map(x => [x, q[x]])).toString(); if (!w || !r.start) return r;
+  const own = await fetched("records?" + w, "records?" + w); own.checked ??= Date.now() / 1000; own.only = w; return own;
+}
+const newestOnly = r => r.start ? " in the newest records" : "";
+const noneFits = (r, n, what) => !n && !r.only ? "Nothing is on record yet." : r.start ? "No " + what + " among the newest " + n.toLocaleString() + " fits these filters. Older ones are not loaded yet." : "No " + what + " fits these filters.";
 async function older(r) {
-  const got = await api("/forensics/records?before=" + r.start); r.records = [...got.records, ...r.records]; r.heads = [...got.heads, ...r.heads]; r.missing = [...got.missing, ...r.missing]; r.start = got.start; delete r.all;
+  const got = await api("/forensics/records?before=" + r.start + (r.only ? "&" + r.only : "")); r.records = [...got.records, ...r.records]; r.heads = [...got.heads, ...r.heads]; r.missing = [...got.missing, ...r.missing]; r.start = got.start; delete r.all; return got.records;
 }
 function band(es, change) {
   const box = el("div", null, "band"), cols = el("div", null, "cols"), ends = el("div", null, "ends"); if (!es.length) return box;
@@ -173,11 +180,12 @@ function band(es, change) {
 }
 
 // ---- A. evidence timeline ----
-let page = 80, known = null; const opened = new Set();
+let page = 80, seen = null; const opened = new Set();
 async function openTimeline() {
   await fill($("tlbody"), async () => {
-    const r = await theRecords(), all_ = inOrder(r), spec = [["q", "Search", "search"], ["cat", "Event type", Object.entries(CATEGORIES)], ["doc", "Document", docOptions(r)], ["person", "Person", personOptions(r)], ["state", "Verification", STATEOPT], ["from", "From", "date"], ["to", "To", "date"]];
-    const fresh = known ? new Set(all_.filter(e => !known.has(e.ref)).map(e => e.ref)) : new Set(); known = new Set(all_.map(e => e.ref)); page = Math.max(80, page);
+    const newest = await theRecords(), r = await recordsOf(newest), all_ = inOrder(r), spec = [["q", "Search", "search"], ["cat", "Event type", Object.entries(CATEGORIES)], ["doc", "Document", docOptions(newest)], ["person", "Person", personOptions(newest)], ["state", "Verification", STATEOPT], ["from", "From", "date"], ["to", "To", "date"]];
+    const fresh = new Set(seen == null ? [] : all_.filter(e => e.at_ > seen).map(e => e.ref)); seen = all_.reduce((m, e) => Math.max(m, e.at_), seen ?? -1); page = Math.max(80, page);
+    const again_ = () => { page = 80; if (newest.start) run(openTimeline); else paint(true); };          // another person or document: other records of a long log
     const paint = first => {
       const es = all_.filter(e => fits(e, route.q)).reverse(), ul = el("ol", null, "events"); let last = null;
       for (const e of es.slice(0, page)) {
@@ -185,15 +193,15 @@ async function openTimeline() {
         else if (last.at - e.at >= 900) { const g = el("li", null, "gap"); g.append(el("span"), el("i"), el("span", span(last.at - e.at) + " between")); ul.append(g); }
         ul.append(event(e)); last = e;
       }
-      if (!es.length) ul.append(nothing(all_.length ? "No event fits these filters." : "Nothing is on record yet.", "timeline"));
+      if (!es.length) ul.append(nothing(noneFits(r, all_.length, "event"), "timeline"));
       const foot = el("div", null, "row"); if (es.length > page) foot.append(button("Show " + Math.min(80, es.length - page) + " more", async () => { page += 80; paint(); }, "down"));
       else if (r.start > 0) foot.append(button("Load older records", async () => { await older(r); await openTimeline(); }, "historical"));
-      found($("tlfilters"), many(es.length, "event") + " of " + all_.length.toLocaleString());
-      $("tlbody").replaceChildren(band(all_, (a, b) => { setQ({from: a, to: b}); filters($("tlfilters"), spec, () => { page = 80; paint(true); }); page = 80; paint(true); }), provenance(r), ul, foot);
+      found($("tlfilters"), many(es.length, "event") + (r.start ? " of the newest " : " of ") + all_.length.toLocaleString());
+      $("tlbody").replaceChildren(band(all_, (a, b) => { setQ({from: a, to: b}); filters($("tlfilters"), spec, again_); again_(); }), provenance(r), ul, foot);
       if (r.missing.length) $("tlbody").prepend(alarm("Missing from the log: " + gap(r.missing) + "."));
       const li = [...ul.querySelectorAll(".ev")]; if (fresh.size && !first) { const x = li.filter(n => fresh.has(n.dataset.ref)); enter(x, -10, 60); x.forEach(n => changed(n)); fresh.clear(); } else if (first) enter(li.slice(0, 24), 6, 16);
     };
-    filters($("tlfilters"), spec, () => { page = 80; paint(true); }); paint(!$("tlbody").dataset.full);
+    filters($("tlfilters"), spec, again_); paint(!$("tlbody").dataset.full);
   });
 }
 const alarm = text => { const p = pill(text, "wrong"); p.style.whiteSpace = "normal"; p.setAttribute("role", "alert"); return p; };
@@ -360,25 +368,27 @@ async function openAudit() {
 }
 async function auditRecords() {
   await fill($("abody_records"), async () => {
-    const r = await theRecords(), es = inOrder(r), spec = [["q", "Search", "search"], ["cat", "Event type", Object.entries(CATEGORIES)], ["doc", "Document", docOptions(r)], ["state", "Integrity", STATEOPT], ["from", "From", "date"], ["to", "To", "date"]];
+    const newest = await theRecords(), r = await recordsOf(newest), es = inOrder(r), spec = [["q", "Search", "search"], ["cat", "Event type", Object.entries(CATEGORIES)], ["doc", "Document", docOptions(newest)], ["state", "Integrity", STATEOPT], ["from", "From", "date"], ["to", "To", "date"]];
     const paint = () => {
       const hit = es.filter(e => fits(e, route.q)).reverse(), t = el("div", null, "scroll stack"); t.id = "atable";
       const lost = r.missing.map(i => { const p = statePill("failed"); return {id: i, row: ["Entry " + i, "", "", "Missing", "", "", p]}; });
-      table(t, ["Record", "Time", "Category", "Operation", "By", "Concerns", "Integrity"], [...(route.q.q ? [] : lost.map(l => l.row)), ...hit.slice(0, rows).map(e => [about(e.ref, (e.source === "heads" ? "Head " : "Entry ") + e.id, "plain mono"), stamp(e.at), CATEGORIES[e.category], word(e.kind), actor(e), [e.doc_id, subject(e)].filter(Boolean).join(", "), statePill(e.state)])], es.length ? "No record fits these filters." : "Nothing is on record yet.", "audit");
+      table(t, ["Record", "Time", "Category", "Operation", "By", "Concerns", "Integrity"], [...(route.q.q ? [] : lost.map(l => l.row)), ...hit.slice(0, rows).map(e => [about(e.ref, (e.source === "heads" ? "Head " : "Entry ") + e.id, "plain mono"), stamp(e.at), CATEGORIES[e.category], word(e.kind), actor(e), [e.doc_id, subject(e)].filter(Boolean).join(", "), statePill(e.state)])], noneFits(r, es.length, "record"), "audit");
       const foot = el("div", null, "row"); if (hit.length > rows) foot.append(button("Show " + Math.min(100, hit.length - rows) + " more", async () => { rows += 100; paint(); }, "down")); else if (r.start > 0) foot.append(button("Load older records", async () => { await older(r); await auditRecords(); }, "historical"));
-      foot.append(button("Save as CSV", async () => exportCsv(hit, r), "save"), button("Save as JSON", async () => exportJson(hit, r), "save")); found($("afilter"), many(hit.length, "record") + " of " + es.length.toLocaleString());
+      foot.append(button("Save as CSV", async () => exportCsv(hit, r), "save"), button("Save as JSON", async () => exportJson(hit, r), "save")); found($("afilter"), many(hit.length, "record") + (r.start ? " of the newest " : " of ") + es.length.toLocaleString());
       $("abody_records").replaceChildren(stateBar(tally(r.records)), el("p", MEANING, "soft"), provenance(r), t, foot); if (r.missing.length) $("abody_records").prepend(alarm("Missing from the log: " + gap(r.missing) + ". Nothing after the first gap can be confirmed by a signed head."));
     };
-    filters($("afilter"), spec, () => { rows = 100; paint(); }); paint();
+    filters($("afilter"), spec, () => { rows = 100; if (newest.start) run(auditRecords); else paint(); }); paint();
   });
 }
 const SCREEN = "The page carries a code that only this server can make, and the code belongs to this view. Whoever has seen that page can copy its code onto another picture, so ask before you conclude anything.";
 const HINT = "This text is no copy of the document. Some uncommon words, or names and numbers, stand near each other in both. That happens when a text is rewritten or translated, and also when two people write about the same thing. Read both before you do anything.";
 const REPORT = "Each state is the result of a check made when this report was saved. A record in this report is not proof by itself: verify the log and its witnesses.";
-function exportJson(es, r) { save("leaktrace-audit-" + iso(Date.now() / 1000) + ".json", JSON.stringify({made: new Date().toISOString(), note: REPORT, log: {entries: r.size, covered_by_witnesses: r.covered, witnesses_needed: r.k, missing: r.missing}, filters: route.q, records: es.map(e => ({record: e.ref, time: new Date(e.at * 1000).toISOString(), category: e.category, operation: e.kind, by: actor(e), concerns: subject(e) || null, document: e.doc_id || null, detail: e.detail || {root: e.root, witnesses: e.witnesses}, integrity: e.state, reason: e.why}))}, null, 2), "application/json"); }
+/* a saved list says which entries of a long log it was made from */
+const partOf = r => r.start ? "-entries-" + r.start + "-to-" + (r.size - 1) : "";
+function exportJson(es, r) { save("leaktrace-audit-" + iso(Date.now() / 1000) + partOf(r) + ".json", JSON.stringify({made: new Date().toISOString(), note: REPORT, searched: {first_entry: r.start, last_entry: r.size - 1}, log: {entries: r.size, covered_by_witnesses: r.covered, witnesses_needed: r.k, missing: r.missing}, filters: route.q, records: es.map(e => ({record: e.ref, time: new Date(e.at * 1000).toISOString(), category: e.category, operation: e.kind, by: actor(e), concerns: subject(e) || null, document: e.doc_id || null, detail: e.detail || {root: e.root, witnesses: e.witnesses}, integrity: e.state, reason: e.why}))}, null, 2), "application/json"); }
 function exportCsv(es, r) {
   const cell = v => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };      // a spreadsheet must not run a cell as a formula
-  const lines = [["Record", "Time (UTC)", "Category", "Operation", "By", "Concerns", "Document", "What", "Integrity", "Reason"], ...es.map(e => [e.ref, new Date(e.at * 1000).toISOString(), CATEGORIES[e.category], word(e.kind), actor(e), subject(e), e.doc_id, says(e), STATES[e.state][0], e.why])]; save("leaktrace-audit-" + iso(Date.now() / 1000) + ".csv", "\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv");
+  const lines = [["Record", "Time (UTC)", "Category", "Operation", "By", "Concerns", "Document", "What", "Integrity", "Reason"], ...es.map(e => [e.ref, new Date(e.at * 1000).toISOString(), CATEGORIES[e.category], word(e.kind), actor(e), subject(e), e.doc_id, says(e), STATES[e.state][0], e.why])]; save("leaktrace-audit-" + iso(Date.now() / 1000) + partOf(r) + ".csv", "\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv");
 }
 function auditChain(box, a) {
   const ol = el("ol", null, "chain"), heads = a.heads;
@@ -422,14 +432,14 @@ function stages(d) { const ol = el("ol", null, "stages"), s = (text, did, cls = 
 // ---- overview ----
 async function openOverview() {
   const view_ = $("obody"); await fill(view_, async () => {
-    const [r, docs, c] = await Promise.all([theRecords(), fetched("documents", "documents"), fetched("crypto", "crypto")]), es = r.records, cases = es.filter(e => e.case), n = s => cases.filter(e => e.case === s).length, rel = es.filter(e => e.kind === "document.released"), signed = rel.filter(e => e.detail.signed_by_person).length, last = es.filter(e => e.kind === "audit.checked").at(-1), printed = docs.filter(d => d.marks).length;
+    const [r, docs, c] = await Promise.all([theRecords(), fetched("documents", "documents"), fetched("crypto", "crypto")]), es = r.records, cr = await recordsOf(r, {cases: 1}), cases = cr.records.filter(e => e.case), n = s => cases.filter(e => e.case === s).length, rel = es.filter(e => e.kind === "document.released"), signed = rel.filter(e => e.detail.signed_by_person).length, last = es.filter(e => e.kind === "audit.checked").at(-1), printed = docs.filter(d => d.marks).length;
     const card = (title, href, text, ...x) => { const s = el("section", null, "card"), h = el("div", null, "head"); h.append(el("h2", title), to(href, text)); s.append(h, ...x); return s; }, line = pairs => { const dl = el("dl"); list(dl, pairs); return dl; };
     const wide = card("Integrity of the record", link("audit"), "Audit workspace", stateBar(tally(es), "audit"), el("p", MEANING, "soft"), band(inOrder(r)), provenance(r)); wide.classList.add("wide"); if (r.missing.length) wide.prepend(alarm("Missing from the log: " + gap(r.missing) + "."));
     const recent = el("ul", null, "near"); recent.append(...inOrder(r).slice(-8).reverse().map(e => { const li = el("li"); li.append(about(e.ref, word(e.kind)), ...(e.doc_id ? [el("code", e.doc_id)] : []), el("time", when(e.at))); return li; }));
     const open = el("ul", null, "near"); open.append(...cases.filter(e => e.case !== "closed").slice(-5).reverse().map(e => { const li = el("li"); li.append(about("entry:" + e.id, word(e.kind)), ...(e.doc_id ? [el("code", e.doc_id)] : []), el("time", when(e.at))); return li; }));
     const asym = c.keys.filter(k => c.algorithms.find(a => a.name === k.algorithm && ["post-quantum", "public key, before post-quantum"].includes(a.family))), pq = asym.filter(k => c.algorithms.find(a => a.name === k.algorithm).family === "post-quantum");
-    view_.replaceChildren(wide, card("Investigations", link("investigations"), "All investigations", line([["Open", n("open")], ["Being looked into", n("investigating")], ["Closed", n("closed")]]), open.childElementCount ? open : el("p", "Nothing waits to be looked into.", "soft")),
-      card("Documents and attribution", link("evidence"), "Evidence register", line([["Registered", docs.length], ["With a fingerprint", printed + " of " + docs.length], ["Copies handed over", rel.length + (r.start ? " in the newest records" : "")], ["Signed for by the person", signed + " of " + rel.length], ["Findings", docs.reduce((s, d) => s + d.findings, 0)]])),
+    view_.replaceChildren(wide, card("Investigations", link("investigations"), "All investigations", line([["Open", n("open") + newestOnly(cr)], ["Being looked into", n("investigating") + newestOnly(cr)], ["Closed", n("closed") + newestOnly(cr)]]), open.childElementCount ? open : el("p", "Nothing waits to be looked into.", "soft")),
+      card("Documents and attribution", link("evidence"), "Evidence register", line([["Registered", docs.length], ["With a fingerprint", printed + " of " + docs.length], ["Copies handed over", rel.length + newestOnly(r)], ["Signed for by the person", signed + " of " + rel.length], ["Findings", docs.reduce((s, d) => s + d.findings, 0)]])),
       card("Protection and renewal", link("crypto"), "Cryptographic inventory", line([["Stored encrypted", docs.filter(d => d.stored).length + " of " + docs.length + " documents"], ["Post-quantum keys", pq.length + " of " + asym.length], ["Receipts renewed", c.renewal.renewed + " of " + c.renewal.receipts], ["Past their date", c.renewal.configured ? c.renewal.lapsed ? pill(String(c.renewal.lapsed), "wrong") : "none" : "no dates set"], ["Last check of the whole log", last ? about("entry:" + last.id, when(last.at)) : "never"]])),
       card("Latest events", link("timeline"), "Evidence timeline", recent.childElementCount ? recent : nothing("Nothing is on record yet.", "timeline"))); enter([...view_.children], 8, 50);
   });
@@ -463,12 +473,12 @@ async function details(ref, focus) {
       const h = (await theRecords()).heads.find(h => h.id === +id) || (await fetched("audit", "audit")).heads.find(h => h.id === +id); if (!h) throw new Error("this head is not among the newest ones"); const dl = el("dl"); list(dl, [["Signed", stamp(h.at)], ["Covers", "entries 0 to " + (h.id - 1)], ["Root", el("code", h.root)], ["Algorithm", about("alg:" + h.algorithm.toUpperCase(), h.algorithm.toUpperCase(), "plain mono")], ["Signed with", about("key:" + h.key_id, h.key_id.slice(0, 16) + "…", "plain mono")], ["Witnesses", h.witnesses.join(", ") || "none"]]);
       show("Verification", "Log head over " + many(h.id, "entry", "entries"), statePill(h.state), [el("p", h.why, "soft"), part("Head", dl), part("Checks made just now", checks([{check: "The server's signature verifies", ok: h.signed}, {check: "This log still gives the root that was signed", ok: h.fits}, {check: "Enough witnesses signed it", ok: h.state === "verified"}])), ways([link("audit", ref, {tab: "chain"}), "Signed heads"], [link("timeline", ref), "Timeline"])]);
     } else if (type === "doc") {
-      const [docs, r] = await Promise.all([fetched("documents", "documents"), theRecords()]), d = docs.find(d => d.doc_id === id); if (!d) throw new Error("no document with this ID"); const dl = el("dl"), es = r.records.filter(e => e.doc_id === id), finds = es.filter(e => /^finding\.(device|public|reported)$/.test(e.kind)); list(dl, [["ID", el("code", d.doc_id)], ["Registered", stamp(d.at)], ["May be opened by", sharedWith(d.shared)], ["Stored", d.stored ? sealed() : "not on this server"], ["Copies", d.releases], ["Findings", d.findings]]);
+      const [docs, r] = await Promise.all([fetched("documents", "documents"), theRecords().then(r => recordsOf(r, {doc: id}))]), d = docs.find(d => d.doc_id === id); if (!d) throw new Error("no document with this ID"); const dl = el("dl"), es = r.records.filter(e => e.doc_id === id), finds = es.filter(e => /^finding\.(device|public|reported)$/.test(e.kind)); list(dl, [["ID", el("code", d.doc_id)], ["Registered", stamp(d.at)], ["May be opened by", sharedWith(d.shared)], ["Stored", d.stored ? sealed() : "not on this server"], ["Copies", d.releases], ["Findings", d.findings]]);
       const fp = el("dl"); list(fp, d.marks ? [["Hash of it", el("code", d.fingerprint)], ["Marks", d.marks.toLocaleString() + " parts of the text"]] : [["State", "none: the file has too little text, so copies cannot be recognised"]]);
       const compare = finds.slice(-8).reverse().map(e => { const s = el("div", null, "share"), i = el("i"); i.style.setProperty("--v", e.detail.containment); s.append(i, el("span", Math.round(e.detail.containment * 100) + "%", "num")); const w = el("div"); w.append(about("entry:" + e.id, word(e.kind)), " ", el("time", when(e.at), "mute"), s); return w; });
       show("Document", d.title, stages(d), [part("Identity", dl), part("Fingerprint", fp), compare.length ? part("Copies found again, compared with the fingerprint", ...compare) : null, part("Watermark", d.personal ? el("p", "Given out as personal copies (experimental): the wording differs from person to person. See Evidence Management, Personal copies.", "soft") : el("p", "This version puts no watermark into released files. A test-only mark in plain text files exists for trying the flow and is never evidence.", "soft")), es.length ? part("On record", near(es.slice(-12).reverse())) : null, ways([link("timeline", ref, {doc: id}), "Timeline"], [link("graph", ref, {doc: id}), "Graph"], [link("audit", ref, {doc: id}), "Audit"]), packaging({doc: id})]);
     } else if (type === "person") {
-      const r = await theRecords(), es = r.records.filter(e => e.account_id === +id), name = es.find(e => e.name)?.name || "Account " + id, got = es.filter(e => e.kind === "document.released"), finds = es.filter(e => e.category === "attribution"), docs = [...new Set(got.map(e => e.doc_id))], dl = el("dl"); list(dl, [["Copies received", got.length], ["Signed for", got.filter(e => e.detail.signed_by_person).length], ["Findings that name them", finds.length]]);
+      const r = await recordsOf(await theRecords(), {person: id}), es = r.records.filter(e => e.account_id === +id), name = es.find(e => e.name)?.name || "Account " + id, got = es.filter(e => e.kind === "document.released"), finds = es.filter(e => e.category === "attribution"), docs = [...new Set(got.map(e => e.doc_id))], dl = el("dl"); list(dl, [["Copies received", got.length + newestOnly(r)], ["Signed for", got.filter(e => e.detail.signed_by_person).length + newestOnly(r)], ["Findings that name them", finds.length + newestOnly(r)]]);
       show("Recipient", name, null, [finds.length ? el("p", "A finding on somebody's device is evidence to weigh, not proof that they leaked a file.", "soft") : null, part("On record", dl), docs.length ? part("Documents received", ...docs.map(d => { const w = el("div", null, "row"); w.append(about("doc:" + d, d, "plain mono"), el("span", many(got.filter(e => e.doc_id === d).length, "copy", "copies"), "mute")); return w; })) : null, finds.length ? part("Findings", near(finds.slice(-8).reverse())) : null, part("Newest records", near(es.slice(-10).reverse())), ways([link("timeline", ref, {person: id}), "Timeline"], [link("graph", ref, {person: id}), "Graph"])]);
     } else if (type === "alg") {
       const c = await fetched("crypto", "crypto"), a = c.algorithms.find(a => a.name === id); if (!a) throw new Error("this algorithm is not in the inventory"); const dl = el("dl"), src = to(c.url, c.source); src.target = "_blank"; src.rel = "noopener"; list(dl, [["Kind", FAMILY[a.family] || a.family], ...(a.primitive ? [["Primitive", PRIMITIVE[a.primitive] || a.primitive]] : []), ...(a.parameter ? [["Parameter set", a.parameter]] : []), ["NIST", a.nist.words], ["Read in", src], ["Trusted here until", a.trusted_until || "no date set"], ...(a.name === "AES-GCM" ? [["Key length", "256 bits, always"]] : [])]);

@@ -19,8 +19,11 @@ hash of their public half.
 from __future__ import annotations
 
 import ast
+import functools
 import hashlib
 import json
+import threading
+from concurrent.futures import Future
 from pathlib import Path
 
 from ecdat.nist import SOURCE, URL, transition, words
@@ -61,7 +64,7 @@ class Basis:
         with central.lock:
             rows = central.db.q("SELECT idx, kind, entry, erased FROM events ORDER BY idx")
             heads = central.db.q("SELECT tree_size, sth FROM heads ORDER BY tree_size")
-            memory = list(central.log.leaves)
+            memory = central.log.copy()
             named = central.db.q("SELECT detail FROM events WHERE kind='privacy.erased' AND erased=0")
             went = central.db.q("SELECT account_id, doc_id, detail FROM events WHERE kind='release.person' AND erased=0")
         self.went = {json.loads(d)["release"]: (a, doc) for a, doc, d in went}      # release: whom and which document the log names for it
@@ -71,11 +74,14 @@ class Basis:
         there = {r[0] for r in rows}
         self.missing = [i for i in range(self.size) if i not in there]
         whole = self.missing[0] if self.missing else self.size      # after a gap no root can be worked out
-        self.log = MerkleLog()
-        for _, kind, entry, gone in rows[:whole]:
-            (self.log.append_leaf if gone and kind == "document.released" else self.log.append)(bytes(entry))
-        self.moved = set() if self.missing else {i for i, (x, y) in enumerate(zip(self.log.leaves, memory)) if x != y}
-        roots = prefix_roots(self.log, {n for n in self.heads if n <= whole})
+        leaves = [bytes(entry) if gone and kind == "document.released" else memory.leaf_hash(bytes(entry)) for _, kind, entry, gone in rows[:whole]]
+        self.moved = set() if self.missing else {i for i, (x, y) in enumerate(zip(leaves, memory.leaves)) if x != y}
+        self.log = memory                   # the same leaves give the same tree, which takes longer to build than to compare
+        if leaves != memory.leaves:
+            self.log = MerkleLog()
+            for leaf in leaves:
+                self.log.append_leaf(leaf)
+        roots = {n: self.log.root(n) for n in self.heads if n <= whole}
         self.fitting = {n for n, r in roots.items() if r == self.heads[n].root}
         self.holes, last = [], 0            # (from, to): somewhere in there an entry is not the one that was signed
         for n in sorted(roots):
@@ -131,27 +137,17 @@ class Basis:
         return "pending", f"The stored record gives its log entry. No log head signed by enough witnesses covers it yet ({self.k} needed)."
 
 
-def prefix_roots(log: MerkleLog, sizes: set[int]) -> dict[int, bytes]:
-    """The root over the first n entries for every n asked for, in one pass (RFC 9162: the subtrees' roots, joined from the right)."""
-    out, peaks = {}, []
-    for i, leaf in enumerate(log.leaves, 1):
-        node, n = leaf, i
-        while n % 2 == 0:
-            node, n = log._node(peaks.pop(), node), n // 2
-        peaks.append(node)
-        if i in sizes:
-            root = peaks[-1]
-            for p in reversed(peaks[:-1]):
-                root = log._node(p, root)
-            out[i] = root
-    return out
-
-
 _ROW = "SELECT idx, at, kind, account_id, device_id, doc_id, detail, entry, salt, erased, state, tag FROM events"
 
 
 def _rows(central, where: str = "", args: tuple = ()) -> list[tuple]:
     return [(*r[:6], json.loads(r[6]), *r[7:]) for r in central.db.q(f"{_ROW} {where}", args)]
+
+
+def _of(doc: str, person: int, kinds: tuple = ()) -> tuple[str, tuple]:
+    """The part of a query that keeps to one document, one person, or some kinds of records."""
+    return ((" AND doc_id=?" if doc else "") + (" AND account_id=?" if person else "") + (f" AND kind IN ({','.join('?' * len(kinds))})" if kinds else ""),
+            (*([doc] if doc else []), *([person] if person else []), *kinds))
 
 
 def _people(central) -> dict[int, str]:
@@ -189,19 +185,24 @@ def _head(basis: Basis, n: int) -> dict:
             "witnesses": sorted(names.get(x.key_id.hex(), "unknown") for x in c.cosignatures(n)), "state": state, "why": why, "signed": signed, "fits": fits}
 
 
-def records(central, k: int, before: int | None = None) -> dict:
-    """The newest records and signed heads, each with the result of its check."""
+def records(central, k: int, before: int | None = None, doc: str = "", person: int = 0, cases: bool = False) -> dict:
+    """The newest records and signed heads, each with the result of its check. With a document, a person or `cases`: the newest
+    records of those only, however far back they are. Nothing older than `start` was looked at."""
     basis, names = Basis(central, k), _people(central)
     labels = dict(central.db.q("SELECT id, label FROM devices"))
     end = basis.size if before is None else max(0, before)
-    start = max(0, end - NEWEST)
-    out = [_record(basis, r, names, labels) for r in _rows(central, "WHERE idx >= ? AND idx < ? ORDER BY idx", (start, end))]
-    heads = [_head(basis, n) for n in sorted(basis.heads) if start < n <= end][-300:]
+    where, args = _of(doc, person, central.ALERT_KINDS if cases else ())
+    rows = _rows(central, "WHERE idx < ?" + where + " ORDER BY idx DESC LIMIT ?", (end, *args, NEWEST))[::-1]
+    start = rows[0][0] if len(rows) == NEWEST else 0
+    out = [_record(basis, r, names, labels) for r in rows]
+    heads = [] if where else [_head(basis, n) for n in sorted(basis.heads) if start < n <= end][-300:]
     cases = {a: notes[-1]["status"] for a, notes in central._cases().items()}
     for r in out:
         if r["kind"] in central.ALERT_KINDS and r["state"] != "historical":
             r["case"] = cases.get(r["id"], "open")
-    return {"size": basis.size, "k": k, "covered": basis.covered, "start": start, "records": out, "heads": heads, "missing": [i for i in basis.missing if start <= i < end][:200], "holes": basis.holes}
+    whole = before is None and not where        # then the page's filters offer everybody and every document, also those the newest records say nothing about
+    return {"size": basis.size, "k": k, "covered": basis.covered, "start": start, "records": out, "heads": heads, "missing": [i for i in basis.missing if start <= i < end][:200], "holes": basis.holes,
+            "people": names if whole else {}, "docs": [d for (d,) in central.db.q("SELECT doc_id FROM documents ORDER BY doc_id")] if whole else []}
 
 
 def record(central, k: int, idx: int) -> dict:
@@ -276,11 +277,7 @@ def graph(central, k: int, doc: str = "", person: int = 0, newest: int = 300) ->
     def edge(a: str, b: str, what: str, state: str, why: str, record: int | None = None) -> None:
         edges.append({"id": f"e{len(edges)}", "source": a, "target": b, "label": what, "state": state, "why": why, "record": record})
     docs = {d["doc_id"]: d for d in documents(central)}
-    where, args = "", ()
-    if doc:
-        where, args = " AND doc_id=?", (doc,)
-    if person:
-        where, args = where + " AND account_id=?", (*args, person)
+    where, args = _of(doc, person)
     rows = _rows(central, "WHERE erased=0 AND doc_id IS NOT NULL AND kind IN ('document.released', 'finding.device', 'finding.public', 'finding.mail', 'finding.drive', 'finding.reported', 'finding.identified')"
                  + where + " ORDER BY idx DESC LIMIT ?", (*args, newest + 1))
     more, rows, keys = len(rows) > newest, rows[:newest], {}
@@ -359,6 +356,7 @@ def _family(name: str, primitive: str) -> str:
         primitive, "public key, before post-quantum" if transition(name)["status"] == "ends" and name != "SHA-1" else primitive or "other")
 
 
+@functools.cache                    # a source file does not change while the server runs
 def _about(file: str) -> str:
     """The first sentence a source file of LeakTrace says about itself."""
     f = Path(__file__).parent / file
@@ -521,12 +519,36 @@ def check(central, k: int, analyst: int | None = None) -> dict:
     return {"ok": ok, "record": idx, "at": int(central.clock()), "counts": count, "covered": basis.covered, "size": basis.size, "failed": failed[:100], "results": results}
 
 
+class Together:
+    """Several people who ask for the same page at the same time get one answer. It is begun after the last of them asked, so
+    "checked just now" holds for each of them; whoever asks once it is begun gets the next one."""
+
+    def __init__(self) -> None:
+        self.waiting: dict[tuple, Future] = {}
+        self.door, self.work = threading.Lock(), threading.Lock()
+
+    def get(self, page: tuple, make):
+        with self.door:
+            first = page not in self.waiting
+            answer = self.waiting.setdefault(page, Future())
+        if first:
+            with self.work:             # one page after the other: all of them need the same processor and the same connection to the database
+                with self.door:
+                    del self.waiting[page]
+                try:
+                    answer.set_result(make())
+                except BaseException as e:
+                    answer.set_exception(e)
+        return answer.result()
+
+
 def route(central, k: int, analyst: int | None, method: str, parts: list[str], qs: dict, body=dict):
     """Requests under /forensics. analyst: the security team member who asks, whose look goes on their own timeline; None: the administrator."""
     def look(what: str, target=None) -> None:
         if analyst is not None:
             central._soc_view(analyst, what, target)
     one = lambda name, default="": qs.get(name, [default])[0]
+    shared = lambda make, *of: central.pages.get((make, *of), lambda: make(central, *of))       # noqa: E731
     if method == "POST" and parts == ["check"]:
         return check(central, k, analyst)
     if method == "POST" and parts == ["package"]:
@@ -540,24 +562,25 @@ def route(central, k: int, analyst: int | None, method: str, parts: list[str], q
         others = central.db.q("SELECT COUNT(*) FROM events WHERE NOT (kind='soc.viewed' AND account_id=?)", (analyst,))[0][0] if analyst is not None else central.log.size
         return {"size": central.log.size, "others": others, "signatures": central.db.q("SELECT COUNT(*) FROM cosignatures")[0][0]}
     if parts == ["records"]:
-        look("records")
-        return records(central, k, int(one("before")) if one("before") else None)
+        doc, person = one("doc"), int(one("person", "0") or 0)
+        look("timeline" if person else "records", person or doc or None)
+        return shared(records, k, int(one("before")) if one("before") else None, doc, person, bool(one("cases")))
     if len(parts) == 2 and parts[0] == "records":
         look("record", int(parts[1]))
         return record(central, k, int(parts[1]))
     if parts == ["documents"]:
         look("documents")
-        return documents(central)
+        return shared(documents)
     if parts == ["graph"]:
         look("graph", one("doc") or one("person") or None)
-        return graph(central, k, one("doc"), int(one("person", "0")))
+        return shared(graph, k, one("doc"), int(one("person", "0")))
     if parts == ["crypto"]:
         look("cryptography")
-        return crypto(central, k)
+        return shared(crypto, k)
     if parts == ["cbom"]:
         look("cryptography")
         return (evidence.configured(central) or {}).get("cbom") or evidence.own_inventory()
     if parts == ["audit"]:
         look("audit")
-        return audit(central, k)
+        return shared(audit, k)
     return 404, {"error": "not found"}
