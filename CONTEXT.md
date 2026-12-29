@@ -12,12 +12,12 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 29 Dec 2026 (IST)
+Last updated: 30 Dec 2026 (IST)
 
 ## 1. Now
 **State of `main` (27 Dec 2026):** the paper built around counted comparisons (#5), innocent people beside a leaker (#6), the stricter
 rule for group reports with backups and request times (#7), four rounds of bug fixes (`tests/test_bug_hunt.py`), and the twelve faults that
-the check of the whole project found. No self-updating version is published, because the update key is not on GitHub.
+the check of the whole project found; since then the nightly runs of 28 to 30 December (run log in `AUTOPILOT.md`). No self-updating version is published, because the update key is not on GitHub.
 
 **Keshav, 27 Dec 2026:** "yes, combine them, fix all 12 faults and merge into main".
 
@@ -26,7 +26,7 @@ the check of the whole project found. No self-updating version is published, bec
 | Pull requests #6 and #7 | in `main` |
 | The stricter rule in the program | built: everybody in a report about two or three people has to explain places that the others cannot (`accusation.explained`, `together`, `meets`). Documents set up before keep the rule in their log |
 | Audit with the 32 points | docs/PRODUCTION_READINESS.md; built for it: `ops.py` (backups, request times, fault lines, `GET /health`, and since 28 Dec a share of requests for everybody), time limits for PostgreSQL, docs/OPERATIONS.md, `scripts/load_check.py` |
-| Review 1 | 1,552 test runs in 849 cases (29 Dec 2026); the slides and forms still say 1,542 and 839. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
+| Review 1 | 1,559 test runs in 853 cases (30 Dec 2026); the slides and forms still say 1,542 and 839. `scripts/review1_testcases.py` refuses a case whose criterion is not in the backlog; `scripts/document_copies.py` rebuilds the Word files, the guide and the project PDF. The slides and the three forms are changed by hand |
 
 **What the rule does.** With an honest witness, nobody whose copy was not used is named in more than 1 of 1,000 documents, alone or beside others, for any number of files, also if the accuser has helpers (`proofs/Named.v`).
 Two people who mix whole copies are always found from **111** places on, three from **379** (`proofs/Found.v`; before: 83 and 204). The first estimate, "about 115 and 300", was wrong for three people. No cryptographer has reviewed any of it.
@@ -160,6 +160,8 @@ python scripts/looks_cost.py FOLDER 1000 3 --write
 - **After new tests:** map them in `scripts/review1_testcases.py`, run it, then update the counts everywhere (`CLAUDE.md` §8).
 
 ## 7. Lessons that cost time
+- The files in `web/` and the script in `console.html` share all their names, and the Python tests do not run them. After every change, walk through the console in a browser, as administrator and as analyst, with a log of more than 2,000 entries, too.
+- A page element has names of its own (`part`, `title`, `hidden`): a value stored under one of them is lost or never missing.
 - A restart of the machine ends background runs and the test databases. Check both first.
 - Replacing `module.time.time` changes the clock of the whole program. Measure with `time.perf_counter()`.
 - Don't change code while a full test run is going.
