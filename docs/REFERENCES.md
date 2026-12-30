@@ -40,6 +40,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[vanderplas2024]** Susan VanderPlas et al. "Hidden Multiple Comparisons Increase Forensic Error Rates". *PNAS*, 2024. https://doi.org/10.1073/pnas.2401326121
 - **[tian2021fwer]** Jinjin Tian and Aaditya Ramdas. "Online Control of the Familywise Error Rate". *Statistical Methods in Medical Research*, 2021. https://doi.org/10.1177/0962280220983381
 - **[liu2023falseclaims]** Jian Liu et al. "False Claims against Model Ownership Resolution". *arXiv*, 2023. https://arxiv.org/abs/2304.06607
+- **[dao2026valid]** Nghi Dao et al. "Are AI Watermarks Valid?". *arXiv*, 2026. https://arxiv.org/abs/2611.41706 (added 31 Dec 2026; abstract and extracts read: definition of PAC-validity, recommendations)
 - **[cohen2024adaptive]** Aloni Cohen et al. "Watermarking Language Models for Many Adaptive Users". *arXiv*, 2024. https://arxiv.org/abs/2405.11109
 - **[laarhoven2013]** Thijs Laarhoven et al. "Dynamic Tardos Traitor Tracing Schemes". *IEEE Transactions on Information Theory*, 2013. https://doi.org/10.1109/TIT.2013.2251756 (original source, kept)
 - **[meerwald2012]** Peter Meerwald and Teddy Furon. "Toward Practical Joint Decoding of Binary Tardos Fingerprinting Codes". *IEEE TIFS*, 2012. https://doi.org/10.1109/TIFS.2012.2195655 (original source, kept)

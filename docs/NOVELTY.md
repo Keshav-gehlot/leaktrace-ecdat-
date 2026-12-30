@@ -479,6 +479,16 @@ dishonest examiner undisclosed searches cryptographic commitment or log", from 2
 - **Not read:** Opal's cryptographic Appendices C, D and F. They are for the cryptographer who checks Proposition 1.
 Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, paywalled full texts. This does not show novelty.
 
+**Refresh, 31 Dec 2026: nothing meets the kill criterion; the candidate claim stays as it was on 29 Dec.** Three queries in an index of arXiv papers and PubMed (15 results each, titles and abstracts): "number of tests or comparisons made by an accuser recorded by a third party so
+that a leak attribution or fingerprint match cannot be cherry-picked" (from 2021), "watermark detection with family-wise error control over repeated adaptive queries, malicious detector operator, public verifiability" (from June 2025), "verifiable statistics p-hacking prevention
+commitment log of hypothesis tests on private data, untrusted analyst" (from 2025). Three in OpenAlex (10, 43 and 580 results, the first 12 titles of each) and one in Crossref (the first 12 titles).
+- **Read in extracts and now cited:** Dao et al., "Are AI Watermarks Valid?" (arXiv 2611.41706, 30 Nov 2026, preprint). An error that holds on average over a watermark's keys need not hold for the key in use; they ask that nearly every key be good. Our definition of search soundness is
+  of this kind, for a whole adaptive search. They consider neither hidden tests nor a dishonest tester in what was read. It supports the definition and takes nothing from the claim. Wang et al. (arXiv 2612.46062, 29 Dec 2026; abstract) work on the same problem.
+- **Near, by the abstract, not the same:** Karamuk et al., "NoCherry" (arXiv 2611.21222, 16 Nov 2026): a data holder commits to all items, a public beacon picks the sample, and a name agreed with the servers "stops repeated or abandoned draws". Sampling, not accusing. It is the same thought, that
+  tries have to be registered before their result exists.
+- **Title only, no abstract found:** Hosur, "Colophon: Per-user Traitor Tracing for Chatbot Text that Survives Paraphrase" (SSRN, doi 10.2139/ssrn.7287199, 2026). To be opened by somebody with access.
+Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, SSRN, paywalled full texts. This does not show novelty.
+
 ### 11.4 After the critic's feedback (25 Dec 2026)
 **Since 26 Dec 2026 the program uses the rule described here**, and `proofs/Found.v` shows who is still found: two people who mix always from 111 places on, three from 379. Not reviewed by a cryptographer.
 **Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:

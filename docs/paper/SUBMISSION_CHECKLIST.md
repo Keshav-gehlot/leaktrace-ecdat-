@@ -16,6 +16,7 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - [ ] Coordinated disclosure done for any vulnerability or blind spot found (dates recorded), or N/A stated
 - [ ] Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes
 - [ ] Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF
+- [x] Claim audit of abstract, introduction and conclusion: CLAIM_AUDIT_2026-12-31.md (in-project AI reading)
 - [ ] Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission
 - [ ] Legal points in LEGAL_NOTES.md confirmed in writing by SRMIST legal cell or guide (Keshav)
 - [ ] Supervisor review reply recorded in SUPERVISOR_REVIEW.md (decision + must-fix list) (Keshav)
@@ -46,6 +47,7 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - Page counts: full 8, condensed 8 (rebuilt after the deadline-only baseline; no undefined citations or references).
 
 ## Recorded 24 Dec 2026, rebuilt paper
+- Page counts (31 Dec 2026, after the claim audit: conditions in the conclusion, fair baselines in Section VII-B, Dao et al.): full 8, condensed 6; no undefined citations, no line too long. The condensed version lost one of three sources for schemes without an arbiter and a few sentences that repeat Table V.
 - Page counts (30 Dec 2026, after reading Opal and Huang et al. further, and VOW): full 8, condensed 6; no undefined citations, no line too long.
 - Page counts (29 Dec 2026, after Opal, the requirement of Huang et al., the growth of the rule and the classical lattice algorithms): full 8, condensed 6; no undefined citations, no line too long. The condensed version lost its paragraph on logs, whose sources Section IV cites anyway.
 - Page counts (28 Dec 2026, after the paragraph on a break of the lattice schemes and the registry for agent skills): full 8, condensed 6; no undefined citations, no line too long. Seven sentences were shortened for the condensed version.
