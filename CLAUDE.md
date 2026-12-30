@@ -149,14 +149,17 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026, and 3 more of the window since 29 Dec; 1559 with PostgreSQL, MongoDB and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026, and 3 more of the window since 29 Dec; 1568 with PostgreSQL, MongoDB, a browser and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
+python -m pip install -e ".[dev,browser]"
+set LEAKTRACE_TEST_BROWSER=chrome
+python -m pytest -q tests/test_pages.py   :: opens every page of the console in Chrome, without a window; run it after every change to console.html or web/
 python -m leaktrace.demo       :: Review 1 demo
 ```
 Built programs (exe, apk) without Python: docs/INSTALL.md. First-time setup and PowerShell/scheduled-task steps: WINDOWS.md. Full manual walkthrough
 (server, people, sharing, SOC, agent, public scan, test-only identify): TESTING.md.
-CI (.github/workflows/ci.yml): Python 3.10/3.12/3.13/3.14 on Linux, Windows, and the central
-tests on PostgreSQL 16. Push to main only when CI is green.
+CI (.github/workflows/ci.yml): Python 3.10/3.12/3.13/3.14 on Linux, Windows, the central
+tests on PostgreSQL 16, and every page of the console in Chrome. Push to main only when CI is green.
 
 Review 1 numbers come from the tests: after adding tests, map each new test in
 `scripts/review1_testcases.py` (CASES) and run it to regenerate docs/review1/test_cases.md, then

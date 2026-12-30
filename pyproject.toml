@@ -19,6 +19,7 @@ leaktrace = "leaktrace.cli:main"
 dev = ["pytest>=7", "cyclonedx-python-lib[json-validation]>=8", "pypdfium2>=5", "pillow>=11"]
 postgres = ["psycopg[binary]>=3.2"]
 mongodb = ["pymongo>=4.10"]
+browser = ["playwright>=1.60"]                 # the console's pages in a real browser (tests/test_pages.py)
 view = ["pypdfium2>=5", "pillow>=11"]           # pages of documents that people may only look at (viewer.py)
 
 [tool.setuptools.packages.find]

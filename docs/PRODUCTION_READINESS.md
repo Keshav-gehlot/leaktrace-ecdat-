@@ -1,6 +1,6 @@
 # How ready LeakTrace is for real use
 
-Audit of 26 December 2026 against the 32 points of Keshav's checklist; points 18 and 29 updated on 28 December 2026. **LeakTrace is ready for a demo and a small trial inside one organisation. It is not ready for production.**
+Audit of 26 December 2026 against the 32 points of Keshav's checklist; points 18 and 29 updated on 28 December 2026, points 5, 8, 11, 12 and 30 on 31 December 2026. **LeakTrace is ready for a demo and a small trial inside one organisation. It is not ready for production.**
 What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERATIONS.md).
 
 **How the statuses are used.** *Verified*: a test, a measurement or a run on this version shows it. *Needs work*: something is missing. *Not applicable*: this design does not have the part.
@@ -22,6 +22,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | P2 | `/soc/alerts` | Sent every alert at once | Grows without limit | **Fixed:** 2,000 at a time; the console shows 100 and loads more |
 | P2 | server | No limit on the number of all requests from one address | One signed-in person can slow the server for everybody | **Fixed on 28 December 2026:** 600 a minute for each person, device and address ([OPERATIONS.md](OPERATIONS.md)). `tests/test_ops.py`. Behind a proxy, requests without a sign-in have to be limited there |
 | P1 | console, Timeline and Audit | In a log of more than 2,000 entries both searched only the newest 2,000 records and said "No event fits these filters", although older ones did. The panels of a person or document and the overview counted only those, the administrator could not reach older cases, and a saved list did not say which part of the log it covers | An investigator can take an unfinished search for a finished one | **Fixed on 30 December 2026:** a person, a document and the cases are looked for in the whole log. A page that shows only the newest records says so, and so does a saved list. `tests/test_workspaces.py`; the pages were walked through in a browser, as administrator and as analyst |
+| P1 | console, signing out | The page only hid what it had shown. Names, addresses, documents and records of the person before stayed in it until the window was closed, also after somebody else signed in | The next person at a shared computer could read them with the browser's own tools | **Fixed on 31 December 2026:** signing out and withdrawing load the page anew. `tests/test_pages.py` |
 | P2 | `/forensics/*` | Eight people at once waited 0.7 to 1.5 seconds with 20,000 entries | Slow for a security team | **Fixed on 30 December 2026:** 0.04 to 0.21 seconds if they open the same page, because they share one answer that is begun after they asked. Eight different pages: 0.6 seconds (was 1.2). `tests/test_workspaces.py` |
 | P2 | updates | There is no automatic way back from a bad version | A bad version stays until the next one | **Open**, on purpose: going back would let somebody bring back a known fault. CI installs, updates and removes each version before it is published |
 | P3 | start | The first scan of the server's own cryptography takes about 10 seconds | The evidence page waits for it right after a start | Runs in the background when the server starts |
@@ -36,14 +37,14 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | 2 | Debounced search | Unverified | Search waits 140 ms after the last key; no test for it | |
 | 3 | Lazy images | Not applicable | The console shows no lists of pictures; pages of look-only documents load one by one | |
 | 4 | WebP | Not applicable | One picture, already WebP; everything else is SVG or fonts | |
-| 5 | Paged lists | Verified | Alerts and the log come in parts, the console shows 100 people, devices or shares at a time (seen in a browser, no test); `/accounts` and a person's timeline stay whole, see the findings | |
+| 5 | Paged lists | Verified | Alerts and the log come in parts, the console shows 100 people, devices or shares at a time (`tests/test_pages.py`, in a browser); `/accounts` and a person's timeline stay whole, see the findings | |
 | 6 | No N+1 queries | Verified | 1 to 19 queries per request, measured on 16 addresses (`scripts/load_check.py`) | |
 | 7 | Brotli | Needs work | Answers are not compressed; the largest is 776 KB. Harmless on one computer | Let the proxy do it |
-| 8 | Loading states | Unverified | Built in the console, looked at in a browser, no test | |
+| 8 | Loading states | Unverified | Built in the console, looked at in a browser. `tests/test_pages.py` waits until each page has loaded, but does not look at what is shown until then | |
 | 9 | Optimistic updates | Not applicable | Left out on purpose: the console must not show something as recorded before it is | |
 | 10 | No layout shifts | Unverified | Not measured | Measure in a browser |
-| 11 | Responsive | Unverified | Narrow layout exists; not checked on real phones | |
-| 12 | Empty states | Unverified | Built in the lists; no test | |
+| 11 | Responsive | Unverified | No page is wider than a screen of 390 points (`tests/test_pages.py`, in Chromium); not checked on real phones | |
+| 12 | Empty states | Verified | Every page of a server without people and documents opens and says something (`tests/test_pages.py`) | |
 | 13 | Page transitions | Unverified | Built; motion stops when the system asks for less | |
 | 14 | Argon2id | Needs work | Passwords use scrypt (N=2^15, r=8, p=3) with a salt: sound, but not what the list names | Keshav's decision; changing means converting stored passwords |
 | 15 | Keys on the server only | Verified | Service keys come from `services.txt` or the environment; no secret-looking string found in tracked files (four common patterns, not a full scan) | Turn on GitHub's secret scanning |
@@ -61,7 +62,7 @@ What stands in the way is listed first. Running a server: [OPERATIONS.md](OPERAT
 | 27 | Structured logs | Verified | One JSON line per fault or slow request, without names (`tests/test_ops.py`) | |
 | 28 | OpenTelemetry | Needs work | Not built. With one process, the request times show the same | Only with several services |
 | 29 | Time limits | Verified | 60 seconds for a silent connection, limits on calls to outside services, on PostgreSQL locks and statements (`tests/test_services.py`) | |
-| 30 | Integration tests | Verified | CI runs the server on SQLite and PostgreSQL and drives the programs on Windows, Linux, macOS and an Android emulator | |
+| 30 | Integration tests | Verified | CI runs the server on SQLite and PostgreSQL, opens every page of the console in Chrome (since 31 December 2026) and drives the programs on Windows, Linux, macOS and an Android emulator | |
 | 31 | Automatic way back | Needs work | See the finding on updates | |
 | 32 | 95th percentile | Verified | **System Settings, Server**; `tests/test_ops.py`. Nobody is warned when it rises | A limit that sends an alert |
 

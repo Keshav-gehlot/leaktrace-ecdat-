@@ -43,6 +43,17 @@ jobs:
           LEAKTRACE_TEST_MONGO: mongodb://localhost:27017
       # what somebody with the database's password can change: an error when nobody notices
       - run: python scripts/dba_check.py postgresql://postgres@localhost:5432/postgres
+  browser:         # every page of the console in the Chrome of GitHub's machine: no other test runs the console's scripts (tests/test_pages.py)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,browser]"
+      - run: pytest -q -rs tests/test_pages.py
+        env:
+          LEAKTRACE_TEST_BROWSER: chrome
   phone:           # the phone's cryptography and its packed Python files, run on Java here (tests/test_phone_crypto.py)
     runs-on: ubuntu-latest
     steps:

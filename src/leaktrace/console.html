@@ -651,7 +651,9 @@ on("signin", async () => {
   const a = $("address").value.trim(), t = $("token").value; token = $("token").value = "";
   await signIn(a ? (await api("/login", {address: a, password: t})).token : t.trim());
 });
-press("signout", async () => { if (kind !== "admin") await api("/logout", {}).catch(() => {}); forget(); await refresh(); });
+/* out: the page is loaded anew, so nothing that was shown stays in it for the next person at this computer */
+const leave = text => { forget(); if (text) sessionStorage.setItem("lt-say", text); location.reload(); };
+press("signout", async () => { if (kind !== "admin") await api("/logout", {}).catch(() => {}); leave(); });
 
 // ---- forms ----
 on("compose", async f => {
@@ -691,7 +693,7 @@ on("renew", async f => {
 press("mydata", async () => save("my-leaktrace-data.json", JSON.stringify(await api("/me/data"), null, 2), "application/json"));
 press("mynotice", async () => { readNotice(await api("/notice"), false); });
 press("erase", async () => { if (!await ask({title: "Ask for erasure?", text: "The administrator gets your request and must answer it.", yes: "Send request"})) return; await api("/me/requests", {kind: "erase", text: ""}); say("Your request was sent. The answer appears in your data."); });
-press("withdraw", async () => { if (!await ask({title: "Stop and withdraw?", text: "You are signed out and nothing more is recorded from this sign-in. Devices are stopped in their own app.", yes: "Stop and withdraw"})) return; await api("/notice/answer", {version: "", answer: "withdrawn"}); forget(); await refresh(); say("Withdrawn. Nothing more is recorded from this sign-in. Devices are stopped in their own app."); });
+press("withdraw", async () => { if (!await ask({title: "Stop and withdraw?", text: "You are signed out and nothing more is recorded from this sign-in. Devices are stopped in their own app.", yes: "Stop and withdraw"})) return; await api("/notice/answer", {version: "", answer: "withdrawn"}); leave("Withdrawn. Nothing more is recorded from this sign-in. Devices are stopped in their own app."); });
 on("verify", async f => {
   let r; try { r = JSON.parse(await f.f.files[0].text()); } catch { throw new Error("That file is not JSON."); }
   const got = await api("/verify", {receipt: r.receipt || r}), box = $("checks"); box.hidden = false;
@@ -792,7 +794,8 @@ run(async () => {
     history.replaceState(null, "", location.pathname);
     try { token = (await api("/login", {code})).token; } catch (e) { if (!token) { await refresh(); throw new Error("You are not signed in: this link was used already or is too old. Start LeakTrace Server once more."); } }
   }
-  if (token) await signIn(token); else await refresh();
+  const last = sessionStorage.getItem("lt-say"); sessionStorage.removeItem("lt-say");
+  if (token) await signIn(token); else await refresh(); if (last) say(last);
 });
 </script>
 </body>

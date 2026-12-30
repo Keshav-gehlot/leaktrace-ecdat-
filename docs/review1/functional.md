@@ -37,7 +37,7 @@ Every requirement traces to the user stories it comes from (see `product_backlog
 | FR-15 | One command shall demonstrate the full flow, nine refused attacks and a self-scan. | US-09 | US-09 AC1–4 | Done |
 | FR-16 | Receipts, tree heads and cosignatures shall use ML-DSA-87; released keys shall be wrapped with ML-KEM-1024 (NIST category 5). | US-10, US-11 | US-10 AC1–3; US-11 AC3 | Done (20 Dec 2026, 4e377bc) |
 | FR-17 | Log, witness and gate shall persist state and expose an HTTP API. | US-12 | — | Sprint 2; log and witnesses done early (`central.py`, `leaktrace cosign`), the gate keeps its requests in the database since 23 Dec 2026 (`keyrequests.py`) |
-| FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | US-13 AC1–5 | Done early (23 Dec 2026); in the browser only over https or on the server's own computer |
+| FR-18 | A web console shall let owners release documents, verify receipts and request keys. | US-13 | US-13 AC1–7 | Done early (23 Dec 2026); in the browser only over https or on the server's own computer |
 | FR-19 | ECDAT shall scan binaries and container images. | US-15 | US-15 AC1–3 | Done early (22 Dec 2026); packed programs are not seen, and "contains" is reported apart from "uses" |
 | FR-20 | Each recipient copy shall carry a receipt-bound fingerprint with a decoder that can answer "inconclusive". | US-16, US-18 | US-16 AC2, AC4; US-18 AC4 | Research prototype for Word files, not in the product: not reviewed, and one person can remove the mark |
 | FR-21 | Nothing a person or device does shall be recorded before that person agreed to the current notice; withdrawing shall be as easy and stop it at once. | US-30 | US-30 AC1–3 | Done early (22 Dec 2026) |
