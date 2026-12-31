@@ -446,26 +446,34 @@ def test_a_part_missing_during_an_update_does_not_end_the_checks(net, monkeypatc
     assert c.notice_ok(alice, 1)                                          # an update is no withdrawal
 
 
-def test_a_check_stops_when_the_program_is_replaced(net, monkeypatch):
+@pytest.mark.parametrize("damaged_first", [False, True])
+def test_a_check_stops_when_the_program_is_replaced(net, monkeypatch, damaged_first):
     c, alice, code, app, down = net
     app.agree(app.enrol(code)["version"])
     from leaktrace import agent
     for i in range(4):
         (down / f"other-{i}.txt").write_text(f"file {i}")
     (down / "z-broken.pdf").write_bytes(b"%PDF-1.7 not a real one")
-    read, real = [], agent.text_of
+    read, real, walk = [], agent.text_of, agent.os.walk
 
     def text_of(data, *a):
         read.append(data)
         return real(data, *a)
+
+    def in_order(*a, **k):                          # every file system has an order of its own
+        for path, folders, names in walk(*a, **k):
+            yield path, folders, sorted(names, key=lambda n: (n == "z-broken.pdf") != damaged_first)
     monkeypatch.setattr(agent, "text_of", text_of)
+    monkeypatch.setattr(agent.os, "walk", in_order)
     asked = []
     monkeypatch.setattr(app, "watch", lambda: asked.append(1) or "")
     fast = {"power": lambda: False, "sleep": lambda s: None}
-    app.check([down], replaced=lambda: len(read) >= 2, **fast)
-    assert len(read) == 2 and not asked             # no further file, and nothing that would load more of the program
+    stop = 1 if damaged_first else 2
+    app.check([down], replaced=lambda: len(read) >= stop, **fast)
+    assert len(read) == stop and not asked          # no further file, and nothing that would load more of the program
     app.check([down], **fast)                       # the new program goes on where the old one stopped
-    total = len(list(down.iterdir()))
+    # it reads the damaged file again: that may only have looked damaged, because a part of the old program was gone already
+    total = len(list(down.iterdir())) + damaged_first
     assert asked and len(read) == total
     app.check([down], **fast)
     assert len(read) == total
