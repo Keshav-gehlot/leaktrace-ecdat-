@@ -194,10 +194,10 @@ def test_nothing_that_was_shown_stays_in_the_page_after_signing_out(site, consol
         console.go(address)
     assert len(console.page.evaluate(left, private)) > 5        # it was there
     console.page.keyboard.press("Escape")
-    console.page.click("#signout")
-    console.page.wait_for_function("typeof kind === 'string' && !kind && document.readyState === 'complete'")
+    with console.page.expect_event("load"):                     # the page is loaded anew
+        console.page.click("#signout")
     console.settle()
-    assert console.page.evaluate(left, private) == [] and "Sign in" in console.text("#door")
+    assert console.page.evaluate(left, private) == [] and "Sign in" in console.text("#door") and not console.page.evaluate("kind")
     assert console.page.evaluate("[sessionStorage.length, location.hash]") == [0, ""]
     console.page.go_back()                                      # nor does the browser's own way back bring it up again
     console.settle()
