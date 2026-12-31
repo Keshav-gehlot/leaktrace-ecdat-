@@ -489,6 +489,15 @@ commitment log of hypothesis tests on private data, untrusted analyst" (from 202
 - **Title only, no abstract found:** Hosur, "Colophon: Per-user Traitor Tracing for Chatbot Text that Survives Paraphrase" (SSRN, doi 10.2139/ssrn.7287199, 2026). To be opened by somebody with access.
 Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, SSRN, paywalled full texts. This does not show novelty.
 
+**Refresh, 1 Jan 2027: nothing meets the kill criterion; the candidate claim stays as it was on 29 Dec.** Three queries in an index of arXiv papers and PubMed (10, 10 and 8 results, titles and abstracts, from 15 Nov 2026): "bounding false accusations over all comparisons made by a dishonest accuser, where each
+comparison is recorded in a log before its result", "verifiable number of detection attempts, selective reporting, watermark or fingerprint evidence against a data recipient, witness or notary", "append-only ledger of hypothesis tests against a dishonest analyst who runs tests in private, one error rate over
+all tests, publicly checkable". Three in OpenAlex (from Oct 2026: 11, 15 and 183 results, the first 12 titles of each) and one in Crossref (the first 10 titles).
+- **New, near, read in extracts and now cited: ZK-Bind** (Li et al., arXiv 2612.28856, 17 Dec 2026, preprint). A provider who may choose among many nonces after the fact can make almost any human text pass; the scheme takes that choice away inside a zero-knowledge proof. It is again the thought that private tries
+  spoil the error. The game fixes one text, drawn independently after the key was committed. Who goes through many texts, or many found files, is not counted in what was read. It takes nothing from the claim, but it is one more work in which the claimant itself is dishonest.
+- **Near, abstract only, not cited:** Liu et al., "Controlling False Discoveries via Auditing Scientific Agents" (arXiv 2612.23740, 15 Dec 2026): claims are registered, then tested on data that the agent never saw. The agent is unreliable, not an opponent, and nobody is accused.
+- **Works known by their record only:** Frattolillo 2021 read, three others taken out of the paper (docs/paper/LITERATURE_2021_2026.md). "Log first, answer second" now rests on Ryan 2017 and Cheval et al. 2023 (IEEE EuroS&P), whose trustees decrypt if and only if the log's proof is right.
+Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, SSRN, IACR ePrint (refuses automatic access), paywalled full texts. This does not show novelty.
+
 ### 11.4 After the critic's feedback (25 Dec 2026)
 **Since 26 Dec 2026 the program uses the rule described here**, and `proofs/Found.v` shows who is still found: two people who mix always from 111 places on, three from 379. Not reviewed by a cryptographer.
 **Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:

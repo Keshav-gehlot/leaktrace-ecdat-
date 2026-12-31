@@ -47,6 +47,7 @@ Acceptance can't be guaranteed; this list covers what reviewers reject papers fo
 - Page counts: full 8, condensed 8 (rebuilt after the deadline-only baseline; no undefined citations or references).
 
 ## Recorded 24 Dec 2026, rebuilt paper
+- Page counts (1 Jan 2027, after three works that could not be read were taken out and Cheval et al. and ZK-Bind added): full 8, condensed 6; no undefined citations, no line too long.
 - Page counts (31 Dec 2026, after the claim audit: conditions in the conclusion, fair baselines in Section VII-B, Dao et al.): full 8, condensed 6; no undefined citations, no line too long. The condensed version lost one of three sources for schemes without an arbiter and a few sentences that repeat Table V.
 - Page counts (30 Dec 2026, after reading Opal and Huang et al. further, and VOW): full 8, condensed 6; no undefined citations, no line too long.
 - Page counts (29 Dec 2026, after Opal, the requirement of Huang et al., the growth of the rule and the classical lattice algorithms): full 8, condensed 6; no undefined citations, no line too long. The condensed version lost its paragraph on logs, whose sources Section IV cites anyway.

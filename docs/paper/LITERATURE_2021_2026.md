@@ -1,6 +1,6 @@
 # Literature from 2021 to 2026 in the paper
 
-*State of 31 December 2026. Kept by the drafting AI (Claude) from the reading notes in `docs/REFERENCES.md` and `docs/NOVELTY.md`; not a systematic review.*
+*State of 1 January 2027. Kept by the drafting AI (Claude) from the reading notes in `docs/REFERENCES.md` and `docs/NOVELTY.md`; not a systematic review.*
 
 ★★★ decides whether the claim holds · ★★ used in an argument · ★ background or a standard.
 "Record only" means that title, authors and year were checked in a database and the text was **not** read.
@@ -19,14 +19,13 @@
 | ★★ | Liu et al., False Claims against Model Ownership Resolution, 2023 `liu2023falseclaims` | extracts | A dishonest accuser of AI models |
 | ★★ | Ramdas et al., anytime-valid inference, 2023 `ramdas2023anytime` | extracts | Alternative way to keep one error over many tests |
 | ★★ | Cohen et al., watermarks for many adaptive users, 2024 `cohen2024adaptive` | extracts | Adaptive users of text watermarks |
-| ★★ | Li et al., accountable decryption (IEEE TIFS), 2025 `li2024accdec` | record only | Log first, answer second. **To be read before submission** |
+| ★★ | Li et al., ZK-Bind (arXiv 2612.28856), 2026 `li2026zkbind` | extracts: threat model, grinding game, theorem on grinding, attack results | A dishonest provider who tries many nonces on one given text. Many texts are not part of its game |
+| ★★ | Cheval, Moreira and Ryan, transparency protocols (IEEE EuroS&P), 2023 `cheval2023transparency` | extended version (arXiv 2303.04500): abstract, Section II, model of transparent decryption and its security property, conclusion | Log first, answer second: a trustee decrypts if and only if the log's proof is right |
 | ★ | Bacon et al., EvidenceTree (arXiv 2612.02770), 2026 `bacon2026evidencetree` | extracts | A ledger of automated experiments |
 | ★ | Hicks, log-based transparency (arXiv 2305.01378), 2023 `hicks2023sok` | extracts | Background on transparency logs |
 | ★ | Abdelnabi and Fritz, AWT (IEEE S&P), 2021 `abdelnabi2021awt` | extracts | Example of a learned text mark |
 | ★ | Yoo et al., multi-bit text watermark (ACL), 2023 `yoo2023multibit` | extracts | Example of a learned text mark |
-| ★ | Frattolillo, buyer and seller watermarking with a blockchain, 2021 `frattolillo2021` | record only | Asymmetric schemes with ledgers. **To be read or dropped** |
-| ★ | Li et al., multiparty watermarking with a blockchain, 2024 `li2023wmchain` | record only | The same. **To be read or dropped** |
-| ★ | Chen et al., encrypted watermark commitments, 2026 `chen2026wmcommit` | record only | The same. **To be read or dropped** |
+| ★ | Frattolillo, buyer and seller watermarking with a blockchain, 2021 `frattolillo2021` | Sections 4.2 to 4.4, 5 (assumptions, analysis in parts) and the conclusion | A ledger of purchases; the seller searches its database alone, then a trusted judge compares one purchase |
 | ★ | Quantum algorithms for module lattices (preprint), 2026 `anthropic2026galactic` | abstract, limits, parameter sets; proofs not read | Section on limits |
 | ★ | Cryptography Incident Review Group, assessment, 2026 `cirg2026lattices` | in full | Section on limits |
 | ★ | NIST, statement of 3 December 2026, 2026 `nist2026statement` | in full | Section on limits |
@@ -36,7 +35,13 @@
 | ★ | FIPS 204, ML-DSA, 2024 `fips204` | used; NIST's test vectors pass | Signatures |
 | ★ | Coq 8.18.0, 2023 `coq2023` | program, used | The proofs |
 
-28 works. 4 are known by their record only and have to be read or dropped before submission.
+27 works. None is known by its record only any more.
+
+**Taken out of the paper on 1 January 2027, because the text could not be read here:**
+- Li et al., accountable decryption (IEEE TIFS 2025, `li2024accdec`). The authors' open slides describe trusted hardware that makes its evidence while it gives out the key, so the work does not clearly support "log first, answer second". Cheval et al. say exactly that and are cited instead.
+- Li et al., watermarking with a blockchain (2024, `li2023wmchain`) and Chen et al., encrypted watermark commitments (2026, `chen2026wmcommit`). Frattolillo 2021 serves as the example.
+
+All three stay in `docs/NOVELTY.md` as known earlier work. Whoever has access through the library should still read them, Chen et al. first.
 
 **Older, but closest or original:** Kuribayashi and Funabiki 2019 (read in full; still the closest scheme), Charpentier et al. 2011 (in full), STAR 2019 (design and threat model), Meerwald and Furon 2012 and Laarhoven et al. 2013 and 2014 (extracts), National Research Council 1996 (recommendation 5.1).
 

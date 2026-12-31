@@ -24,7 +24,7 @@ M.Tech Cybersecurity & Digital Forensics, major project, SRMIST. Keshav Gehlot a
 |---|---|
 | Server, web console, command line | working |
 | Apps for Windows, macOS, Linux and Android, with installers | working; Android tried on an emulator only, programs not signed by a known publisher |
-| Tests | 1,568 test runs in 859 test cases, all passed |
+| Tests | 1,576 test runs in 865 test cases, all passed |
 | Database | 41 tables, in SQLite or PostgreSQL; 24 more are designed |
 | Naming a person by a mark in their copy | experimental, off by default, not reviewed |
 | Main security proof of the paper | open |
@@ -444,7 +444,7 @@ These services are clearly ahead in the places they search, in speed, and in mar
 | Building block | Already published by |
 |---|---|
 | Marking each copy, searching the web, takedown notices | commercial services, see `docs/COMPETITORS.md` |
-| A key is released only against a logged proof | Ryan 2017; Li et al., IEEE TIFS 2024 |
+| A key is released only against a logged proof | Ryan 2017; Cheval et al., IEEE EuroS&P 2023 |
 | A commitment to a watermark in a public ledger | Frattolillo 2020 to 2025; Chen et al. 2026 |
 | Fingerprinting codes that protect against a framing distributor | Pfitzmann and Schunter 1996; Charpentier et al. 2011; Bianchi and Piva 2014; Kiayias et al. 2015 |
 | The same without computational assumptions, with a trusted arbiter | Kurosawa and Desmedt 1998; Safavi-Naini and Wang 2000 |
@@ -616,7 +616,7 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,568 of 1,568 runs passed, in 859 test cases, with PostgreSQL, MongoDB and a browser connected |
+| Automated tests | 1,576 of 1,576 runs passed, in 865 test cases, with PostgreSQL, MongoDB and a browser connected |
 | On every push | Python 3.10, 3.12, 3.13 and 3.14 on Linux; Windows; PostgreSQL 16; the phone's cryptography; the machine-checked proof |
 | Programs | built, installed, used, updated and removed by machine on Windows, macOS and Linux; the app used on an emulated Android phone |
 | Post-quantum functions | agree with NIST's test vectors |
@@ -703,7 +703,7 @@ Found and fixed on 24 December 2026: on macOS the background check sometimes end
 - T. Bianchi, A. Piva, "TTP-Free Asymmetric Fingerprinting Based on Client Side Embedding", IEEE TIFS, 2014. doi:10.1109/TIFS.2014.2340581
 - M. Backes, N. Grimm, A. Kate, "Data Lineage in Malicious Environments", IEEE TDSC, 2015. doi:10.1109/TDSC.2015.2399296
 - M. D. Ryan, "Making Decryption Accountable", SPW, 2017. doi:10.1007/978-3-319-71075-4_11
-- R. Li et al., "Accountable Decryption Made Formal and Practical", IEEE TIFS, 2024. doi:10.1109/TIFS.2024.3515808
+- V. Cheval, J. Moreira, M. Ryan, "Automatic Verification of Transparency Protocols", IEEE EuroS&P, 2023. doi:10.1109/EuroSP57164.2023.00016
 - M. Alhemeiri, "Post-Quantum Evidence Records with Algorithm Agility (Wathīqa Profile)", IETF Internet-Draft, 2026.
 - "A Post-Quantum Evidence Layer for Incremental Migration of Legacy Digital Signature Systems" (Dilly and Martina), SBSeg, 2026. doi:10.5753/sbseg.2026.27116
 - B. Hess, "The Anatomy of Cryptography Bills of Materials", 2026. doi:10.1007/978-3-032-28946-9_1

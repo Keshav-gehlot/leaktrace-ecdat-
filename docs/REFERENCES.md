@@ -41,6 +41,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[tian2021fwer]** Jinjin Tian and Aaditya Ramdas. "Online Control of the Familywise Error Rate". *Statistical Methods in Medical Research*, 2021. https://doi.org/10.1177/0962280220983381
 - **[liu2023falseclaims]** Jian Liu et al. "False Claims against Model Ownership Resolution". *arXiv*, 2023. https://arxiv.org/abs/2304.06607
 - **[dao2026valid]** Nghi Dao et al. "Are AI Watermarks Valid?". *arXiv*, 2026. https://arxiv.org/abs/2611.41706 (added 31 Dec 2026; abstract and extracts read: definition of PAC-validity, recommendations)
+- **[li2026zkbind]** Xiaoyu Li et al. "ZK-Bind: Stealing-Resistant Zero-Knowledge Watermarking for Large Language Models". *arXiv*, 2026. https://arxiv.org/abs/2612.28856 (added 1 Jan 2027; extracts read: threat model, grinding game, theorem on grinding, attack results)
 - **[cohen2024adaptive]** Aloni Cohen et al. "Watermarking Language Models for Many Adaptive Users". *arXiv*, 2024. https://arxiv.org/abs/2405.11109
 - **[laarhoven2013]** Thijs Laarhoven et al. "Dynamic Tardos Traitor Tracing Schemes". *IEEE Transactions on Information Theory*, 2013. https://doi.org/10.1109/TIT.2013.2251756 (original source, kept)
 - **[meerwald2012]** Peter Meerwald and Teddy Furon. "Toward Practical Joint Decoding of Binary Tardos Fingerprinting Codes". *IEEE TIFS*, 2012. https://doi.org/10.1109/TIFS.2012.2195655 (original source, kept)
@@ -91,7 +92,8 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 
 ### Accountable decryption, watermarking protocols, asymmetric fingerprinting, long-term evidence (added 3 Dec 2026; title/author/year from OpenAlex)
 - **[ryan2017accdec]** Mark D. Ryan. "Making Decryption Accountable". *Security Protocols XXV (SPW)*, pp. 93–98, 2017. https://doi.org/10.1007/978-3-319-71075-4_11
-- **[li2024accdec]** Rujia Li et al. "Accountable Decryption Made Formal and Practical". *IEEE Transactions on Information Forensics and Security*, vol. 20, pp. 620–635, 2025. https://doi.org/10.1109/TIFS.2024.3515808
+- **[li2024accdec]** Rujia Li et al. "Accountable Decryption Made Formal and Practical". *IEEE Transactions on Information Forensics and Security*, vol. 20, pp. 620–635, 2025. https://doi.org/10.1109/TIFS.2024.3515808 (only the authors' slides read, 1 Jan 2027; no longer cited in leaktrace.tex)
+- **[cheval2023transparency]** Vincent Cheval, José Moreira and Mark Ryan. "Automatic Verification of Transparency Protocols". *IEEE European Symposium on Security and Privacy (EuroS&P)*, pp. 107–121, 2023. https://doi.org/10.1109/EuroSP57164.2023.00016 (added 1 Jan 2027; abstract, Section II, the model of transparent decryption and the conclusion read in the extended version, arXiv 2303.04500)
 - **[pfitzmann1996asym]** Birgit Pfitzmann and Matthias Schunter. "Asymmetric Fingerprinting". *EUROCRYPT '96*, 1996. https://doi.org/10.1007/3-540-68339-9_8
 - **[pfitzmann1997asym]** Birgit Pfitzmann and Michael Waidner. "Asymmetric fingerprinting for larger collusions". *ACM CCS*, 1997. https://doi.org/10.1145/266420.266453
 - **[charpentier2011]** Ana Charpentier et al. "An Asymmetric Fingerprinting Scheme Based on Tardos Codes". *Information Hiding*, 2011. https://doi.org/10.1007/978-3-642-24178-9_4
@@ -99,7 +101,8 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 - **[bianchi2014]** Tiziano Bianchi and Alessandro Piva. "TTP-Free Asymmetric Fingerprinting Based on Client Side Embedding". *IEEE Transactions on Information Forensics and Security*, 2014. https://doi.org/10.1109/TIFS.2014.2340581
 - **[bianchi2015]** Tiziano Bianchi, Alessandro Piva and Dasara Shullani. "Anticollusion solutions for asymmetric fingerprinting protocols based on client side embedding". *EURASIP Journal on Information Security*, 2015, art. 6. https://doi.org/10.1186/s13635-015-0023-y (publisher record checked by Keshav, 3 Dec 2026; OpenAlex match)
 - **[frattolillo2020]** Franco Frattolillo. "A Watermarking Protocol Based on Blockchain". *Applied Sciences*, 2020. https://doi.org/10.3390/app10217746
-- **[chen2026wmcommit]** Zhanzhuo Chen et al. "Blockchain-Based Copyright Accountability with Encrypted Watermark Commitments". *MLMC*, pp. 1–6, 2026. https://doi.org/10.1109/MLMC69743.2026.11686827
+- **[frattolillo2021]** Franco Frattolillo. "Blockchain and Cloud to Overcome the Problems of Buyer and Seller Watermarking Protocols". *Applied Sciences*, vol. 11, no. 24, art. 12028, 2021. https://doi.org/10.3390/app112412028 (open access; Sections 4.2 to 4.4, 5 in parts and the conclusion read, 1 Jan 2027)
+- **[chen2026wmcommit]** Zhanzhuo Chen et al. "Blockchain-Based Copyright Accountability with Encrypted Watermark Commitments". *MLMC*, pp. 1–6, 2026. https://doi.org/10.1109/MLMC69743.2026.11686827 (record only; no longer cited in leaktrace.tex since 1 Jan 2027)
 - **[meng2021lts]** Long Meng and Liqun Chen. "Analysis of Client-Side Security for Long-Term Time-Stamping Services". *ACNS*, 2021. https://doi.org/10.1007/978-3-030-78372-3_2
 - **[meng2022lts]** Long Meng and Liqun Chen. "A Blockchain-Based Long-Term Time-Stamping Scheme". *ESORICS*, 2022. https://doi.org/10.1007/978-3-031-17140-6_1
 - **[backes2015lineage]** Michael Backes, Niklas Grimm and Aniket Kate. "Data Lineage in Malicious Environments". *IEEE TDSC*, 2015. https://doi.org/10.1109/TDSC.2015.2399296

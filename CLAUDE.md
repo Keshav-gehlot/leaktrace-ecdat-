@@ -47,7 +47,7 @@ ends. It is public like everything here, so nothing private goes in.
   advice, and checking for a missed deadline is RFC 5698 Appendix A.1 (2009; ETSI TS 119 511 requires it): **neither is claimed** (NOVELTY.md §9.6). Left: algorithms a record does not name, bound labels. For our own
   receipts a planner that skips the scan does equally well once it has a fixed table of the
   primitives inside each scheme (NOVELTY.md §8.2).
-- **Not novel (cite, don't claim):** proof-gated key release (Ryan 2017; Li et al. TIFS 2024),
+- **Not novel (cite, don't claim):** proof-gated key release (Ryan 2017; Cheval et al. EuroS&P 2023),
   ledger watermark commitments (Frattolillo; Chen 2026), asymmetric Tardos fingerprinting
   (Charpentier 2011; Kiayias 2015; Bianchi–Piva 2014), PQ receipts/logs, long-term
   timestamping (RFC 4998; Wathīqa IETF draft), CBOM format.
@@ -149,7 +149,7 @@ until they agreed to the current privacy notice; a policy change is a new versio
 Windows (Command Prompt), from this folder:
 ```bat
 .venv\Scripts\activate.bat
-python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026, and 3 more of the window since 29 Dec; 1568 with PostgreSQL, MongoDB, a browser and Bouncy Castle's jar for the phone tests)
+python -m pytest -q            :: all tests must pass (1191 on 28 Dec 2026, and 3 more of the window since 29 Dec; 1576 with PostgreSQL, MongoDB, a browser and Bouncy Castle's jar for the phone tests)
 python scripts\smoke.py        :: end-to-end check, must end "ALL PASS"
 python -m pip install -e ".[dev,browser]"
 set LEAKTRACE_TEST_BROWSER=chrome
