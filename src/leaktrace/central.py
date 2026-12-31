@@ -140,8 +140,10 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import functools
 import hashlib
 import hmac
+import inspect
 import json
 import os
 import re
@@ -177,6 +179,9 @@ MAX_BODY = 4 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024   # requests that carry a file: 24 MB before base64
 # PostgreSQL: how long to wait for a lock, and how long one statement may work. The second is generous, because a start reads the whole log
 LOCK_WAIT, WORK = "30s", "5min"
+# seconds: for a new connection, for an answer (PostgreSQL itself gives up after WORK, so a longer silence comes from something in between),
+# and how long nobody tries again after a connection failed
+CONNECT, SILENCE, PAUSE = 15, 330, 5
 CONSOLE = Path(__file__).with_name("console.html")
 VIEW = CONSOLE.with_name("chain3d.html")
 KINDS_OF_FILE = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
@@ -283,6 +288,32 @@ def db_name(path: str | Path) -> str:
 
 
 # --- database: SQLite or PostgreSQL behind the same calls -------------------------
+@functools.cache
+def _patient():
+    """psycopg's connection with a limit for every answer, and the error that says it was reached. A connection pooler can stay
+    connected and never pass an answer on: the library would wait for ever, and with it everybody, because all share the connection."""
+    import psycopg  # optional dependency: pip install -e ".[postgres]"
+    if "timeout" not in inspect.signature(psycopg.Connection.wait).parameters:
+        raise ValueError(f"psycopg {psycopg.__version__} is too old for this server; run: pip install -e \".[postgres]\"")
+
+    class Silence(psycopg.OperationalError):
+        pass
+
+    class Patient(psycopg.Connection):
+        patience: float | None = None       # seconds; None: as long as it takes
+
+        def wait(self, gen, *args, **more):
+            started, more = time.monotonic(), {"timeout": self.patience, **more}
+            try:
+                return super().wait(gen, *args, **more)
+            except psycopg.OperationalError as e:
+                if more["timeout"] is None or time.monotonic() - started < more["timeout"]:
+                    raise           # an answer, though not a good one
+                self.close()        # the right answer may still come, and must not be taken for the next one
+                raise Silence("no answer") from e
+    return Patient, Silence
+
+
 class _DB:
     def __init__(self, path: str | Path) -> None:
         # one connection for all requests: a call has it alone, and a transaction keeps it to its end,
@@ -291,9 +322,14 @@ class _DB:
         self.path, self.in_tx, self.mine = str(path), False, threading.RLock()
         self.pg = self.path.startswith(("postgresql://", "postgres://"))
         if self.pg:
-            import psycopg  # optional dependency: pip install -e ".[postgres]"
-            self.gone, self.integrity = psycopg.OperationalError, (psycopg.IntegrityError,)
+            self.connection, self.silence = _patient()
+            import psycopg
+            self.gone, self.integrity, self.again = psycopg.OperationalError, (psycopg.IntegrityError,), 0.0
             self._connect()
+            self.conn.patience = CONNECT        # a pooler can do the sign-in itself; does PostgreSQL answer, too?
+            with self._asked():
+                self.conn.execute("SELECT 1")
+            self.conn.patience = None
             ddl = _TABLES.format(pk="SERIAL PRIMARY KEY", blob="BYTEA")
             for stmt in filter(str.strip, ddl.split(";")):
                 self.conn.execute(stmt)
@@ -306,14 +342,16 @@ class _DB:
             self.conn.executescript(_TABLES.format(pk="INTEGER PRIMARY KEY", blob="BLOB"))
 
     def _connect(self) -> None:
-        import psycopg
+        if time.monotonic() < self.again:       # all who waited for the attempt that failed hear it now, not after one more attempt each
+            raise DatabaseGone(f"{db_name(self.path)} cannot be reached; try again")
         host = urlsplit(self.path).hostname
         # a database on another computer is only spoken to encrypted, unless its address says otherwise
         tls = {} if host in (None, "localhost", "127.0.0.1", "::1") or "sslmode=" in self.path else {"sslmode": "require"}
         try:        # no prepared statements: a connection pooler in between may not know them
-            self.conn = psycopg.connect(self.path, autocommit=True, prepare_threshold=None, connect_timeout=15,
+            self.conn = self.connection.connect(self.path, autocommit=True, prepare_threshold=None, connect_timeout=CONNECT,
                                         keepalives_idle=30, keepalives_interval=10, keepalives_count=3, tcp_user_timeout=60_000, **tls)
         except self.gone as e:      # its text can repeat the address
+            self.again = time.monotonic() + PAUSE
             raise DatabaseGone(f"{db_name(self.path)} cannot be reached ({type(e).__name__})") from None
 
     @contextlib.contextmanager
@@ -326,8 +364,15 @@ class _DB:
 
     def _limit(self) -> None:
         """One connection serves everybody, so a statement that never ends would stop the whole server."""
-        with self._asked():
-            self.conn.execute(f"SET lock_timeout='{LOCK_WAIT}'; SET statement_timeout='{WORK}'")
+        self.conn.patience = CONNECT        # a setting is answered at once, or something in between is stuck
+        try:
+            with self._asked():
+                self.conn.execute(f"SET lock_timeout='{LOCK_WAIT}'; SET statement_timeout='{WORK}'")
+        except DatabaseGone:
+            self.conn.close()
+            self.again = time.monotonic() + PAUSE
+            raise
+        self.conn.patience = SILENCE
 
     def q(self, sql: str, params: tuple = ()) -> list[tuple]:
         with self.mine:
@@ -341,8 +386,8 @@ class _DB:
         try:
             cur = self.conn.execute(sql, params)
         except self.gone as e:      # hosted databases close connections that were idle for some minutes
-            # anything but a first read may have been stored, so it is not repeated
-            if not self.conn.closed or self.in_tx or not sql.startswith(("SELECT", "BEGIN")):
+            # anything but a first read may have been stored, so it is not repeated; after a long silence nothing is
+            if isinstance(e, self.silence) or not self.conn.closed or self.in_tx or not sql.startswith(("SELECT", "BEGIN")):
                 raise DatabaseGone(f"the database did not answer ({type(e).__name__}); try again") from None
             self._connect()
             self._limit()
@@ -355,7 +400,8 @@ class _DB:
         with self.mine:
             if self.pg:
                 with self._asked(), self.conn.cursor() as cur:
-                    cur.executemany(sql.replace("?", "%s"), rows)
+                    for i in range(0, len(rows), 1000):         # the limit for an answer is for each thousand
+                        cur.executemany(sql.replace("?", "%s"), rows[i:i + 1000])
             else:
                 self.conn.executemany(sql, rows)
 
@@ -391,7 +437,9 @@ class _DB:
             raise
         self.in_tx = True
         if self.pg:         # the limits again, in the same trip: a session behind a connection pooler keeps no settings
-            self.q(f"SET LOCAL lock_timeout='{LOCK_WAIT}'; SET LOCAL statement_timeout='{WORK}'; LOCK TABLE events IN EXCLUSIVE MODE")
+            # the third is for a pooler that forgot us: it would keep this transaction, and the table locked, for ever
+            self.q(f"SET LOCAL lock_timeout='{LOCK_WAIT}'; SET LOCAL statement_timeout='{WORK}'; "
+                   f"SET LOCAL idle_in_transaction_session_timeout='{WORK}'; LOCK TABLE events IN EXCLUSIVE MODE")
 
     def commit(self) -> None:
         self.q("COMMIT")

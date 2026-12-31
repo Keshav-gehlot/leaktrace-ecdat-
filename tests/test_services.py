@@ -4,17 +4,20 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 import pytest
 from test_central import ADMIN, PG, POLICY, _pg_db, call, open_central
 from test_leakwatch import synthetic_doc
 
-from leaktrace import alerts, cli, pins
+from leaktrace import alerts, central, cli, pins
 from leaktrace.central import Central, DatabaseGone, central_from_folder, db_name, make_server
 
 MONGO = os.environ.get("LEAKTRACE_TEST_MONGO")      # e.g. mongodb://127.0.0.1:27017
@@ -230,8 +233,6 @@ def test_the_server_goes_on_after_the_database_closed_the_connection():
 def test_a_lock_or_a_statement_that_does_not_end_does_not_stop_the_server(monkeypatch):
     """One connection serves everybody, so whatever holds it holds all requests."""
     import psycopg
-
-    from leaktrace import central
     monkeypatch.setattr(central, "LOCK_WAIT", "300ms")
     monkeypatch.setattr(central, "WORK", "2s")
     path = _pg_db()
@@ -261,14 +262,165 @@ def test_the_time_limits_hold_after_a_new_connection_and_in_every_transaction():
     assert now() == [("30s", "5min")]
     c.db.conn.close()
     assert now() == [("30s", "5min")]
+    # the server waits longer for an answer than PostgreSQL works on one, so it never cuts off a statement that is still alive
+    assert c.db.conn.patience == central.SILENCE > c.db.q("SELECT EXTRACT(EPOCH FROM INTERVAL '5min')")[0][0] and type(c.db.conn).patience is None
     c.db.q("SELECT set_config('lock_timeout', '0', false)")          # what a connection pooler hands out: a session without them
     assert now() == [("0", "5min")]
     assert c._tx(now) == [("30s", "5min")]
+    assert c._tx(lambda: c.db.q("SELECT current_setting('idle_in_transaction_session_timeout')")) == [("5min",)]
     c.db.conn.close()
     with pytest.raises(DatabaseGone), c.db.snapshot():
         c.db.conn.close()
         c.db.q("SELECT 1")
     assert c.create_account("Alice") and c.verify_log()
+
+
+class Pooler:
+    """Stands between the server and PostgreSQL, as a connection pooler does. It can keep a connection and pass no answer on."""
+
+    def __init__(self):
+        at = urlsplit(PG)
+        self.to, self.lines, self.stuck = (at.hostname, at.port or 5432), [], set()
+        self.all_stuck = self.greets = False            # no answer for anybody; the sign-in works, and nothing after it
+        self.door = socket.create_server(("127.0.0.1", 0))
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def path(self):
+        path = _pg_db()
+        at = urlsplit(path).netloc
+        return path.replace(at, f"{at.rpartition('@')[0]}@127.0.0.1:{self.door.getsockname()[1]}", 1)
+
+    def stick(self):
+        """The newest connection gets no answer any more; a new one does."""
+        self.stuck.add(len(self.lines))
+
+    def _serve(self):
+        with contextlib.suppress(OSError):              # closed
+            while True:
+                here, there = self.door.accept()[0], socket.create_connection(self.to)
+                self.lines.append((here, there))
+                for a, b in ((here, there), (there, here)):
+                    threading.Thread(target=self._pass_on, args=(a, b, len(self.lines), a is there), daemon=True).start()
+
+    def _pass_on(self, a, b, number, answers):
+        with contextlib.suppress(OSError):
+            while data := a.recv(65536):
+                if not answers or not (self.all_stuck or number in self.stuck):
+                    b.sendall(data)
+                if answers and self.greets and data.endswith(b"Z\0\0\0\5I"):       # "ready for a query"
+                    self.stuck.add(number)
+        if number not in self.stuck:                    # one that is stuck does not notice that the server left, and keeps its transaction
+            self._end(a, b)
+
+    def _end(self, *sockets):
+        for s in sockets:
+            with contextlib.suppress(OSError):
+                s.shutdown(socket.SHUT_RDWR)
+
+    def close(self):
+        self._end(self.door, *(s for pair in self.lines for s in pair))
+        self.door.close()
+
+
+@pytest.fixture
+def pooler(monkeypatch):
+    for name, value in {"LOCK_WAIT": "8s", "WORK": "2s", "SILENCE": 3, "CONNECT": 2, "PAUSE": 1}.items():
+        monkeypatch.setattr(central, name, value)
+    p = Pooler()
+    yield p
+    p.close()
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+def test_a_pooler_that_stays_connected_and_never_answers_does_not_hold_the_server(pooler):
+    c = open_central(pooler.path())
+    alice = c.create_account("Alice")
+    c.db.q("SELECT pg_sleep(1.5)")                      # slow, but alive
+    with serve(c) as url:
+        pooler.stick()
+        assert call(url, "/accounts", ADMIN)[0] == 503
+        status, people = call(url, "/accounts", ADMIN)  # over a new connection
+        assert status == 200 and [a["name"] for a in people] == ["Alice"]
+
+    def halfway():
+        c._event("account.created", {"name": "Bob"}, account_id=alice)
+        pooler.stick()
+        c.db.q("SELECT 1")
+    with pytest.raises(DatabaseGone, match="Silence"):
+        c._tx(halfway)                                  # nothing of it is kept
+    assert c.log.size == 1 and c.verify_log() and not c.db.in_tx
+    c.create_account("Bob")                             # PostgreSQL ended the transaction that the pooler still held, and with it the lock
+    assert c.log.size == 2 and c.verify_log() and [a["name"] for a in c.accounts()] == ["Alice", "Bob"]
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+def test_a_change_whose_last_answer_is_lost_is_found_again_and_the_log_still_fits(pooler):
+    """PostgreSQL stored it, but the server never heard so. It says "try again" and must not go on with a log that lacks the entry."""
+    c = open_central(pooler.path())
+    c.create_account("Alice")
+    commit = c.db.commit
+    c.db.commit = lambda: (pooler.stick(), commit())
+    with pytest.raises(DatabaseGone, match="Silence"):
+        c.create_account("Bob")
+    c.db.commit = commit
+    assert not c.db.in_tx and [a["name"] for a in c.accounts()] == ["Alice", "Bob"]
+    c.create_account("Carol")
+    assert c.log.size == 3 and c.verify_log()
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+@pytest.mark.parametrize("greets", [False, True])
+def test_while_the_pooler_answers_nobody_the_requests_do_not_wait_for_each_other(pooler, greets):
+    c = open_central(pooler.path())
+    c.create_account("Alice")
+    with serve(c) as url, ThreadPoolExecutor(8) as pool:
+        pooler.stick()
+        pooler.greets, pooler.all_stuck = greets, not greets
+        started = time.monotonic()
+        assert list(pool.map(lambda _: call(url, "/accounts", ADMIN)[0], range(8))) == [503] * 8
+        assert time.monotonic() - started < 11          # one waits for its answer, one for a new connection; one after the other would take 17 seconds
+        pooler.greets = pooler.all_stuck = False
+        time.sleep(central.PAUSE)
+        assert call(url, "/accounts", ADMIN)[0] == 200
+    assert c.create_account("Bob") and c.log.size == 2 and c.verify_log()
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+def test_a_server_behind_a_pooler_without_an_answer_says_so_instead_of_hanging_at_the_start(pooler):
+    pooler.greets = True
+    started = time.monotonic()
+    with pytest.raises(DatabaseGone, match="Silence"):
+        Central(pooler.path())
+    assert time.monotonic() - started < 8
+
+
+@pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
+def test_a_change_of_thousands_of_rows_is_stored_whole_or_not_at_all(pooler):
+    c = open_central(pooler.path())
+    rows = [(f"row {i}", "x") for i in range(2500)]
+    change = lambda rows: c.db.many("INSERT INTO settings(name, value) VALUES (?, ?)", rows)
+    stored = lambda: c.db.q("SELECT COUNT(*) FROM settings WHERE name LIKE ?", ("row %",))[0][0]
+    c._tx(lambda: change([]))
+    c._tx(lambda: change(rows[:1001]))
+    assert stored() == 1001
+
+    def halfway():
+        change(rows[1001:2100])
+        pooler.stick()
+        change(rows[2100:])
+    with pytest.raises(DatabaseGone, match="Silence"):
+        c._tx(halfway)
+    assert stored() == 1001
+    c._tx(lambda: change(rows[1001:]))
+    assert stored() == 2500
+
+
+def test_a_database_library_that_is_too_old_says_so(monkeypatch):
+    psycopg = pytest.importorskip("psycopg")
+    central._patient.cache_clear()
+    monkeypatch.setattr(psycopg.Connection, "wait", lambda self, gen, interval=0.1: None)       # as before version 3.3.6
+    with pytest.raises(ValueError, match=r"too old .* pip install"):
+        Central("postgresql://nobody@127.0.0.1:1/none")
 
 
 @pytest.mark.skipif(not PG, reason="needs LEAKTRACE_TEST_PG")
