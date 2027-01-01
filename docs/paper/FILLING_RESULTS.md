@@ -23,6 +23,7 @@ How a number reaches the paper: experiment script → committed data in `generat
 | Upper bound on naming an innocent recipient | `accusation.false_accusation_bound` | computed from the committed parameters | proven bound (standard argument, not reviewed outside the project), not a measurement |
 | Attribution accuracy on real documents, watermark capacity and robustness on real devices | not built (reader for real photos: `scripts/page_capacity.py read`) | — | not measured |
 | ECDAT vs IBM CBOMkit on CBOMkit's own rule tests and our fixtures | `scripts/compare_cbomkit.py` | `docs/ECDAT_VS_CBOMKIT.md` | measured 22 Dec 2026; not for the paper's accuracy table: ECDAT's rules were extended with those files in view |
+| ECDAT on the same calls written in many ways | `scripts/ecdat_variants.py --write` | `docs/paper/generated/ecdat_variants.md` | measured 2 Jan 2027; made-up files, a regression set, not for the paper |
 | ECDAT vs IBM CBOMkit on independently labelled code | not built | — | not measured |
 | Letter mark end to end: leaker named, innocents named, letters not read | `scripts/lettermark_experiment.py --runs 20` | `docs/paper/generated/lettermark_synthetic.md` | synthetic (made-up text, simulated recipients; Word files and LibreOffice PDFs, no photo or print) |
 | Mark made of words: leaker named, innocents named, places not read | `scripts/wording_experiment.py FOLDER` | `docs/paper/generated/wording_synthetic.md` | synthetic recipients on real English text; photos and scans simulated; not in the paper |

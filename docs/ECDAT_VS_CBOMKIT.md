@@ -58,6 +58,21 @@ CBOMkit missed there: Python's `hashlib` in most forms, one use of AES and of PB
 three families that are not on our list, and none is a plain mistake: SHA-512 is inside Ed25519; DES is the value a
 variable has at that point, where ECDAT only says "not resolved"; AES is the value the same variable had before.
 
+## The same calls, written in many ways
+*2 January 2027, ECDAT alone.* Scanners are known to lose a call when somebody writes it differently (Ami et al., IEEE S&P 2022). `scripts/ecdat_variants.py` takes ordinary calls and writes each in many ways
+that mean the same: another name for an import, a name put together from two strings, a space before the bracket, and so on. That gives 217 small files in 49 ways, and 17 more files that only look like cryptography.
+
+| | Found | Said "not resolved" | Missed | False alarms |
+|---|---|---|---|---|
+| ECDAT before, on all ways | 112 of 217 | 27 | 78 | 2 of 17 |
+| ECDAT now | 191 of 217 | 13 | 13 | 0 of 17 |
+
+* **The ways were chosen here, and ECDAT was improved with them in view.** This is a regression set and says nothing about how often such code occurs. [All ways one by one](paper/generated/ecdat_variants.md).
+* The "not resolved" ones are right: the algorithm is not in the file. **Still missed:** functions kept in a table (Python), a function name in brackets (C), and Go's dot import.
+* **On real code the gain is small.** In 25 open-source projects (5,747 files: 5 in Go, 3 in Java, 8 Python packages with parts in C, and 9 C programs from Debian) the number of findings went from 660 to 663. Nothing was lost, and the three new ones are right. Nobody has labelled these projects, so the number of misses there is unknown.
+* Real code also showed a crash in the first version of the change, and timing showed an older one: a Python file that joins about 900 strings in one call stopped the whole scan. Both are fixed and tested.
+* The comparison with CBOMkit above was not repeated with this version.
+
 ## Compiled programs
 Thirteen small programs and archives (some of them the same program without its symbol names) built for ECDAT's tests, whose source is known (C with OpenSSL, Go, Rust, Java).
 CBOMkit-theia looks for certificates, keys and secrets and skips files above 1 MB; it reported nothing, which is

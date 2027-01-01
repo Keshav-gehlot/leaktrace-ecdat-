@@ -59,7 +59,7 @@ def _key(names: str) -> str:
 def _digest(names: str) -> str:
     """A digest chosen by name: Python hashlib.new, OpenSSL EVP_get_digestbyname / EVP_MD_fetch, or PyCryptodome's hashmod=SHA512."""
     return (rf"""\b(?:hashmod|digestmod|hmac_hash_module)\s*=\s*(?:\w+\.)*(?i:{names})\b(?!\s*\()|"""
-            rf"""\bhashlib\.new\(\s*["'](?i:{names})["']|\bEVP_get_digestbyname\(\s*"(?i:{names})\""""
+            rf"""\bhashlib\.new\(\s*(?:name\s*=\s*)?["'](?i:{names})["']|\bEVP_get_digestbyname\(\s*"(?i:{names})\""""
             rf"""|\bEVP_MD_fetch\([^,()]*,\s*"(?i:{names})\"""")
 
 
@@ -101,11 +101,11 @@ RULES: tuple[Rule, ...] = (
        r"\bdsa\.(GenerateKey|GenerateParameters|Sign|Verify)\(", _made("DSASigner|DSAKeyPairGenerator"), _jca(r"(\w+with)?DSA(inP1363Format)?")),
     _r("AES-GCM", "ae", "ok", None,
        r"\bAESGCM\(", r"\bAES\.new\([^)]*MODE_GCM", r"\bEVP_aes_(128|192|256)_gcm\(",
-       r"\bcipher\.NewGCM\(", r'getInstance\(\s*"AES/GCM',
+       r"\bcipher\.NewGCM\(", _jca(r"AES(_\d+)?/GCM[^\"]*"),
        r"\bGCMBlockCipher(\.newInstance)?\(\s*(new\s+)?AES\w*Engine\b"),
     _r("AES", "block-cipher", "ok", None,
-       r"\balgorithms\.AES\(", r"\bAES\.new\((?![^)]*MODE_GCM)", r"\bEVP_aes_(128|192|256)_(cbc|ctr|ecb)\(",
-       r"\baes\.NewCipher\(", r'getInstance\(\s*"AES(/(CBC|CTR|ECB)[^"]*)?"', _key("AES"),
+       r"\balgorithms\.AES(128|256)?\(", r"\bAES\.new\((?![^)]*MODE_GCM)", r"\bEVP_aes_(128|192|256)_(?!gcm)\w+\(", r"\bAES(CCM|SIV|OCB3|GCMSIV)\(",
+       r"\baes\.NewCipher\(", _jca(r"AES(_\d+)?(/(?!GCM)[^\"]*)?"), _key("AES"),
        _made(r"AES(Fast|Light)?Engine|RijndaelEngine|AESWrap(Pad)?Engine"), r"\baes_key_(un)?wrap(_with_padding)?\(", r"\bciphermod\s*=\s*(\w+\.)*AES\b", r"\bAES\.MODE_(?!GCM)\w+"),
     _r("ChaCha20-Poly1305", "ae", "ok", None,
        r"\bChaCha20Poly1305\(", r"\bchacha20poly1305\.New\(", r"\bEVP_chacha20_poly1305\(", r"\bChaCha20_Poly1305\.new\(", _jca("ChaCha20-Poly1305")),
@@ -133,12 +133,12 @@ RULES: tuple[Rule, ...] = (
        r"\bhashlib\.md5\(", r"\bhashes\.MD5\(", r"\bEVP_md5\(", r"\bMD5\(", r"\bmd5\.(New\b|Sum\()",
        r"\bMD5(_Init|\.new)\(", _made("MD5Digest"), _digest("md5"), _jca_digest("MD5")),
     _r("3DES", "block-cipher", "broken", 0,
-       r"\balgorithms\.TripleDES\(", r"\bDES3\.new\(", r"\bEVP_des_ede3", r"\bdes\.NewTripleDESCipher\(", _made("DESede(Wrap)?Engine"), _key("DESede|TripleDES"),
+       r"\balgorithms\.TripleDES\(", r"\bDES3\.new\(", r"\bEVP_des_ede", r"\bdes\.NewTripleDESCipher\(", _made("DESede(Wrap)?Engine"), _key("DESede|TripleDES"),
        _jca(r"(DESede|TripleDES)(/[^\"]*)?")),
     _r("DES", "block-cipher", "broken", 0,
-       r"\bDES\.new\(", r"\bEVP_des_(cbc|ecb)\(", r"\bdes\.NewCipher\(", _made("DESEngine"), _key("DES"), _jca(r"DES(/[^\"]*)?")),
+       r"\bDES\.new\(", r"\bEVP_des_(?!ede)\w+\(", r"\bdes\.NewCipher\(", _made("DESEngine"), _key("DES"), _jca(r"DES(/[^\"]*)?")),
     _r("RC4", "stream-cipher", "broken", 0,
-       r"\balgorithms\.ARC4\(", r"\bARC4\.new\(", r"\bEVP_rc4\(", r"\brc4\.NewCipher\(", _made("RC4Engine"), _key("RC4|ARCFOUR"), _jca("RC4|ARCFOUR")),
+       r"\balgorithms\.ARC4\(", r"\bARC4\.new\(", r"\bEVP_rc4\w*\(", r"\brc4\.NewCipher\(", _made("RC4Engine"), _key("RC4|ARCFOUR"), _jca("RC4|ARCFOUR")),
     _r("HKDF", "kdf", "ok", None, r"\bHKDF(Expand)?\(", r"\bEVP_PKEY_HKDF\b", r"\bhkdf\.(New|Extract|Expand|Key)\(", _made("HKDFBytesGenerator"), _jca(r"HKDF-\w+")),
     _r("PBKDF2", "kdf", "ok", None,
        r"\bhashlib\.pbkdf2_hmac\(", r"\bPBKDF2(HMAC)?\(", _made("PKCS5S2ParametersGenerator"), r"\bPKCS5_PBKDF2_HMAC\(", r"\bpbkdf2\.Key\(",
@@ -164,8 +164,8 @@ RULES: tuple[Rule, ...] = (
     _r("SLH-DSA", "signature", "ok", None, _made(r"SLHDSA(KeyPairGenerator|Signer)|HashSLHDSASigner"), _jca("SLH-DSA")),
     _r("UNRESOLVED", "unknown", "unknown", None,
        r"\b(Cipher|Signature|MessageDigest|Mac|Key(PairGenerator|Generator|Agreement|Factory)|SecretKeyFactory|KEM|KDF)"
-       r'\.getInstance\(\s*(?!["\s])',
-       r"""\bhashlib\.new\(\s*(?!["'\s])""", r'\bEVP_get_(digest|cipher)byname\(\s*(?!["\s])'),
+       r'\.getInstance\(\s*(?:(?!["\s])|"[^"\n]*"\s*\+)',
+       r"""\bhashlib\.new\(\s*(?:name\s*=\s*)?(?:(?!["'\s]|name\s*=)|(?:"[^"\n]*"|'[^'\n]*')\s*\+)""", r'\bEVP_get_(digest|cipher)byname\(\s*(?!["\s])'),
 )
 
 # Seen only in compiled code, where the exact variant is not visible.

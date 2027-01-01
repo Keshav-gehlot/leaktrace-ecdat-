@@ -1,13 +1,18 @@
 import copy
 import json
+import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from ecdat.__main__ import main
 from ecdat.cbom import precision_recall, sign, to_cyclonedx, verify
-from ecdat.scan import scan
+from ecdat.scan import scan, scan_source
 from leaktrace.pqcore import MLDSASigner
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import ecdat_variants  # noqa: E402
 
 SEEDED = Path(__file__).parent / "fixtures" / "ecdat_seeded"
 TRUTH = json.loads((SEEDED / "ground_truth.json").read_text())
@@ -24,12 +29,39 @@ FORMS = SEEDED.parent / "ecdat_call_forms"
 LIBRARY = SEEDED.parent / "ecdat_library_forms"
 
 
+def strange_files():
+    """One strange file must neither stop the scan nor hold it up, and the calls beside the strange part are still found."""
+    many = "+".join(["'a'"] * 900)
+    for name, src, expected in [
+            ("joined.py", f"import hashlib as h\nh.new({many})\nh.md5(b'')\n", ["UNRESOLVED", "MD5"]),
+            ("deep.py", f"import hashlib\nx = {'+'.join(['1'] * 20_000)}\nhashlib.md5(b'')\n", ["MD5"]),
+            ("null.py", "import hashlib\nhashlib.md5(b'')\n\0", ["MD5"]),
+            ("word.py", "m = __import__('ldap.async')\nimport hashlib\nhashlib.md5(b'')\n", ["MD5"]),
+            ("imports.go", "import (\n" * 20_000 + "md5.New()\n", ["MD5"]),
+            ("owners.java", "MessageDigest.getInstance(A.B);\n" * 2_000, ["UNRESOLVED"] * 2_000)]:
+        start = time.process_time()
+        assert [f.algorithm for f in scan_source(src, name)] == expected, name
+        assert time.process_time() - start < 20, name
+
+
 def test_indirect_call_forms_are_found_and_decoys_are_not():
     """Aliased imports, digests by name, constants, multi-line calls, RSA and ECDH in every
     language. Written after these forms were seen to be missed, so this is a regression set
     too: it says nothing about recall on code nobody has looked at."""
     r = precision_recall(scan(FORMS), json.loads((FORMS / "ground_truth.json").read_text()))
     assert (r["missed"], r["false_positives"]) == ([], [])
+    # The same calls written in many ways. What ECDAT is known to lose is named here, so that it cannot grow unseen.
+    lost = {("Python", "function in a table"), ("C", "function in brackets"), ("Go", "package names left out (dot import)")}
+    answers = {}
+    for language, way, name, source, algorithm in ecdat_variants.cases():
+        answer, more = ecdat_variants.judge(name, source, algorithm)
+        assert not more, (way, source, more)
+        answers.setdefault((language, way), set()).add(answer)
+    assert {k for k, v in answers.items() if "missed" in v} == lost
+    assert {way for (_, way), v in answers.items() if "not resolved" in v} == {"name given to the method", "only its beginning is fixed"}
+    for name, source in ecdat_variants.DECOYS:
+        assert scan_source(source, name) == [], source
+    strange_files()
 
 
 def test_library_classes_and_functions_are_found_and_decoys_are_not():
@@ -40,6 +72,12 @@ def test_library_classes_and_functions_are_found_and_decoys_are_not():
 
 
 def test_run_time_choice_is_reported_as_unresolved():
+    """Never a guess: a name that is assigned twice, comes from another file or is only half known stays open."""
+    for name, src in [("a.c", '#define ALG "MD5"\n#define ALG "SHA256"\nvoid f(void) { EVP_get_digestbyname(ALG); }\n'),
+                      ("A.java", 'class A { void f() { MessageDigest.getInstance(Settings.ALG); } static final String ALG = "MD5"; }\n'),
+                      ("A.java", 'class A { static String a = "SHA-"; void f(String b) { MessageDigest.getInstance(a + b); } }\n'),
+                      ("a.py", "import hashlib\nhashlib.new('sha' + size)\n"), ("a.py", "import hashlib\nhashlib.new(f'sha{size}')\n")]:
+        assert [f.algorithm for f in scan_source(src, name)] == ["UNRESOLVED"], src
     found = {(f.path, f.line) for f in scan(FORMS) if f.algorithm == "UNRESOLVED"}
     assert found == {("Forms.java", 13), ("Forms.java", 14), ("forms.c", 4), ("forms.py", 20)}
     comp = {c["name"]: c for c in to_cyclonedx(scan(FORMS), "forms")["components"]}["UNRESOLVED"]

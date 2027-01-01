@@ -140,12 +140,12 @@ E9 (people, [PERSONAL_TEST.md](PERSONAL_TEST.md)) comes after it and needs the e
 | Tests marks on real devices under many conditions | Yakushev et al. 2022 | one simulated photo setting | conditions in section 5, **planned** |
 | Measures how the strength of an attack changes the result | Liang et al. 2025 | one strength (a fifth of the places swapped) | 0 to 50% in steps of 10, done the same day (section 3) |
 | Takes the truth from people or known code, not from a scanner | Näther and Hirsch 2026; Afrose et al. 2022; Schlichtig et al. 2022 | each tool's own test files | section 4, **planned** |
-| Looks for what a detector misses by varying known cases step by step | Ami et al. 2022, 2026 | a fixed list of call forms | **planned:** new input files with varied calls. The program itself is never damaged for a test |
+| Looks for what a detector misses by varying known cases step by step | Ami et al. 2022, 2026 | a fixed list of call forms | done on 2 January 2027: 217 input files, 49 ways to write a call ([results](ECDAT_VS_CBOMKIT.md#the-same-calls-written-in-many-ways)). The program itself is never damaged for a test |
 | Publishes what is needed to repeat it | Olszewski et al. 2023 | scripts and seeds public, results only as sums | the result of every document is in the repository |
 | Follows citations as well as databases | Wohlin et al. 2022; Rethlefsen et al. 2021 | mostly queries | one round done today, now a rule |
 
 **Found on the way, for the novelty question:** two works make the *analysis of a study* checkable. PeQES enforces a registered analysis with trusted computing (Meißner et al. 2021; it cites STAR). Thibault et al. 2023 mention a data service that "publicly logs all analyses run".
-Neither is about accusations, as far as we read them. Both support the idea that counting matters, and both should be read in full before the paper is sent.
+Neither is about accusations. Both support the idea that counting matters. PeQES was read in full on 2 January 2027 and is cited in the paper; of Thibault et al. only extracts could be read ([NOVELTY.md](NOVELTY.md) §11.3).
 
 ### Sources
 Weight: **A** shaped this method, **B** supports it. "Extracts" means parts of the full text. "Excerpts" means the abstract or the passages that a search showed.
@@ -173,8 +173,8 @@ Weight: **A** shaped this method, **B** supports it. "Extracts" means parts of t
 | B | Rethlefsen et al. 2021, *PRISMA-S*, Systematic Reviews | excerpts | [10.1186/s13643-020-01542-z](https://doi.org/10.1186/s13643-020-01542-z) |
 | B | MacKinnon, Nielsen and Webb 2023, *Cluster-robust inference: A guide to empirical practice*, Journal of Econometrics | excerpts | [10.1016/j.jeconom.2022.04.001](https://doi.org/10.1016/j.jeconom.2022.04.001) |
 | B | Dean and Pagano 2015, *Evaluating Confidence Interval Methods for Binomial Proportions in Clustered Surveys* (original source) | record only | [10.1093/jssam/smv024](https://doi.org/10.1093/jssam/smv024) |
-| B | Meißner et al. 2021, *PeQES*, ACM SAC | abstract | [10.1145/3412841.3441997](https://doi.org/10.1145/3412841.3441997) |
-| B | Thibault et al. 2023, *Reducing bias in secondary data analysis via an Explore and Confirm Analysis Workflow*, Royal Society Open Science | abstract and one passage | [10.1098/rsos.230568](https://doi.org/10.1098/rsos.230568) |
+| B | Meißner et al. 2021, *PeQES*, ACM SAC | in full (2 Jan 2027) | [10.1145/3412841.3441997](https://doi.org/10.1145/3412841.3441997) |
+| B | Thibault et al. 2023, *Reducing bias in secondary data analysis via an Explore and Confirm Analysis Workflow*, Royal Society Open Science | extracts | [10.1098/rsos.230568](https://doi.org/10.1098/rsos.230568) |
 
 Every record with a link was looked up on the same day (OpenAlex, Crossref, arXiv or the paper index) and exists with this title.
 

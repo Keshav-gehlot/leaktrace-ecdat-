@@ -12,12 +12,12 @@ Asked for by Keshav on 24 Dec 2026: one file to put all the context in, and to r
   paths on anybody's computer. If such a fact is missing, ask Keshav.
 - A note here is a record, not a permission: merging, deleting, sending mail and changing decisions still need Keshav's word.
 
-Last updated: 1 Jan 2027 (IST)
+Last updated: 2 Jan 2027 (IST)
 
 ## 1. Now
 **State of `main` (27 Dec 2026):** the paper built around counted comparisons (#5), innocent people beside a leaker (#6), the stricter
 rule for group reports with backups and request times (#7), four rounds of bug fixes (`tests/test_bug_hunt.py`), and the twelve faults that
-the check of the whole project found; since then the nightly runs of 28 December to 1 January (run log in `AUTOPILOT.md`). No self-updating version is published, because the update key is not on GitHub.
+the check of the whole project found; since then the nightly runs of 28 December to 2 January (run log in `AUTOPILOT.md`). No self-updating version is published, because the update key is not on GitHub.
 
 **Keshav, 27 Dec 2026:** "yes, combine them, fix all 12 faults and merge into main".
 
