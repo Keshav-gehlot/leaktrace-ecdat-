@@ -11,6 +11,9 @@ PAPER = ROOT / "docs" / "paper"
 spec = importlib.util.spec_from_file_location("paper_stats", ROOT / "scripts" / "paper_stats.py")
 ps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ps)
+spec = importlib.util.spec_from_file_location("study_size", ROOT / "scripts" / "study_size.py")
+size = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(size)
 
 
 def committed_rows():
@@ -60,6 +63,16 @@ def test_the_format_data_are_complete_and_a_missing_or_double_row_is_refused():
     for bad in (rows[1:], [*rows, rows[0]], [rows[0] | {"judged": "1"}, *rows[1:]]):
         with pytest.raises(ValueError, match="incomplete"):
             ps.format_macros(bad)
+    documents = rows_of("leak_formats_documents.csv")
+    assert len(documents) == 30 * len(rows) and "--" in ps.format_documents(rows, documents)["FormatEvery"]
+    for bad in (documents[1:], [*documents, documents[0]], [documents[0] | {"reported": "3"}, *documents[1:]], [*documents, documents[0] | {"way": "fax"}]):
+        with pytest.raises(ValueError, match="do not add up"):
+            ps.format_documents(rows, bad)
+    strength = rows_of("leak_strength.csv")
+    assert all(0 <= float(ps.strength_macros(strength)[f"Strength{k}"]) <= 100 for k in ("Tenth", "Three"))
+    for bad in (strength[1:], [*strength, strength[0]]):
+        with pytest.raises(ValueError, match="incomplete"):
+            ps.strength_macros(bad)
 
 
 def test_the_cost_needs_every_value_from_every_run():
@@ -72,6 +85,12 @@ def test_the_cost_needs_every_value_from_every_run():
 
 def test_the_interval_of_a_share_agrees_with_a_hand_calculation():
     assert ps.wilson(5, 10) == r"23.7--76.3\%" and ps.wilson(0, 1000) == r"0.0--0.4\%"       # 0.5 +- 0.2634; 3.8415 / 1003.84
+    # ten judgements of one document that always agree count once, and ten that differ like coins count as ten
+    assert ps.clustered([10] * 30, 10) == ps.wilson(30, 30) and ps.clustered([10] * 15 + [0] * 15, 10) == ps.wilson(15, 30)
+    assert ps.clustered([4, 5, 6] * 10, 10) == ps.wilson(150, 300)
+    assert ps.clustered([1] + [0] * 29, 10) == ps.wilson(.1, 30) and ps.clustered([9] * 4 + [10] * 26, 10) == ps.wilson(29.6, 30)       # too few to see a spread
+    assert size.lowest(30, 30) == pytest.approx(.025 ** (1 / 30)) and size.none_seen(.001) == 2995 and .999 ** 2995 <= .05 < .999 ** 2994
+    assert size.noticed(6, 1) == pytest.approx(1) and size.noticed(5, 1) == 0                  # 2 / 2**6 is below 5%, 2 / 2**5 is not
 
 
 def tex_sources():

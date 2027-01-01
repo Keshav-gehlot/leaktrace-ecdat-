@@ -125,6 +125,7 @@ Places needed in the document (one person / two always / one of two alone / thre
 `docs/PROJECT_STATEMENT.md`, `docs/PROJECT_DOCUMENT.md` §11, `docs/PROJECT_BRIEF.md`, `docs/REFERENCES.md`, `README.md`,
 `CLAUDE.md` §§1–3 and 7, `AUTOPILOT.md`, and in `docs/paper/`: `PAPER_LENGTH_PLAN.md`, `SUBMISSION_CHECKLIST.md`,
 `EXPERIMENT_PLAN.md`, `SUPERVISOR_REVIEW.md`, `FILLING_RESULTS.md`.
+**How anything is tested, and what would refute each claim:** `docs/METHODOLOGY.md` (1 Jan 2027). A new experiment follows its section 6.
 
 ## 5. Waiting for Keshav
 - Try the newest Windows installer: does the console open already signed in, and does the laptop connect?

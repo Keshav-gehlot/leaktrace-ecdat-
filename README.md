@@ -12,6 +12,7 @@ M.Tech major project at SRMIST. This is a research prototype, tried only with si
 | [Installation](docs/INSTALL.md) | Server, console and the apps for Windows, macOS, Linux and Android |
 | [Project document](docs/PROJECT_DOCUMENT.md) ([PDF](docs/LeakTrace_Project_Document.pdf)) | Architecture, database, deployment, novelty, tests and limits |
 | [Paper](docs/paper/leaktrace.pdf) (draft) | "How Many Copies Did You Compare? Leak Accusations Whose Error Covers the Whole Search"; its counting is machine-checked in [proofs/](proofs) |
+| [Methodology](docs/METHODOLOGY.md) | What is claimed, how each claim could fail, how it is tested, and the survey behind it |
 | [Review 1](docs/review1/README.md) | Backlog, architecture, test cases, slides and forms for 9 January 2027 |
 | [Project brief](docs/PROJECT_BRIEF.md) | Plan, dates and status |
 

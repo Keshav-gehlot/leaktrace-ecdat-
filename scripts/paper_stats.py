@@ -1,7 +1,7 @@
 """Turn committed experiment output into the numbers the paper prints.
 
 docs/paper/results_defaults.tex defines every result macro as "not measured". This script
-reads renewal_synthetic.csv, search_*.csv, leak_formats.csv, looks_cost.csv and beside_*.csv in docs/paper/generated/ and writes results.tex there,
+reads renewal_synthetic.csv, search_*.csv, leak_formats*.csv, leak_strength.csv, looks_cost.csv and beside_*.csv in docs/paper/generated/ and writes results.tex there,
 which redefines the macros it has data for. The [SYNTHETIC] stamp comes from here too, so a
 synthetic number cannot lose it by hand.
 
@@ -61,12 +61,22 @@ def renewal_macros(rows: list[dict]) -> dict[str, str]:
     return out
 
 
-def wilson(hits: int, of: int) -> str:
+def wilson(hits: float, of: float) -> str:
     """95% interval of a share, in percent (Wilson's score interval, which also works for 0 of n)."""
     z, p = 1.959964, hits / of
     mid, half = p + z * z / (2 * of), z * math.sqrt(p * (1 - p) / of + z * z / (4 * of * of))
     low, high = (100 * max(0, (mid + d) / (1 + z * z / of)) for d in (-half, half))
     return f"{low:.1f}--{high:.1f}" + r"\%"
+
+
+def clustered(hits: list[int], each: int) -> str:
+    """95% interval of a share if `each` judgements belong to one document and are not independent: Wilson's interval for as many judgements as
+    the spread between the documents is worth, and never for fewer than there are documents. If fewer than five documents have a hit, or fewer
+    than five a miss, or all agree, the spread says nothing and each document counts once."""
+    n, p = len(hits), sum(hits) / (len(hits) * each)
+    spread = statistics.variance([h / each for h in hits]) if min(sum(h > 0 for h in hits), sum(h < each for h in hits)) >= 5 else 0
+    of = min(n * each, max(n, p * (1 - p) * n / spread)) if spread else n
+    return wilson(p * of, of)
 
 
 FILES = {1: "One", 10: "Ten", 11: "Eleven", 100: "Hundred", 111: "Hundreds", 1000: "Thousand", 1111: "Thousands", 111111: "HundredThousands"}
@@ -106,13 +116,39 @@ def format_macros(rows: list[dict]) -> dict[str, str]:
     r0, wrong = rows[0], [int(cell[w, "one", 1]["read_wrongly"]) for w in WAYS]
     share = lambda r: f"{100 * int(r['reported']) / int(r['judged']):.1f}".removesuffix(".0")
     out = {"FormatStamp": r"\SYN{}", "FormatDocuments": r0["documents"], "FormatPlaces": number(int(r0["places"])), "FormatJudged": number(int(r0["judged"])),
-           "FormatAll": number(sum(int(r["judged"]) for r in rows)), "FormatOnlyOthers": number(sum(int(r["only_others"]) for r in rows)),
+           "FormatAll": number(sum(int(r["judged"]) for r in rows)),
            "FormatLeastWrong": number(min(wrong)), "FormatMostWrong": number(max(wrong))}
     for w, name in WAYS.items():
         r = cell[w, "one", 1]
         out[f"Format{name}Lost"] = f"{100 * int(r['not_read']) / int(r['places']):.1f}"
         out |= {f"Format{name}{WHO[k]}": f"{share(cell[w, k, 1])} / {share(cell[w, k, 1111])}" for k in WHO}
     return out
+
+
+def format_documents(rows: list[dict], documents: list[dict]) -> dict[str, str]:
+    """The same judgements document by document: they have to add up to the table. "Every" is the interval of a share of 100% over the documents."""
+    hits: dict[tuple, list] = {}
+    for d in documents:
+        hits.setdefault((d["way"], d["who"], d["number"]), []).append([int(d[k]) for k in ("reported", "only_others", "beside_a_leaker", "judged")])
+    innocent = 0
+    for r in rows:
+        x = hits.pop((r["way"], r["who"], r["number"]), [])
+        if len(x) != int(r["documents"]) or [str(sum(c)) for c in zip(*x)] != [r[k] for k in ("reported", "only_others", "beside_a_leaker", "judged")]:
+            raise ValueError("the documents do not add up to the format experiment")
+        innocent += int(r["only_others"]) + int(r["beside_a_leaker"])
+    if hits:
+        raise ValueError("the documents do not add up to the format experiment")
+    return {"FormatInnocent": number(innocent), "FormatEvery": clustered([1] * int(rows[0]["documents"]), 1)}
+
+
+def strength_macros(rows: list[dict]) -> dict[str, str]:
+    """One leaker who swaps more and more places: the worst share at a tenth, the best at three tenths, over all ways a copy can take."""
+    if len({(r["document"], r["way"], r["swapped"], r["number"]) for r in rows}) != len(rows) or len(rows) != len({r["document"] for r in rows}) * len(WAYS) * 6 * 4:
+        raise ValueError("the strength experiment is incomplete")
+    def shares(swapped: str, numbers: tuple) -> list[float]:
+        cells = [[r for r in rows if (r["way"], r["swapped"], r["number"]) == (w, swapped, n)] for w in WAYS for n in numbers]
+        return [100 * sum(int(r["reported"]) for r in c) / sum(int(r["judged"]) for r in c) for c in cells]
+    return {"StrengthTenth": f"{min(shares('0.1', ('1', '11', '111', '1111'))):.1f}", "StrengthThree": f"{max(shares('0.3', ('1', '11', '111', '1111'))):.1f}"}
 
 
 def cost_macros(rows: list[dict]) -> dict[str, str]:
@@ -160,7 +196,7 @@ def render(paper: Path) -> str:
         with open(paper / "generated" / name, newline="", encoding="utf-8") as f:
             return list(csv.DictReader(f))
     macros = renewal_macros(rows("renewal_synthetic.csv")) | search_macros(*(rows(f"search_{n}.csv") for n in ("synthetic", "framing", "price", "fixed")))
-    macros |= format_macros(rows("leak_formats.csv")) | cost_macros(rows("looks_cost.csv")) \
+    macros |= format_macros(rows("leak_formats.csv")) | format_documents(rows("leak_formats.csv"), rows("leak_formats_documents.csv")) | strength_macros(rows("leak_strength.csv")) | cost_macros(rows("looks_cost.csv")) \
         | beside_macros(*(rows(f"beside_{n}.csv") for n in ("baselines", "helper", "price")))
     defined = set(re.findall(r"\\newcommand\{\\Res(\w+)\}", (paper / "results_defaults.tex").read_text(encoding="utf-8")))
     if missing := set(macros) - defined:

@@ -22,6 +22,7 @@ ends. It is public like everything here, so nothing private goes in.
   - **ECDAT** = Enterprise Cryptographic Discovery and Analysis Tool (write it out in docs):
     finds the cryptography a system uses and writes a signed CycloneDX 1.6 CBOM.
 - **Everything in one document (for people, dated 27 Dec 2026):** docs/PROJECT_DOCUMENT.md, with a PDF beside it (built by `scripts/document_copies.py`).
+- **Methodology (1 Jan 2027):** docs/METHODOLOGY.md: what would refute each claim, the outcomes to report, rules for every experiment. Read it before running or reporting one.
 - **Brief:** docs/PROJECT_BRIEF.md. **References and gap:** docs/REFERENCES.md.
 
 ## 2. Dates

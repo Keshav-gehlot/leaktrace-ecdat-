@@ -26,13 +26,23 @@ Security properties are argued by proof, not by experiment; this plan covers onl
 - **To be registered before it is run:** E8, real photos and prints of marked pages, and E9, people who receive marked copies (docs/PERSONAL_TEST.md, ethics approval first).
 - E1, E3 and E4 belong to the later paper.
 
+### After the survey of methods, 1 Jan 2027 (proposals; Keshav decides before the freeze)
+Reasons and sources: [METHODOLOGY.md](../METHODOLOGY.md).
+- **Every experiment on accusations** reports four outcomes: only leakers named; a leaker and somebody innocent named; only innocent people named; nobody named. Unreadable files are counted apart.
+- **E2** was run on 1 Jan 2027 up to 1,000,000 entries (`scripts/log_cost.py`, exploratory). Its pass mark was set before: no inclusion proof needs more than ⌈log₂ n⌉ hashes.
+- **E3a**, pass mark: ECDAT fails if its recall or precision is below CBOMkit's and the 95% interval of the difference excludes zero. Projects chosen by a written rule, two people label without seeing tool output, agreement as Cohen's kappa, first run counts, counted per call and per component, projects without cryptography included. At least 23 items on which the tools differ, if the better one is right on 80% of them.
+- **E7** was repeated on 1 Jan 2027 with the same seeds, now with the result of every document, intervals over documents, the fourth outcome, and 0 to 50% of the places swapped in steps of 10 instead of one strength. All earlier numbers came out the same. Still exploratory.
+- **E8**, 20 documents, three ways (photo of a screen, photo of a print, print and scan), at least 3 phones, 2 screens, 2 printers, conditions spread by a list drawn before the first photo, three separate roles. Pass mark [Keshav: confirm]: scan, at least 18 of 20 single leakers found as file number 1; innocent people named 0 in all ways; photos without a pass mark.
+- **E9**: 5 to 10 people show problems, not rates. No share is reported from it without its interval.
+- **Number of cases:** `scripts/study_size.py`, calculated before a test, never after.
+
 ## Design
 - Synthetic documents and synthetic recipients only; no real people (paper's Ethical considerations).
 - Seeded corpus built and frozen before the scanner is tuned; the seed list is committed with its hash before E3 runs.
 - Hardware and library versions recorded; at least 3 runs per configuration.
 
 ## Analysis
-- Wilson intervals for rates; bootstrap intervals for times; growth of proof size and time fitted against log size and reported with the fit's residuals.
+- Wilson intervals for rates, over the independent unit (the document, the project, the person), never over repeated judgements of it; bootstrap intervals for times; growth of proof size and time fitted against log size and reported with the fit's residuals.
 
 ## Rules common to every analysis
 - At least 3 independent runs per cell; 95 % intervals; effect sizes with their intervals; all runs reported, including failed and inconclusive ones.

@@ -614,6 +614,8 @@ Details and what only the organisation can do: `docs/PRIVACY.md`.
 
 ## 14. Tests and measurements
 
+How each claim is tested and what would refute it: [METHODOLOGY.md](METHODOLOGY.md).
+
 | Check | Result |
 |---|---|
 | Automated tests | 1,576 of 1,576 runs passed, in 865 test cases, with PostgreSQL, MongoDB and a browser connected |

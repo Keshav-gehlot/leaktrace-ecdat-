@@ -36,18 +36,19 @@ Sources:
 ## 2. Integrity rules (how claims are made)
 - Every claim is labelled with how it is known (read-directly / abstract-only / search-summary / repository / reasoning) and its status (proved / computer-assisted / cited / numerical / conjectured). A search summary is never cited as a reading.
 - **Novelty is never inferred from a search.** Write: "Searches of X and Y found no earlier statement; Z could not be opened." See NOVELTY.md.
-- **Every check must be able to fail.** Each test or verification has a failure control (a planted fault it must reject) and, for key code, mutation checks. Every number in the paper is copied from a named field of a committed run, never from memory or a rounded display.
+- **Every check must be able to fail.** Each test or verification also covers what has to be refused: forged, altered or incomplete input. Faults are never planted in the program itself (Keshav, 21 Dec 2026). Every number in the paper is copied from a named field of a committed run, never from memory or a rounded display.
 - In-project AI review is labelled as such: "An in-project reading by a separate AI session; not an outside review". The paper never says it was independently reviewed unless a person outside the project did it.
 - Gates are not bent to fit a submission. If a checklist item fails, the submission waits.
 
 ## 3. Practices top research groups use (adopted here)
 | Practice | What we do | Reference (verification) |
 |---|---|---|
+| Method as a whole | Design science, claims that can fail, formative and summative results apart, whole outcome tables: docs/METHODOLOGY.md | sources there, 1 Jan 2027 |
 | Hypothesis-driven design | Each RQ has a falsifiable hypothesis (H₀/H₁), IV/DV/controls and a stop condition written **before** the experiment (pre-registration in docs/paper/EXPERIMENT_PLAN.md) | SRMIST 21NTO401T Unit 3–4 notes |
 | Fisher's principles | Replication (≥3 independent runs; no pseudoreplication), randomised run order, blocking of nuisance factors | Unit 4 notes |
 | Statistics reporting | State n and what it counts; say whether ± is SD/SE/CI (prefer 95 % CI); effect sizes; plot individual points; correct for multiple comparisons; power analysis where possible | Unit 4 notes |
 | No benchmarking crimes | Fair baselines tuned equally, same hardware and inputs, report all workloads (not a favourable subset), report variance, no "% improvement" without absolute numbers | van der Kouwe et al., "SoK: Benchmarking Flaws in Systems Security", IEEE EuroS&P 2019, doi:10.1109/EuroSP.2019.00031 (verified, OpenAlex) |
-| ML pitfalls in security | No data snooping or leakage, realistic class balance, time-aware splits, appropriate baselines and metrics, lab-only vs real-world claims kept apart | Arp et al., "Dos and Don'ts of Machine Learning in Computer Security" (title verified on arXiv 2010.09470, 2020; published version USENIX Security 2022 – venue to confirm on publisher page) |
+| ML pitfalls in security | No data snooping or leakage, realistic class balance, time-aware splits, appropriate baselines and metrics, lab-only vs real-world claims kept apart | Arp et al., "Dos and Don'ts of Machine Learning in Computer Security" (USENIX Security 2022, read in extracts on 1 Jan 2027; preprint arXiv 2010.09470) |
 | Temporal/spatial bias | Train strictly before test in time; realistic test distribution | Pendlebury et al., "TESSERACT", arXiv 1807.07838 (verified, OpenAlex; USENIX Security 2019 – venue to confirm) |
 | ICT research ethics | Menlo principles applied in §1.9 | Dittrich & Kenneally, *The Menlo Report* (US DHS, 2012; SSRN version doi:10.2139/ssrn.2445102, 2014 – verified, OpenAlex) |
 | Threats to validity | Internal, external, construct and statistical-conclusion validity each discussed, with what was done about them | Unit 4 notes |

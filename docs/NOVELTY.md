@@ -498,6 +498,12 @@ all tests, publicly checkable". Three in OpenAlex (from Oct 2026: 11, 15 and 183
 - **Works known by their record only:** Frattolillo 2021 read, three others taken out of the paper (docs/paper/LITERATURE_2021_2026.md). "Log first, answer second" now rests on Ryan 2017 and Cheval et al. 2023 (IEEE EuroS&P), whose trustees decrypt if and only if the log's proof is right.
 Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, SSRN, IACR ePrint (refuses automatic access), paywalled full texts. This does not show novelty.
 
+**Citation round, 1 Jan 2027 (with the survey for docs/METHODOLOGY.md): nothing meets the kill criterion.** References and citing works of four close papers in OpenAlex, titles only: Kuribayashi and Funabiki 2019 (25 references, 12 citing works), ZK-Trace (39 and 1),
+Charpentier et al. 2011 (10 and 25 of 43), STAR (10 and 4). No title names a count of comparisons that an outsider can check.
+- **To be read in full before the paper is sent: PeQES** (Meißner et al., ACM SAC 2021, doi 10.1145/3412841.3441997, abstract read; it cites STAR): a platform that enforces a registered analysis with trusted computing, so that a study is not analysed in another way. No accusation, no dishonest owner of the data in the abstract.
+- **Same thought in another field:** Thibault et al. 2023 (doi 10.1098/rsos.230568, abstract and one passage read) mention a data service that "publicly logs all analyses run" against selective reporting. An idea in a survey paper, no mechanism in what was read.
+Not reached: Scopus, Web of Science, Google Scholar, paywalled full texts. This does not show novelty.
+
 ### 11.4 After the critic's feedback (25 Dec 2026)
 **Since 26 Dec 2026 the program uses the rule described here**, and `proofs/Found.v` shows who is still found: two people who mix always from 111 places on, three from 379. Not reviewed by a cryptographer.
 **Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:
