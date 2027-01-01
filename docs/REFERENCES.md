@@ -31,6 +31,7 @@ Every paper below was looked up on 2 Dec 2026 in OpenAlex (by DOI or title) or a
 
 ### Repeated comparisons and hidden tries (added 24 Dec 2026, for the paper and docs/COUNTED_COMPARISONS.md; read in extracts unless marked)
 - **[kuribayashi2019]** Minoru Kuribayashi and Nobuo Funabiki. "Decentralized Tracing Protocol for Fingerprinting System". *APSIPA Transactions on Signal and Information Processing*, 2019. https://doi.org/10.1017/atsip.2018.28 (original source, kept; **read in full**)
+- **[meissner2021peqes]** Echo Meißner et al. "PeQES: A Platform for Privacy-enhanced Quantitative Empirical Studies". *ACM/SIGAPP SAC*, 2021. https://doi.org/10.1145/3412841.3441997 (read in full, authors' version)
 - **[servan2019star]** Sacha Servan-Schreiber et al. "STAR: Statistical Tests with Auditable Results". *arXiv*, 2019. https://arxiv.org/abs/1901.10875 (original source, kept; design and threat model read)
 - **[chettupalli2026skills]** Sai Praveen Chettupalli and Narahara Chari Dingari. "Certifying That an Agent Skill Helps: Anytime-Valid, Resubmission-Proof and Verifiable Admission for Skill Registries". *arXiv*, 2026. https://arxiv.org/abs/2611.40028 (added 28 Dec 2026)
 - **[karim2026opal]** Redwanul Karim et al. "Hide It All, Prove It Anyway: Opal, a Function-Hiding, Anytime-Valid Zero-Knowledge Proof of Model Ownership". *arXiv*, 2026. https://arxiv.org/abs/2612.20280 (added 29 Dec 2026; Sections 1 to 7 and Appendices B, E and G read, the cryptographic Appendices C, D and F not; the closest in purpose)

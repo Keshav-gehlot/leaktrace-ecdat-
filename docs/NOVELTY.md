@@ -504,6 +504,15 @@ Charpentier et al. 2011 (10 and 25 of 43), STAR (10 and 4). No title names a cou
 - **Same thought in another field:** Thibault et al. 2023 (doi 10.1098/rsos.230568, abstract and one passage read) mention a data service that "publicly logs all analyses run" against selective reporting. An idea in a survey paper, no mechanism in what was read.
 Not reached: Scopus, Web of Science, Google Scholar, paywalled full texts. This does not show novelty.
 
+**Refresh, 2 Jan 2027: nothing meets the kill criterion.**
+- **PeQES, now read in full** (authors' version, arXiv 2103.05544): the closest work on "one analysis only". Researchers are modelled as "fully malicious", the ethics board as honest, Intel SGX as unbroken. The platform "executes the pre-defined and signed analysis script exactly once", and only the
+  hardware can read the answers. So it *prevents* a second try for one registered study. It gives no number, no error over several studies, and it accuses nobody. Decisive difference: an owner who searches for a leak already holds the documents and can compare alone, so nothing can be locked away from it. **Cited** beside STAR in the full version.
+- **Thibault et al. 2023, read in extracts** (the publisher's and PubMed Central's pages refuse automatic access): data services "could" provide "a secure data environment that publicly logs all analyses run", and OpenSAFELY in England already publishes every submitted analysis script. A public count of analyses therefore exists in
+  medicine as a practice, where the operator holds the data and is trusted. Not cited: no mechanism for a dishonest holder of the data, and no error rule in what was read.
+- **Query** in an index of arXiv and medical papers, from 10 Dec 2026 on, 10 results, titles and abstracts: "accusation against a data recipient by an untrusted owner: number of comparisons or detection attempts attested by a third party, error bound over the whole search". Known: ZK-Bind, Huang et al. New and near, **abstract only**, not cited:
+  Gang, "Optimal testing with evidence selected by opposing experts" (arXiv 2612.36037, 22 Dec 2026): two experts pick their evidence from pools of unknown size, and the error stays under control because each uses the other's search. Wang, "The Cost of Selective Reporting under Limited Verification" (arXiv 2612.21522, 14 Dec 2026). Neither abstract has a count that an outsider can check. Gang should be read before the paper is sent.
+Not reached: Scopus, Web of Science, Google Scholar, IEEE Xplore, paywalled full texts. This does not show novelty.
+
 ### 11.4 After the critic's feedback (25 Dec 2026)
 **Since 26 Dec 2026 the program uses the rule described here**, and `proofs/Found.v` shows who is still found: two people who mix always from 111 places on, three from 379. Not reviewed by a cryptographer.
 **Read further.** Kuribayashi and Funabiki 2019 in full, STAR 2019 Sections 4 to 6 in extracts: neither meets the kill criterion of section 10.1. **New and close:** ZK-Trace (Karim et al., IEEE TAES 2026, doi 10.1109/TAES.2026.3738067), extracts:
